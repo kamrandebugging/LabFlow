@@ -16,6 +16,21 @@
   "validation": {
     "phone": "Phone number must contain between 10 and 15 digits."
   },
+  "kpi": {
+    "total_patients": "Total patients",
+    "total_sub": "In branch scope",
+    "new_today": "New today",
+    "new_today_sub": "Registered today",
+    "with_visits": "With visits",
+    "with_visits_sub": "Has prior visit",
+    "cross_branch": "Cross-branch",
+    "cross_branch_sub": "Multi-branch records"
+  },
+  "tabs": {
+    "all_patients": "All patients",
+    "with_visits": "With visits",
+    "cross_branch": "Cross-branch"
+  },
   "list": {
     "subtitle": "Accessioning, demographics & medical records",
     "branch_sync_active": "Branch Sync Active",
@@ -33,6 +48,15 @@
     "empty_scope": "No patient records are available in your branch scope",
     "cross_branch": "Cross-Branch",
     "age_years": "{{age}} years",
+    "all_branches": "All branches",
+    "branch_filter_aria": "Filter by branch",
+    "sort_aria": "Sort order",
+    "newest_first": "Newest first",
+    "oldest_first": "Oldest first",
+    "showing": "Showing {{total}} patients",
+    "iso_compliant": "ISO 15189 demographics vault",
+    "no_visits_title": "No patients with visits",
+    "no_cross_branch_title": "No cross-branch patients",
     "errors": {
       "load": "Failed to load patients"
     }

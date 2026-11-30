@@ -181,9 +181,6 @@ describe("Screen 14: New Invoice (14-new-invoice.html & Doc 03 §5.3, §6.4)", (
       screen.getByRole("option", { name: /Complete Blood Count \(CBC\)/i }),
     );
 
-    const addBtn = screen.getByRole("button", { name: /Add/i });
-    fireEvent.click(addBtn);
-
     await waitFor(() => {
       expect(screen.getByTestId("invoice-subtotal")).toHaveTextContent(
         "PKR 850.00",
@@ -216,7 +213,6 @@ describe("Screen 14: New Invoice (14-new-invoice.html & Doc 03 §5.3, §6.4)", (
     fireEvent.click(
       screen.getByRole("option", { name: /Complete Blood Count \(CBC\)/i }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Add/i }));
 
     const submitBtn = screen.getByRole("button", { name: /Create invoice/i });
     fireEvent.click(submitBtn);

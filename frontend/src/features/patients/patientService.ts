@@ -98,7 +98,12 @@ export const patientService = {
             return `${field.replace(/_/g, " ")}: ${msg}`;
           });
           if (parts.length) {
-            throw new Error(`Registration rejected — ${parts.join("; ")}`);
+            const message = `Registration rejected — ${parts.join("; ")}`;
+            const error = new Error(message);
+            // Carry the crafted message so the form can surface it; plain
+            // Error.message alone is dropped by the screen's error mapping.
+            (error as Error & { userMessage?: string }).userMessage = message;
+            throw error;
           }
         }
       }

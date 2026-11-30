@@ -94,8 +94,18 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     expect(await screen.findByText("CDL20261020000041")).toBeInTheDocument();
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
     expect(screen.getByText("2h 5m")).toBeInTheDocument();
-    expect(screen.getAllByText("Pending Entry")).toHaveLength(2);
-    expect(screen.getAllByText("In process")).toHaveLength(2);
+
+    const table = screen.getByRole("table");
+    const rows = within(table).getAllByRole("row");
+    // header + 2 data rows
+    expect(rows).toHaveLength(3);
+    expect(
+      within(rows[1] as HTMLElement).getByText("Pending Entry"),
+    ).toBeInTheDocument();
+    expect(
+      within(rows[2] as HTMLElement).getByText("In process"),
+    ).toBeInTheDocument();
+
     expect(
       screen.getAllByRole("link", { name: /Enter results/i }),
     ).toHaveLength(2);
@@ -230,8 +240,8 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Muhammad Imran")).toBeInTheDocument();
-    expect(screen.getByText("MRN-2026-00417")).toBeInTheDocument();
+    expect(await screen.findAllByText("Muhammad Imran")).not.toHaveLength(0);
+    expect(screen.getAllByText("MRN-2026-00417").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Hemoglobin \(Hb\)/i).length).toBeGreaterThan(0);
 
     // Find input for Hemoglobin
@@ -241,11 +251,13 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
 
     // High flag badge should appear
     expect(await screen.findByText(/High/i)).toBeInTheDocument();
+    expect(hbInput.closest('[data-flag="high"]')).not.toBeNull();
 
     // Type low value
     await user.clear(hbInput);
     await user.type(hbInput, "10.2"); // Low
     expect(await screen.findByText(/^Low$/i)).toBeInTheDocument();
+    expect(hbInput.closest('[data-flag="low"]')).not.toBeNull();
   });
 
   it("submits valid results payload and triggers success callback", async () => {
@@ -276,7 +288,7 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Muhammad Imran");
+    await screen.findAllByText("Muhammad Imran");
 
     // Fill in values for tests
     const inputs = screen.getAllByRole("textbox");
@@ -314,7 +326,7 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Muhammad Imran");
+    await screen.findAllByText("Muhammad Imran");
 
     const saveBtn = screen.getByRole("button", { name: /Save results/i });
     await user.click(saveBtn);
@@ -381,11 +393,338 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Muhammad Imran")).toBeInTheDocument();
+    expect(await screen.findAllByText("Muhammad Imran")).not.toHaveLength(0);
+  });
+
+  it("groups ordered tests into category cards with counts and collection timestamp", async () => {
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("Muhammad Imran");
+
+    expect(screen.getByText("Complete Blood Count")).toBeInTheDocument();
+    expect(screen.getByText("3 tests")).toBeInTheDocument();
+    expect(screen.getByTestId("accession-id")).toHaveTextContent(
+      "CDL20261020000041",
+    );
+    expect(screen.getByTestId("collection-timestamp")).toHaveTextContent(
+      /2026/,
+    );
+  });
+
+  it("moves focus only between value inputs with Tab and Enter", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("Muhammad Imran");
+
+    const hbInput = screen.getByLabelText(/Hemoglobin.*value/i);
+    const wbcInput = screen.getByLabelText(/^WBC value$/i);
+    const pltInput = screen.getByLabelText(/^Platelets value$/i);
+
+    hbInput.focus();
+    expect(hbInput).toHaveFocus();
+
+    await user.keyboard("{Tab}");
+    expect(wbcInput).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(pltInput).toHaveFocus();
+  });
+
+  it("saves with Ctrl+S when every value is present", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.submitResults).mockResolvedValueOnce({
+      sample_id: "smp-001",
+      sample_status: "in_process",
+      results: [],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("Muhammad Imran");
+
+    const inputs = screen.getAllByRole("textbox");
+    for (const input of inputs) {
+      await user.clear(input);
+      await user.type(input, "14.2");
+    }
+
+    await user.keyboard("{Control>}s{/Control}");
+
+    await waitFor(() => {
+      expect(resultsService.submitResults).toHaveBeenCalledWith(
+        "smp-001",
+        expect.any(Array),
+      );
+    });
+  });
+
+  it("shows a Normal flag and styling for an in-range value", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("Muhammad Imran");
+
+    const hbInput = screen.getByLabelText(/Hemoglobin.*value/i);
+    await user.type(hbInput, "14.2");
+
+    expect(await screen.findByText(/^Normal$/i)).toBeInTheDocument();
+    expect(hbInput.closest('[data-flag="normal"]')).not.toBeNull();
+  });
+
+  it("disables the value input when a test is marked unable to perform", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("Muhammad Imran");
+
+    const hbInput = screen.getByLabelText(/Hemoglobin.*value/i);
+    const unableButton = screen.getByRole("button", {
+      name: /Mark Hemoglobin \(Hb\) unable to perform/i,
+    });
+
+    await user.click(unableButton);
+
+    expect(hbInput).toBeDisabled();
+    expect(screen.getByText(/Unable to perform/i)).toBeInTheDocument();
+  });
+
+  it("requires critical-value confirmation before submitting a panic value", async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(sampleService.getSample).mockResolvedValueOnce({
+      id: "smp-001",
+      accession_id: "CDL20261020000041",
+      invoice_id: "inv-001",
+      patient_id: "pat-001",
+      patient_name: "Muhammad Imran",
+      patient_mrn: "MRN-2026-00417",
+      patient_sex: "M",
+      patient_age_years: 34,
+      branch_id: "br-01",
+      branch_name: "Gulberg Branch",
+      status: "received",
+      tests: ["Hemoglobin (Hb)", "WBC", "Platelets"],
+      collected_at: "2026-10-20T09:15:00Z",
+      collected_by: "usr-tech-01",
+      sample_tests: [
+        {
+          id: "st-1",
+          test_id: "test-hb",
+          test_name: "Hemoglobin (Hb)",
+          test_code: "HB",
+          invoice_item_id: "item-1",
+          category: "Complete Blood Count",
+          unit: "g/dL",
+          reference_range: {
+            low: "13.0",
+            high: "17.0",
+            unit: "g/dL",
+            critical_low: "8.0",
+            critical_high: "20.0",
+          },
+          panel_codes: ["CBC"],
+        },
+        {
+          id: "st-2",
+          test_id: "test-wbc",
+          test_name: "WBC",
+          test_code: "WBC",
+          invoice_item_id: "item-1",
+          category: "Complete Blood Count",
+          unit: "×10⁹/L",
+          reference_range: {
+            low: "4.0",
+            high: "11.0",
+            unit: "×10⁹/L",
+          },
+          panel_codes: ["CBC"],
+        },
+        {
+          id: "st-3",
+          test_id: "test-plt",
+          test_name: "Platelets",
+          test_code: "PLT",
+          invoice_item_id: "item-1",
+          category: "Complete Blood Count",
+          unit: "×10⁹/L",
+          reference_range: {
+            low: "150",
+            high: "410",
+            unit: "×10⁹/L",
+          },
+          panel_codes: ["CBC"],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("Muhammad Imran");
+
+    await user.type(screen.getByLabelText(/Hemoglobin.*value/i), "22");
+    await user.type(screen.getByLabelText(/^WBC value$/i), "6.0");
+    await user.type(screen.getByLabelText(/^Platelets value$/i), "200");
+
+    await user.click(screen.getByRole("button", { name: /Save results/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(/Critical values require verification/i),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Hemoglobin (Hb)")).toBeInTheDocument();
+    expect(within(dialog).getByText(/22/)).toBeInTheDocument();
+    expect(resultsService.submitResults).not.toHaveBeenCalled();
+
+    const confirmButton = within(dialog).getByRole("button", {
+      name: /Confirm and Submit/i,
+    });
+    expect(confirmButton).toBeDisabled();
+
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: /I confirm this critical value has been verified/i,
+      }),
+    );
+    expect(confirmButton).toBeEnabled();
+    await user.click(confirmButton);
+
+    await waitFor(() => {
+      expect(resultsService.submitResults).toHaveBeenCalledWith(
+        "smp-001",
+        expect.any(Array),
+      );
+    });
+  });
+
+  it("toggles compact and comfortable density without losing entry state", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("Muhammad Imran");
+
+    const hbInput = screen.getByLabelText(/Hemoglobin.*value/i);
+    await user.type(hbInput, "14.2");
+
+    const compact = screen.getByRole("button", { name: /^Compact$/i });
+    await user.click(compact);
+    expect(compact).toHaveAttribute("aria-pressed", "true");
+    expect(hbInput).toHaveValue("14.2");
+
+    const comfortable = screen.getByRole("button", {
+      name: /^Comfortable$/i,
+    });
+    await user.click(comfortable);
+    expect(comfortable).toHaveAttribute("aria-pressed", "true");
   });
 });
 
 describe("Screen 23: Approvals Queue (/results/approvals)", () => {
+  const criticalApproval = {
+    result_id: "res-001",
+    sample_id: "smp-001",
+    accession_id: "CDL20261020000041",
+    patient_id: "pat-001",
+    patient_name: "Muhammad Imran",
+    patient_mrn: "MRN-2026-00417",
+    test_id: "test-k",
+    test_name: "Potassium (K+)",
+    specimen_type: "Serum",
+    value: "6.8",
+    unit: "mmol/L",
+    flag: "critical_high" as const,
+    is_critical: true,
+    entered_by_name: "Usman Tariq",
+    entered_at: "2026-10-20T09:40:00Z",
+    waiting_time: "3h 20m",
+  };
+
+  const standardApproval = {
+    result_id: "res-002",
+    sample_id: "smp-002",
+    accession_id: "CDL20261020000038",
+    patient_id: "pat-002",
+    patient_name: "Ahmed Raza",
+    patient_mrn: "MRN-2026-00419",
+    test_id: "test-cbc",
+    test_name: "Complete Blood Count (CBC)",
+    specimen_type: "Whole Blood",
+    value: "Normal",
+    unit: "",
+    flag: "normal" as const,
+    is_critical: false,
+    entered_by_name: "Usman Tariq",
+    entered_at: "2026-10-20T10:30:00Z",
+    waiting_time: "2h 30m",
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({
@@ -451,7 +790,7 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     expect(await screen.findByText(/Approvals queue/i)).toBeInTheDocument();
     expect(screen.getByText("CRITICAL")).toBeInTheDocument();
     expect(screen.getByText(/6.8 mmol\/L/i)).toBeInTheDocument();
-    expect(screen.getByText(/— high/i)).toBeInTheDocument();
+    expect(screen.getByText(/^High$/i)).toBeInTheDocument();
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
     expect(screen.getByText("Ahmed Raza")).toBeInTheDocument();
   });
@@ -610,6 +949,269 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
 
     expect(await screen.findByText(/Approvals queue/i)).toBeInTheDocument();
     expect(screen.queryByText(/Access Denied/i)).not.toBeInTheDocument();
+  });
+
+  it("renders KPI counts, queue tabs, and approval rows", async () => {
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      criticalApproval,
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Muhammad Imran");
+
+    const pendingCard = screen.getByText("Pending Sign-off").parentElement;
+    expect(pendingCard).not.toBeNull();
+    expect(
+      within(pendingCard as HTMLElement).getByText("2"),
+    ).toBeInTheDocument();
+
+    const tatCard = screen.getByText("TAT Breach").parentElement;
+    expect(tatCard).not.toBeNull();
+    expect(within(tatCard as HTMLElement).getByText("2")).toBeInTheDocument();
+
+    expect(screen.getByRole("tab", { name: /All/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: /Critical/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Standard/i })).toBeInTheDocument();
+
+    expect(screen.getByText("Potassium (K+)")).toBeInTheDocument();
+    expect(
+      screen.getByText("Complete Blood Count (CBC)"),
+    ).toBeInTheDocument();
+  });
+
+  it("filters the queue by tab, priority, specimen, and search", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      criticalApproval,
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Muhammad Imran");
+
+    await user.click(screen.getByRole("tab", { name: /Critical/i }));
+    expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
+    expect(screen.queryByText("Ahmed Raza")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /All/i }));
+    expect(screen.getByText("Ahmed Raza")).toBeInTheDocument();
+
+    const search = screen.getByRole("searchbox", {
+      name: /Search patient, MRN, test, or accession/i,
+    });
+    await user.type(search, "MRN-2026-00419");
+    expect(screen.getByText("Ahmed Raza")).toBeInTheDocument();
+    expect(screen.queryByText("Muhammad Imran")).not.toBeInTheDocument();
+
+    await user.clear(search);
+    expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
+
+    const priority = screen.getByLabelText(/Priority filter/i);
+    await user.selectOptions(priority, "standard");
+    expect(screen.getByText("Ahmed Raza")).toBeInTheDocument();
+    expect(screen.queryByText("Muhammad Imran")).not.toBeInTheDocument();
+
+    await user.selectOptions(priority, "all");
+    const specimen = screen.getByLabelText(/Specimen type filter/i);
+    await user.selectOptions(specimen, "Serum");
+    expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
+    expect(screen.queryByText("Ahmed Raza")).not.toBeInTheDocument();
+  });
+
+  it("shows the search-empty card when filters match nothing", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      criticalApproval,
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Muhammad Imran");
+
+    const search = screen.getByRole("searchbox", {
+      name: /Search patient, MRN, test, or accession/i,
+    });
+    await user.type(search, "zzzz");
+
+    expect(
+      screen.getByText("No approvals match your filters"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Try clearing the search or changing the priority filter/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the critical banner only when critical items exist", async () => {
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      criticalApproval,
+      standardApproval,
+    ]);
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Muhammad Imran");
+    const banner = screen.getByTestId("critical-banner");
+    expect(banner).toHaveTextContent("1");
+    expect(banner).toHaveTextContent(
+      /critical results need immediate clinical sign-off/i,
+    );
+
+    unmount();
+
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      standardApproval,
+    ]);
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Ahmed Raza");
+    expect(screen.queryByTestId("critical-banner")).not.toBeInTheDocument();
+  });
+
+  it("links the rejection error to the note field", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Ahmed Raza");
+    await user.click(screen.getByRole("button", { name: /Reject/i }));
+
+    const note = screen.getByPlaceholderText(
+      /Enter clinical reason for rejection/i,
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Confirm Rejection/i }),
+    );
+
+    expect(
+      screen.getByText(/A clinical reason note is strictly required/i),
+    ).toBeInTheDocument();
+    expect(note).toHaveAttribute("aria-invalid", "true");
+    const describedBy = note.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy as string)).toHaveTextContent(
+      /strictly required/i,
+    );
+  });
+
+  it("removes a rejected result and shows the success banner", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      standardApproval,
+    ]);
+    vi.mocked(resultsService.approveResult).mockResolvedValueOnce({
+      id: "res-002",
+      status: "rejected",
+      decision: "rejected",
+      note: "Specimen clotted.",
+      range_override: false,
+      approved_by: "usr-path-01",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Ahmed Raza");
+    await user.click(screen.getByRole("button", { name: /Reject/i }));
+    await user.type(
+      screen.getByPlaceholderText(/Enter clinical reason for rejection/i),
+      "Specimen clotted.",
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Confirm Rejection/i }),
+    );
+
+    await waitFor(() => {
+      expect(resultsService.approveResult).toHaveBeenCalledWith("res-002", {
+        decision: "rejected",
+        note: "Specimen clotted.",
+      });
+    });
+
+    expect(
+      await screen.findByText("Approvals queue is clear!"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/rejected/i);
+  });
+
+  it("blocks technicians with the restyled access-denied card", async () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: "usr-tech-01",
+        email: "tech@labflow.pk",
+        name: "Usman Tariq",
+        role: "technician",
+        branch_ids: ["br-01"],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText(/Access Denied · Role Restricted/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Go to Worklist/i }),
+    ).toHaveAttribute("href", "/worklist");
   });
 });
 

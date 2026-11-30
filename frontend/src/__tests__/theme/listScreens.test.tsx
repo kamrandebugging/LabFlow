@@ -222,8 +222,8 @@ describe("Patients + Invoices themed list screens", () => {
       screen.getByRole("columnheader", { name: /total \(pkr\)/i }),
     ).toBeInTheDocument();
 
-    const statusSelect = screen.getByLabelText(/filter by status/i);
-    fireEvent.change(statusSelect, { target: { value: "unpaid" } });
+    const unpaidTab = screen.getByRole("tab", { name: /unpaid/i });
+    fireEvent.click(unpaidTab);
 
     await waitFor(() => {
       expect(billingService.listInvoices).toHaveBeenCalledWith(

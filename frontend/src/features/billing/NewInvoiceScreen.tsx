@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import {
   FileText,
   Search,
-  Plus,
   X,
   CheckCircle2,
   AlertCircle,
@@ -83,7 +82,6 @@ export function NewInvoiceScreen({
 
   // Line items
   const [items, setItems] = useState<SelectedLineItem[]>([]);
-  const [selectedTestToAdd, setSelectedTestToAdd] = useState<string>("");
 
   // Discount
   const [discountAmount, setDiscountAmount] = useState<string>("0");
@@ -220,7 +218,6 @@ export function NewInvoiceScreen({
       quantity: 1,
     };
     setItems((prev) => [...prev, newItem]);
-    setSelectedTestToAdd("");
     setErrorMessage(null);
   };
 
@@ -581,33 +578,22 @@ export function NewInvoiceScreen({
                   <label htmlFor={searchInputId} className={styles.fieldLabel}>
                     {t("billing:new.add_test_label")}
                   </label>
-                  <div className={styles.addRow}>
-                    <SearchSelect
-                      inputId={searchInputId}
-                      ariaLabel={t("billing:new.select_test_placeholder")}
-                      placeholder={t("billing:new.select_test_placeholder")}
-                      disabled={catalogLoading}
-                      className={styles.select}
-                      inputClassName={styles.select}
-                      options={selectableTests.map((test) => ({
-                        id: test.id,
-                        label: `${test.name} (${test.code})`,
-                        meta: test.price
-                          ? formatMoney(parseFloat(test.price).toFixed(2), lang)
-                          : "",
-                      }))}
-                      onSelect={(id) => setSelectedTestToAdd(id)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleAddTest(selectedTestToAdd)}
-                      disabled={!selectedTestToAdd}
-                      className={styles.addButton}
-                    >
-                      <Plus className={styles.icon} aria-hidden="true" />
-                      <span>{t("common:actions.add")}</span>
-                    </button>
-                  </div>
+                  <SearchSelect
+                    inputId={searchInputId}
+                    ariaLabel={t("billing:new.select_test_placeholder")}
+                    placeholder={t("billing:new.select_test_placeholder")}
+                    disabled={catalogLoading}
+                    className={styles.select}
+                    inputClassName={styles.select}
+                    options={selectableTests.map((test) => ({
+                      id: test.id,
+                      label: `${test.name} (${test.code})`,
+                      meta: test.price
+                        ? formatMoney(parseFloat(test.price).toFixed(2), lang)
+                        : "",
+                    }))}
+                    onSelect={(id) => handleAddTest(id)}
+                  />
                   {panelOnlyTests.length > 0 && (
                     <p className={styles.hint}>
                       {t("billing:new.panel_only_suffix")}

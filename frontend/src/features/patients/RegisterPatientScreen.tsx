@@ -236,10 +236,13 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
       if (err instanceof DuplicatePatientError) {
         setDuplicateCandidates(err.candidates);
       } else {
+        const crafted = (err as { userMessage?: string }).userMessage;
         setFormError(
-          err && typeof err === "object" && ("code" in err || "status" in err)
-            ? messageForError(err, t)
-            : t("patients:register.errors.failed"),
+          crafted
+            ? crafted
+            : err && typeof err === "object" && ("code" in err || "status" in err)
+              ? messageForError(err, t)
+              : t("patients:register.errors.failed"),
         );
       }
     } finally {

@@ -1,41 +1,120 @@
 /**
  * Screen 23: Approvals Queue (/results/approvals).
  * Spec: Doc 03 §5.5 RS-4–RS-10, §6.6, 23-approvals-queue.html.
- * Roles: Pathologist only.
- * Icons: lucide-react exclusively.
+ * Roles: Pathologist / Owner.
+ *
+ * Pathologist clinical verification gate. Polished Samples/Worklist UI:
+ * header, KPI row, queue tabs, filter card, critical banner, table card and a
+ * token-driven reject modal. Approval itself stays a navigation to the
+ * range-review detail screen — there are no one-click approve buttons.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import {
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  RefreshCw,
   AlertCircle,
-  X,
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
   FileCheck,
+  RefreshCw,
+  Search,
   ShieldAlert,
+  X,
 } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { resultsService } from "./resultsService";
-import type { ApprovalQueueItem } from "./types";
+import type { ApprovalQueueItem, ResultFlag } from "./types";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
+import styles from "./ApprovalsQueueScreen.module.css";
 
 const BDI = { bdi: <bdi dir="ltr" /> };
 const BDI_AND_STRONG = { bdi: <bdi dir="ltr" />, strong: <strong /> };
+
+type PriorityFilter = "all" | "critical" | "standard";
+type FlagTone = "high" | "low" | "critical" | "normal" | "abnormal";
 
 interface RejectedNotice {
   patient: string;
   test: string;
 }
 
+/** Parses "3h 20m" / "45m" into total minutes for TAT breach detection. */
+function waitingMinutes(waiting: string): number {
+  const hours = Number(/(\d+)\s*h/i.exec(waiting)?.[1] ?? 0);
+  const minutes = Number(/(\d+)\s*m/i.exec(waiting)?.[1] ?? 0);
+  return hours * 60 + minutes;
+}
+
+function formatTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function flagTone(flag: ResultFlag | null): FlagTone | null {
+  switch (flag) {
+    case "critical":
+      return "critical";
+    case "critical_high":
+    case "high":
+      return "high";
+    case "critical_low":
+    case "low":
+      return "low";
+    case "normal":
+      return "normal";
+    case "abnormal":
+      return "abnormal";
+    default:
+      return null;
+  }
+}
+
+function flagLabelKey(flag: ResultFlag | null): string | null {
+  switch (flag) {
+    case "critical":
+      return "common:status.flag.critical";
+    case "critical_high":
+    case "high":
+      return "common:status.flag.high";
+    case "critical_low":
+    case "low":
+      return "common:status.flag.low";
+    case "normal":
+      return "common:status.flag.normal";
+    case "abnormal":
+      return "results:approvals.flag_abnormal";
+    default:
+      return null;
+  }
+}
+
+const TONE_CLASS: Record<FlagTone, string> = {
+  high: styles.flagHigh ?? "",
+  low: styles.flagLow ?? "",
+  critical: styles.flagCritical ?? "",
+  normal: styles.flagNormal ?? "",
+  abnormal: styles.flagAbnormal ?? "",
+};
+
 export function ApprovalsQueueScreen(): JSX.Element {
   const { t } = useTranslation(["results", "common"]);
   const user = useAuthStore((state) => state.user);
   const isAuthorized = user?.role === "pathologist" || user?.role === "owner";
+
+  const searchId = useId();
+  const priorityFilterId = useId();
+  const specimenFilterId = useId();
+  const rejectErrorId = useId();
 
   const [queue, setQueue] = useState<ApprovalQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,13 +123,20 @@ export function ApprovalsQueueScreen(): JSX.Element {
     null,
   );
 
-  // Reject Modal State
+  // Filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [specimenFilter, setSpecimenFilter] = useState("all");
+
+  // Reject modal state
   const [rejectingItem, setRejectingItem] = useState<ApprovalQueueItem | null>(
     null,
   );
   const [rejectionNote, setRejectionNote] = useState("");
   const [rejectError, setRejectError] = useState<string | null>(null);
   const [processingAction, setProcessingAction] = useState(false);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** API errors map through the catalogue; anything else uses screen text. */
@@ -59,20 +145,12 @@ export function ApprovalsQueueScreen(): JSX.Element {
       ? messageForError(err, (key) => t(key))
       : t(fallbackKey);
 
-  useEffect(() => {
-    return () => {
-      if (successTimerRef.current) {
-        clearTimeout(successTimerRef.current);
-      }
-    };
-  }, []);
-
   const loadData = async () => {
     try {
       setLoading(true);
       setErrorMessage(null);
       const data = await resultsService.getApprovalsQueue();
-      setQueue(data);
+      setQueue(Array.isArray(data) ? data : []);
     } catch (err) {
       setErrorMessage(describeError(err, "results:approvals.load_error"));
     } finally {
@@ -84,6 +162,160 @@ export function ApprovalsQueueScreen(): JSX.Element {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) {
+        clearTimeout(successTimerRef.current);
+      }
+    };
+  }, []);
+
+  // "/" focuses the approvals search field.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const tag = document.activeElement?.tagName;
+      if (
+        event.key === "/" &&
+        tag !== "INPUT" &&
+        tag !== "TEXTAREA" &&
+        tag !== "SELECT"
+      ) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Escape dismisses the reject dialog.
+  useEffect(() => {
+    if (!rejectingItem) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setRejectingItem(null);
+        setRejectionNote("");
+        setRejectError(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [rejectingItem]);
+
+  const criticalCount = useMemo(
+    () => queue.filter((item) => item.is_critical).length,
+    [queue],
+  );
+  const standardCount = queue.length - criticalCount;
+  const tatBreachCount = useMemo(
+    () => queue.filter((item) => waitingMinutes(item.waiting_time) > 120).length,
+    [queue],
+  );
+
+  const specimenOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of queue) {
+      if (item.specimen_type) set.add(item.specimen_type);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [queue]);
+
+  const filteredQueue = useMemo(() => {
+    const query = searchQuery.toLowerCase().trim();
+    return queue.filter((item) => {
+      if (priorityFilter === "critical" && !item.is_critical) return false;
+      if (priorityFilter === "standard" && item.is_critical) return false;
+      if (specimenFilter !== "all" && item.specimen_type !== specimenFilter) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        item.patient_name.toLowerCase().includes(query) ||
+        item.patient_mrn.toLowerCase().includes(query) ||
+        item.test_name.toLowerCase().includes(query) ||
+        (item.accession_id?.toLowerCase().includes(query) ?? false)
+      );
+    });
+  }, [queue, priorityFilter, specimenFilter, searchQuery]);
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    priorityFilter !== "all" ||
+    specimenFilter !== "all";
+
+  const tabs = useMemo(
+    () => [
+      {
+        id: "all",
+        label: t("results:worklist.tab_all"),
+        count: queue.length,
+      },
+      {
+        id: "critical",
+        label: t("results:approvals.priority_critical"),
+        count: criticalCount,
+      },
+      {
+        id: "standard",
+        label: t("results:approvals.priority_standard"),
+        count: standardCount,
+      },
+    ],
+    [queue.length, criticalCount, standardCount, t],
+  );
+
+  const kpiItems = useMemo(
+    () => [
+      {
+        id: "pending",
+        label: t("results:approvals.kpi_pending"),
+        value: queue.length,
+        subtitle: t("results:approvals.kpi_pending_sub"),
+      },
+      {
+        id: "critical",
+        label: t("results:approvals.kpi_critical"),
+        value: criticalCount,
+        subtitle: t("results:approvals.kpi_critical_sub"),
+      },
+      {
+        id: "standard",
+        label: t("results:approvals.kpi_standard"),
+        value: standardCount,
+        subtitle: t("results:approvals.kpi_standard_sub"),
+      },
+      {
+        id: "tat_breach",
+        label: t("results:approvals.kpi_tat_breach"),
+        value: tatBreachCount,
+        subtitle: t("results:approvals.kpi_tat_breach_sub"),
+      },
+    ],
+    [queue.length, criticalCount, standardCount, tatBreachCount, t],
+  );
+
+  const handleTabSelect = (tabId: string) => {
+    setPriorityFilter(tabId as PriorityFilter);
+    setSearchQuery("");
+    setErrorMessage(null);
+  };
+
+  const handleRefresh = () => {
+    void loadData();
+  };
+
+  const openReject = (item: ApprovalQueueItem) => {
+    setRejectingItem(item);
+    setRejectionNote("");
+    setRejectError(null);
+  };
+
+  const closeRejectModal = () => {
+    setRejectingItem(null);
+    setRejectionNote("");
+    setRejectError(null);
+  };
 
   const handleConfirmReject = async () => {
     if (!rejectingItem) return;
@@ -100,7 +332,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
         note: rejectionNote.trim(),
       });
 
-      // Update UI state only after 2xx response
+      // Update UI state only after a 2xx response.
       setQueue((prev) =>
         prev.filter((q) => q.result_id !== rejectingItem.result_id),
       );
@@ -119,114 +351,88 @@ export function ApprovalsQueueScreen(): JSX.Element {
     }
   };
 
-  // Role restriction view: Pathologist or Owner only
+  // Role restriction view: Pathologist or Owner only.
   if (!isAuthorized) {
     return (
-      <div className="w-full max-w-4xl mx-auto px-4 py-12">
-        <div className="bg-red-50 border border-red-200 rounded-xl p-8 text-center space-y-4">
-          <ShieldAlert className="w-12 h-12 text-red-600 mx-auto" />
-          <h2 className="text-xl font-bold text-red-950">
+      <div className={styles.pageContainer}>
+        <div className={styles.deniedCard}>
+          <div className={styles.deniedIconCircle}>
+            <ShieldAlert className={styles.deniedIcon} aria-hidden="true" />
+          </div>
+          <h2 className={styles.deniedTitle}>
             {t("results:access_denied.title")}
           </h2>
-          <p className="text-sm text-red-800 max-w-md mx-auto">
+          <p className={styles.deniedBody}>
             <Trans i18nKey="results:approvals.denied_body" components={BDI} />
           </p>
-          <div className="pt-2">
-            <Link
-              to="/worklist"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-red-300 text-red-800 rounded-lg text-sm font-semibold hover:bg-red-100 transition-colors"
-            >
-              <span>{t("results:approvals.go_to_worklist")}</span>
-            </Link>
-          </div>
+          <Link to="/worklist" className={styles.outlinePill}>
+            <ArrowLeft
+              className="w-4 h-4 rtl:rotate-180"
+              aria-hidden="true"
+            />
+            <span>{t("results:approvals.go_to_worklist")}</span>
+          </Link>
         </div>
       </div>
     );
   }
 
-  const criticalCount = queue.filter((q) => q.is_critical).length;
-  const standardCount = queue.length - criticalCount;
-
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      {/* Top Context Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-slate-500 text-xs uppercase tracking-wider font-semibold mb-1">
-            <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
-            <span>{t("results:approvals.kicker")}</span>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {t("results:approvals.title")}
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
+    <div className={styles.pageContainer}>
+      {/* 1. Header */}
+      <header className={styles.headerRow}>
+        <div className={styles.titleArea}>
+          <h1 className={styles.pageTitle}>{t("results:approvals.title")}</h1>
+          <p className={styles.pageSubtitle}>
             {t("results:approvals.subtitle")}
           </p>
         </div>
-
-        {/* Quick Stats Bar */}
-        <div className="flex items-center gap-3 bg-white p-2 rounded-xl border border-slate-200 shadow-xs">
-          <div className="px-3 py-1.5 rounded-lg bg-red-50 border border-red-100 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-red-600" />
-            <div>
-              <div className="text-xs font-bold text-red-800 uppercase">
-                <bdi dir="ltr">{criticalCount}</bdi>{" "}
-                {t("results:approvals.stat_critical")}
-              </div>
-              <div className="text-[10px] text-red-600 font-mono">
-                {t("results:approvals.tat_breach")}
-              </div>
-            </div>
-          </div>
-          <div className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center gap-2">
-            <FileCheck className="w-4 h-4 text-teal-700" />
-            <div>
-              <div className="text-xs font-bold text-slate-800 uppercase">
-                <bdi dir="ltr">{standardCount}</bdi>{" "}
-                {t("results:approvals.stat_standard")}
-              </div>
-              <div className="text-[10px] text-slate-500 font-mono">
-                {t("results:approvals.in_batch")}
-              </div>
-            </div>
-          </div>
+        <div className={styles.headerActions}>
+          <Link to="/worklist" className={styles.outlinePill}>
+            <ArrowLeft
+              className="w-4 h-4 rtl:rotate-180"
+              aria-hidden="true"
+            />
+            <span>{t("results:approvals.go_to_worklist")}</span>
+          </Link>
         </div>
-      </div>
+      </header>
 
-      {/* Critical Banner */}
+      {/* 2. KPI row */}
+      <SampleKpiRow items={kpiItems} />
+
+      {/* 3. Critical alert banner */}
       {criticalCount > 0 && (
-        <div className="bg-red-50/70 border border-red-200 rounded-xl p-4 flex items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-red-900">
-                <bdi dir="ltr">{criticalCount}</bdi>{" "}
-                {t("results:approvals.critical_banner")}
-              </p>
-              <p className="text-xs text-red-700 mt-0.5">
-                <Trans
-                  i18nKey="results:approvals.critical_protocol"
-                  components={BDI}
-                />
-              </p>
-            </div>
+        <div className={styles.criticalBanner} data-testid="critical-banner">
+          <div className={styles.criticalBannerIcon}>
+            <AlertTriangle className="w-5 h-5" aria-hidden="true" />
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-red-700 uppercase tracking-wider bg-white px-2.5 py-1 rounded border border-red-200">
+          <div className={styles.criticalBannerBody}>
+            <p className={styles.criticalBannerTitle}>
+              <bdi dir="ltr">{criticalCount}</bdi>{" "}
+              {t("results:approvals.critical_banner")}
+            </p>
+            <p className={styles.criticalBannerNote}>
+              <Trans
+                i18nKey="results:approvals.critical_protocol"
+                components={BDI}
+              />
+            </p>
+          </div>
+          <span className={styles.escalatedBadge}>
             {t("results:approvals.priority_escalated")}
           </span>
         </div>
       )}
 
-      {/* Action Feedback Banners */}
+      {/* 4. Action feedback banners */}
       {actionSuccess && (
         <div
           role="status"
-          className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs flex items-center gap-2"
+          className={[styles.banner, styles.successBanner].join(" ")}
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span className="font-semibold">
+          <CheckCircle2 className={styles.bannerIcon} aria-hidden="true" />
+          <span className={styles.bannerText}>
             <Trans
               i18nKey="results:approvals.reject_success"
               values={{
@@ -242,232 +448,372 @@ export function ApprovalsQueueScreen(): JSX.Element {
       {errorMessage && (
         <div
           role="alert"
-          className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-900 text-xs flex items-center justify-between gap-2"
+          className={[styles.banner, styles.errorBanner].join(" ")}
         >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-            <span className="font-semibold">{errorMessage}</span>
+          <div className={styles.bannerMain}>
+            <AlertCircle className={styles.bannerIcon} aria-hidden="true" />
+            <span className={styles.bannerText}>{errorMessage}</span>
           </div>
           <button
             type="button"
-            onClick={loadData}
-            className="px-2.5 py-1 bg-red-100 text-red-900 rounded font-semibold text-xs hover:bg-red-200"
+            onClick={handleRefresh}
+            className={styles.retryButton}
           >
             {t("results:retry")}
           </button>
         </div>
       )}
 
-      {/* Main Approvals Table Card */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-        {/* Card Header Strip */}
-        <div className="px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-900 text-sm">
-              {t("results:approvals.signoff_title")}
+      {/* 5. Queue tabs */}
+      <SampleQueueTabs
+        tabs={tabs}
+        activeTab={priorityFilter}
+        onSelectTab={handleTabSelect}
+      />
+
+      {/* 6. Filter card */}
+      <div className={styles.filterCard}>
+        <div className={styles.filterGroup}>
+          <div className={styles.searchBox}>
+            <Search className={styles.searchIcon} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              id={searchId}
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder={t("results:approvals.search_placeholder")}
+              aria-label={t("results:approvals.search_placeholder")}
+              className={styles.searchInput}
+              autoComplete="off"
+            />
+            <span className={styles.shortcutHint} aria-hidden="true">
+              /
             </span>
-            <span className="bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-mono font-semibold">
-              <bdi dir="ltr">{queue.length}</bdi>{" "}
+          </div>
+
+          <select
+            id={priorityFilterId}
+            aria-label={t("results:approvals.priority_filter_aria")}
+            value={priorityFilter}
+            onChange={(event) =>
+              setPriorityFilter(event.target.value as PriorityFilter)
+            }
+            className={styles.selectDropdown}
+          >
+            <option value="all">
+              {t("results:approvals.all_priorities")}
+            </option>
+            <option value="critical">
+              {t("results:approvals.priority_critical")}
+            </option>
+            <option value="standard">
+              {t("results:approvals.priority_standard")}
+            </option>
+          </select>
+
+          <select
+            id={specimenFilterId}
+            aria-label={t("results:approvals.specimen_filter_aria")}
+            value={specimenFilter}
+            onChange={(event) => setSpecimenFilter(event.target.value)}
+            className={styles.selectDropdown}
+          >
+            <option value="all">
+              {t("results:approvals.all_specimen_types")}
+            </option>
+            {specimenOptions.map((specimen) => (
+              <option key={specimen} value={specimen}>
+                {specimen}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRefresh}
+          className={styles.outlinePill}
+          title={t("results:approvals.refresh_title")}
+          aria-label={t("results:approvals.refresh_title")}
+        >
+          <RefreshCw
+            className={[
+              styles.refreshIcon,
+              loading ? styles.spinning : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            aria-hidden="true"
+          />
+          <span>{t("common:actions.refresh")}</span>
+        </button>
+      </div>
+
+      {/* 7. Main approvals table card */}
+      <div className={styles.tableCard}>
+        <div className={styles.tableHeader}>
+          <div className={styles.tableHeaderLeft}>
+            <FileCheck
+              className={styles.tableHeaderIcon}
+              aria-hidden="true"
+            />
+            <h2 className={styles.tableHeaderTitle}>
+              {t("results:approvals.signoff_title")}
+            </h2>
+            <span className={styles.countBadge}>
+              <bdi dir="ltr">{filteredQueue.length}</bdi>{" "}
               {t("results:approvals.items_pending")}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadData}
-              className="px-3 py-1 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
-              <span>{t("common:actions.refresh")}</span>
-            </button>
-          </div>
         </div>
 
-        {/* Table Body */}
         {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center text-slate-500">
-            <RefreshCw className="w-6 h-6 animate-spin text-teal-600 mb-2" />
-            <span className="text-xs font-medium">
+          <div className={styles.loadingPanel}>
+            <RefreshCw className={styles.loadingSpinner} aria-hidden="true" />
+            <span className={styles.loadingText}>
               {t("results:approvals.loading")}
             </span>
           </div>
-        ) : queue.length === 0 ? (
-          <div className="py-20 text-center text-slate-500 text-sm">
-            <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500 mb-2" />
-            <p className="font-semibold text-slate-800">
-              {t("results:approvals.empty_title")}
-            </p>
-            <p className="text-xs text-slate-400 mt-1">
-              {t("results:approvals.empty_body")}
+        ) : filteredQueue.length === 0 ? (
+          <div className={styles.emptyCard}>
+            <div className={styles.emptyIconCircle}>
+              {hasActiveFilters ? (
+                <Search className="w-6 h-6" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+              )}
+            </div>
+            <h2 className={styles.emptyTitle}>
+              {hasActiveFilters
+                ? t("results:approvals.empty_search_title")
+                : t("results:approvals.empty_title")}
+            </h2>
+            <p className={styles.emptySubtitle}>
+              {hasActiveFilters
+                ? t("results:approvals.empty_search_body")
+                : t("results:approvals.empty_body")}
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-start border-collapse">
-              <thead>
-                <tr className="bg-slate-50/50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-100">
-                  <th className="py-3 px-6" scope="col">
+          <div className={styles.tableContainer}>
+            <table className={styles.table}>
+              <thead className={styles.tableHead}>
+                <tr>
+                  <th className={styles.th} scope="col">
                     {t("results:columns.priority")}
                   </th>
-                  <th className="py-3 px-4" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.patient")}
                   </th>
-                  <th className="py-3 px-4" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.test")}
                   </th>
-                  <th className="py-3 px-4" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.value_flag")}
                   </th>
-                  <th className="py-3 px-4" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.entered_by")}
                   </th>
-                  <th className="py-3 px-4" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.waiting")}
                   </th>
-                  <th className="py-3 px-6 text-end" scope="col">
+                  <th className={styles.thRight} scope="col">
                     {t("results:columns.action")}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm text-slate-900">
-                {queue.map((item) => (
-                  <tr
-                    key={item.result_id}
-                    className="hover:bg-slate-50/70 transition-colors"
-                  >
-                    <td className="py-4 px-6 whitespace-nowrap">
-                      {item.is_critical ? (
-                        <span className="bg-red-100 text-red-800 font-bold text-[11px] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1.5 shadow-xs">
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
-                          {t("results:critical_badge")}
-                        </span>
-                      ) : (
-                        <span className="bg-slate-100 text-slate-600 font-semibold text-[11px] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                          {t("results:approvals.status_entered")}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="font-semibold text-slate-900">
-                        <bdi dir="ltr">{item.patient_name}</bdi>
-                      </div>
-                      <div className="text-xs font-mono text-slate-400">
-                        <bdi dir="ltr">{item.patient_mrn}</bdi>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="font-medium text-slate-900">
-                        <bdi dir="ltr">{item.test_name}</bdi>
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {item.specimen_type ? (
-                          <bdi dir="ltr">{item.specimen_type}</bdi>
-                        ) : (
-                          t("results:approvals.specimen_fallback")
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="flex flex-col gap-1">
-                        <div
-                          className={`inline-flex items-center gap-1 font-mono text-xs font-bold px-2 py-0.5 rounded w-fit ${
-                            item.is_critical
-                              ? "bg-red-50 text-red-700 border border-red-200"
-                              : "bg-slate-100 text-slate-800"
-                          }`}
-                        >
-                          <span>
-                            <bdi dir="ltr">
-                              {item.value} {item.unit}
-                            </bdi>
+              <tbody>
+                {filteredQueue.map((item) => {
+                  const tone = flagTone(item.flag);
+                  const labelKey = flagLabelKey(item.flag);
+                  const isBreach = waitingMinutes(item.waiting_time) > 120;
+
+                  return (
+                    <tr
+                      key={item.result_id}
+                      className={[
+                        styles.tableRow,
+                        item.is_critical ? styles.rowCritical : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      data-testid={`approval-row-${item.result_id}`}
+                      data-critical={item.is_critical ? "true" : "false"}
+                    >
+                      <td className={styles.td}>
+                        {item.is_critical ? (
+                          <span
+                            className={[
+                              styles.priorityPill,
+                              styles.priorityCritical,
+                            ].join(" ")}
+                          >
+                            <span
+                              className={styles.priorityDot}
+                              aria-hidden="true"
+                            />
+                            {t("results:critical_badge")}
                           </span>
-                          {item.flag === "critical_high" && (
-                            <span>{t("results:approvals.flag_high")}</span>
-                          )}
-                          {item.flag === "critical_low" && (
-                            <span>{t("results:approvals.flag_low")}</span>
+                        ) : (
+                          <span
+                            className={[
+                              styles.priorityPill,
+                              styles.priorityStandard,
+                            ].join(" ")}
+                          >
+                            <span
+                              className={styles.priorityDot}
+                              aria-hidden="true"
+                            />
+                            {t("results:approvals.priority_standard")}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className={styles.td}>
+                        <div className={styles.patientName}>
+                          <bdi dir="ltr">{item.patient_name}</bdi>
+                        </div>
+                        <div className={styles.patientMrn}>
+                          <bdi dir="ltr">{item.patient_mrn}</bdi>
+                        </div>
+                      </td>
+
+                      <td className={styles.td}>
+                        <div className={styles.testName}>
+                          <bdi dir="ltr">{item.test_name}</bdi>
+                        </div>
+                        <div className={styles.specimenType}>
+                          {item.specimen_type ? (
+                            <bdi dir="ltr">{item.specimen_type}</bdi>
+                          ) : (
+                            t("results:approvals.specimen_fallback")
                           )}
                         </div>
-                        {item.delta_alert && (
-                          <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded w-fit border border-amber-200">
-                            <bdi dir="ltr">{item.delta_alert}</bdi>
+                      </td>
+
+                      <td className={styles.td}>
+                        <div className={styles.valueCell}>
+                          <span
+                            className={[
+                              styles.valueBadge,
+                              item.is_critical ? styles.valueCritical : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                          >
+                            <bdi dir="ltr">
+                              {item.unit
+                                ? `${item.value} ${item.unit}`
+                                : item.value}
+                            </bdi>
                           </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-4 px-4 text-xs text-slate-600 whitespace-nowrap">
-                      <bdi dir="ltr">{item.entered_by_name}</bdi>
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <span
-                        className={`font-mono text-xs font-semibold flex items-center gap-1 ${
-                          item.is_critical ? "text-red-700" : "text-slate-600"
-                        }`}
-                      >
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>
+                          {tone && labelKey && (
+                            <span
+                              className={[
+                                styles.flagBadge,
+                                TONE_CLASS[tone],
+                              ].join(" ")}
+                            >
+                              {t(labelKey)}
+                            </span>
+                          )}
+                          {item.delta_alert && (
+                            <span className={styles.deltaAlert}>
+                              <bdi dir="ltr">{item.delta_alert}</bdi>
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className={styles.td}>
+                        <div className={styles.enteredBy}>
+                          <bdi dir="ltr">
+                            {item.entered_by_name || "—"}
+                          </bdi>
+                        </div>
+                        <div className={styles.enteredAt}>
+                          <bdi dir="ltr">{formatTime(item.entered_at)}</bdi>
+                        </div>
+                      </td>
+
+                      <td className={styles.td}>
+                        <span
+                          className={[
+                            styles.waitingPill,
+                            isBreach ? styles.waitingPillBreach : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                        >
+                          <Clock className="w-3 h-3" aria-hidden="true" />
                           <bdi dir="ltr">{item.waiting_time}</bdi>
                         </span>
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-end whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-2">
-                        <Link
-                          to={`/results/${item.result_id}`}
-                          aria-label={t(
-                            "results:approvals.review_approve_aria",
-                            {
-                              test: item.test_name,
-                              patient: item.patient_name,
-                            },
-                          )}
-                          className="px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-xs font-semibold transition-colors"
-                        >
-                          {t("results:approvals.review_approve")}
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRejectingItem(item);
-                            setRejectionNote("");
-                            setRejectError(null);
-                          }}
-                          disabled={processingAction}
-                          className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
-                        >
-                          {t("results:approvals.reject")}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+
+                      <td className={styles.tdRight}>
+                        <div className={styles.actionGroup}>
+                          <Link
+                            to={`/results/${item.result_id}`}
+                            aria-label={t(
+                              "results:approvals.review_approve_aria",
+                              {
+                                test: item.test_name,
+                                patient: item.patient_name,
+                              },
+                            )}
+                            className={styles.reviewLink}
+                          >
+                            {t("results:approvals.review_approve")}
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => openReject(item)}
+                            disabled={processingAction}
+                            className={styles.rejectButton}
+                          >
+                            {t("results:approvals.reject")}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
-      {/* Reject Modal */}
+      {/* 8. Reject modal */}
       {rejectingItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <AlertCircle className="w-5 h-5 text-red-600" />
-                <span>{t("results:approvals.reject_modal_title")}</span>
+        <div className={styles.modalBackdrop} role="presentation">
+          <div
+            className={styles.modalPanel}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reject-modal-title"
+          >
+            <div className={styles.modalHeader}>
+              <h2 id="reject-modal-title" className={styles.modalTitle}>
+                <AlertCircle
+                  className={styles.modalTitleIcon}
+                  aria-hidden="true"
+                />
+                {t("results:approvals.reject_modal_title")}
               </h2>
               <button
                 type="button"
-                onClick={() => setRejectingItem(null)}
+                onClick={closeRejectModal}
                 aria-label={t("results:approvals.close_modal_aria")}
-                className="text-slate-400 hover:text-slate-600"
+                className={styles.closeButton}
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-600">
+            <p className={styles.modalBody}>
               <Trans
                 i18nKey="results:approvals.reject_modal_body"
                 values={{
@@ -479,27 +825,43 @@ export function ApprovalsQueueScreen(): JSX.Element {
             </p>
 
             {rejectError && (
-              <div className="p-2.5 bg-red-50 text-red-800 text-xs rounded-lg border border-red-200">
+              <div id={rejectErrorId} role="alert" className={styles.modalError}>
                 {rejectError}
               </div>
             )}
 
-            <div>
+            <div className={styles.textareaWrap}>
               <textarea
                 value={rejectionNote}
-                onChange={(e) => setRejectionNote(e.target.value)}
+                onChange={(event) => {
+                  setRejectionNote(event.target.value);
+                  if (rejectError) setRejectError(null);
+                }}
                 placeholder={t("results:approvals.reject_placeholder")}
-                rows={3}
+                aria-label={t("results:approvals.reject_placeholder")}
+                aria-invalid={Boolean(rejectError)}
+                aria-describedby={rejectError ? rejectErrorId : undefined}
+                rows={4}
                 maxLength={2000}
-                className="w-full text-xs p-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                className={[
+                  styles.modalTextarea,
+                  rejectError ? styles.modalTextareaInvalid : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
               />
+              <span className={styles.charCount}>
+                <bdi dir="ltr">{rejectionNote.length}</bdi>
+                {" / "}
+                <bdi dir="ltr">2000</bdi>
+              </span>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className={styles.modalActions}>
               <button
                 type="button"
-                onClick={() => setRejectingItem(null)}
-                className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
+                onClick={closeRejectModal}
+                className={styles.outlinePill}
               >
                 {t("common:actions.cancel")}
               </button>
@@ -507,9 +869,17 @@ export function ApprovalsQueueScreen(): JSX.Element {
                 type="button"
                 onClick={handleConfirmReject}
                 disabled={processingAction}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                className={styles.dangerPill}
               >
-                {t("results:approvals.confirm_reject")}
+                {processingAction ? (
+                  <RefreshCw
+                    className="w-4 h-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <AlertCircle className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>{t("results:approvals.confirm_reject")}</span>
               </button>
             </div>
           </div>
@@ -518,3 +888,5 @@ export function ApprovalsQueueScreen(): JSX.Element {
     </div>
   );
 }
+
+export default ApprovalsQueueScreen;

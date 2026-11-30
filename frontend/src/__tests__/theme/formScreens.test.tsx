@@ -168,7 +168,6 @@ describe("Themed patient + invoice form and detail screens", () => {
     );
     expect(screen.getByTestId("invoice-total")).toHaveTextContent("PKR 0.00");
     expect(screen.queryByTestId("selected-items-list")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /add/i })).toBeInTheDocument();
   });
 
   it("invoice detail renders line items, totals and status words verbatim", async () => {
