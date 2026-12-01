@@ -1,14 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+import i18n, { applyDocumentLanguage } from "../../i18n";
 import { SettlementsScreen } from "../../features/partners/SettlementsScreen";
 import { partnersService } from "../../features/partners/partnersService";
 import { useAuthStore } from "../../features/auth/authStore";
-import type {
-  ReferralPartner,
-  Settlement,
-  SettlementExceptionsData,
-} from "../../features/partners/types";
 
 vi.mock("../../features/partners/partnersService", async () => {
   const actual = await vi.importActual(
@@ -17,170 +14,162 @@ vi.mock("../../features/partners/partnersService", async () => {
   return {
     ...actual,
     partnersService: {
-      getPartners: vi.fn(),
       getSettlements: vi.fn(),
-      getSettlementExceptions: vi.fn(),
+      getSettlement: vi.fn(),
+      getPartners: vi.fn(),
+      getSettlementsAnalytics: vi.fn(),
+      createManualDraft: vi.fn(),
+      approveSettlement: vi.fn(),
+      sendSettlement: vi.fn(),
     },
   };
 });
 
-const mockPartners: ReferralPartner[] = [
-  {
-    id: "p-uuid-1",
-    name: "Dr. Farhan Qureshi",
-    organisation: "Doctor",
-    phone: "+92 300 1234567",
-    email: "farhan@example.com",
-    is_active: true,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-  },
-];
-
-const mockSettlements: Settlement[] = [
-  {
-    id: "set-uuid-001-aaaa",
-    referral_partner_id: "p-uuid-1",
-    period: "2026-10",
-    status: "DRAFT",
-    total: "22140.00",
-    statement_pdf_key: null,
-    approved_by: null,
-    approved_at: null,
-    version: "2026-10-31T20:00:00Z",
-    created_at: "2026-10-31T20:00:00Z",
-    updated_at: "2026-10-31T20:00:00Z",
-  },
-  {
-    id: "set-uuid-002-bbbb",
-    referral_partner_id: "p-uuid-1",
-    period: "2026-09",
-    status: "PAID",
-    total: "18500.00",
-    statement_pdf_key: "reports/statements/set-2.pdf",
-    approved_by: "u-owner",
-    approved_at: "2026-10-02T10:00:00Z",
-    version: "2026-10-03T11:00:00Z",
-    created_at: "2026-09-30T20:00:00Z",
-    updated_at: "2026-10-03T11:00:00Z",
-  },
-];
-
-const mockExceptions: SettlementExceptionsData = {
-  drafts_awaiting_approval: 1,
-  drafts_older_than_7_days: 0,
-  failed_deliveries: 0,
+const ANALYTICS = {
+  metric: "loaded" as const,
+  months: 6,
+  series: [{ period: "2026-12", label: "Dec 2026", value: 5000 }],
+  previous_series: [{ period: "2026-06", label: "Jun 2026", value: 2500 }],
+  total: "5000.00",
+  previous_total: "2500.00",
+  delta_pct: 100,
+  best_month: { period: "2026-12", label: "Dec 2026", value: "5000.00" },
+  hardest_month: { period: "2026-11", label: "Nov 2026", value: "0.00" },
+  by_month: [
+    {
+      period: "2026-12",
+      label: "Dec 2026",
+      partners: 1,
+      batches: 1,
+      loaded: "5000.00",
+      pending: "5000.00",
+      approved: "0.00",
+      paid: "0.00",
+      outstanding: "5000.00",
+    },
+  ],
+  next_draft_at: "2027-01-01T01:00:00+05:00",
 };
 
-describe("SettlementsScreen (Screen 41)", () => {
+const SETTLEMENT = {
+  id: "s1",
+  referral_partner_id: "p1",
+  period: "2026-12",
+  status: "DRAFT" as const,
+  total: "5000.00",
+  statement_pdf_key: null,
+  approved_by: null,
+  approved_at: null,
+  version: "v1",
+  created_at: "2026-12-01T01:00:00Z",
+  updated_at: "2026-12-01T01:00:00Z",
+};
+
+describe("SettlementsScreen (locked Veyla Settlements design)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useAuthStore.setState({
-      user: {
-        id: "u-owner",
-        email: "owner@labflow.pk",
-        role: "owner",
-        name: "Lab Owner",
-        branch_ids: ["b-1"],
-      },
-      accessToken: "mock-token",
+    document.documentElement.removeAttribute("data-theme");
+    void i18n.changeLanguage("en");
+    applyDocumentLanguage("en");
+
+    useAuthStore.getState().setSession("token", {
+      id: "u1",
+      email: "owner@lab.pk",
+      name: "Owner",
+      role: "owner",
+      branch_ids: ["b1"],
     });
 
-    vi.mocked(partnersService.getPartners).mockResolvedValue(mockPartners);
-    vi.mocked(partnersService.getSettlementExceptions).mockResolvedValue(
-      mockExceptions,
+    vi.mocked(partnersService.getSettlementsAnalytics).mockResolvedValue(
+      ANALYTICS,
     );
     vi.mocked(partnersService.getSettlements).mockResolvedValue({
-      results: mockSettlements,
+      results: [SETTLEMENT],
       next_cursor: null,
     });
+    vi.mocked(partnersService.getPartners).mockResolvedValue([
+      {
+        id: "p1",
+        name: "Dr. Tariq",
+        organisation: "Shifa Clinic",
+        phone: "+92 300 1234567",
+        email: null,
+        is_active: true,
+        created_at: "2026-10-01T00:00:00Z",
+        updated_at: "2026-10-01T00:00:00Z",
+      },
+    ]);
+    vi.mocked(partnersService.getSettlement).mockResolvedValue(SETTLEMENT);
   });
 
-  const renderComponent = (initialRoute = "/settlements") =>
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-theme");
+    void i18n.changeLanguage("en");
+    applyDocumentLanguage("en");
+  });
+
+  it("renders 4 metrics, 6-month chart, month table, and opens drawer timeline (no Selected Filter KPI)", async () => {
     render(
-      <MemoryRouter initialEntries={[initialRoute]}>
-        <Routes>
-          <Route path="/settlements" element={<SettlementsScreen />} />
-        </Routes>
+      <MemoryRouter>
+        <SettlementsScreen />
       </MemoryRouter>,
     );
 
-  it("renders settlements header, exceptions banner, and settlements table", async () => {
-    renderComponent();
+    expect(await screen.findByText("Month by month")).toBeInTheDocument();
+    expect(screen.queryByText(/Selected Filter/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Filter by month")).toBeInTheDocument();
 
-    expect(
-      await screen.findByRole("heading", { name: "Settlements" }),
-    ).toBeInTheDocument();
-
-    // Exceptions banner
-    expect(
-      screen.getByText("Settlement Exceptions Detected"),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/awaiting approval/i)).toBeInTheDocument();
-
-    // Table rows
-    expect(
-      (await screen.findAllByText("Dr. Farhan Qureshi")).length,
-    ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("2026-10")).toBeInTheDocument();
-    expect(screen.getByText("PKR 22140.00")).toBeInTheDocument();
-    expect(screen.getAllByText("Draft").length).toBeGreaterThanOrEqual(1);
-
-    expect(screen.getByText("2026-09")).toBeInTheDocument();
-    expect(screen.getByText("PKR 18500.00")).toBeInTheDocument();
-    expect(screen.getAllByText("Paid").length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("switches status filter tab and calls API with status", async () => {
-    renderComponent();
-
-    await screen.findAllByText("Dr. Farhan Qureshi");
-
-    const draftTab = screen.getByRole("button", { name: /^Draft$/i });
-    fireEvent.click(draftTab);
-
+    // Switch metric
+    fireEvent.click(screen.getByRole("button", { name: "Paid" }));
     await waitFor(() => {
-      expect(partnersService.getSettlements).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: "DRAFT",
-        }),
+      expect(partnersService.getSettlementsAnalytics).toHaveBeenCalledWith(
+        expect.objectContaining({ metric: "paid" }),
       );
     });
+
+    // Open drawer on row click (last "Dr. Tariq" is the table cell, first is in <select>)
+    const matches = screen.getAllByText("Dr. Tariq");
+    fireEvent.click(matches[matches.length - 1]!);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Drafted");
+    expect(dialog).toHaveTextContent("Open full detail");
   });
 
-  it("renders honest empty state when no settlements match", async () => {
-    vi.mocked(partnersService.getSettlements).mockResolvedValue({
+  it("renders honest empty state with 3 steps and real Next draft date when 0 settlements", async () => {
+    vi.mocked(partnersService.getSettlements).mockResolvedValueOnce({
       results: [],
       next_cursor: null,
     });
 
-    renderComponent();
+    render(
+      <MemoryRouter>
+        <SettlementsScreen />
+      </MemoryRouter>,
+    );
 
+    expect(await screen.findByText("No settlements yet")).toBeInTheDocument();
+    expect(screen.getByText(/Next draft:/i)).toBeInTheDocument();
     expect(
-      await screen.findByText("No settlements found matching the criteria."),
+      screen.getByRole("link", { name: "View Partners" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "View Ledger" }),
     ).toBeInTheDocument();
   });
 
-  it("blocks unauthorized roles (e.g. receptionist) from viewing settlements", async () => {
-    useAuthStore.setState({
-      user: {
-        id: "u-rec",
-        email: "rec@labflow.pk",
-        role: "reception",
-        name: "Reception Staff",
-        branch_ids: ["b-1"],
-      },
-      accessToken: "mock-token",
-    });
+  it("renders cleanly in Urdu + dark mode", async () => {
+    document.documentElement.dataset.theme = "dark";
+    await i18n.changeLanguage("ur");
+    applyDocumentLanguage("ur");
 
-    renderComponent();
+    render(
+      <MemoryRouter>
+        <SettlementsScreen />
+      </MemoryRouter>,
+    );
 
-    expect(await screen.findByText("Access Restricted")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Only the Lab Owner and Manager can view monthly settlements.",
-      ),
+      await screen.findByRole("heading", { name: "تصفیے" }),
     ).toBeInTheDocument();
-    expect(partnersService.getSettlements).not.toHaveBeenCalled();
   });
 });

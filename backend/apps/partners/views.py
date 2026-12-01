@@ -36,6 +36,7 @@ from apps.partners.serializers import (
     PartnerUpdateSerializer,
     RuleCreateSerializer,
     RuleUpdateSerializer,
+    attach_partner_metrics,
     format_partner,
     format_rule,
 )
@@ -115,7 +116,8 @@ class PartnerCollectionView(APIView):
         denied = _require_owner(request)
         if denied is not None:
             return denied
-        partners = PartnerService.list_partners()
+        partners = list(PartnerService.list_partners())
+        attach_partner_metrics(partners)
         return Response(
             {"results": [format_partner(p) for p in partners]},
             status=status.HTTP_200_OK,
@@ -172,6 +174,7 @@ class PartnerDetailView(APIView):
             partner = PartnerService.get_partner(partner_id)
         except PartnerError as exc:
             return _service_error(exc)
+        attach_partner_metrics([partner])
         return Response(format_partner(partner), status=status.HTTP_200_OK)
 
     def patch(self, request: Request, partner_id: uuid.UUID) -> Response:

@@ -94,6 +94,7 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "invoice-reissue-pickup-code": {"POST": FRONT_DESK},
     "payment-create": {"POST": FRONT_DESK},
     "day-close": {"GET": FRONT_DESK, "POST": ADMIN},
+    "day-close-history": {"GET": FRONT_DESK},
     "day-close-reopen": {"POST": OWNER_ONLY},
     "day-close-approve": {"POST": ADMIN},
     # --- Samples -------------------------------------------------------------
@@ -162,6 +163,8 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "branch-reopen": {"POST": OWNER_ONLY},
     # --- Reports -------------------------------------------------------------
     "report-list": {"GET": ALL_STAFF},
+    "report-analytics": {"GET": ALL_STAFF},
+    "report-analytics-csv": {"GET": ALL_STAFF},
     "exceptions-list": {"GET": ALL_STAFF},
     "report-detail": {"GET": ALL_STAFF},
     "report-regenerate": {
@@ -172,6 +175,8 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "report-access-token-revoke": {"POST": ADMIN},
     # --- Settlements & partners ---------------------------------------------
     "settlement-list": {"GET": ADMIN},
+    "settlement-analytics": {"GET": ADMIN},
+    "settlement-draft": {"POST": OWNER_ONLY},
     "settlement-detail": {"GET": ADMIN},
     "settlement-approve": {"POST": OWNER_ONLY},
     "settlement-cancel": {"POST": OWNER_ONLY},

@@ -297,7 +297,33 @@
     "step_reopened": "Day reopened",
     "timeline_title": "Day close timeline",
     "toast_closed": "Day closed successfully.",
-    "toast_reopened": "Day reopened for correction."
+    "toast_reopened": "Day reopened for correction.",
+    "status_open": "Open",
+    "status_closed": "Closed",
+    "branch_label": "Branch",
+    "date_label": "Business date",
+    "step_invoices": "Invoices",
+    "step_payments": "Payments received",
+    "step_reconciliation": "Reconciliation",
+    "step_counted": "Count entered",
+    "totals_by_method": "Totals by payment method",
+    "recon_title": "Cash reconciliation",
+    "midnight_help": "The current business day cannot be closed before midnight PKT. Select a completed past day to close.",
+    "counted_cash_label": "Counted cash",
+    "matched": "Matched",
+    "difference_note": "Difference note",
+    "required_when_diff": "Required when there is a difference",
+    "difference_placeholder": "Explain why the counted cash differs",
+    "reopen_btn": "Reopen day",
+    "previous_closes": "Previous closes",
+    "col_closed_by": "Closed by",
+    "lock_note": "Closing locks this branch-day. Money after this close is recorded on the next open day.",
+    "close_day_btn": "Close Day",
+    "reason_already_closed": "This business day is already closed.",
+    "reason_midnight_pkt": "Today's business day can only be closed after midnight PKT.",
+    "reason_enter_cash": "Enter counted cash before closing the day.",
+    "reason_note_required": "Enter a difference note when counted cash does not match.",
+    "reason_approver_required": "Enter Manager or Owner approver credentials for a cash difference."
   },
   "invoice_success_modal": {
     "title": "Invoice Created Successfully",
@@ -337,5 +363,13 @@
     "view_invoice": "View Full Invoice",
     "done": "Done",
     "close_dialog": "Close dialog"
+  },
+  "methods": {
+    "cash": "Cash",
+    "card": "Credit / Debit Card",
+    "bank_transfer": "Bank Transfer",
+    "easypaisa": "Easypaisa",
+    "jazzcash": "JazzCash",
+    "other": "Other"
   }
 }

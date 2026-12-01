@@ -99,6 +99,8 @@ class InvoiceCollectionView(BranchScopedAPIView):
     scope_branch_source = "body:branch_id"
 
     def get(self, request: Request) -> Response:
+        from apps.billing.models import DayClose
+
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
             return Response(
@@ -1071,6 +1073,8 @@ class DayCloseView(APIView):
         }
 
     def get(self, request: Request) -> Response:
+        from apps.billing.models import DayClose
+
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
             return Response(
@@ -1389,3 +1393,65 @@ class InvoiceReissuePickupCodeView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class DayCloseHistoryView(APIView):
+    """GET /api/v1/day-close/history — recent DayClose rows for a branch."""
+
+    permission_classes = [permissions.IsAuthenticated, IsInBranchScope]
+    scope_branch_source = None
+
+    def get(self, request: Request) -> Response:
+        from apps.billing.models import DayClose
+
+        user = cast(StaffUser, request.user)
+        if user.role not in BILLING_READ_ROLES:
+            return Response(
+                _format_error("forbidden", "Only staff may read day close history."),
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        branch_raw = request.query_params.get("branch")
+        qs = DayClose.objects.scoped_to(user).select_related("closed_by")
+        if branch_raw:
+            try:
+                branch_id = uuid.UUID(str(branch_raw))
+            except (ValueError, TypeError, AttributeError):
+                return Response(
+                    _format_error(
+                        "validation_error",
+                        "A valid branch query parameter is required.",
+                    ),
+                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                )
+            qs = qs.filter(branch_id=branch_id)
+        try:
+            limit = max(1, min(int(request.query_params.get("limit", 7)), 30))
+        except (TypeError, ValueError):
+            limit = 7
+
+        rows = []
+        for dc in qs.order_by("-business_date", "-closed_at")[:limit]:
+            net_total = sum(
+                (
+                    Decimal(str(v.get("net", "0.00")))
+                    for v in (dc.method_totals or {}).values()
+                    if isinstance(v, dict)
+                ),
+                Decimal("0.00"),
+            )
+            rows.append(
+                {
+                    "id": str(dc.id),
+                    "branch_id": str(dc.branch_id),
+                    "business_date": dc.business_date.isoformat(),
+                    "net_total": f"{net_total:.2f}",
+                    "closed_by_name": (
+                        dc.closed_by.display_name
+                        if getattr(dc, "closed_by", None)
+                        else None
+                    ),
+                    "status": "reopened" if dc.superseded_at is not None else "closed",
+                    "closed_at": dc.closed_at.isoformat() if dc.closed_at else None,
+                }
+            )
+        return Response({"results": rows}, status=status.HTTP_200_OK)

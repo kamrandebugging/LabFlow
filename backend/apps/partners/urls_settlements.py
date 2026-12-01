@@ -3,9 +3,11 @@
 from django.urls import path
 
 from apps.partners.views_settlements import (
+    SettlementAnalyticsView,
     SettlementApproveView,
     SettlementCancelView,
     SettlementDetailView,
+    SettlementDraftView,
     SettlementListView,
     SettlementMarkPaidView,
     SettlementSendView,
@@ -21,6 +23,26 @@ urlpatterns = [
         "settlements/",
         SettlementListView.as_view(),
         name="settlement-list-slash",
+    ),
+    path(
+        "settlements/analytics",
+        SettlementAnalyticsView.as_view(),
+        name="settlement-analytics",
+    ),
+    path(
+        "settlements/analytics/",
+        SettlementAnalyticsView.as_view(),
+        name="settlement-analytics-slash",
+    ),
+    path(
+        "settlements/draft",
+        SettlementDraftView.as_view(),
+        name="settlement-draft",
+    ),
+    path(
+        "settlements/draft/",
+        SettlementDraftView.as_view(),
+        name="settlement-draft-slash",
     ),
     path(
         "settlements/<uuid:id>",

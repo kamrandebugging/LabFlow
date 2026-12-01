@@ -7,6 +7,7 @@ from apps.billing.views import (
     CreditNoteCreateView,
     CreditNoteVoidView,
     DayCloseApproveView,
+    DayCloseHistoryView,
     DayCloseReopenView,
     DayCloseView,
     InvoiceCancelView,
@@ -129,6 +130,16 @@ urlpatterns = [
     ),
     path("day-close", DayCloseView.as_view(), name="day-close"),
     path("day-close/", DayCloseView.as_view(), name="day-close-slash"),
+    path(
+        "day-close/history",
+        DayCloseHistoryView.as_view(),
+        name="day-close-history",
+    ),
+    path(
+        "day-close/history/",
+        DayCloseHistoryView.as_view(),
+        name="day-close-history-slash",
+    ),
     path("day-close/reopen", DayCloseReopenView.as_view(), name="day-close-reopen"),
     path(
         "day-close/reopen/",

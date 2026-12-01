@@ -34,6 +34,8 @@ vi.mock("../../features/reports/reportsService", () => ({
     revokeAccessToken: vi.fn(),
     getExceptions: vi.fn(),
     checkPublicReportAccess: vi.fn(),
+    getAnalytics: vi.fn(),
+    analyticsCsvUrl: vi.fn().mockReturnValue("/api/v1/reports/analytics.csv"),
   },
 }));
 
@@ -89,7 +91,7 @@ describe("Screen 26: Reports List (/reports)", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/reports"]}>
+      <MemoryRouter initialEntries={["/reports?view=list"]}>
         <ReportsListScreen />
       </MemoryRouter>,
     );
@@ -112,7 +114,7 @@ describe("Screen 26: Reports List (/reports)", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/reports"]}>
+      <MemoryRouter initialEntries={["/reports?view=list"]}>
         <ReportsListScreen />
       </MemoryRouter>,
     );
@@ -205,7 +207,7 @@ describe("Screen 26: Reports List (/reports)", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/reports"]}>
+      <MemoryRouter initialEntries={["/reports?view=list"]}>
         <ReportsListScreen />
       </MemoryRouter>,
     );

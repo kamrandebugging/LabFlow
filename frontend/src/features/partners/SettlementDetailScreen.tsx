@@ -1,10 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -25,10 +19,7 @@ import { ResultsToastHost } from "../results/ResultsToastHost";
 import { pushSuccessToast } from "../results/resultsNotifications";
 import {
   ControlsConfirmModal,
-  ControlsHeaderBand,
-  ControlsKpiStrip,
   ControlsTimeline,
-  type KpiItem,
 } from "../controls/ControlsPrimitives";
 import { useModalContract } from "../controls/modalContract";
 import { PartnerApiError, partnersService } from "./partnersService";
@@ -187,36 +178,6 @@ export const SettlementDetailScreen: React.FC = () => {
     }
   };
 
-  const kpiItems: KpiItem[] = useMemo(() => {
-    if (!settlement) return [];
-    return [
-      {
-        key: "total",
-        label: t("settlements:kpi.total_amount"),
-        value: formatMoney(settlement.total, lang),
-        hint: t("settlements:kpi.total_hint"),
-      },
-      {
-        key: "items",
-        label: t("settlements:kpi.line_items"),
-        value: settlement.lines ? settlement.lines.length : 0,
-        hint: t("settlements:kpi.line_items_hint"),
-      },
-      {
-        key: "signoff",
-        label: t("settlements:kpi.sign_off"),
-        value: statusLabel(
-          "settlement",
-          settlement.status.toLowerCase(),
-          (key) => t(`common:${key}`),
-        ),
-        hint: settlement.approved_at
-          ? `${t("settlements:kpi.approved_on")} ${settlement.approved_at.slice(0, 10)}`
-          : t("settlements:kpi.awaiting_owner"),
-      },
-    ];
-  }, [lang, settlement, t]);
-
   if (!isAuthorized) {
     return (
       <div className={styles.accessScreen}>
@@ -238,8 +199,8 @@ export const SettlementDetailScreen: React.FC = () => {
     <div className={styles.page}>
       <ResultsToastHost />
 
-      <ControlsHeaderBand
-        backLink={
+      <header className={styles.partnerTopRow}>
+        <div>
           <Link to="/settlements" className={styles.backLink}>
             <ArrowLeft
               className="w-3.5 h-3.5 rtl:rotate-180"
@@ -247,35 +208,36 @@ export const SettlementDetailScreen: React.FC = () => {
             />
             <span>{t("common:nav.settlements")}</span>
           </Link>
-        }
-        title={
-          settlement
-            ? `${t("settlements:detail.heading")} — ${partner?.name || t("settlements:unknown_partner")} — ${settlement.period}`
-            : t("common:nav.settlements")
-        }
-        subtitle={partner ? partner.name : undefined}
-        summary={
-          settlement
-            ? statusLabel(
-                "settlement",
-                settlement.status.toLowerCase(),
-                (key) => t(`common:${key}`),
-              )
-            : undefined
-        }
-        actions={
-          settlement && (
-            <a
-              href={partnersService.getStatementPdfUrl(settlement.id)}
-              download
-              className={styles.neutralBtn}
-            >
-              <ArrowDownToLine className="w-4 h-4" aria-hidden="true" />
-              <span>{t("settlements:actions.download_statement")}</span>
-            </a>
-          )
-        }
-      />
+          <h1 className="m-0 text-2xl font-extrabold">
+            {settlement
+              ? `${t("settlements:detail.heading")} — ${partner?.name || t("settlements:unknown_partner")} — ${settlement.period}`
+              : t("common:nav.settlements")}
+          </h1>
+          {settlement && (
+            <p className="m-0 mt-1 text-sm">
+              <span>
+                {statusLabel(
+                  "settlement",
+                  settlement.status.toLowerCase(),
+                  (key) => t(`common:${key}`),
+                )}
+              </span>
+              {" · "}
+              <bdi dir="ltr">{formatMoney(settlement.total, lang)}</bdi>
+            </p>
+          )}
+        </div>
+        {settlement && (
+          <a
+            href={partnersService.getStatementPdfUrl(settlement.id)}
+            download
+            className={styles.neutralBtn}
+          >
+            <ArrowDownToLine className="w-4 h-4" aria-hidden="true" />
+            <span>{t("settlements:actions.download_statement")}</span>
+          </a>
+        )}
+      </header>
 
       {errorMsg && (
         <div role="alert" className={styles.errorCard}>
@@ -344,8 +306,6 @@ export const SettlementDetailScreen: React.FC = () => {
               pendingLabel={t("settlements:timeline.not_yet")}
             />
           </section>
-
-          <ControlsKpiStrip items={kpiItems} />
 
           {isOwner && settlement.status !== "CANCELLED" && (
             <section className={styles.card}>

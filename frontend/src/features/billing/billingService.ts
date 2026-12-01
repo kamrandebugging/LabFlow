@@ -6,6 +6,7 @@ import { apiRequest, ApiError } from "../../lib/apiClient";
 import { useAuthStore } from "../auth/authStore";
 import type {
   CreditNote,
+  DayCloseHistoryRow,
   DayCloseInput,
   DayCloseReopenInput,
   DayCloseResponse,
@@ -368,5 +369,18 @@ export const billingService = {
       }
       throw err;
     }
+  },
+
+  async getDayCloseHistory(
+    branchId?: string,
+    limit = 7,
+  ): Promise<DayCloseHistoryRow[]> {
+    const query: Record<string, string | number | undefined> = { limit };
+    if (branchId) query.branch = branchId;
+    const res = await apiRequest<{ results: DayCloseHistoryRow[] }>(
+      "/day-close/history",
+      { query },
+    );
+    return res.results ?? [];
   },
 };
