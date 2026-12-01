@@ -3,6 +3,22 @@
     "invoices": "بل",
     "dismiss_error_aria": "خرابی کی اطلاع بند کریں"
   },
+  "kpi": {
+    "daily_total": "آج کا کل:",
+    "daily_total_sub": "آج کی آمدنی",
+    "paid": "ادا شدہ",
+    "paid_sub": "مکمل تصفیہ",
+    "outstanding": "باقی",
+    "outstanding_sub": "غیر ادا یا جزوی",
+    "other": "واپس / منسوخ",
+    "other_sub": "reverse یا منسوخ شدہ"
+  },
+  "tabs": {
+    "all_invoices": "تمام بل",
+    "paid": "ادا شدہ",
+    "unpaid": "غیر ادا شدہ",
+    "partial": "جزوی"
+  },
   "list": {
     "title": "بل اور بلنگ",
     "subtitle": "مریضوں کی بلنگ، آمدنی کی رسیدیں اور وصولی کی تازہ حیثیت کا انتظام کریں",

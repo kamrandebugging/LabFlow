@@ -2,22 +2,22 @@
    One raised form card; pressed wells for every control; flat totals + empty panel. */
 
 .page {
-  min-height: 100vh;
-  padding: 32px;
+  min-height: 100%;
+  padding: 20px;
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
 .container {
   width: 100%;
-  max-width: 960px;
+  max-width: 720px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 .breadcrumb {
@@ -72,9 +72,9 @@
 .title {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: clamp(24px, 3vw, 32px);
+  font-size: clamp(20px, 2.5vw, 26px);
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.2;
   letter-spacing: 0.01em;
   color: var(--color-text);
 }
@@ -82,7 +82,7 @@
 .subtitle {
   margin: 4px 0 0;
   color: var(--color-text-muted);
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -90,13 +90,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  padding: 4px 10px;
   border-radius: 8px;
   border: 1px solid var(--color-border);
   background: var(--color-well);
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -157,23 +157,23 @@
 }
 
 .card {
-  padding: 32px;
-  border-radius: 18px;
+  padding: 20px;
+  border-radius: 16px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-raised);
+  box-shadow: var(--shadow-veyla-card);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 18px;
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .labelRow {
@@ -187,9 +187,9 @@
 .label {
   color: var(--color-text);
   font-family: var(--font-heading);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   line-height: 1.4;
   text-transform: uppercase;
 }
@@ -239,9 +239,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 12px;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-well);
 }
@@ -249,7 +249,7 @@
 .patientIdentity {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -257,33 +257,33 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: 1px solid var(--color-brand);
   background: var(--color-success-tint);
   color: var(--color-success);
   font-family: var(--font-heading);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   flex: 0 0 auto;
 }
 
 .patientName {
   color: var(--color-text);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
 }
 
 .patientMrn {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .patientMeta {
   color: var(--color-text-muted);
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -308,9 +308,9 @@
 
 .searchInput {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 120px 10px 40px;
-  padding-inline-start: 40px;
+  min-height: 40px;
+  padding: 8px 120px 8px 36px;
+  padding-inline-start: 36px;
   padding-inline-end: 120px;
   border-radius: 10px;
   border: 1px solid var(--color-border);
@@ -318,7 +318,7 @@
   box-shadow: var(--shadow-neu-inset);
   color: var(--color-text);
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -362,15 +362,15 @@
 
 .input {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
+  min-height: 40px;
+  padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-well);
   box-shadow: var(--shadow-neu-inset);
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -522,11 +522,11 @@
 }
 
 .emptyPanel {
-  padding: 24px 16px;
-  border-radius: 12px;
+  padding: 16px;
+  border-radius: 10px;
   border: 1px dashed var(--color-border);
   color: var(--color-text-muted);
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.5;
   text-align: center;
 }
@@ -534,16 +534,16 @@
 .itemsList {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .itemRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px;
-  border-radius: 10px;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 8px;
   border: 1px solid var(--color-border);
   background: var(--color-well);
 }
@@ -555,20 +555,20 @@
 
 .itemName {
   color: var(--color-text);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .itemCode {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .itemPrice {
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -577,9 +577,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-muted);
@@ -624,15 +624,15 @@
 
 .select {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
+  min-height: 40px;
+  padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-well);
   box-shadow: var(--shadow-neu-inset);
   color: var(--color-text);
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.5;
   text-overflow: ellipsis;
 }
@@ -703,9 +703,9 @@
 .totals {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 14px;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
   border: 1px solid var(--color-border);
   background: var(--color-well);
 }
@@ -716,13 +716,13 @@
   justify-content: space-between;
   gap: 12px;
   color: var(--color-text-muted);
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .totalValue {
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -731,20 +731,20 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid var(--color-border);
 }
 
 .grandLabel {
   color: var(--color-text);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
 }
 
 .grandValue {
   color: var(--color-text);
   font-family: var(--font-mono);
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
 }
 
@@ -753,22 +753,22 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
 }
 
 .primaryButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 22px;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 18px;
   border-radius: 10px;
   border: 1px solid var(--color-brand-fill);
   background: var(--color-brand-fill);
   color: var(--color-on-brand-fill);
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -787,14 +787,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 18px;
+  min-height: 40px;
+  padding: 0 14px;
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -849,16 +849,16 @@
   }
   .footer > button {
     width: 100%;
-    min-height: 48px;
+    min-height: 44px;
   }
 }
 
 @media (max-width: 760px) {
   .page {
-    padding: 18px 14px;
+    padding: 14px 12px;
   }
   .card {
-    padding: 20px 16px;
+    padding: 16px 14px;
   }
 }
 

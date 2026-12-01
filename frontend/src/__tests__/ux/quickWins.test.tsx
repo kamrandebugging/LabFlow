@@ -186,7 +186,6 @@ describe("Item 1 — invoice footer aligns to the inline-end, Cancel first", () 
     fireEvent.click(
       screen.getByRole("option", { name: /Complete Blood Count/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
 
     const footerButtons = screen
       .getByRole("button", { name: /^Cancel$/i })
@@ -430,7 +429,6 @@ describe("Item 7 — Discount prefix and live Max helper", () => {
     fireEvent.click(
       screen.getByRole("option", { name: /Complete Blood Count/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
 
     const prefix = container.querySelector('[aria-hidden="true"]');
     const discountGroup = screen.getByLabelText(/Discount Amount/i)

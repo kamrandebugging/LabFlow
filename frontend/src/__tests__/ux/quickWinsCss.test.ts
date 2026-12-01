@@ -79,7 +79,7 @@ describe("Item 1 — footer alignment and mobile stacking", () => {
     );
     expect(mobile).toContain(".footer {");
     expect(mobile).toContain("flex-direction: column-reverse");
-    expect(mobile).toContain("min-height: 48px");
+    expect(mobile).toContain("min-height: 44px");
   });
 });
 

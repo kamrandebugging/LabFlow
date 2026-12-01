@@ -3,6 +3,22 @@
     "invoices": "Invoices",
     "dismiss_error_aria": "Dismiss error"
   },
+  "kpi": {
+    "daily_total": "Daily Total:",
+    "daily_total_sub": "Revenue today",
+    "paid": "Paid",
+    "paid_sub": "Fully settled",
+    "outstanding": "Outstanding",
+    "outstanding_sub": "Unpaid or partial",
+    "other": "Refunded / Cancelled",
+    "other_sub": "Reversed or voided"
+  },
+  "tabs": {
+    "all_invoices": "All invoices",
+    "paid": "Paid",
+    "unpaid": "Unpaid",
+    "partial": "Partial"
+  },
   "list": {
     "title": "Invoices & Billing",
     "subtitle": "Manage patient billing, revenue receipts, and live collection status",

@@ -120,7 +120,7 @@ function NewInvoiceDrawer({
   const navigate = useNavigate();
   return (
     <div className="fixed inset-0 z-[60] flex justify-end bg-black/40">
-      <div className="h-full w-full max-w-[760px] overflow-y-auto bg-[var(--color-surface)] shadow-[var(--shadow-veyla-dropdown)]">
+      <div className="h-full w-full max-w-[680px] overflow-y-auto bg-[var(--color-surface)] shadow-[var(--shadow-veyla-dropdown)]">
         <NewInvoiceScreen
           initialPatientId={initialPatientId}
           onCancel={onClose}

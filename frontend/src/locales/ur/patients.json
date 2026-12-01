@@ -16,6 +16,21 @@
   "validation": {
     "phone": "فون نمبر میں 10 سے 15 ہندسے ہونے چاہئیں۔"
   },
+  "kpi": {
+    "total_patients": "کل مریض",
+    "total_sub": "برانچ کے دائرہ کار میں",
+    "new_today": "آج نئے",
+    "new_today_sub": "آج رجسٹرڈ",
+    "with_visits": "وزٹ والے",
+    "with_visits_sub": "پچھلا وزٹ موجود",
+    "cross_branch": "کرس برانچ",
+    "cross_branch_sub": "ملٹی برانچ ریکارڈ"
+  },
+  "tabs": {
+    "all_patients": "تمام مریض",
+    "with_visits": "وزٹ والے",
+    "cross_branch": "کرس برانچ"
+  },
   "list": {
     "subtitle": "accession، بنیادی معلومات اور طبی ریکارڈ",
     "branch_sync_active": "برانچ سنک فعال",
@@ -33,6 +48,15 @@
     "empty_scope": "آپ کی برانچ کے دائرہ کار میں کوئی مریض ریکارڈ موجود نہیں",
     "cross_branch": "دوسری برانچ",
     "age_years": "{{age}} سال",
+    "all_branches": "تمام برانچز",
+    "branch_filter_aria": "برانچ کے لحاظ سے فلٹر",
+    "sort_aria": "ترتیب",
+    "newest_first": "سب سے نیا پہلے",
+    "oldest_first": "سب سے پرانا پہلے",
+    "showing": "{{total}} مریض دکھائے جا رہے ہیں",
+    "iso_compliant": "ISO 15189 ڈیموگرافکس والٹ",
+    "no_visits_title": "کسی مریض کا وزٹ نہیں",
+    "no_cross_branch_title": "کوئی کros برانچ مریض نہیں",
     "errors": {
       "load": "مریضوں کی فہرست لوڈ نہیں ہو سکی"
     }

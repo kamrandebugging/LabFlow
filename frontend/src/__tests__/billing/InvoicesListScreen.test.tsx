@@ -107,7 +107,7 @@ describe("Screen 13: Invoices List (13-invoices.html & Doc 03 §5.3)", () => {
     });
   });
 
-  it("filters invoices by status pill click", async () => {
+  it("filters invoices by status tab click", async () => {
     render(
       <MemoryRouter>
         <InvoicesListScreen />
@@ -118,8 +118,8 @@ describe("Screen 13: Invoices List (13-invoices.html & Doc 03 §5.3)", () => {
       expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
     });
 
-    const statusSelect = screen.getByLabelText(/Filter by status/i);
-    fireEvent.change(statusSelect, { target: { value: "unpaid" } });
+    const unpaidTab = screen.getByRole("tab", { name: /unpaid/i });
+    fireEvent.click(unpaidTab);
 
     await waitFor(() => {
       expect(billingService.listInvoices).toHaveBeenCalledWith(

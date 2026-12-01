@@ -1,19 +1,25 @@
 /**
  * Screen 21: Technician Worklist (/worklist).
- * Spec: Doc 03 §5.5 RS-1/RS-2/RS-3, 21-worklist.html.
- * Icons: lucide-react exclusively.
+ * Polished Samples-style UI: KPI row, status tabs, filter card, table card.
+ *
+ * The queue is fetched in full and every filter — status tab, branch, test and
+ * search — is applied client-side. KPI cards, tab counts and the Test dropdown
+ * therefore always describe the whole queue rather than the visible slice, and
+ * switching tabs is an instant re-render instead of a refetch.
  */
 
-import { useEffect, useState, useId } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import {
-  Clock,
   ArrowRight,
   RefreshCw,
   AlertCircle,
   Layers,
-  ChevronDown,
+  Search,
+  Activity,
+  Clock,
+  X,
 } from "lucide-react";
 import { resultsService } from "./resultsService";
 import type { WorklistItem } from "./types";
@@ -22,14 +28,30 @@ import type { Branch } from "../settings/types";
 import { sampleService } from "../samples/sampleService";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
+import styles from "./WorklistScreen.module.css";
 
-const BDI = { bdi: <bdi dir="ltr" /> };
+const STATUS_TABS = [
+  { id: "all", status: "all", labelKey: "tab_all" },
+  {
+    id: "awaiting_receipt",
+    status: "awaiting_receipt",
+    labelKey: "tab_awaiting_receipt",
+  },
+  {
+    id: "pending_entry",
+    status: "pending_entry",
+    labelKey: "tab_pending_entry",
+  },
+  { id: "in_process", status: "in_process", labelKey: "tab_in_process" },
+  { id: "rejected", status: "rejected", labelKey: "tab_rejected" },
+] as const;
 
 export function WorklistScreen(): JSX.Element {
   const { t } = useTranslation(["results", "common"]);
   const branchFilterId = useId();
-  const statusFilterId = useId();
   const testFilterId = useId();
+  const searchInputId = useId();
 
   const [items, setItems] = useState<WorklistItem[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -41,6 +63,9 @@ export function WorklistScreen(): JSX.Element {
   const [branchFilter, setBranchFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [testFilter, setTestFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   /** API errors map through the catalogue; anything else uses screen text. */
   const describeError = (err: unknown, fallbackKey: string): string =>
@@ -48,13 +73,16 @@ export function WorklistScreen(): JSX.Element {
       ? messageForError(err, (key) => t(key))
       : t(fallbackKey);
 
+  /**
+   * Fetch the entire worklist. No status filter is sent: the status tabs are a
+   * display filter, so the full dataset must always be in hand to keep KPI and
+   * tab counts honest.
+   */
   const loadData = async () => {
     try {
       setLoading(true);
       setErrorMessage(null);
-      const data = await resultsService.getWorklist({
-        statusFilter,
-      });
+      const data = await resultsService.getWorklist();
       setItems(data);
     } catch (err) {
       setErrorMessage(describeError(err, "results:worklist.load_error"));
@@ -63,10 +91,11 @@ export function WorklistScreen(): JSX.Element {
     }
   };
 
+  // Load once on mount. Tab switches, filters and search never refetch.
   useEffect(() => {
-    loadData();
+    void loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, []);
 
   const handleReceive = async (sampleId: string) => {
     try {
@@ -96,316 +125,469 @@ export function WorklistScreen(): JSX.Element {
     };
   }, []);
 
-  // Client-side filtering
-  const testOptions = Array.from(
-    new Set(items.flatMap((item) => item.tests).filter(Boolean)),
-  ).sort((a, b) => a.localeCompare(b));
+  // "/" focuses the worklist search field.
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === "/" &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        document.activeElement?.tagName !== "SELECT"
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
+  /**
+   * A sample belongs to a status tab. "Pending Entry" also covers the legacy
+   * `ready` status, mirroring the KPI count below so tab counts and tab rows
+   * can never disagree.
+   */
+  const matchesStatusTab = (item: WorklistItem, tab: string): boolean => {
+    if (tab === "all") return true;
+    if (tab === "pending_entry") {
+      return item.status === "pending_entry" || item.status === "ready";
+    }
+    return item.status === tab;
+  };
+
+  // Test options come from the full queue, never the displayed subset.
+  const testOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(items.flatMap((item) => item.tests).filter(Boolean)),
+      ).sort((a, b) => a.localeCompare(b)),
+    [items],
+  );
+
+  // Client-side filtering: status tab, branch, test, then free-text search.
   const filteredItems = items.filter((item) => {
+    if (!matchesStatusTab(item, statusFilter)) return false;
     if (branchFilter !== "all" && item.branch_id !== branchFilter) return false;
-    if (statusFilter !== "all" && item.status !== statusFilter) return false;
     if (testFilter !== "all") {
-      const match = item.tests.some((t) =>
-        t.toLowerCase().includes(testFilter.toLowerCase()),
+      const match = item.tests.some((testName) =>
+        testName.toLowerCase().includes(testFilter.toLowerCase()),
       );
       if (!match) return false;
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      const matchAccession = item.accession_id.toLowerCase().includes(q);
+      const matchName = item.patient_name.toLowerCase().includes(q);
+      const matchMrn = item.patient_mrn.toLowerCase().includes(q);
+      const matchTest = item.tests.some((testName) =>
+        testName.toLowerCase().includes(q),
+      );
+      if (!matchAccession && !matchName && !matchMrn && !matchTest)
+        return false;
     }
     return true;
   });
 
+  // KPI counts derived from the full list.
+  const totalCount = items.length;
+  const awaitingReceiptCount = items.filter(
+    (i) => i.status === "awaiting_receipt",
+  ).length;
+  const pendingEntryCount = items.filter(
+    (i) => i.status === "pending_entry" || i.status === "ready",
+  ).length;
+  const inProcessCount = items.filter((i) => i.status === "in_process").length;
+  const longWaitCount = items.filter((i) => {
+    const hours = parseInt(i.waiting_time, 10);
+    return i.waiting_time.includes("h") && hours >= 2;
+  }).length;
+
+  const kpiItems = useMemo(
+    () => [
+      {
+        id: "total",
+        label: t("results:worklist.kpi_total"),
+        value: totalCount,
+        subtitle: t("results:worklist.kpi_total_sub"),
+      },
+      {
+        id: "awaiting_receipt",
+        label: t("results:worklist.kpi_awaiting_receipt"),
+        value: awaitingReceiptCount,
+        subtitle: t("results:worklist.kpi_awaiting_receipt_sub"),
+      },
+      {
+        id: "pending_entry",
+        label: t("results:worklist.kpi_pending_entry"),
+        value: pendingEntryCount,
+        subtitle: t("results:worklist.kpi_pending_entry_sub"),
+      },
+      {
+        id: "long_wait",
+        label: t("results:worklist.kpi_long_wait"),
+        value: longWaitCount,
+        subtitle: t("results:worklist.kpi_long_wait_sub"),
+      },
+    ],
+    [totalCount, awaitingReceiptCount, pendingEntryCount, longWaitCount, t],
+  );
+
+  const tabs = STATUS_TABS.map((tab) => ({
+    id: tab.id,
+    label: t(`results:worklist.${tab.labelKey}`),
+    count:
+      tab.id === "all"
+        ? items.length
+        : tab.id === "awaiting_receipt"
+          ? awaitingReceiptCount
+          : tab.id === "pending_entry"
+            ? pendingEntryCount
+            : tab.id === "in_process"
+              ? inProcessCount
+              : items.filter((i) => i.status === "rejected").length,
+  }));
+
+  const activeTab =
+    STATUS_TABS.find((tab) => tab.status === statusFilter)?.id ?? "all";
+
+  /**
+   * Switching a status tab only changes a display filter: no refetch, no
+   * loading spinner, and the counts on the other tabs stay intact.
+   */
+  const handleTabSelect = (tabId: string) => {
+    const tab = STATUS_TABS.find((t) => t.id === tabId);
+    if (tab) setStatusFilter(tab.status);
+    setErrorMessage(null);
+  };
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    branchFilter !== "all" ||
+    testFilter !== "all";
+
+  /**
+   * Reset every display filter except the status tab, which is the user's
+   * chosen slice of the queue and must survive.
+   */
+  const clearFilters = () => {
+    setSearchQuery("");
+    setBranchFilter("all");
+    setTestFilter("all");
+  };
+
+  const handleRefresh = () => {
+    void loadData();
+  };
+
+  const statusPill = (status: WorklistItem["status"]) => {
+    let className = styles.statusBadge;
+    let label = "";
+    switch (status) {
+      case "awaiting_receipt":
+        className += ` ${styles.statusAwaitingReceipt}`;
+        label = t("results:worklist.badge_awaiting_receipt");
+        break;
+      case "pending_entry":
+      case "ready":
+        className += ` ${styles.statusPendingEntry}`;
+        label = t("results:worklist.badge_pending_entry");
+        break;
+      case "in_process":
+        className += ` ${styles.statusInProcess}`;
+        label = t("common:status.sample.in_process");
+        break;
+      case "rejected":
+        className += ` ${styles.statusRejected}`;
+        label = t("results:worklist.status_rejected");
+        break;
+      default:
+        label = status;
+    }
+    return (
+      <span className={className}>
+        <span className={styles.statusDot} />
+        <span>{label}</span>
+      </span>
+    );
+  };
+
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {t("results:worklist.title")}
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
+    <div className={styles.pageContainer}>
+      {/* 1. Header Area */}
+      <header className={styles.headerRow}>
+        <div className={styles.titleArea}>
+          <h1 className={styles.pageTitle}>{t("results:worklist.title")}</h1>
+          <p className={styles.pageSubtitle}>
             {t("results:worklist.subtitle")}
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs font-mono text-slate-600 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">
-          <span className="w-2 h-2 rounded-full bg-teal-600 animate-pulse" />
-          <span>{t("results:worklist.live_telemetry")}</span>
+        <div className={styles.headerActions}>
+          <span className={styles.telemetryBadge}>
+            <span className={styles.telemetryDot} />
+            <span>{t("results:worklist.live_telemetry")}</span>
+          </span>
         </div>
-      </div>
+      </header>
 
-      {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-4">
-        {/* Branch Filter */}
-        <div className="flex items-center gap-2 min-w-[200px] flex-1 sm:flex-initial">
-          <label
-            htmlFor={branchFilterId}
-            className="text-xs font-semibold text-slate-500 uppercase tracking-wider"
-          >
-            {t("results:worklist.filter_branch")}
-          </label>
-          <div className="relative w-full">
-            <select
-              id={branchFilterId}
-              aria-label={t("results:worklist.branch_filter_aria")}
-              value={branchFilter}
-              onChange={(e) => setBranchFilter(e.target.value)}
-              className="w-full appearance-none bg-slate-50 text-slate-900 text-sm rounded-lg px-3 py-2 pe-8 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-600 cursor-pointer"
-            >
-              <option value="all">{t("results:worklist.all_branches")}</option>
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2" />
-          </div>
-        </div>
+      {/* 2. KPI Row */}
+      <SampleKpiRow items={kpiItems} />
 
-        {/* Status Filter */}
-        <div className="flex items-center gap-2 min-w-[190px] flex-1 sm:flex-initial">
-          <label
-            htmlFor={statusFilterId}
-            className="text-xs font-semibold text-slate-500 uppercase tracking-wider"
-          >
-            {t("common:labels.status")}
-          </label>
-          <div className="relative w-full">
-            <select
-              id={statusFilterId}
-              aria-label={t("results:worklist.status_filter_aria")}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full appearance-none bg-slate-50 text-slate-900 text-sm rounded-lg px-3 py-2 pe-8 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-600 cursor-pointer"
-            >
-              <option value="all">{t("common:labels.all")}</option>
-              <option value="awaiting_receipt">
-                {t("results:worklist.status_awaiting_receipt")}
-              </option>
-              <option value="pending_entry">
-                {t("results:worklist.status_pending_entry")}
-              </option>
-              <option value="in_process">
-                {t("common:status.sample.in_process")}
-              </option>
-              <option value="rejected">
-                {t("results:worklist.status_rejected")}
-              </option>{" "}
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2" />
-          </div>
-        </div>
-
-        {/* Test Filter */}
-        <div className="flex items-center gap-2 min-w-[180px] flex-1 sm:flex-initial">
-          <label
-            htmlFor={testFilterId}
-            className="text-xs font-semibold text-slate-500 uppercase tracking-wider"
-          >
-            {t("results:worklist.filter_test")}
-          </label>
-          <div className="relative w-full">
-            <select
-              id={testFilterId}
-              aria-label={t("results:worklist.test_filter_aria")}
-              value={testFilter}
-              onChange={(e) => setTestFilter(e.target.value)}
-              className="w-full appearance-none bg-slate-50 text-slate-900 text-sm rounded-lg px-3 py-2 pe-8 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-600 cursor-pointer"
-            >
-              <option value="all">{t("results:worklist.all_tests")}</option>
-              {testOptions.map((testName) => (
-                <option key={testName} value={testName}>
-                  {testName}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2" />
-          </div>
-        </div>
-
-        {/* Ordering info */}
-        <div className="ms-auto flex items-center gap-1.5 text-xs text-slate-500 font-mono">
-          <Clock className="w-3.5 h-3.5 text-slate-400" />
-          <span>{t("results:worklist.ordering")}</span>
-        </div>
-      </div>
-
-      {/* Error state */}
+      {/* 3. Error Banner — same token banner as the Approvals Queue */}
       {errorMessage && (
         <div
           role="alert"
-          className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm flex items-start justify-between gap-3"
+          className={[styles.banner, styles.errorBanner].join(" ")}
         >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
-            <span className="font-medium">{errorMessage}</span>
+          <div className={styles.bannerMain}>
+            <AlertCircle className={styles.bannerIcon} aria-hidden="true" />
+            <span className={styles.bannerText}>{errorMessage}</span>
           </div>
           <button
             type="button"
-            onClick={loadData}
-            className="px-3 py-1 bg-red-100 hover:bg-red-200 text-red-800 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            onClick={handleRefresh}
+            className={styles.retryButton}
           >
             {t("results:retry")}
           </button>
         </div>
       )}
 
-      {/* Main Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+      {/* 4. Queue Tabs */}
+      <SampleQueueTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onSelectTab={handleTabSelect}
+      />
+
+      {/* 5. Filters and Search */}
+      <div className={styles.filterCard}>
+        <div className={styles.filterGroup}>
+          <div className={styles.searchBox}>
+            <Search className={styles.searchIcon} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              id={searchInputId}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("results:worklist.search_placeholder")}
+              aria-label={t("results:worklist.search_placeholder")}
+              className={styles.searchInput}
+              autoComplete="off"
+            />
+            <span className={styles.shortcutHint} aria-hidden="true">
+              /
+            </span>
+          </div>
+
+          <select
+            id={branchFilterId}
+            aria-label={t("results:worklist.branch_filter_aria")}
+            value={branchFilter}
+            onChange={(e) => setBranchFilter(e.target.value)}
+            className={styles.selectDropdown}
+          >
+            <option value="all">{t("results:worklist.all_branches")}</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            id={testFilterId}
+            aria-label={t("results:worklist.test_filter_aria")}
+            value={testFilter}
+            onChange={(e) => setTestFilter(e.target.value)}
+            className={styles.selectDropdown}
+          >
+            <option value="all">{t("results:worklist.all_tests")}</option>
+            {testOptions.map((testName) => (
+              <option key={testName} value={testName}>
+                {testName}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className={styles.outlinePill}
+            title={t("results:worklist.refresh_title")}
+            aria-label={t("results:worklist.refresh_title")}
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* 6. Main Table Card */}
+      <div className={styles.tableCard}>
         {loading ? (
-          <div className="py-16 flex flex-col items-center justify-center text-slate-500">
-            <RefreshCw className="w-6 h-6 animate-spin text-teal-600 mb-2" />
-            <span className="text-xs font-medium">
+          <div className={styles.loadingPanel}>
+            <RefreshCw className={styles.loadingSpinner} aria-hidden="true" />
+            <span className="text-sm font-medium">
               {t("results:worklist.loading")}
             </span>
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="py-16 text-center text-slate-500 text-sm">
-            <Layers className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-            <p className="font-semibold text-slate-700">
-              {t("results:worklist.empty_title")}
+          <div className={styles.emptyCard}>
+            <div className={styles.emptyIconCircle}>
+              {items.length === 0 ? (
+                <Layers className="w-6 h-6" aria-hidden="true" />
+              ) : (
+                <Search className="w-6 h-6" aria-hidden="true" />
+              )}
+            </div>
+            <h2 className={styles.emptyTitle}>
+              {items.length === 0
+                ? t("results:worklist.empty_title")
+                : searchQuery.trim()
+                  ? t("results:worklist.empty_search_title")
+                  : t("results:worklist.empty_filtered_title")}
+            </h2>
+            <p className={styles.emptySubtitle}>
+              {items.length === 0
+                ? t("results:worklist.empty_body")
+                : searchQuery.trim()
+                  ? t("results:worklist.empty_search_body")
+                  : t("results:worklist.empty_filtered_body")}
             </p>
-            <p className="text-xs text-slate-400 mt-1">
-              {t("results:worklist.empty_body")}
-            </p>
+            {items.length > 0 && hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className={styles.outlinePill}
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t("results:worklist.clear_filters")}</span>
+              </button>
+            )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-start border-collapse">
-              <thead>
-                <tr className="bg-slate-50 text-slate-500 text-xs font-semibold uppercase tracking-wider border-b border-slate-200">
-                  <th className="py-3.5 px-6" scope="col">
+          <div className={styles.tableContainer}>
+            <table className={styles.table}>
+              <thead className={styles.tableHead}>
+                <tr>
+                  <th className={styles.th} scope="col">
                     {t("results:columns.accession")}
                   </th>
-                  <th className="py-3.5 px-6" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.patient")}
                   </th>
-                  <th className="py-3.5 px-6" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.test")}
                   </th>
-                  <th className="py-3.5 px-6" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.collected")}
                   </th>
-                  <th className="py-3.5 px-6" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("results:columns.waiting")}
                   </th>
-                  <th className="py-3.5 px-6" scope="col">
+                  <th className={styles.th} scope="col">
                     {t("common:labels.status")}
                   </th>
-                  <th className="py-3.5 px-6 text-end" scope="col">
+                  <th className={styles.thRight} scope="col">
                     {t("results:columns.action")}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm text-slate-900">
+              <tbody>
                 {filteredItems.map((item) => {
                   const isLongWaiting =
                     item.waiting_time.includes("h") &&
                     parseInt(item.waiting_time, 10) >= 2;
 
                   return (
-                    <tr
-                      key={item.sample_id}
-                      className={`hover:bg-slate-50/80 transition-colors ${
-                        item.status === "rejected" ? "bg-red-50/20" : ""
-                      }`}
-                    >
-                      <td className="py-4 px-6 font-mono font-semibold text-slate-900">
-                        <bdi dir="ltr">{item.accession_id}</bdi>
+                    <tr key={item.sample_id} className={styles.tableRow}>
+                      <td className={styles.td}>
+                        <bdi dir="ltr" className={styles.accessionLink}>
+                          {item.accession_id}
+                        </bdi>
                       </td>
-                      <td className="py-4 px-6">
-                        <div className="font-medium text-slate-900">
+                      <td className={styles.td}>
+                        <div className={styles.patientName}>
                           <bdi dir="ltr">{item.patient_name}</bdi>
                         </div>
-                        <div className="text-xs font-mono text-slate-400">
+                        <div className={styles.patientMrn}>
                           <bdi dir="ltr">{item.patient_mrn}</bdi>
                         </div>
                       </td>
-                      <td className="py-4 px-6 text-slate-600">
+                      <td className={styles.td}>
                         {item.tests.length > 0 ? (
-                          <bdi dir="ltr">{item.tests.join(", ")}</bdi>
+                          item.tests.map((testName, idx) => (
+                            <span key={idx} className={styles.testChip}>
+                              <bdi dir="ltr">{testName}</bdi>
+                            </span>
+                          ))
                         ) : (
-                          "—"
+                          <span className={styles.testChip}>—</span>
                         )}
                       </td>
-                      <td className="py-4 px-6 font-mono text-xs text-slate-500">
-                        {item.collected_at ? (
-                          <bdi dir="ltr">
-                            {new Date(item.collected_at).toLocaleTimeString(
-                              [],
-                              {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                                hour12: false,
-                              },
-                            )}
-                          </bdi>
-                        ) : (
-                          "—"
-                        )}
+                      <td className={styles.td}>
+                        <span className="font-mono text-xs text-slate-500">
+                          {item.collected_at ? (
+                            <bdi dir="ltr">
+                              {new Date(item.collected_at).toLocaleTimeString(
+                                [],
+                                {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  hour12: false,
+                                },
+                              )}
+                            </bdi>
+                          ) : (
+                            "—"
+                          )}
+                        </span>
                       </td>
-                      <td className="py-4 px-6">
+                      <td className={styles.td}>
                         <span
-                          className={`font-mono text-xs font-semibold px-2 py-0.5 rounded ${
-                            isLongWaiting
-                              ? "text-orange-700 bg-orange-50"
-                              : "text-slate-600 bg-slate-100"
-                          }`}
+                          className={[
+                            styles.waitingPill,
+                            isLongWaiting ? styles.waitingPillLong : "",
+                          ].join(" ")}
                         >
+                          <Clock className="w-3 h-3" aria-hidden="true" />
                           <bdi dir="ltr">{item.waiting_time}</bdi>
                         </span>
                       </td>
-                      <td className="py-4 px-6">
-                        {item.status === "awaiting_receipt" && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-                            {t("results:worklist.badge_awaiting_receipt")}
-                          </span>
-                        )}
-                        {(item.status === "pending_entry" ||
-                          item.status === "ready") && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
-                            {t("results:worklist.badge_pending_entry")}
-                          </span>
-                        )}
-                        {item.status === "in_process" && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-50 text-orange-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-orange-600" />
-                            {t("common:status.sample.in_process")}
-                          </span>
-                        )}
-                        {item.status === "rejected" && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-red-600" />
-                            {t("results:worklist.status_rejected")}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-4 px-6 text-end">
+                      <td className={styles.td}>{statusPill(item.status)}</td>
+                      <td className={styles.tdRight}>
                         {item.status === "rejected" ? (
-                          <span className="text-slate-300 font-mono text-xs select-none pe-3">
-                            —
-                          </span>
+                          <span className={styles.noAction}>—</span>
                         ) : item.status === "awaiting_receipt" ? (
                           <button
                             type="button"
                             onClick={() => handleReceive(item.sample_id)}
                             disabled={receivingId === item.sample_id}
-                            className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center gap-1"
+                            className={styles.receiveButton}
                           >
+                            <Activity
+                              className="w-3.5 h-3.5"
+                              aria-hidden="true"
+                            />
                             <span>
                               {receivingId === item.sample_id
                                 ? t("results:worklist.receiving")
                                 : t("results:worklist.receive_sample")}
                             </span>
-                            <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
                           </button>
                         ) : (
                           <Link
                             to={`/results/entry/${item.sample_id}`}
-                            className="text-teal-700 font-semibold hover:text-teal-900 inline-flex items-center gap-1 transition-colors text-xs"
+                            className={styles.actionLink}
                           >
                             <span>{t("results:worklist.enter_results")}</span>
-                            <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                            <ArrowRight
+                              className="w-3.5 h-3.5 rtl:rotate-180"
+                              aria-hidden="true"
+                            />
                           </Link>
                         )}
                       </td>
@@ -418,19 +600,22 @@ export function WorklistScreen(): JSX.Element {
         )}
 
         {/* Footer info */}
-        <div className="px-6 py-3 bg-slate-50/60 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-          <span>
-            <Trans
-              i18nKey="results:worklist.showing"
-              values={{ shown: filteredItems.length, total: items.length }}
-              components={BDI}
-            />
-          </span>
-          <span className="font-mono">
-            {t("results:worklist.queue_version")}
-          </span>
-        </div>
+        {!loading ? (
+          <footer className={styles.tableFooter}>
+            <span>
+              {t("results:worklist.showing", {
+                shown: filteredItems.length,
+                total: items.length,
+              })}
+            </span>
+            <span className="font-mono text-xs">
+              {t("results:worklist.queue_version")}
+            </span>
+          </footer>
+        ) : null}
       </div>
     </div>
   );
 }
+
+export default WorklistScreen;
