@@ -7,9 +7,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { useAuthStore } from "../../features/auth/authStore";
 import { resultsService } from "../../features/results/resultsService";
+import type { WorklistItem } from "../../features/results/types";
 import { sampleService } from "../../features/samples/sampleService";
+import { settingsService } from "../../features/settings/settingsService";
+import type { Branch } from "../../features/settings/types";
 import {
   WorklistScreen,
   ResultEntryScreen,
@@ -39,7 +44,118 @@ vi.mock("../../features/samples/sampleService", () => ({
   },
 }));
 
+// Only WorklistScreen reads branches; a stable empty default keeps every other
+// screen in this file unaffected.
+vi.mock("../../features/settings/settingsService", () => ({
+  settingsService: {
+    getBranches: vi.fn().mockResolvedValue([]),
+  },
+}));
+
+const read = (relative: string): string =>
+  readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
+
+/** Body of the first CSS block whose selector starts at `selector`. */
+function cssBlock(css: string, selector: string): string {
+  const start = css.indexOf(selector);
+  if (start === -1) return "";
+  const open = css.indexOf("{", start);
+  const close = css.indexOf("}", open);
+  return css.slice(open + 1, close);
+}
+
+const worklistCss = read("../../features/results/WorklistScreen.module.css");
+const worklistSource = read("../../features/results/WorklistScreen.tsx");
+
 describe("Screen 21: Technician Worklist (/worklist)", () => {
+  const hoursAgo = (hours: number): string =>
+    new Date(Date.now() - hours * 3600000).toISOString();
+
+  /** One sample per worklist status, plus a second pending-entry row. */
+  const mixedWorklist: WorklistItem[] = [
+    {
+      sample_id: "smp-101",
+      accession_id: "ACC-101",
+      patient_id: "pat-101",
+      patient_name: "Ali Hasan",
+      patient_mrn: "MRN-101",
+      branch_id: "br-01",
+      tests: ["Complete Blood Count (CBC)"],
+      collected_at: hoursAgo(3),
+      waiting_time: "3h 0m",
+      status: "awaiting_receipt",
+    },
+    {
+      sample_id: "smp-102",
+      accession_id: "ACC-102",
+      patient_id: "pat-102",
+      patient_name: "Sana Mir",
+      patient_mrn: "MRN-102",
+      branch_id: "br-01",
+      tests: ["Lipid Profile"],
+      collected_at: hoursAgo(1.2),
+      waiting_time: "1h 10m",
+      status: "pending_entry",
+    },
+    {
+      sample_id: "smp-103",
+      accession_id: "ACC-103",
+      patient_id: "pat-103",
+      patient_name: "Bilal Ahmed",
+      patient_mrn: "MRN-103",
+      branch_id: "br-02",
+      tests: ["HbA1c"],
+      collected_at: hoursAgo(0.75),
+      waiting_time: "45m",
+      status: "pending_entry",
+    },
+    {
+      sample_id: "smp-104",
+      accession_id: "ACC-104",
+      patient_id: "pat-104",
+      patient_name: "Hira Shah",
+      patient_mrn: "MRN-104",
+      branch_id: "br-01",
+      tests: ["TSH"],
+      collected_at: hoursAgo(2.1),
+      waiting_time: "2h 5m",
+      status: "in_process",
+    },
+    {
+      sample_id: "smp-105",
+      accession_id: "ACC-105",
+      patient_id: "pat-105",
+      patient_name: "Imran Khalil",
+      patient_mrn: "MRN-105",
+      branch_id: "br-02",
+      tests: ["Vitamin D"],
+      collected_at: hoursAgo(5),
+      waiting_time: "5h 0m",
+      status: "rejected",
+    },
+  ];
+
+  const deadBranch: Branch = {
+    id: "br-99",
+    code: "CIV",
+    name: "Civility Branch",
+    address: null,
+    phone: null,
+    is_collection_centre: false,
+    result_entry_enabled: true,
+    deleted_at: null,
+  };
+
+  function renderWorklist(): void {
+    render(
+      <MemoryRouter initialEntries={["/worklist"]}>
+        <Routes>
+          <Route path="/worklist" element={<WorklistScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({
@@ -132,18 +248,144 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
       new Error("Failed to load clinical worklist."),
     );
 
-    render(
-      <MemoryRouter initialEntries={["/worklist"]}>
-        <Routes>
-          <Route path="/worklist" element={<WorklistScreen />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    renderWorklist();
 
     expect(
       await screen.findByText(/Failed to load clinical worklist/i),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Retry/i })).toBeInTheDocument();
+  });
+
+  it("keeps full-queue KPI and tab counts when a status tab is selected", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getWorklist).mockResolvedValue(mixedWorklist);
+
+    renderWorklist();
+    await screen.findByText("ACC-101");
+
+    const totalCard = screen.getByText("Total Pending").parentElement;
+    expect(totalCard).not.toBeNull();
+    expect(within(totalCard as HTMLElement).getByText("5")).toBeInTheDocument();
+
+    // Awaiting Receipt 1 · Pending Entry 2 · In Process 1 · Rejected 1
+    const tabFor = (name: RegExp) => screen.getByRole("tab", { name });
+    expect(within(tabFor(/^All/)).getByText("5")).toBeInTheDocument();
+    expect(
+      within(tabFor(/^Awaiting Receipt/)).getByText("1"),
+    ).toBeInTheDocument();
+    expect(
+      within(tabFor(/^Pending Entry/)).getByText("2"),
+    ).toBeInTheDocument();
+    expect(within(tabFor(/^In Process/)).getByText("1")).toBeInTheDocument();
+    expect(within(tabFor(/^Rejected/)).getByText("1")).toBeInTheDocument();
+
+    await user.click(tabFor(/^Pending Entry/));
+
+    // Only the two pending-entry rows are displayed now.
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(screen.queryByText("ACC-101")).not.toBeInTheDocument();
+
+    // ...but the counts still describe the full queue, not the visible slice.
+    expect(within(totalCard as HTMLElement).getByText("5")).toBeInTheDocument();
+    expect(within(tabFor(/^All/)).getByText("5")).toBeInTheDocument();
+    expect(
+      within(tabFor(/^Awaiting Receipt/)).getByText("1"),
+    ).toBeInTheDocument();
+    expect(
+      within(tabFor(/^In Process/)).getByText("1"),
+    ).toBeInTheDocument();
+    expect(within(tabFor(/^Rejected/)).getByText("1")).toBeInTheDocument();
+    expect(
+      within(tabFor(/^Pending Entry/)).getByText("2"),
+    ).toBeInTheDocument();
+
+    // Switching tabs never refetches and never shows the loading spinner.
+    expect(resultsService.getWorklist).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByText(/Loading clinical worklist/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders a visible status dot with a token background per status", async () => {
+    vi.mocked(resultsService.getWorklist).mockResolvedValue(mixedWorklist);
+
+    renderWorklist();
+    await screen.findByText("ACC-101");
+
+    // Every status pill renders its dot element.
+    const awaitingRow = screen.getByText("ACC-101").closest("tr");
+    expect(awaitingRow).not.toBeNull();
+    const dot = awaitingRow!.querySelector('[class*="statusDot"]');
+    expect(dot).not.toBeNull();
+
+    // Static check: the dot has a token background, per status tone.
+    expect(cssBlock(worklistCss, ".statusDot {")).toContain(
+      "background-color: var(--color-text-muted)",
+    );
+    expect(
+      cssBlock(worklistCss, ".statusAwaitingReceipt .statusDot {"),
+    ).toContain("background-color: var(--color-warning)");
+    expect(
+      cssBlock(worklistCss, ".statusPendingEntry .statusDot,"),
+    ).toContain("background-color: var(--color-info)");
+    expect(cssBlock(worklistCss, ".statusInProcess .statusDot {")).toContain(
+      "background-color: var(--color-accent-text)",
+    );
+    expect(cssBlock(worklistCss, ".statusRejected .statusDot {")).toContain(
+      "background-color: var(--color-danger)",
+    );
+  });
+
+  it("uses the shared token banner for load errors", async () => {
+    vi.mocked(resultsService.getWorklist).mockRejectedValueOnce(
+      new Error("Failed to load clinical worklist."),
+    );
+
+    renderWorklist();
+
+    const banner = await screen.findByRole("alert");
+    expect(banner.className).toContain("banner");
+    expect(banner.className).toContain("errorBanner");
+    expect(banner.textContent).toContain("Failed to load clinical worklist.");
+    expect(within(banner).getByRole("button", { name: /Retry/i })).toBeTruthy();
+
+    // No raw Tailwind red utilities survive anywhere in the screen.
+    expect(worklistSource).not.toMatch(/bg-red-50|border-red-200|text-red-700/);
+    expect(worklistSource).not.toMatch(/text-red-600/);
+  });
+
+  it("distinguishes a filtered-empty queue and clears filters back to all", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getWorklist).mockResolvedValue(mixedWorklist);
+    vi.mocked(settingsService.getBranches).mockResolvedValueOnce([deadBranch]);
+
+    renderWorklist();
+    await screen.findByText("ACC-101");
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText(/Branch filter/i),
+      ).toHaveTextContent("Civility Branch"),
+    );
+
+    await user.selectOptions(screen.getByLabelText(/Branch filter/i), "br-99");
+
+    expect(
+      screen.getByText("No specimens match your filters"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No pending specimens in the worklist"),
+    ).not.toBeInTheDocument();
+
+    const clear = screen.getByRole("button", { name: /Clear filters/i });
+    await user.click(clear);
+
+    // Rows restored, branch back to all, tab unchanged.
+    expect(screen.getByText("ACC-101")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Branch filter/i)).toHaveValue("all");
+    expect(
+      within(screen.getByRole("table")).getAllByRole("row"),
+    ).toHaveLength(6);
   });
 });
 
@@ -1212,6 +1454,72 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     expect(
       screen.getByRole("link", { name: /Go to Worklist/i }),
     ).toHaveAttribute("href", "/worklist");
+  });
+  it("resets the specimen constraint when the priority tab changes", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      criticalApproval,
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Muhammad Imran");
+
+    const specimen = screen.getByLabelText(/Specimen type filter/i);
+    await user.selectOptions(specimen, "Whole Blood");
+    expect(screen.getByText("Ahmed Raza")).toBeInTheDocument();
+    expect(screen.queryByText("Muhammad Imran")).not.toBeInTheDocument();
+
+    // Critical + a stale "Whole Blood" constraint would yield zero rows.
+    await user.click(screen.getByRole("tab", { name: /Critical/i }));
+
+    expect(screen.getByLabelText(/Specimen type filter/i)).toHaveValue("all");
+    expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
+    expect(screen.queryByText("Ahmed Raza")).not.toBeInTheDocument();
+  });
+
+  it("keeps the reject dialog open when the backdrop is clicked", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Ahmed Raza");
+    await user.click(screen.getByRole("button", { name: /Reject/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    const backdrop = dialog.parentElement as HTMLElement;
+    expect(backdrop.className).toContain("modalBackdrop");
+
+    // A stray click outside the panel must not discard the draft note.
+    await user.type(
+      within(dialog).getByPlaceholderText(/Enter clinical reason/i),
+      "Half-written note",
+    );
+    await user.click(backdrop);
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("dialog")).getByPlaceholderText(
+        /Enter clinical reason/i,
+      ),
+    ).toHaveValue("Half-written note");
+    expect(resultsService.approveResult).not.toHaveBeenCalled();
   });
 });
 

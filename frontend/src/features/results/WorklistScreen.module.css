@@ -109,6 +109,66 @@
   background-color: var(--color-well);
 }
 
+/* ---------------------------------------------------------------- */
+/* Feedback banners — identical tokens to the Approvals Queue        */
+/* ---------------------------------------------------------------- */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-card);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.errorBanner {
+  justify-content: space-between;
+  background-color: var(--color-danger-tint);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.bannerMain {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.bannerIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+.bannerText {
+  min-width: 0;
+}
+
+.retryButton {
+  flex-shrink: 0;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  background-color: var(--color-surface);
+  color: var(--color-danger-text, var(--color-danger));
+  border: 1px solid var(--color-danger-border);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.retryButton:hover {
+  background-color: var(--color-danger-tint);
+}
+
+.retryButton:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
 .filterCard {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -352,6 +412,26 @@
   width: 0.375rem;
   height: 0.375rem;
   border-radius: 9999px;
+  background-color: var(--color-text-muted);
+}
+
+/* The dot always carries the solid tone of its pill so it stays visible
+   against the tinted pill background. */
+.statusAwaitingReceipt .statusDot {
+  background-color: var(--color-warning);
+}
+
+.statusPendingEntry .statusDot,
+.statusReady .statusDot {
+  background-color: var(--color-info);
+}
+
+.statusInProcess .statusDot {
+  background-color: var(--color-accent-text);
+}
+
+.statusRejected .statusDot {
+  background-color: var(--color-danger);
 }
 
 .actionLink {

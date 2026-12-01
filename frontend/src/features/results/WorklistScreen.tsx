@@ -1,6 +1,11 @@
 /**
  * Screen 21: Technician Worklist (/worklist).
  * Polished Samples-style UI: KPI row, status tabs, filter card, table card.
+ *
+ * The queue is fetched in full and every filter — status tab, branch, test and
+ * search — is applied client-side. KPI cards, tab counts and the Test dropdown
+ * therefore always describe the whole queue rather than the visible slice, and
+ * switching tabs is an instant re-render instead of a refetch.
  */
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -14,6 +19,7 @@ import {
   Search,
   Activity,
   Clock,
+  X,
 } from "lucide-react";
 import { resultsService } from "./resultsService";
 import type { WorklistItem } from "./types";
@@ -62,13 +68,16 @@ export function WorklistScreen(): JSX.Element {
       ? messageForError(err, (key) => t(key))
       : t(fallbackKey);
 
+  /**
+   * Fetch the entire worklist. No status filter is sent: the status tabs are a
+   * display filter, so the full dataset must always be in hand to keep KPI and
+   * tab counts honest.
+   */
   const loadData = async () => {
     try {
       setLoading(true);
       setErrorMessage(null);
-      const data = await resultsService.getWorklist({
-        statusFilter,
-      });
+      const data = await resultsService.getWorklist();
       setItems(data);
     } catch (err) {
       setErrorMessage(describeError(err, "results:worklist.load_error"));
@@ -77,10 +86,11 @@ export function WorklistScreen(): JSX.Element {
     }
   };
 
+  // Load once on mount. Tab switches, filters and search never refetch.
   useEffect(() => {
-    loadData();
+    void loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, []);
 
   const handleReceive = async (sampleId: string) => {
     try {
@@ -127,12 +137,31 @@ export function WorklistScreen(): JSX.Element {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Client-side filtering
-  const testOptions = Array.from(
-    new Set(items.flatMap((item) => item.tests).filter(Boolean)),
-  ).sort((a, b) => a.localeCompare(b));
+  /**
+   * A sample belongs to a status tab. "Pending Entry" also covers the legacy
+   * `ready` status, mirroring the KPI count below so tab counts and tab rows
+   * can never disagree.
+   */
+  const matchesStatusTab = (item: WorklistItem, tab: string): boolean => {
+    if (tab === "all") return true;
+    if (tab === "pending_entry") {
+      return item.status === "pending_entry" || item.status === "ready";
+    }
+    return item.status === tab;
+  };
 
+  // Test options come from the full queue, never the displayed subset.
+  const testOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(items.flatMap((item) => item.tests).filter(Boolean)),
+      ).sort((a, b) => a.localeCompare(b)),
+    [items],
+  );
+
+  // Client-side filtering: status tab, branch, test, then free-text search.
   const filteredItems = items.filter((item) => {
+    if (!matchesStatusTab(item, statusFilter)) return false;
     if (branchFilter !== "all" && item.branch_id !== branchFilter) return false;
     if (testFilter !== "all") {
       const match = item.tests.some((testName) =>
@@ -222,10 +251,29 @@ export function WorklistScreen(): JSX.Element {
   const activeTab =
     STATUS_TABS.find((tab) => tab.status === statusFilter)?.id ?? "all";
 
+  /**
+   * Switching a status tab only changes a display filter: no refetch, no
+   * loading spinner, and the counts on the other tabs stay intact.
+   */
   const handleTabSelect = (tabId: string) => {
     const tab = STATUS_TABS.find((t) => t.id === tabId);
     if (tab) setStatusFilter(tab.status);
     setErrorMessage(null);
+  };
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    branchFilter !== "all" ||
+    testFilter !== "all";
+
+  /**
+   * Reset every display filter except the status tab, which is the user's
+   * chosen slice of the queue and must survive.
+   */
+  const clearFilters = () => {
+    setSearchQuery("");
+    setBranchFilter("all");
+    setTestFilter("all");
   };
 
   const handleRefresh = () => {
@@ -283,20 +331,20 @@ export function WorklistScreen(): JSX.Element {
       {/* 2. KPI Row */}
       <SampleKpiRow items={kpiItems} />
 
-      {/* 3. Error Banner */}
+      {/* 3. Error Banner — same token banner as the Approvals Queue */}
       {errorMessage && (
         <div
           role="alert"
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className={[styles.banner, styles.errorBanner].join(" ")}
         >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-            <span>{errorMessage}</span>
+          <div className={styles.bannerMain}>
+            <AlertCircle className={styles.bannerIcon} aria-hidden="true" />
+            <span className={styles.bannerText}>{errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={handleRefresh}
-            className={styles.outlinePill}
+            className={styles.retryButton}
           >
             {t("results:retry")}
           </button>
@@ -388,18 +436,36 @@ export function WorklistScreen(): JSX.Element {
         ) : filteredItems.length === 0 ? (
           <div className={styles.emptyCard}>
             <div className={styles.emptyIconCircle}>
-              <Layers className="w-6 h-6" aria-hidden="true" />
+              {items.length === 0 ? (
+                <Layers className="w-6 h-6" aria-hidden="true" />
+              ) : (
+                <Search className="w-6 h-6" aria-hidden="true" />
+              )}
             </div>
             <h2 className={styles.emptyTitle}>
-              {searchQuery
-                ? t("results:worklist.empty_search_title")
-                : t("results:worklist.empty_title")}
+              {items.length === 0
+                ? t("results:worklist.empty_title")
+                : searchQuery.trim()
+                  ? t("results:worklist.empty_search_title")
+                  : t("results:worklist.empty_filtered_title")}
             </h2>
             <p className={styles.emptySubtitle}>
-              {searchQuery
-                ? t("results:worklist.empty_search_body")
-                : t("results:worklist.empty_body")}
+              {items.length === 0
+                ? t("results:worklist.empty_body")
+                : searchQuery.trim()
+                  ? t("results:worklist.empty_search_body")
+                  : t("results:worklist.empty_filtered_body")}
             </p>
+            {items.length > 0 && hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className={styles.outlinePill}
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t("results:worklist.clear_filters")}</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className={styles.tableContainer}>

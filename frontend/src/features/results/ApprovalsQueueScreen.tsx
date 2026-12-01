@@ -295,9 +295,16 @@ export function ApprovalsQueueScreen(): JSX.Element {
     [queue.length, criticalCount, standardCount, tatBreachCount, t],
   );
 
+  /**
+   * Switching the priority tab is a fresh look at the queue: it clears the
+   * free-text search and the specimen constraint so a stale filter cannot
+   * leave the new tab showing zero rows. The priority itself is the tab, so it
+   * is applied rather than reset.
+   */
   const handleTabSelect = (tabId: string) => {
     setPriorityFilter(tabId as PriorityFilter);
     setSearchQuery("");
+    setSpecimenFilter("all");
     setErrorMessage(null);
   };
 
@@ -786,7 +793,13 @@ export function ApprovalsQueueScreen(): JSX.Element {
         )}
       </div>
 
-      {/* 8. Reject modal */}
+      {/* 8. Reject modal
+          The backdrop deliberately has NO onClick handler. A rejection note is
+          mandatory and clinical: closing the dialog by clicking outside it
+          would silently discard a half-written note, which is the exact
+          failure mode this safety gate exists to prevent. Dismissal is limited
+          to the three explicit, intentional paths: Escape, the X button, and
+          Cancel. */}
       {rejectingItem && (
         <div className={styles.modalBackdrop} role="presentation">
           <div
