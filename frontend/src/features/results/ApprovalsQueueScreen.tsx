@@ -209,7 +209,8 @@ export function ApprovalsQueueScreen(): JSX.Element {
   );
   const standardCount = queue.length - criticalCount;
   const tatBreachCount = useMemo(
-    () => queue.filter((item) => waitingMinutes(item.waiting_time) > 120).length,
+    () =>
+      queue.filter((item) => waitingMinutes(item.waiting_time) > 120).length,
     [queue],
   );
 
@@ -373,10 +374,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
             <Trans i18nKey="results:approvals.denied_body" components={BDI} />
           </p>
           <Link to="/worklist" className={styles.outlinePill}>
-            <ArrowLeft
-              className="w-4 h-4 rtl:rotate-180"
-              aria-hidden="true"
-            />
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
             <span>{t("results:approvals.go_to_worklist")}</span>
           </Link>
         </div>
@@ -396,10 +394,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
         </div>
         <div className={styles.headerActions}>
           <Link to="/worklist" className={styles.outlinePill}>
-            <ArrowLeft
-              className="w-4 h-4 rtl:rotate-180"
-              aria-hidden="true"
-            />
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
             <span>{t("results:approvals.go_to_worklist")}</span>
           </Link>
         </div>
@@ -508,9 +503,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
             }
             className={styles.selectDropdown}
           >
-            <option value="all">
-              {t("results:approvals.all_priorities")}
-            </option>
+            <option value="all">{t("results:approvals.all_priorities")}</option>
             <option value="critical">
               {t("results:approvals.priority_critical")}
             </option>
@@ -545,10 +538,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
           aria-label={t("results:approvals.refresh_title")}
         >
           <RefreshCw
-            className={[
-              styles.refreshIcon,
-              loading ? styles.spinning : "",
-            ]
+            className={[styles.refreshIcon, loading ? styles.spinning : ""]
               .filter(Boolean)
               .join(" ")}
             aria-hidden="true"
@@ -561,10 +551,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
       <div className={styles.tableCard}>
         <div className={styles.tableHeader}>
           <div className={styles.tableHeaderLeft}>
-            <FileCheck
-              className={styles.tableHeaderIcon}
-              aria-hidden="true"
-            />
+            <FileCheck className={styles.tableHeaderIcon} aria-hidden="true" />
             <h2 className={styles.tableHeaderTitle}>
               {t("results:approvals.signoff_title")}
             </h2>
@@ -736,9 +723,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
 
                       <td className={styles.td}>
                         <div className={styles.enteredBy}>
-                          <bdi dir="ltr">
-                            {item.entered_by_name || "—"}
-                          </bdi>
+                          <bdi dir="ltr">{item.entered_by_name || "—"}</bdi>
                         </div>
                         <div className={styles.enteredAt}>
                           <bdi dir="ltr">{formatTime(item.entered_at)}</bdi>
@@ -838,7 +823,11 @@ export function ApprovalsQueueScreen(): JSX.Element {
             </p>
 
             {rejectError && (
-              <div id={rejectErrorId} role="alert" className={styles.modalError}>
+              <div
+                id={rejectErrorId}
+                role="alert"
+                className={styles.modalError}
+              >
                 {rejectError}
               </div>
             )}

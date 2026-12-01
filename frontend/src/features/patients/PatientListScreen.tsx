@@ -19,10 +19,7 @@ import { RegisterDrawerHost } from "./PatientDrawerHost";
 import { calculatePatientAge } from "./patientAge";
 import type { PatientSummary } from "./types";
 import type { Branch } from "../settings/types";
-import {
-  SampleKpiRow,
-  SampleQueueTabs,
-} from "../samples/components";
+import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
 import styles from "./PatientListScreen.module.css";
 
 interface PatientListScreenProps {
@@ -356,9 +353,14 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
             value={selectedBranch}
             onChange={(e) => setSelectedBranch(e.target.value)}
             className={styles.selectDropdown}
-            aria-label={t("patients:list.branch_filter_aria", "Filter by branch")}
+            aria-label={t(
+              "patients:list.branch_filter_aria",
+              "Filter by branch",
+            )}
           >
-            <option value="all">{t("patients:list.all_branches", "All branches")}</option>
+            <option value="all">
+              {t("patients:list.all_branches", "All branches")}
+            </option>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -444,9 +446,15 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
                         {searchQuery
                           ? t("patients:list.empty_title")
                           : activeTab === "with_visits"
-                            ? t("patients:list.no_visits_title", "No patients with visits")
+                            ? t(
+                                "patients:list.no_visits_title",
+                                "No patients with visits",
+                              )
                             : activeTab === "cross_branch"
-                              ? t("patients:list.no_cross_branch_title", "No cross-branch patients")
+                              ? t(
+                                  "patients:list.no_cross_branch_title",
+                                  "No cross-branch patients",
+                                )
                               : t("patients:list.empty_title")}
                       </h2>
                       <p className={styles.emptySubtitle}>
@@ -456,7 +464,9 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
                             ? t("patients:list.empty_first")
                             : t("patients:list.empty_scope")}
                       </p>
-                      {onNewPatient && activeTab === "all_patients" && !searchQuery ? (
+                      {onNewPatient &&
+                      activeTab === "all_patients" &&
+                      !searchQuery ? (
                         <button
                           type="button"
                           onClick={openRegisterDrawer}

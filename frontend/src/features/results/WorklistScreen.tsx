@@ -28,16 +28,21 @@ import type { Branch } from "../settings/types";
 import { sampleService } from "../samples/sampleService";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
-import {
-  SampleKpiRow,
-  SampleQueueTabs,
-} from "../samples/components";
+import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
 import styles from "./WorklistScreen.module.css";
 
 const STATUS_TABS = [
   { id: "all", status: "all", labelKey: "tab_all" },
-  { id: "awaiting_receipt", status: "awaiting_receipt", labelKey: "tab_awaiting_receipt" },
-  { id: "pending_entry", status: "pending_entry", labelKey: "tab_pending_entry" },
+  {
+    id: "awaiting_receipt",
+    status: "awaiting_receipt",
+    labelKey: "tab_awaiting_receipt",
+  },
+  {
+    id: "pending_entry",
+    status: "pending_entry",
+    labelKey: "tab_pending_entry",
+  },
   { id: "in_process", status: "in_process", labelKey: "tab_in_process" },
   { id: "rejected", status: "rejected", labelKey: "tab_rejected" },
 ] as const;
@@ -224,13 +229,7 @@ export function WorklistScreen(): JSX.Element {
         subtitle: t("results:worklist.kpi_long_wait_sub"),
       },
     ],
-    [
-      totalCount,
-      awaitingReceiptCount,
-      pendingEntryCount,
-      longWaitCount,
-      t,
-    ],
+    [totalCount, awaitingReceiptCount, pendingEntryCount, longWaitCount, t],
   );
 
   const tabs = STATUS_TABS.map((tab) => ({
@@ -318,7 +317,9 @@ export function WorklistScreen(): JSX.Element {
       <header className={styles.headerRow}>
         <div className={styles.titleArea}>
           <h1 className={styles.pageTitle}>{t("results:worklist.title")}</h1>
-          <p className={styles.pageSubtitle}>{t("results:worklist.subtitle")}</p>
+          <p className={styles.pageSubtitle}>
+            {t("results:worklist.subtitle")}
+          </p>
         </div>
         <div className={styles.headerActions}>
           <span className={styles.telemetryBadge}>
@@ -567,7 +568,10 @@ export function WorklistScreen(): JSX.Element {
                             disabled={receivingId === item.sample_id}
                             className={styles.receiveButton}
                           >
-                            <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+                            <Activity
+                              className="w-3.5 h-3.5"
+                              aria-hidden="true"
+                            />
                             <span>
                               {receivingId === item.sample_id
                                 ? t("results:worklist.receiving")
@@ -580,7 +584,10 @@ export function WorklistScreen(): JSX.Element {
                             className={styles.actionLink}
                           >
                             <span>{t("results:worklist.enter_results")}</span>
-                            <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" aria-hidden="true" />
+                            <ArrowRight
+                              className="w-3.5 h-3.5 rtl:rotate-180"
+                              aria-hidden="true"
+                            />
                           </Link>
                         )}
                       </td>

@@ -549,15 +549,11 @@ export function ResultEntryScreen(): JSX.Element {
   }, [sampleId]);
 
   const handleValueChange = useCallback((id: string, value: string) => {
-    setParams((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, value } : p)),
-    );
+    setParams((prev) => prev.map((p) => (p.id === id ? { ...p, value } : p)));
   }, []);
 
   const handleCommentChange = useCallback((id: string, comment: string) => {
-    setParams((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, comment } : p)),
-    );
+    setParams((prev) => prev.map((p) => (p.id === id ? { ...p, comment } : p)));
   }, []);
 
   const handleToggleUnable = useCallback((id: string) => {
@@ -634,10 +630,7 @@ export function ResultEntryScreen(): JSX.Element {
     }
     return Array.from(map.entries()).map(([key, items]) => ({
       key,
-      label:
-        key === UNCATEGORIZED
-          ? t("results:entry.uncategorized")
-          : key,
+      label: key === UNCATEGORIZED ? t("results:entry.uncategorized") : key,
       items,
     }));
   }, [params, t]);
@@ -724,9 +717,7 @@ export function ResultEntryScreen(): JSX.Element {
 
     // Validation: every ordered test must be filled or explicitly marked
     // unable to perform. Saving remains all-or-nothing.
-    const emptyItem = params.find(
-      (p) => !p.value.trim() && !p.unableToPerform,
-    );
+    const emptyItem = params.find((p) => !p.value.trim() && !p.unableToPerform);
     if (emptyItem) {
       setErrorMessage(t("results:entry.values_required"));
       return;
@@ -1049,10 +1040,7 @@ export function ResultEntryScreen(): JSX.Element {
 
           <section className={styles.sidebarCard}>
             <div className={styles.sidebarCardHeader}>
-              <FlaskConical
-                className={styles.sidebarIcon}
-                aria-hidden="true"
-              />
+              <FlaskConical className={styles.sidebarIcon} aria-hidden="true" />
               <h2 className={styles.sidebarCardTitle}>
                 {t("results:entry.specimen_card_title")}
               </h2>
@@ -1089,9 +1077,7 @@ export function ResultEntryScreen(): JSX.Element {
               <div className={styles.metaRow}>
                 <dt>{t("results:entry.technician_on_duty")}</dt>
                 <dd>
-                  <bdi dir="ltr">
-                    {user?.name || user?.email || "—"}
-                  </bdi>
+                  <bdi dir="ltr">{user?.name || user?.email || "—"}</bdi>
                 </dd>
               </div>
               <div className={styles.metaRow}>
@@ -1109,10 +1095,7 @@ export function ResultEntryScreen(): JSX.Element {
 
           <section className={styles.sidebarCard}>
             <div className={styles.sidebarCardHeader}>
-              <BadgeCheck
-                className={styles.sidebarIcon}
-                aria-hidden="true"
-              />
+              <BadgeCheck className={styles.sidebarIcon} aria-hidden="true" />
               <h2 className={styles.sidebarCardTitle}>
                 {t("results:entry.ordered_tests")}
               </h2>
@@ -1169,17 +1152,12 @@ export function ResultEntryScreen(): JSX.Element {
           {params.length === 0 ? (
             <div className={styles.emptyCard}>
               <div className={styles.emptyIconCircle}>
-                <FlaskConical
-                  className={styles.emptyIcon}
-                  aria-hidden="true"
-                />
+                <FlaskConical className={styles.emptyIcon} aria-hidden="true" />
               </div>
               <h2 className={styles.emptyTitle}>
                 {t("results:entry.empty_title")}
               </h2>
-              <p className={styles.emptyBody}>
-                {t("results:entry.empty_row")}
-              </p>
+              <p className={styles.emptyBody}>{t("results:entry.empty_row")}</p>
               <Link to="/worklist" className={styles.outlinePill}>
                 <ArrowLeft
                   className="w-4 h-4 rtl:rotate-180"
@@ -1203,9 +1181,7 @@ export function ResultEntryScreen(): JSX.Element {
               {groups.map((group, index) => {
                 const groupId = `param-group-${index}`;
                 const collapsed = collapsedCategories.has(group.key);
-                const filled = group.items.filter((p) =>
-                  p.value.trim(),
-                ).length;
+                const filled = group.items.filter((p) => p.value.trim()).length;
                 const complete = group.items.every((p) => p.value.trim());
 
                 return (
@@ -1226,10 +1202,7 @@ export function ResultEntryScreen(): JSX.Element {
                       }
                       onClick={() => toggleCategory(group.key)}
                     >
-                      <span
-                        className={styles.groupChevron}
-                        aria-hidden="true"
-                      >
+                      <span className={styles.groupChevron} aria-hidden="true">
                         {collapsed ? (
                           <ChevronRight className={styles.chevronIcon} />
                         ) : (
@@ -1294,10 +1267,7 @@ export function ResultEntryScreen(): JSX.Element {
               <div className={styles.policyNote}>
                 <Info className={styles.policyIcon} aria-hidden="true" />
                 <span>
-                  <Trans
-                    i18nKey="results:entry.policy_note"
-                    components={BDI}
-                  />
+                  <Trans i18nKey="results:entry.policy_note" components={BDI} />
                 </span>
               </div>
 
@@ -1321,7 +1291,9 @@ export function ResultEntryScreen(): JSX.Element {
                     </bdi>
                   </span>
                   {abnormalCount > 0 && (
-                    <span className={[styles.stat, styles.statAbnormal].join(" ")}>
+                    <span
+                      className={[styles.stat, styles.statAbnormal].join(" ")}
+                    >
                       <bdi dir="ltr">
                         {t("results:entry.abnormal_count", {
                           count: abnormalCount,
@@ -1330,7 +1302,9 @@ export function ResultEntryScreen(): JSX.Element {
                     </span>
                   )}
                   {criticalParams.length > 0 && (
-                    <span className={[styles.stat, styles.statCritical].join(" ")}>
+                    <span
+                      className={[styles.stat, styles.statCritical].join(" ")}
+                    >
                       <AlertTriangle
                         className={styles.statIcon}
                         aria-hidden="true"
@@ -1440,9 +1414,7 @@ export function ResultEntryScreen(): JSX.Element {
               <input
                 type="checkbox"
                 checked={criticalConfirmed}
-                onChange={(event) =>
-                  setCriticalConfirmed(event.target.checked)
-                }
+                onChange={(event) => setCriticalConfirmed(event.target.checked)}
               />
               <span>{t("results:entry.critical_modal_confirm")}</span>
             </label>
@@ -1471,10 +1443,7 @@ export function ResultEntryScreen(): JSX.Element {
                   </>
                 ) : (
                   <>
-                    <CheckCircle2
-                      className="w-4 h-4"
-                      aria-hidden="true"
-                    />
+                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                     <span>{t("results:entry.critical_modal_submit")}</span>
                   </>
                 )}

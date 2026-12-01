@@ -273,9 +273,7 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     expect(
       within(tabFor(/^Awaiting Receipt/)).getByText("1"),
     ).toBeInTheDocument();
-    expect(
-      within(tabFor(/^Pending Entry/)).getByText("2"),
-    ).toBeInTheDocument();
+    expect(within(tabFor(/^Pending Entry/)).getByText("2")).toBeInTheDocument();
     expect(within(tabFor(/^In Process/)).getByText("1")).toBeInTheDocument();
     expect(within(tabFor(/^Rejected/)).getByText("1")).toBeInTheDocument();
 
@@ -292,13 +290,9 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     expect(
       within(tabFor(/^Awaiting Receipt/)).getByText("1"),
     ).toBeInTheDocument();
-    expect(
-      within(tabFor(/^In Process/)).getByText("1"),
-    ).toBeInTheDocument();
+    expect(within(tabFor(/^In Process/)).getByText("1")).toBeInTheDocument();
     expect(within(tabFor(/^Rejected/)).getByText("1")).toBeInTheDocument();
-    expect(
-      within(tabFor(/^Pending Entry/)).getByText("2"),
-    ).toBeInTheDocument();
+    expect(within(tabFor(/^Pending Entry/)).getByText("2")).toBeInTheDocument();
 
     // Switching tabs never refetches and never shows the loading spinner.
     expect(resultsService.getWorklist).toHaveBeenCalledTimes(1);
@@ -326,9 +320,9 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     expect(
       cssBlock(worklistCss, ".statusAwaitingReceipt .statusDot {"),
     ).toContain("background-color: var(--color-warning)");
-    expect(
-      cssBlock(worklistCss, ".statusPendingEntry .statusDot,"),
-    ).toContain("background-color: var(--color-info)");
+    expect(cssBlock(worklistCss, ".statusPendingEntry .statusDot,")).toContain(
+      "background-color: var(--color-info)",
+    );
     expect(cssBlock(worklistCss, ".statusInProcess .statusDot {")).toContain(
       "background-color: var(--color-accent-text)",
     );
@@ -363,9 +357,9 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     renderWorklist();
     await screen.findByText("ACC-101");
     await waitFor(() =>
-      expect(
-        screen.getByLabelText(/Branch filter/i),
-      ).toHaveTextContent("Civility Branch"),
+      expect(screen.getByLabelText(/Branch filter/i)).toHaveTextContent(
+        "Civility Branch",
+      ),
     );
 
     await user.selectOptions(screen.getByLabelText(/Branch filter/i), "br-99");
@@ -383,9 +377,9 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     // Rows restored, branch back to all, tab unchanged.
     expect(screen.getByText("ACC-101")).toBeInTheDocument();
     expect(screen.getByLabelText(/Branch filter/i)).toHaveValue("all");
-    expect(
-      within(screen.getByRole("table")).getAllByRole("row"),
-    ).toHaveLength(6);
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(
+      6,
+    );
   });
 });
 
@@ -1227,9 +1221,7 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     expect(screen.getByRole("tab", { name: /Standard/i })).toBeInTheDocument();
 
     expect(screen.getByText("Potassium (K+)")).toBeInTheDocument();
-    expect(
-      screen.getByText("Complete Blood Count (CBC)"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Complete Blood Count (CBC)")).toBeInTheDocument();
   });
 
   it("filters the queue by tab, priority, specimen, and search", async () => {

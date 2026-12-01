@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
@@ -18,10 +25,7 @@ import { useNavigate } from "react-router-dom";
 import { formatMoney, statusLabel } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import type { InvoiceStatus, InvoiceSummary } from "./types";
-import {
-  SampleKpiRow,
-  SampleQueueTabs,
-} from "../samples/components";
+import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
 import styles from "./InvoicesListScreen.module.css";
 
 interface InvoicesListScreenProps {
@@ -230,7 +234,10 @@ export function InvoicesListScreen({
   const unpaidCount = invoices.filter((i) => i.status === "unpaid").length;
   const partialCount = invoices.filter((i) => i.status === "partial").length;
   const otherCount = invoices.filter(
-    (i) => i.status === "refunded" || i.status === "cancelled" || i.status === "voided",
+    (i) =>
+      i.status === "refunded" ||
+      i.status === "cancelled" ||
+      i.status === "voided",
   ).length;
 
   const kpiItems = [

@@ -240,7 +240,9 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
         setFormError(
           crafted
             ? crafted
-            : err && typeof err === "object" && ("code" in err || "status" in err)
+            : err &&
+                typeof err === "object" &&
+                ("code" in err || "status" in err)
               ? messageForError(err, t)
               : t("patients:register.errors.failed"),
         );
