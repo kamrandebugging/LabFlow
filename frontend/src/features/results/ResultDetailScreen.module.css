@@ -1,0 +1,1099 @@
+/* ResultDetailScreen.module.css — the Verdict-First sign-off desk.
+   Hierarchy on every card: verdict, then context, then decision, then history.
+   Red is reserved for critical. The accent fill is reserved for the single
+   primary action (Submit decision). Every colour, radius, shadow and motion
+   value resolves through the Veyla tokens, so dark mode arrives by token flip. */
+
+.pageContainer {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .pageContainer {
+    padding: 2rem 1.5rem 4rem 1.5rem;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Header                                                           */
+/* ---------------------------------------------------------------- */
+
+.headerArea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.breadcrumbNav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.breadcrumbLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+.breadcrumbLink:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.breadcrumbLink:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.breadcrumbIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--color-brand);
+}
+
+.breadcrumbSeparator {
+  color: var(--color-text-muted);
+  opacity: 0.6;
+}
+
+.breadcrumbMono {
+  font-family: var(--font-mono);
+  color: var(--color-body);
+}
+
+.breadcrumbCurrent {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.titleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--color-text);
+}
+
+.criticalPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-danger-tint);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.criticalDot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-danger);
+}
+
+.patientPill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3125rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  font-size: 0.75rem;
+}
+
+.patientLabel {
+  color: var(--color-text-muted);
+}
+
+.patientName {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.patientMono {
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+}
+
+.patientMeta {
+  color: var(--color-body);
+}
+
+.patientSeparator {
+  color: var(--color-text-muted);
+  opacity: 0.6;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+/* Both header actions are secondary: neither may read as the page's primary
+   action, which is Submit decision inside the decision card. */
+.neutralButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: var(--shadow-veyla-pill);
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.neutralButton:hover {
+  background-color: var(--color-well);
+}
+
+.neutralButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.neutralDanger {
+  background-color: var(--color-surface);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.neutralDanger:hover {
+  background-color: var(--color-danger-tint);
+}
+
+.neutralButton:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.buttonIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+}
+
+.spinner {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  animation: spin 1s linear infinite;
+}
+
+/* ---------------------------------------------------------------- */
+/* Cards                                                            */
+/* ---------------------------------------------------------------- */
+
+.panelCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.5rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cardTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.cardIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--color-brand);
+}
+
+.cardIconWarning {
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+/* Section labels are the small uppercase eyebrow used across the suite. */
+.cardTitle {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.cardHelp {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.chipMono {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--color-body);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- */
+/* Hero verdict                                                     */
+/* ---------------------------------------------------------------- */
+
+.heroCard {
+  gap: 1.25rem;
+}
+
+.heroGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  align-items: center;
+}
+
+@media (min-width: 768px) {
+  .heroGrid {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+
+.heroEyebrow {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.valueRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+/* Default ink. The tone classes below are applied only from the flag. */
+.heroValue {
+  font-family: var(--font-mono);
+  font-size: clamp(2.5rem, 6vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
+.heroValueNormal {
+  color: var(--color-text);
+}
+
+.heroValueLow {
+  color: var(--color-info-text, var(--color-info));
+}
+
+.heroValueHigh {
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.heroValueCritical {
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.heroValueAbnormal {
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.heroUnit {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.flagPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.flagNeutral {
+  background-color: var(--color-well);
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.flagNormal {
+  background-color: var(--color-success-tint);
+  border-color: var(--color-success-border);
+  color: var(--color-success-text, var(--color-success));
+}
+
+.flagHigh {
+  background-color: var(--color-danger-tint);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.flagLow {
+  background-color: var(--color-info-tint);
+  border-color: var(--color-info-border);
+  color: var(--color-info-text, var(--color-info));
+}
+
+.flagCritical {
+  background-color: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-veyla-worst-text);
+}
+
+.flagAbnormal {
+  background-color: var(--color-warning-tint);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.heroVerdictLine {
+  margin: 0.5rem 0 0 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-body);
+}
+
+/* Reference side ------------------------------------------------- */
+
+.refBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.refHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.refLabel {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.refValue {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* The range bar. Every offset is logical so the scale reads low→high in both
+   directions: inset-inline-start places the band and the marker. */
+.rangeBar {
+  position: relative;
+  height: 0.625rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+}
+
+.rangeBand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-success-tint);
+  border-inline: 1px solid var(--color-success-border);
+}
+
+.rangeMarker {
+  position: absolute;
+  top: 50%;
+  width: 1rem;
+  height: 1rem;
+  border-radius: var(--radius-pill);
+  transform: translate(-50%, -50%);
+  background-color: var(--color-text);
+  border: 2px solid var(--color-surface);
+  box-shadow: var(--shadow-veyla-pill);
+}
+
+/* In RTL the marker's own offset must mirror the translate too. */
+:global([dir="rtl"]) .rangeMarker {
+  transform: translate(50%, -50%);
+}
+
+.rangeMarkerCritical,
+.rangeMarkerHigh {
+  background-color: var(--color-danger);
+}
+
+.rangeMarkerLow {
+  background-color: var(--color-info);
+}
+
+.rangeMarkerAbnormal {
+  background-color: var(--color-warning);
+}
+
+.rangeMarkerNormal {
+  background-color: var(--color-success);
+}
+
+.rangeScale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* Missing configuration: warning tone, never danger. */
+.refMissing {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-warning-tint);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.refMissingBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.refMissingTitle {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.refMissingHelp {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+.missingIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  margin-top: 0.0625rem;
+}
+
+/* ---------------------------------------------------------------- */
+/* Patient / specimen strip — missing rows are hidden, not dashed   */
+/* ---------------------------------------------------------------- */
+
+.stripCard {
+  gap: 0.75rem;
+}
+
+.stripGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 1rem;
+}
+
+.stripCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.stripLabel {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.stripValue {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.stripValueMono {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- */
+/* Secondary cards                                                  */
+/* ---------------------------------------------------------------- */
+
+.secondaryGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .secondaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.alertBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-warning-tint);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-text, var(--color-warning));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.alertBadgeIcon {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.readBackBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--color-body);
+}
+
+.readBackYes {
+  background-color: var(--color-success-tint);
+  border-color: var(--color-success-border);
+  color: var(--color-success-text, var(--color-success));
+}
+
+.readBackNo {
+  background-color: var(--color-danger-tint);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.innerPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+}
+
+.innerPanelLabel {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.innerPanelTitle {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.innerPanelMeta {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.deltaCompare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.deltaRate {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.deltaRateLabel {
+  color: var(--color-text-muted);
+}
+
+.deltaRateValue {
+  font-weight: 700;
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.mutedPanel {
+  padding: 1rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  border: 1px dashed var(--color-border);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.complianceNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.complianceIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  margin-top: 0.0625rem;
+  color: var(--color-brand);
+}
+
+/* ---------------------------------------------------------------- */
+/* Pathologist decision                                             */
+/* ---------------------------------------------------------------- */
+
+.decisionCard {
+  gap: 1rem;
+}
+
+.decisionForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.verdictOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 639px) {
+  .verdictOptions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.verdictOption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+}
+
+.verdictOption:hover {
+  border-color: var(--color-border-strong);
+}
+
+.verdictOptionHead {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.verdictRadio {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  accent-color: var(--color-accent-text);
+  cursor: pointer;
+}
+
+.verdictLabel {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.verdictHelp {
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+  padding-inline-start: 1.375rem;
+}
+
+/* Selected states use the semantic token, never a filled button. */
+.verdictApproveSelected {
+  background-color: var(--color-success-tint);
+  border-color: var(--color-success-border);
+}
+
+.verdictApproveSelected .verdictRadio {
+  accent-color: var(--color-success);
+}
+
+.verdictRejectSelected {
+  /* Veyla worst-state flip: near-black in light, white in dark — the decline
+     zone stays white in dark mode rather than inverting the card. */
+  background-color: var(--color-surface);
+  border-color: var(--color-veyla-worst-bg);
+  border-inline-start: 3px solid var(--color-veyla-worst-bg);
+}
+
+.verdictRejectSelected .verdictRadio {
+  accent-color: var(--color-veyla-worst-bg);
+}
+
+.verdictOption:focus-within {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.noteHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.mandatoryTag {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.noteInput {
+  width: 100%;
+  min-height: 5.5rem;
+  padding: 0.75rem 0.875rem;
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  outline: none;
+  resize: vertical;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.noteInput:focus {
+  border-color: var(--color-brand);
+  background-color: var(--color-surface);
+}
+
+.noteInput:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 1px;
+}
+
+.noteInput[aria-invalid="true"] {
+  border-color: var(--color-danger-border);
+}
+
+.attestationBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-accent);
+  border: 1px solid var(--color-border);
+}
+
+.attestationInput {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  accent-color: var(--color-accent-text);
+  cursor: pointer;
+}
+
+.attestationInput:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.attestationLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-accent-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.policyNote {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.policyIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+/* The only filled button on the screen. */
+.submitButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-accent);
+  border: 1px solid var(--color-accent-text);
+  color: var(--color-accent-text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-veyla-pill);
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.submitButton:not(:disabled):hover {
+  opacity: 0.88;
+}
+
+.submitButton:not(:disabled):active {
+  transform: scale(0.99);
+}
+
+.submitButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.submitButton:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- */
+/* Full-width load failure                                          */
+/* ---------------------------------------------------------------- */
+
+.deniedCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  max-width: 32rem;
+  margin: 3rem auto;
+  padding: 2rem;
+  text-align: center;
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.deniedIcon {
+  width: 3rem;
+  height: 3rem;
+  color: var(--color-text-muted);
+}
+
+.deniedTitle {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.deniedBody {
+  margin: 0;
+  max-width: 24rem;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Loading                                                          */
+/* ---------------------------------------------------------------- */
+
+.loadingPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 4rem 1.5rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.loadingSpinner {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--color-brand);
+  animation: spin 1s linear infinite;
+}
+
+.loadingText {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .criticalDot {
+    animation: criticalPulse 2s var(--ease-in-out) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingSpinner,
+  .spinner,
+  .criticalDot {
+    animation: none;
+  }
+
+  .neutralButton,
+  .verdictOption,
+  .noteInput,
+  .submitButton,
+  .breadcrumbLink {
+    transition: none;
+  }
+}
+
+@keyframes criticalPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}

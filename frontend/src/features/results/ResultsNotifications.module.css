@@ -1,0 +1,662 @@
+/* ResultsNotifications.module.css — shared toast stack, blocking alert modal and
+   header bell for the Pathologist sign-off desk.
+   Colour, radius, shadow and motion all resolve through Veyla tokens, so the
+   dark theme arrives through token flips rather than per-component overrides. */
+
+/* ------------------------------------------------------------------ */
+/* Toast stack — non-blocking, top trailing corner                    */
+/* ------------------------------------------------------------------ */
+
+.toastRegion {
+  position: fixed;
+  top: 1rem;
+  /* Logical property: the stack moves to the correct corner in Urdu. */
+  inset-inline-end: 1rem;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(24rem, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-dropdown);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text);
+  pointer-events: auto;
+}
+
+.toastSuccess {
+  border-inline-start: 3px solid var(--color-success);
+}
+
+.toastError {
+  /* Veyla worst-state flip: near-black in light, white in dark. The decline and
+     error zone never inverts to a light band on a dark surface. */
+  border-inline-start: 3px solid var(--color-veyla-worst-bg);
+}
+
+.toastIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  margin-top: 0.0625rem;
+}
+
+.toastIconSuccess {
+  color: var(--color-success);
+}
+
+.toastIconError {
+  color: var(--color-danger);
+}
+
+.toastBody {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.toastClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.toastClose:hover {
+  background-color: var(--color-well);
+  color: var(--color-text);
+}
+
+.toastClose:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Blocking alert modal — critical result / TAT breach                */
+/* ------------------------------------------------------------------ */
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background-color: var(--color-overlay);
+}
+
+.modalPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 26rem;
+  padding: 1.5rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-dropdown);
+}
+
+.modalPanelCritical {
+  border-inline-start: 4px solid var(--color-danger);
+}
+
+.modalPanelTat {
+  border-inline-start: 4px solid var(--color-warning);
+}
+
+.modalHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.modalTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.modalGlyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-danger-tint);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.modalGlyphTat {
+  background-color: var(--color-warning-tint);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.modalGlyphIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.modalEyebrow {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.modalEyebrowTat {
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.modalValueRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+}
+
+.modalValue {
+  font-family: var(--font-mono);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.modalUnit {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.modalFlag {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-danger-tint);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.modalCount {
+  font-family: var(--font-mono);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.modalList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--color-body);
+}
+
+.modalMeta {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.modalProtocol {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.modalActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
+
+/* The only filled action, per the accent-is-primary rule. */
+.modalPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1.125rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+  border: 1px solid var(--color-accent-text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-veyla-pill);
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.modalPrimary:hover {
+  opacity: 0.88;
+}
+
+.modalPrimary:active {
+  transform: scale(0.98);
+}
+
+.modalPrimary:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.modalGhost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.modalGhost:hover {
+  background-color: var(--color-well);
+}
+
+.modalGhost:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.modalClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-panel);
+  background-color: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.modalClose:hover {
+  background-color: var(--color-well);
+  color: var(--color-text);
+}
+
+.modalClose:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Header bell + panel                                                */
+/* ------------------------------------------------------------------ */
+
+.bellWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.bellButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.bellButton:hover {
+  background-color: var(--color-accent);
+}
+
+.bellButton:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.bellIcon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.bellCount {
+  position: absolute;
+  top: -0.375rem;
+  inset-inline-end: -0.375rem;
+  min-width: 1.0625rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-veyla-worst-bg);
+  color: var(--color-veyla-worst-text);
+  border: 2px solid var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.bellPanel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 140;
+  display: flex;
+  flex-direction: column;
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: 28rem;
+  overflow-y: auto;
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-dropdown);
+}
+
+.bellPanelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  background-color: var(--color-surface);
+}
+
+.bellPanelTitle {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.bellClear {
+  border: none;
+  background: none;
+  padding: 0.125rem 0.25rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.bellClear:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.bellClear:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.bellList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bellItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  background-color: transparent;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.bellItem:last-child {
+  border-bottom: none;
+}
+
+.bellItem:hover {
+  background-color: var(--color-well);
+}
+
+.bellItem:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: -2px;
+}
+
+.bellItemUnread {
+  background-color: var(--color-accent);
+}
+
+.bellItemIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: var(--color-text-muted);
+}
+
+.bellIconCritical {
+  color: var(--color-danger);
+}
+
+.bellIconTat {
+  color: var(--color-warning);
+}
+
+.bellIconAmend {
+  color: var(--color-info);
+}
+
+.bellIconReject {
+  color: var(--color-veyla-worst-bg);
+}
+
+.bellItemBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.bellItemTitle {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.bellItemDetail {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.bellItemTime {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.bellEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.bellEmptyIcon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--color-text-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark mode                                                          */
+/*                                                                    */
+/* The palette above is already dark-correct because every value is a  */
+/* token. These rules only cover the two surfaces where a token flip   */
+/* alone is not enough: the unread badge ring must match the dark      */
+/* surface, and the worst-state band needs its explicit white.         */
+/* ------------------------------------------------------------------ */
+
+:global([data-theme="dark"]) .toast,
+:global(.dark) .toast {
+  background-color: var(--color-surface-raised);
+}
+
+:global([data-theme="dark"]) .bellPanel,
+:global(.dark) .bellPanel {
+  background-color: var(--color-surface-raised);
+}
+
+:global([data-theme="dark"]) .bellPanelHead,
+:global(.dark) .bellPanelHead {
+  background-color: var(--color-surface-raised);
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion                                                             */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: toastIn var(--motion-fast) var(--ease-out);
+  }
+
+  .modalBackdrop {
+    animation: fadeIn var(--motion-fast) var(--ease-out);
+  }
+
+  .modalPanel {
+    animation: modalIn var(--motion-base) var(--ease-out);
+  }
+
+  .bellPanel {
+    animation: fadeIn var(--motion-fast) var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .modalBackdrop,
+  .modalPanel,
+  .bellPanel {
+    animation: none;
+  }
+
+  .toastClose,
+  .modalPrimary,
+  .modalGhost,
+  .modalClose,
+  .bellButton,
+  .bellItem {
+    transition: none;
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

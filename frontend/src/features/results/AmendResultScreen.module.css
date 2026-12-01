@@ -248,6 +248,108 @@
 }
 
 /* ---------------------------------------------------------------- */
+/* Diff strip — baseline vs correction, compared not retyped        */
+/* ---------------------------------------------------------------- */
+
+.diffStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.diffCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.diffLabel {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.diffOld {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-border-strong);
+}
+
+.diffNew {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.diffChanged {
+  color: var(--color-accent-text);
+}
+
+.diffUnit {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.diffArrow {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+/* The arrow is directional, so it must flip in Urdu. */
+:global([dir="rtl"]) .diffArrow {
+  transform: rotate(180deg);
+}
+
+.diffChange {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-accent);
+  border: 1px solid var(--color-accent-text);
+  color: var(--color-accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+@media (max-width: 639px) {
+  .diffStrip {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .diffArrow {
+    align-self: center;
+    transform: rotate(90deg);
+  }
+}
+
+/* ---------------------------------------------------------------- */
 /* Two-card workstation                                             */
 /* ---------------------------------------------------------------- */
 
@@ -334,6 +436,18 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   white-space: nowrap;
+}
+
+/* The correction side is the live half: raised surface, accent edge. */
+.correctionCard {
+  background-color: var(--color-surface-raised);
+  border-inline-start: 3px solid var(--color-accent-text);
+}
+
+/* The baseline side is inert: well surface and a locked edge. */
+.baselineCard {
+  background-color: var(--color-well);
+  border-inline-start: 3px solid var(--color-border-strong);
 }
 
 /* ---------------------------------------------------------------- */

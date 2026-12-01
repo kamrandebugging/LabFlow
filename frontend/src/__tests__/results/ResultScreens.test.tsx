@@ -3,7 +3,7 @@
  * TDD: RED -> GREEN.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -15,6 +15,12 @@ import type { WorklistItem } from "../../features/results/types";
 import { sampleService } from "../../features/samples/sampleService";
 import { settingsService } from "../../features/settings/settingsService";
 import type { Branch } from "../../features/settings/types";
+import i18n from "../../i18n";
+import {
+  peekNotifications,
+  resetResultsNotifications,
+} from "../../features/results/resultsNotifications";
+import { ResultsNotificationBell } from "../../features/results/ResultsNotificationBell";
 import {
   WorklistScreen,
   ResultEntryScreen,
@@ -68,6 +74,26 @@ const worklistCss = read("../../features/results/WorklistScreen.module.css");
 const worklistSource = read("../../features/results/WorklistScreen.tsx");
 const amendCss = read("../../features/results/AmendResultScreen.module.css");
 const amendSource = read("../../features/results/AmendResultScreen.tsx");
+const detailCss = read("../../features/results/ResultDetailScreen.module.css");
+const detailSource = read("../../features/results/ResultDetailScreen.tsx");
+const approvalsCss = read(
+  "../../features/results/ApprovalsQueueScreen.module.css",
+);
+const approvalsSource = read("../../features/results/ApprovalsQueueScreen.tsx");
+
+/** Raw colour utilities that must never appear in the three desk screens. */
+const RAW_COLOUR =
+  /\b(?:bg|text|border|ring|from|to|accent|fill|shadow)-(?:slate|teal|red|emerald|green|amber|sky|gray|zinc|white|black|orange|rose|blue|cyan)-\d{2,4}\b/;
+
+/**
+ * The notification store is module-level so the header bell and the screens can
+ * share it. Every test therefore starts from an empty store and English.
+ */
+afterEach(() => {
+  resetResultsNotifications();
+  i18n.changeLanguage("en");
+  document.documentElement.removeAttribute("data-theme");
+});
 
 describe("Screen 21: Technician Worklist (/worklist)", () => {
   const hoursAgo = (hours: number): string =>
@@ -1515,6 +1541,159 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     ).toHaveValue("Half-written note");
     expect(resultsService.approveResult).not.toHaveBeenCalled();
   });
+  it("pops the critical alert only when a new critical enters the queue", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Criticals already waiting on arrival are seeded, not shouted about.
+    await screen.findByText("Ahmed Raza");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    // A critical that enters on the next refresh raises the blocking pop-up.
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      criticalApproval,
+      standardApproval,
+    ]);
+    await user.click(screen.getByRole("button", { name: /Refresh/i }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(/6\.8/);
+    expect(dialog).toHaveTextContent(/Muhammad Imran/);
+    expect(dialog).toHaveTextContent(/High/);
+
+    // Backdrop click must not hide an unacknowledged clinical alert.
+    await user.click(dialog.parentElement as HTMLElement);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    // The single action opens the verdict page for that result.
+    await user.click(
+      within(dialog).getByRole("button", { name: /Review result/i }),
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(resultsService.approveResult).not.toHaveBeenCalled();
+  });
+
+  it("lists the loaded queue in the header bell", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      criticalApproval,
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <ResultsNotificationBell />
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+          <Route path="/results/:id" element={<div>verdict page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Muhammad Imran");
+
+    // Both queue members are published: critical + a >2h turnaround breach.
+    const items = peekNotifications();
+    expect(items.length).toBeGreaterThanOrEqual(2);
+    expect(items.some((item) => item.kind === "critical")).toBe(true);
+    expect(items.some((item) => item.kind === "tat_breach")).toBe(true);
+
+    await user.click(
+      screen.getByRole("button", { name: /Open notifications/i }),
+    );
+    const panel = await screen.findByRole("dialog", {
+      name: /Desk notifications/i,
+    });
+    // One button per item, plus "Mark all read".
+    const buttons = within(panel).getAllByRole("button");
+    expect(buttons).toHaveLength(items.length + 1);
+
+    // Clicking an item navigates to that result.
+    await user.click(
+      within(panel).getByRole("button", { name: /Critical result/i }),
+    );
+    expect(await screen.findByText("verdict page")).toBeInTheDocument();
+  });
+
+  it("surfaces a load failure as a toast instead of an inline banner", async () => {
+    vi.mocked(resultsService.getApprovalsQueue).mockRejectedValueOnce(
+      new Error("queue unavailable"),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Non-ApiError falls back to the screen text, same message as before.
+    const toast = await screen.findByRole("alert");
+    expect(toast).toHaveTextContent(/Failed to load approvals queue/i);
+    expect(toast.className).toContain("toast");
+    // No inline banner survives alongside the toast.
+    expect(approvalsSource).not.toMatch(/styles\.errorBanner/);
+  });
+
+  it("orders the risk strip critical, standard, then turnaround breach", async () => {
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      criticalApproval,
+      standardApproval,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Muhammad Imran");
+    const strip = screen.getByRole("group", { name: /Triage risk order/i });
+    const order = within(strip)
+      .getAllByRole("button")
+      .map((button) => button.dataset.testid);
+    expect(order).toEqual(["risk-critical", "risk-standard", "risk-tat"]);
+  });
+
+  it("renders the queue in Urdu and keeps dark mode token-clean", async () => {
+    vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
+      standardApproval,
+    ]);
+    document.documentElement.setAttribute("data-theme", "dark");
+    await i18n.changeLanguage("ur");
+
+    render(
+      <MemoryRouter initialEntries={["/results/approvals"]}>
+        <Routes>
+          <Route path="/results/approvals" element={<ApprovalsQueueScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/منظوریوں کی قطار/i);
+    expect(
+      screen.getByRole("group", { name: /ترجیحی درجہ بندی/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Specimens for Sign-off/i),
+    ).not.toBeInTheDocument();
+
+    expect(approvalsCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(approvalsSource).not.toMatch(RAW_COLOUR);
+  });
 });
 
 describe("Screen 24: Result Detail (/results/:id)", () => {
@@ -1576,6 +1755,13 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
       </MemoryRouter>,
     );
 
+    // A critical result raises the blocking alert first; acknowledge it.
+    const alert = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      within(alert).getByRole("button", { name: /Dismiss/i }),
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
     expect(await screen.findAllByText(/Potassium \(K\+\)/i)).toHaveLength(2);
     expect(screen.getByText("6.8")).toBeInTheDocument();
     expect(screen.getByText("mmol/L")).toBeInTheDocument();
@@ -1622,6 +1808,8 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
       </MemoryRouter>,
     );
 
+    const alert = await screen.findByRole("alertdialog");
+    await user.click(within(alert).getByRole("button", { name: /Dismiss/i }));
     await screen.findByText("6.8");
     const noteArea = screen.getByPlaceholderText(
       /Document clinical review rationale/i,
@@ -1651,6 +1839,241 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
         attestation: true,
       });
     });
+  });
+
+  const detailFixture = {
+    id: "res-001",
+    sample_id: "smp-001",
+    accession_id: "CDL20261020000041",
+    patient_id: "pat-001",
+    patient_name: "Muhammad Imran",
+    patient_mrn: "MRN-2026-00417",
+    test_id: "test-acth",
+    test_name: "ACTH",
+    value: "5",
+    unit: "pg/mL",
+    flag: null as null,
+    is_critical: false,
+    status: "approved" as const,
+    matched_range: "7.2 – 63.3 pg/mL",
+    entered_by_name: "Usman Tariq",
+    entered_at: "2026-10-20T09:38:00Z",
+  };
+
+  function renderDetail(): void {
+    render(
+      <MemoryRouter initialEntries={["/results/res-001"]}>
+        <Routes>
+          <Route path="/results/:id" element={<ResultDetailScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("colours the verdict value by the flag, never red by default", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      detailFixture,
+    );
+
+    renderDetail();
+    await screen.findByTestId("verdict-value");
+
+    // No flag: the big number sits in default ink.
+    const value = screen.getByTestId("verdict-value");
+    expect(value.className).toContain("heroValue");
+    expect(value.className).toContain("heroValueNormal");
+    expect(value.className).not.toContain("heroValueCritical");
+    expect(value.className).not.toContain("heroValueHigh");
+    expect(within(value).getByText("5")).toBeInTheDocument();
+    expect(screen.getByText(/no flag/i)).toBeInTheDocument();
+
+    // The default-ink rule is real, not just a class name.
+    const block = cssBlock(detailCss, ".heroValue {");
+    expect(block).toContain("color: var(--color-text)");
+    expect(block).not.toContain("danger");
+    expect(cssBlock(detailCss, ".heroValueNormal {")).toContain(
+      "color: var(--color-text)",
+    );
+    expect(cssBlock(detailCss, ".heroValueCritical {")).toContain(
+      "var(--color-danger",
+    );
+  });
+
+  it("paints a critical verdict in the danger tone", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...detailFixture,
+      test_name: "Potassium (K+)",
+      value: "6.8",
+      unit: "mmol/L",
+      flag: "critical_high",
+      is_critical: true,
+    });
+
+    renderDetail();
+    await screen.findByRole("alertdialog");
+
+    const value = screen.getByTestId("verdict-value");
+    expect(value.className).toContain("heroValueCritical");
+  });
+
+  it("renders a missing range and panic threshold in the warning tone", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...detailFixture,
+      matched_range: "",
+      critical_threshold: undefined,
+    });
+
+    renderDetail();
+    await screen.findByTestId("verdict-value");
+
+    const missing = screen.getByTestId("range-missing");
+    expect(missing.className).toContain("refMissing");
+    expect(
+      screen.getByText(/No reference range configured/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/cannot be judged against an interval/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("range-bar")).not.toBeInTheDocument();
+
+    const block = cssBlock(detailCss, ".refMissing {");
+    expect(block).toContain("var(--color-warning-tint)");
+    expect(block).toContain("var(--color-warning-border)");
+    expect(block).toContain("var(--color-warning-text");
+    expect(block).not.toContain("danger");
+
+    // A missing panic threshold is the same amber, not red.
+    expect(
+      screen.getByText(/No panic threshold configured/i),
+    ).toBeInTheDocument();
+  });
+
+  it("draws a range bar only when the interval can be parsed", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      detailFixture,
+    );
+
+    renderDetail();
+    await screen.findByTestId("verdict-value");
+
+    const bar = screen.getByTestId("range-bar");
+    expect(bar).toHaveAccessibleName(/Value 5 against the reference interval/i);
+    const marker = bar.querySelector('[class*="rangeMarker"]') as HTMLElement;
+    const band = bar.querySelector('[class*="rangeBand"]') as HTMLElement;
+    expect(marker).toBeTruthy();
+    expect(band).toBeTruthy();
+    // Positioning is inline and logical (RTL-safe), never a physical left/right.
+    expect(detailCss).toContain("inset-inline-start");
+    expect(detailCss).not.toMatch(/[^-]\bleft:\s/);
+    expect(detailCss).not.toMatch(/[^-]\bright:\s/);
+    // A configured interval stays default ink and mono.
+    expect(screen.getByText(/7\.2 – 63\.3 pg\/mL/).tagName).toBe("BDI");
+    expect(cssBlock(detailCss, ".refValue {")).toContain(
+      "color: var(--color-text)",
+    );
+  });
+
+  it("shows no blocking alert for a non-critical result", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      detailFixture,
+    );
+
+    renderDetail();
+    await screen.findByTestId("verdict-value");
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the decision rules: attestation gates approve, note gates reject", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      detailFixture,
+    );
+
+    renderDetail();
+    await screen.findByTestId("verdict-value");
+
+    const submitBtn = screen.getByRole("button", { name: /Submit decision/i });
+    // Approve is selected and attestation starts unchecked.
+    expect(submitBtn).toBeDisabled();
+    await user.click(submitBtn);
+    expect(resultsService.approveResult).not.toHaveBeenCalled();
+
+    // Switch to reject: the note becomes the requirement.
+    await user.click(screen.getByRole("radio", { name: /Reject/i }));
+    expect(submitBtn).toBeEnabled();
+    await user.click(submitBtn);
+    expect(resultsService.approveResult).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /rejection note is mandatory/i,
+    );
+
+    // With a note the decision submits with the unchanged payload.
+    vi.mocked(resultsService.approveResult).mockResolvedValueOnce({
+      id: "res-001",
+      status: "rejected",
+      decision: "rejected",
+      note: "Recollect: haemolysed specimen.",
+      range_override: false,
+      approved_by: "usr-path-01",
+    });
+    await user.type(
+      screen.getByLabelText(/Decision note/i),
+      "Recollect: haemolysed specimen.",
+    );
+    await user.click(submitBtn);
+    await waitFor(() =>
+      expect(resultsService.approveResult).toHaveBeenCalledWith("res-001", {
+        decision: "rejected",
+        note: "Recollect: haemolysed specimen.",
+        range_override: false,
+        attestation: false,
+      }),
+    );
+  });
+
+  it("renders the desk in Urdu with no English-only string", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...detailFixture,
+      matched_range: "",
+      critical_threshold: undefined,
+    });
+    await i18n.changeLanguage("ur");
+    document.documentElement.setAttribute("dir", "rtl");
+
+    renderDetail();
+    await screen.findByText(/نتیجے کی تفصیلات/i);
+
+    // New strings from this redesign resolve in UR, not to their EN text.
+    expect(screen.getByText(/درج کردہ قدر/i)).toBeInTheDocument();
+    expect(screen.getByText(/کوئی حوالہ رینج مقرر نہیں/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /فیصلہ جمع کریں/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Reported value/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/No reference range configured/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Submit decision/i)).not.toBeInTheDocument();
+  });
+
+  it("ships dark mode with no light-only colour in the stylesheet", async () => {
+    document.documentElement.setAttribute("data-theme", "dark");
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      detailFixture,
+    );
+
+    renderDetail();
+    await screen.findByTestId("verdict-value");
+
+    expect(screen.getByTestId("verdict-value")).toBeInTheDocument();
+    expect(detailCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(detailCss).not.toMatch(/\bhsla?\(/);
+    expect(detailSource).not.toMatch(RAW_COLOUR);
+    // Dark mode keeps its semantic flips, and the decline zone uses the
+    // worst-state token rather than an inverted surface.
+    expect(detailCss).toContain("--color-veyla-worst-bg");
+    expect(detailCss).toContain("prefers-reduced-motion");
   });
 });
 
@@ -1958,6 +2381,110 @@ describe("Screen 25: Amend Result (/results/:id/amend)", () => {
       }),
     );
     expect(await screen.findByText(/Amendment submitted/i)).toBeInTheDocument();
+  });
+
+  it("shows the old value, the new value and the change", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      approvedBaseline,
+    );
+
+    renderAmend();
+    await screen.findByTestId("amend-diff");
+
+    // Prefilled from the baseline: nothing has changed yet.
+    const strip = screen.getByTestId("amend-diff");
+    expect(within(strip).getByText("Approved baseline")).toBeInTheDocument();
+    expect(within(strip).getByText("Corrected value")).toBeInTheDocument();
+    expect(within(strip).getByText(/No change yet/i)).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/Corrected value/i));
+    await user.type(screen.getByLabelText(/Corrected value/i), "5.9");
+
+    expect(within(strip).getByText("5.9")).toBeInTheDocument();
+    expect(within(strip).getByText("-0.9")).toBeInTheDocument();
+    expect(within(strip).queryByText(/No change yet/i)).not.toBeInTheDocument();
+  });
+
+  it("raises a toast when the amendment fails and keeps the typed note", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      approvedBaseline,
+    );
+    vi.mocked(resultsService.amendResult).mockRejectedValueOnce(
+      new Error("amend rejected by server"),
+    );
+
+    renderAmend();
+    await screen.findByText(/Approved value — read-only/i);
+
+    await user.type(
+      screen.getByLabelText(/Reason for amendment/i),
+      "Rerun confirmed analyzer drift.",
+    );
+    await user.click(screen.getByRole("button", { name: /Submit amendment/i }));
+
+    const toast = await screen.findByRole("alert");
+    expect(toast).toHaveTextContent(/Failed to submit amendment/i);
+    expect(toast.className).toContain("toast");
+    // The operator does not lose their work.
+    expect(screen.getByLabelText(/Reason for amendment/i)).toHaveValue(
+      "Rerun confirmed analyzer drift.",
+    );
+  });
+
+  it("records the amendment in the bell after a successful submit", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      approvedBaseline,
+    );
+    vi.mocked(resultsService.amendResult).mockResolvedValueOnce({
+      id: "res-new-002",
+      test_id: "test-k",
+      value: "5.9",
+      unit: "mmol/L",
+      flag: "high",
+      status: "entered",
+      entered_by: "usr-path-01",
+      supersedes: "res-001",
+      amend_reason: "Rerun confirmed analyzer drift.",
+    });
+
+    renderAmend();
+    await screen.findByText(/Approved value — read-only/i);
+
+    await user.type(
+      screen.getByLabelText(/Reason for amendment/i),
+      "Rerun confirmed analyzer drift.",
+    );
+    await user.click(screen.getByRole("button", { name: /Submit amendment/i }));
+
+    await waitFor(() => expect(resultsService.amendResult).toHaveBeenCalled());
+    const items = peekNotifications();
+    expect(items.some((item) => item.kind === "amendment")).toBe(true);
+  });
+
+  it("renders the amendment desk in Urdu without English-only strings", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      approvedBaseline,
+    );
+    await i18n.changeLanguage("ur");
+    document.documentElement.setAttribute("dir", "rtl");
+
+    renderAmend();
+    await screen.findByTestId("amend-diff");
+
+    expect(screen.getByText(/منظور شدہ بنیادی قدر/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/ناقابلِ تبدیل بنیادی ریکارڈ/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /ترمیم جمع کریں/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Approved value — read-only/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Corrected value$/i)).not.toBeInTheDocument();
   });
 
   it("routes the whole screen through tokens with no raw colour classes", () => {

@@ -23,6 +23,7 @@ import { partnersService } from "../partners/partnersService";
 import { reportsService } from "../reports/reportsService";
 import { resultsService } from "../results/resultsService";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
+import { ResultsNotificationBell } from "../results/ResultsNotificationBell";
 import { revealThemeChange } from "../../lib/motion";
 import { PatientsDrawerProvider } from "../patients/PatientDrawerHost";
 import { InvoiceDrawerProvider } from "../billing/InvoiceDrawerHost";
@@ -566,24 +567,8 @@ export function TenantLayout(): ReactElement {
               </span>
             </button>
 
-            {/* Notification Bell */}
-            <button
-              type="button"
-              title="Notifications"
-              aria-label="Notifications"
-              onClick={() => navigate("/exceptions")}
-              className="relative w-8 h-8 rounded-full flex items-center justify-center bg-[var(--veyla-well)] text-[var(--color-text)] hover:bg-[var(--veyla-teal)]/40 transition-colors border border-[var(--color-border)]"
-            >
-              <span
-                aria-hidden="true"
-                className="material-symbols-outlined text-[18px]"
-              >
-                notifications
-              </span>
-              {badges.exceptions > 0 ? (
-                <span className="absolute top-1 end-1 w-2 h-2 rounded-full bg-[var(--color-danger)] ring-2 ring-[var(--veyla-card)]" />
-              ) : null}
-            </button>
+            {/* Notification Bell — persistent record of the results desk alerts */}
+            <ResultsNotificationBell />
 
             {/* Tenant Chip */}
             <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--veyla-well)] text-[var(--color-text)] border border-[var(--color-border)]">

@@ -13,11 +13,11 @@
 import { useEffect, useId, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
-import { statusLabel } from "../../lib/format";
+import { isKnownStatus, statusLabel } from "../../lib/format";
 import {
   AlertCircle,
+  ArrowRight,
   Check,
-  CheckCircle2,
   Clock,
   Info,
   Lock,
@@ -28,6 +28,12 @@ import { resultsService } from "./resultsService";
 import type { ResultDetailRecord } from "./types";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { ResultsToastHost, TOAST_REGION_ID } from "./ResultsToastHost";
+import {
+  pushErrorToast,
+  pushSuccessToast,
+  syncNotifications,
+} from "./resultsNotifications";
 import styles from "./AmendResultScreen.module.css";
 
 const BDI = { bdi: <bdi dir="ltr" /> };
@@ -49,19 +55,44 @@ function formatStamp(iso: string): string {
   });
 }
 
+/**
+ * Turn a raw Doc 02 status into a word the desk recognises. A backend value
+ * such as `RESULTENTERED` or `status.result.entered` must never reach the
+ * screen as a code, so an unknown value is prettified instead of printed raw.
+ */
+function humanStatus(raw: string, t: (key: string) => string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/^status\.result\./i, "")
+    .toLowerCase();
+  if (isKnownStatus("result", cleaned)) {
+    return statusLabel("result", cleaned, t);
+  }
+  const unstripped = cleaned.replace(/^result(?=[a-z])/, "");
+  if (isKnownStatus("result", unstripped)) {
+    return statusLabel("result", unstripped, t);
+  }
+  const words = raw
+    .replace(/^status\.result\./i, "")
+    .replace(/[_\-.]+/g, " ")
+    .trim();
+  if (!words) return t("common:labels.unknown");
+  const lowered = words.toLowerCase();
+  return lowered.charAt(0).toUpperCase() + lowered.slice(1);
+}
+
 export function AmendResultScreen(): JSX.Element {
   const { t } = useTranslation(["results", "common"]);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const errorId = useId();
   const rangeId = useId();
 
   const [detail, setDetail] = useState<ResultDetailRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  /** Kept only to mark the offending field; the message itself is a toast. */
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Form inputs
   const [correctedValue, setCorrectedValue] = useState("");
@@ -74,6 +105,11 @@ export function AmendResultScreen(): JSX.Element {
       ? messageForError(err, (key) => t(key))
       : t(fallbackKey);
 
+  const raiseError = (message: string): void => {
+    setErrorMessage(message);
+    pushErrorToast(message);
+  };
+
   useEffect(() => {
     if (!id) return;
     async function loadData() {
@@ -85,10 +121,10 @@ export function AmendResultScreen(): JSX.Element {
           setDetail(data);
           setCorrectedValue(data.value);
         } else {
-          setErrorMessage(t("results:amend.not_found"));
+          pushErrorToast(t("results:amend.not_found"));
         }
       } catch (err) {
-        setErrorMessage(describeError(err, "results:amend.load_error"));
+        pushErrorToast(describeError(err, "results:amend.load_error"));
       } finally {
         setLoading(false);
       }
@@ -102,11 +138,11 @@ export function AmendResultScreen(): JSX.Element {
     if (!id) return;
 
     if (!correctedValue.trim()) {
-      setErrorMessage(t("results:amend.correction_required"));
+      raiseError(t("results:amend.correction_required"));
       return;
     }
     if (!amendmentReason.trim()) {
-      setErrorMessage(t("results:amend.reason_required"));
+      raiseError(t("results:amend.reason_required"));
       return;
     }
 
@@ -119,12 +155,24 @@ export function AmendResultScreen(): JSX.Element {
         reason: amendmentReason.trim(),
       });
 
-      setSuccessMessage(t("results:amend.success"));
+      pushSuccessToast(t("results:amend.success"));
+      if (detail) {
+        syncNotifications([
+          {
+            id: `amendment:${detail.id}`,
+            kind: "amendment",
+            title: detail.test_name,
+            detail: `${detail.patient_name} · ${detail.value} → ${correctedValue.trim()}`,
+            href: `/results/${detail.id}`,
+            at: Date.now(),
+          },
+        ]);
+      }
       setTimeout(() => {
         navigate("/results/approvals");
       }, 1500);
     } catch (err) {
-      setErrorMessage(describeError(err, "results:amend.submit_error"));
+      raiseError(describeError(err, "results:amend.submit_error"));
     } finally {
       setSubmitting(false);
     }
@@ -147,6 +195,28 @@ export function AmendResultScreen(): JSX.Element {
   const valueInvalid = errorMessage === t("results:amend.correction_required");
   const reasonInvalid = errorMessage === t("results:amend.reason_required");
   const hasRange = Boolean(detail?.matched_range);
+
+  /**
+   * Old → new comparison, derived only from the loaded baseline and what the
+   * operator has typed. A non-numeric value (e.g. "Positive") still shows the
+   * textual change, just without a signed delta.
+   */
+  const diff = (() => {
+    const baselineRaw = (detail?.value ?? "").trim();
+    const nextRaw = correctedValue.trim();
+    if (!baselineRaw && !nextRaw) return { change: null as string | null };
+    if (baselineRaw === nextRaw) return { change: null as string | null };
+    const from = Number(baselineRaw.replace(",", "."));
+    const to = Number(nextRaw.replace(",", "."));
+    if (Number.isFinite(from) && Number.isFinite(to)) {
+      const delta = to - from;
+      const rounded = Number(delta.toFixed(6));
+      return {
+        change: `${rounded > 0 ? "+" : ""}${rounded}`,
+      };
+    }
+    return { change: t("results:amend.diff_modified") };
+  })();
 
   return (
     <div className={styles.pageContainer}>
@@ -203,32 +273,64 @@ export function AmendResultScreen(): JSX.Element {
         </div>
       </header>
 
-      {/* Success / error banners — the shared token banners */}
-      {successMessage && (
-        <div
-          role="status"
-          className={[styles.banner, styles.successBanner].join(" ")}
-        >
-          <CheckCircle2 className={styles.bannerIcon} aria-hidden="true" />
-          <span className={styles.bannerText}>{successMessage}</span>
-        </div>
-      )}
+      {/* Action feedback — the shared toast stack replaces the old banners */}
+      <ResultsToastHost />
 
-      {errorMessage && (
-        <div
-          id={errorId}
-          role="alert"
-          className={[styles.banner, styles.errorBanner].join(" ")}
-        >
-          <AlertCircle className={styles.bannerIcon} aria-hidden="true" />
-          <span className={styles.bannerText}>{errorMessage}</span>
+      {/* Diff strip: the operator compares instead of retyping blindly */}
+      <div className={styles.diffStrip} data-testid="amend-diff">
+        <div className={styles.diffCell}>
+          <span className={styles.diffLabel}>
+            {t("results:amend.diff_baseline")}
+          </span>
+          <span className={styles.diffOld}>
+            <bdi dir="ltr">{detail?.value || "—"}</bdi>
+            {detail?.unit ? (
+              <span className={styles.diffUnit}>
+                <bdi dir="ltr">{detail.unit}</bdi>
+              </span>
+            ) : null}
+          </span>
         </div>
-      )}
+
+        <ArrowRight className={styles.diffArrow} aria-hidden="true" />
+
+        <div className={styles.diffCell}>
+          <span className={styles.diffLabel}>
+            {t("results:amend.diff_corrected")}
+          </span>
+          <span
+            className={[
+              styles.diffNew,
+              diff.change === null ? "" : styles.diffChanged,
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <bdi dir="ltr">{correctedValue.trim() || "—"}</bdi>
+            {detail?.unit ? (
+              <span className={styles.diffUnit}>
+                <bdi dir="ltr">{detail.unit}</bdi>
+              </span>
+            ) : null}
+          </span>
+        </div>
+
+        <div className={styles.diffCell}>
+          <span className={styles.diffLabel}>
+            {t("results:amend.diff_change")}
+          </span>
+          <span className={styles.diffChange}>
+            <bdi dir="ltr">
+              {diff.change ?? t("results:amend.diff_unchanged")}
+            </bdi>
+          </span>
+        </div>
+      </div>
 
       <div className={styles.workstationGrid}>
         {/* Immutable baseline — read-only by construction */}
         <section
-          className={styles.panelCard}
+          className={[styles.panelCard, styles.baselineCard].join(" ")}
           aria-label={t("results:amend.baseline_title")}
           data-testid="baseline-card"
         >
@@ -358,7 +460,7 @@ export function AmendResultScreen(): JSX.Element {
 
         {/* Correction form */}
         <section
-          className={styles.panelCard}
+          className={[styles.panelCard, styles.correctionCard].join(" ")}
           aria-label={t("results:amend.correction")}
           data-testid="correction-card"
         >
@@ -393,7 +495,7 @@ export function AmendResultScreen(): JSX.Element {
                   type="text"
                   aria-label={t("results:amend.corrected_value_aria")}
                   aria-invalid={valueInvalid}
-                  aria-describedby={errorMessage ? errorId : undefined}
+                  aria-describedby={errorMessage ? TOAST_REGION_ID : undefined}
                   value={correctedValue}
                   onChange={(e) => setCorrectedValue(e.target.value)}
                   placeholder={t("results:amend.corrected_placeholder")}
@@ -450,7 +552,7 @@ export function AmendResultScreen(): JSX.Element {
                 id="amendment-reason-input"
                 aria-label={t("results:amend.reason_aria")}
                 aria-invalid={reasonInvalid}
-                aria-describedby={errorMessage ? errorId : undefined}
+                aria-describedby={errorMessage ? TOAST_REGION_ID : undefined}
                 value={amendmentReason}
                 onChange={(e) => setAmendmentReason(e.target.value)}
                 placeholder={t("results:amend.reason_placeholder")}
@@ -561,7 +663,7 @@ export function AmendResultScreen(): JSX.Element {
                         </bdi>
                       </span>
                       <span className={styles.chainStatus}>
-                        {statusLabel("result", entry.status.toLowerCase(), t)}
+                        {humanStatus(entry.status, t)}
                       </span>
                     </div>
                     <span className={styles.chainTime}>
