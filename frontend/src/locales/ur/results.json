@@ -275,6 +275,8 @@
     "corrected_value_aria": "درست شدہ ویلیو",
     "corrected_placeholder": "مثلاً 5.9",
     "range_label": "حیاتیاتی حوالہ رینج: <bdi>{{range}}</bdi>",
+    "range_missing": "کوئی حوالہ جاتی حد مقرر نہیں",
+    "range_missing_help": "جب تک اس ٹیسٹ کے لیے رینج مقرر نہ ہو، درست کردہ قدر کو high یا low فلیگ نہیں کیا جا سکتا۔",
     "reason": "ترمیم کی وجہ",
     "reason_aria": "ترمیم کی وجہ",
     "reason_placeholder": "مثلاً: نمونہ دوبارہ چلانے سے electrode cell 3B پر اینالائزر ڈرفٹ کی تصدیق ہوئی۔",

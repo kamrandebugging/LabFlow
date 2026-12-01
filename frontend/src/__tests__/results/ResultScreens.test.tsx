@@ -66,6 +66,8 @@ function cssBlock(css: string, selector: string): string {
 
 const worklistCss = read("../../features/results/WorklistScreen.module.css");
 const worklistSource = read("../../features/results/WorklistScreen.tsx");
+const amendCss = read("../../features/results/AmendResultScreen.module.css");
+const amendSource = read("../../features/results/AmendResultScreen.tsx");
 
 describe("Screen 21: Technician Worklist (/worklist)", () => {
   const hoursAgo = (hours: number): string =>
@@ -1653,6 +1655,48 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
 });
 
 describe("Screen 25: Amend Result (/results/:id/amend)", () => {
+  const approvedBaseline = {
+    id: "res-001",
+    sample_id: "smp-001",
+    accession_id: "CDL20261020000041",
+    patient_id: "pat-001",
+    patient_name: "Muhammad Imran",
+    patient_mrn: "MRN-2026-00417",
+    test_id: "test-k",
+    test_name: "Potassium (K+)",
+    value: "6.8",
+    unit: "mmol/L",
+    flag: "critical_high" as const,
+    is_critical: true,
+    status: "approved" as const,
+    matched_range: "3.5 – 5.1 mmol/L",
+    entered_by_name: "Usman Tariq",
+    entered_at: "2026-10-20T09:38:00Z",
+    approved_by_name: "Dr. Ayesha Khan",
+    approved_at: "2026-10-20T10:12:00Z",
+    audit_history: [
+      {
+        version: "v1.0",
+        value: "6.8",
+        unit: "mmol/L",
+        status: "approved",
+        timestamp: "2026-10-20T10:12:00Z",
+        actor_name: "Dr. Ayesha Khan",
+        note: "Initial assay flagged for high potassium.",
+      },
+    ],
+  };
+
+  function renderAmend(): void {
+    render(
+      <MemoryRouter initialEntries={["/results/res-001/amend"]}>
+        <Routes>
+          <Route path="/results/:id/amend" element={<AmendResultScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({
@@ -1781,5 +1825,171 @@ describe("Screen 25: Amend Result (/results/:id/amend)", () => {
         reason: "Sample rerun confirmed analyzer drift on electrode cell 3B.",
       });
     });
+  });
+
+  it("keeps the approved baseline read-only and in default ink", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      approvedBaseline,
+    );
+
+    renderAmend();
+    await screen.findByText(/Approved value — read-only/i);
+
+    const baseline = screen.getByTestId("baseline-card");
+
+    // Read-only by construction: the card holds no form control at all.
+    expect(baseline.querySelectorAll("input, textarea, select")).toHaveLength(
+      0,
+    );
+    expect(within(baseline).queryAllByRole("textbox")).toHaveLength(0);
+    expect(
+      within(baseline).getByText(/Immutable Baseline/i),
+    ).toBeInTheDocument();
+    expect(within(baseline).getByText("6.8")).toBeInTheDocument();
+    expect(within(baseline).queryByText("mmol/L")).toBeInTheDocument();
+
+    // The value sits in the baselineValue element, which is default ink.
+    const valueBlock = within(baseline)
+      .getByText("6.8")
+      .closest('[class*="baselineValue"]');
+    expect(valueBlock).not.toBeNull();
+    const block = cssBlock(amendCss, ".baselineValue {");
+    expect(block).toContain("color: var(--color-text)");
+    expect(block).not.toContain("danger");
+  });
+
+  it("shows a missing reference range in the warning tone, not danger", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...approvedBaseline,
+      matched_range: "",
+      specimen_type: undefined,
+      approved_at: undefined,
+    });
+
+    renderAmend();
+    await screen.findByText(/Approved value — read-only/i);
+
+    const title = screen.getByText(/No reference range configured/i);
+    const note = title.closest('[class*="rangeMissing"]');
+    expect(note).not.toBeNull();
+    expect(note!.className).toContain("rangeMissing");
+    expect(note!.className).not.toContain("errorBanner");
+    expect(
+      screen.getByText(/cannot be flagged as high or low/i),
+    ).toBeInTheDocument();
+
+    // A configuration gap is amber: warning tokens, never danger tokens.
+    const block = cssBlock(amendCss, ".rangeMissing {");
+    expect(block).toContain("var(--color-warning-tint)");
+    expect(block).toContain("var(--color-warning-border)");
+    expect(block).toContain("var(--color-warning-text");
+    expect(block).not.toContain("danger");
+
+    // Bare dashes are gone: missing metadata reads "Not recorded".
+    expect(screen.getAllByText(/Not recorded/i)).toHaveLength(3);
+  });
+
+  it("renders a configured reference range in mono default ink", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      approvedBaseline,
+    );
+
+    renderAmend();
+    await screen.findByText(/Biological reference range/i);
+
+    const range = screen.getByText(/3\.5 – 5\.1 mmol\/L/);
+    expect(range.className).toContain("rangeMono");
+    expect(range.getAttribute("dir")).toBe("ltr");
+    expect(
+      screen.queryByText(/No reference range configured/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the amendment validation rules unchanged", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+      approvedBaseline,
+    );
+    vi.mocked(resultsService.amendResult).mockResolvedValue({
+      id: "res-new-002",
+      test_id: "test-k",
+      value: "5.9",
+      unit: "mmol/L",
+      flag: "high",
+      status: "entered",
+      entered_by: "usr-path-01",
+      supersedes: "res-001",
+      amend_reason: "Rerun confirmed analyzer drift.",
+    });
+
+    renderAmend();
+    await screen.findByText(/Approved value — read-only/i);
+
+    const valueInput = screen.getByLabelText(/Corrected value/i);
+    const reasonInput = screen.getByLabelText(/Reason for amendment/i);
+    const submitBtn = screen.getByRole("button", { name: /Submit amendment/i });
+
+    // Rules unchanged: both fields required, certification checked by default.
+    expect(valueInput).toBeRequired();
+    expect(reasonInput).toBeRequired();
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    expect(screen.getByRole("checkbox")).toBeRequired();
+
+    // Value present, reason empty -> blocked, no request.
+    await user.clear(valueInput);
+    await user.type(valueInput, "5.9");
+    await user.click(submitBtn);
+    expect(resultsService.amendResult).not.toHaveBeenCalled();
+
+    // Reason present, value empty -> also blocked.
+    await user.type(reasonInput, "Rerun confirmed analyzer drift.");
+    await user.clear(valueInput);
+    await user.click(submitBtn);
+    expect(resultsService.amendResult).not.toHaveBeenCalled();
+
+    // Both present -> submits with the existing payload shape.
+    await user.type(valueInput, "5.9");
+    await user.click(submitBtn);
+    await waitFor(() =>
+      expect(resultsService.amendResult).toHaveBeenCalledWith("res-001", {
+        value: "5.9",
+        unit: "mmol/L",
+        reason: "Rerun confirmed analyzer drift.",
+      }),
+    );
+    expect(await screen.findByText(/Amendment submitted/i)).toBeInTheDocument();
+  });
+
+  it("routes the whole screen through tokens with no raw colour classes", () => {
+    expect(amendSource).not.toMatch(
+      /\b(?:bg|text|border|ring|from|to|accent)-(?:slate|teal|red|emerald|green|amber|sky|gray|zinc)-\d{2,4}\b/,
+    );
+    for (const token of [
+      "var(--color-surface)",
+      "var(--color-well)",
+      "var(--color-border)",
+      "var(--color-text)",
+      "var(--color-text-muted)",
+      "var(--color-danger-tint)",
+      "var(--color-warning-tint)",
+      "var(--color-success-tint)",
+      "var(--color-accent)",
+      "var(--color-accent-text)",
+      "var(--radius-card)",
+      "var(--radius-pill)",
+      "var(--radius-panel)",
+      "var(--shadow-veyla-card)",
+      "var(--shadow-veyla-pill)",
+      "var(--font-mono)",
+      "var(--ring-color)",
+      "var(--motion-fast)",
+      "var(--ease-out)",
+    ]) {
+      expect(amendCss, token).toContain(token);
+    }
+    expect(amendCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(amendCss).not.toMatch(/\brgba?\(|\bhsla?\(/);
+    expect(amendCss).toContain("max-width: 1280px");
+    expect(amendCss).toContain("@media (prefers-reduced-motion: reduce)");
   });
 });
