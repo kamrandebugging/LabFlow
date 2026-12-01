@@ -326,6 +326,14 @@
     "ranges_modal_aria": "Reference ranges for {{code}}",
     "ranges_modal_title": "Reference Ranges — {{code}}",
     "ranges_close_aria": "Close ranges",
+    "filter_all": "All",
+    "filter_missing_range": "Missing range",
+    "filter_missing_critical": "Missing critical",
+    "filter_inactive": "Inactive",
+    "col_range_summary": "Range",
+    "no_range_pill": "No range",
+    "no_critical_pill": "No critical",
+    "toast_created": "Diagnostic test added to catalog.",
     "categories": {
       "all": "All",
       "hematology": "Hematology",
@@ -386,7 +394,13 @@
     "error_select": "Please select at least one component test for this panel.",
     "error_empty": "A diagnostic panel must bundle at least one active test.",
     "error_inactive": "Selected tests contain inactive components. Please choose active tests.",
-    "error_create": "Failed to create panel."
+    "error_create": "Failed to create panel.",
+    "select_all_visible": "Select all visible",
+    "toast_created": "Diagnostic panel created.",
+    "toast_activated": "Panel activated.",
+    "toast_deactivated": "Panel deactivated.",
+    "deactivate_confirm_title": "Deactivate diagnostic panel?",
+    "deactivate_confirm_body": "Deactivating {{code}} ({{name}}) prevents it from being ordered on new requisitions. Existing historical orders are unaffected."
   },
   "ranges": {
     "title": "Reference Ranges",
@@ -428,6 +442,23 @@
     "placeholder_high": "high",
     "edit_critical_title": "Edit critical thresholds",
     "retire_title": "Retire this range",
-    "days": "days"
+    "days": "days",
+    "count_summary": "{{count}} defined range(s)",
+    "age_all": "All ages",
+    "age_adults_18_plus": "Adults 18+ years",
+    "age_plus_years": "{{min}}+ years",
+    "age_years_range": "{{min}} – {{max}} years",
+    "effective_since": "Since {{date}}",
+    "effective_window": "{{from}} – {{to}}",
+    "age_min_years": "Age min (years)",
+    "age_max_years": "Age max (years, blank = ∞)",
+    "age_years_help": "Enter ages in years (converted to days on save: 1 year = 365 days).",
+    "no_critical_set": "No critical set",
+    "edit_critical_btn": "Edit critical",
+    "set_critical_btn": "Set critical",
+    "retire_btn": "Retire",
+    "toast_created": "Reference range saved.",
+    "toast_critical_updated": "Critical thresholds updated.",
+    "toast_retired": "Reference range retired."
   }
 }

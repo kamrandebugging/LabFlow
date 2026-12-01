@@ -87,6 +87,8 @@ class TestSerializer(serializers.ModelSerializer[Test]):
     price = serializers.SerializerMethodField()
     panel_codes = serializers.SerializerMethodField()
     is_panel_only = serializers.SerializerMethodField()
+    has_ranges = serializers.SerializerMethodField()
+    range_summary = serializers.SerializerMethodField()
 
     class Meta:
         model = Test
@@ -100,6 +102,8 @@ class TestSerializer(serializers.ModelSerializer[Test]):
             "price",
             "panel_codes",
             "is_panel_only",
+            "has_ranges",
+            "range_summary",
             "created_at",
             "updated_at",
         ]
@@ -121,6 +125,47 @@ class TestSerializer(serializers.ModelSerializer[Test]):
         if _effective_tenant_price(test_id=obj.id) is not None:
             return False
         return Panel.objects.filter(panel_tests__test_id=obj.id).exists()
+
+    def _active_ranges(self, obj: Test) -> list[ReferenceRange]:
+        today = timezone.localdate()
+        return [
+            r
+            for r in obj.reference_ranges.all()
+            if r.effective_to is None or r.effective_to >= today
+        ]
+
+    def get_has_ranges(self, obj: Test) -> bool:
+        return len(self._active_ranges(obj)) > 0
+
+    def get_range_summary(self, obj: Test) -> dict[str, Any] | None:
+        active = self._active_ranges(obj)
+        if not active:
+            return None
+        # Prefer Both-sex ("B"), then lowest age_min_days, then newest effective_from
+        primary = sorted(
+            active,
+            key=lambda r: (
+                0 if r.sex == "B" else 1,
+                r.age_min_days,
+                -r.effective_from.toordinal(),
+            ),
+        )[0]
+
+        def _fmt(val: Decimal | None) -> str | None:
+            if val is None:
+                return None
+            return f"{val:.3f}".rstrip("0").rstrip(".")
+
+        return {
+            "low": _fmt(primary.low),
+            "high": _fmt(primary.high),
+            "unit": primary.unit,
+            "has_critical": any(
+                r.critical_low is not None or r.critical_high is not None
+                for r in active
+            ),
+            "count": len(active),
+        }
 
 
 class TestCreateSerializer(StrictSerializer):

@@ -326,6 +326,14 @@
     "ranges_modal_aria": "{{code}} کے حوالہ رینجز",
     "ranges_modal_title": "حوالہ رینجز — {{code}}",
     "ranges_close_aria": "رینجز بند کریں",
+    "filter_all": "سب",
+    "filter_missing_range": "رینج موجود نہیں",
+    "filter_missing_critical": "نازک حد موجود نہیں",
+    "filter_inactive": "غیر فعال",
+    "col_range_summary": "رینج",
+    "no_range_pill": "رینج نہیں",
+    "no_critical_pill": "نازک حد نہیں",
+    "toast_created": "تشخیصی ٹیسٹ کیٹلاگ میں شامل کر دیا گیا۔",
     "categories": {
       "all": "سب",
       "hematology": "ہیماٹولوجی",
@@ -386,7 +394,13 @@
     "error_select": "براہ کرم اس پینل کے لیے کم از کم ایک ٹیسٹ منتخب کریں۔",
     "error_empty": "تشخیصی پینل میں کم از کم ایک فعال ٹیسٹ شامل ہونا ضروری ہے۔",
     "error_inactive": "منتخب ٹیسٹوں میں غیر فعال اجزاء شامل ہیں۔ براہ کرم فعال ٹیسٹ منتخب کریں۔",
-    "error_create": "پینل نہیں بن سکا۔"
+    "error_create": "پینل نہیں بن سکا۔",
+    "select_all_visible": "تمام نظر آنے والے منتخب کریں",
+    "toast_created": "تشخیصی پینل بنا دیا گیا۔",
+    "toast_activated": "پینل فعال کر دیا گیا۔",
+    "toast_deactivated": "پینل غیر فعال کر دیا گیا۔",
+    "deactivate_confirm_title": "تشخیصی پینل غیر فعال کریں؟",
+    "deactivate_confirm_body": "{{code}} ({{name}}) کو غیر فعال کرنے سے یہ نئے آرڈرز میں شامل نہیں ہو سکے گا۔ پرانے ریکارڈ محفوظ رہیں گے۔"
   },
   "ranges": {
     "title": "حوالہ رینجز",
@@ -428,6 +442,23 @@
     "placeholder_high": "زیادہ",
     "edit_critical_title": "critical حدوں میں ترمیم",
     "retire_title": "یہ رینج ریٹائر کریں",
-    "days": "دن"
+    "days": "دن",
+    "count_summary": "{{count}} متعین رینج(ز)",
+    "age_all": "تمام عمریں",
+    "age_adults_18_plus": "بالغ 18+ سال",
+    "age_plus_years": "{{min}}+ سال",
+    "age_years_range": "{{min}} – {{max}} سال",
+    "effective_since": "از {{date}}",
+    "effective_window": "{{from}} – {{to}}",
+    "age_min_years": "کم از کم عمر (سال)",
+    "age_max_years": "زیادہ سے زیادہ عمر (سال، خالی = ∞)",
+    "age_years_help": "عمر سالوں میں درج کریں (محفوظ کرتے وقت دنوں میں تبدیل ہوگی: 1 سال = 365 دن)۔",
+    "no_critical_set": "نازک حد مقرر نہیں",
+    "edit_critical_btn": "نازک حد ترمیم",
+    "set_critical_btn": "نازک حد مقرر کریں",
+    "retire_btn": "ریٹائر کریں",
+    "toast_created": "حوالہ رینج محفوظ ہو گئی۔",
+    "toast_critical_updated": "نازک حدیں اپ ڈیٹ ہو گئیں۔",
+    "toast_retired": "حوالہ رینج ریٹائر کر دی گئی۔"
   }
 }

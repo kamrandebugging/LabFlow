@@ -257,7 +257,7 @@ describe("Screen 32: Diagnostic Panels (TestPanelsScreen)", () => {
     const modalHeading = screen.getByRole("heading", {
       name: "Create Diagnostic Panel",
     });
-    const modal = modalHeading.closest(".fixed") as HTMLElement;
+    const modal = modalHeading.closest('[role="dialog"]') as HTMLElement;
     const testOption = within(modal).getByText("Alanine Transaminase");
     await user.click(testOption);
 

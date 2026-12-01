@@ -2,6 +2,14 @@
  * Diagnostic Catalog Types (Doc 03 §5.2, §6.3, KAN-118, Screens 31 & 32).
  */
 
+export interface TestRangeSummary {
+  low: string | null;
+  high: string | null;
+  unit: string;
+  has_critical: boolean;
+  count: number;
+}
+
 export interface DiagnosticTest {
   id: string;
   code: string;
@@ -12,6 +20,8 @@ export interface DiagnosticTest {
   price?: string | null;
   panel_codes?: string[];
   is_panel_only?: boolean;
+  has_ranges?: boolean;
+  range_summary?: TestRangeSummary | null;
   created_at: string;
   updated_at: string;
 }
