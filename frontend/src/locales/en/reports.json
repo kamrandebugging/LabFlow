@@ -92,7 +92,15 @@
       "sent": "Sent",
       "failed": "Failed",
       "bounced": "Bounced"
-    }
+    },
+    "kpi_failed_delivery": "Failed Delivery",
+    "kpi_total": "Total Reports",
+    "not_yet": "Not yet",
+    "open_full_detail": "Open full detail",
+    "step_created": "Report generated",
+    "step_delivered": "Delivered",
+    "step_published": "Published",
+    "summary_line": "{{total}} reports · {{published}} published · {{failed}} failed delivery"
   },
   "exceptions": {
     "title": "Exceptions",
@@ -206,6 +214,7 @@
     "tokens_revoked": "All patient access links have been revoked.",
     "regenerate_success": "New PDF rendering enqueued. Refreshing in a moment…",
     "deliver_success": "Report dispatched successfully via {{channel}}.",
-    "no_contact_channel": "No {{channel}} contact is recorded for this patient. Add one on the patient record before delivering."
+    "no_contact_channel": "No {{channel}} contact is recorded for this patient. Add one on the patient record before delivering.",
+    "not_recorded": "Not recorded"
   }
 }

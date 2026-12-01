@@ -92,7 +92,15 @@
       "sent": "بھیجی گئی",
       "failed": "ناکام",
       "bounced": "واپس آئی"
-    }
+    },
+    "kpi_failed_delivery": "ترسیل ناکام",
+    "kpi_total": "کل رپورٹس",
+    "not_yet": "ابھی نہیں",
+    "open_full_detail": "مکمل تفصیل کھولیں",
+    "step_created": "رپورٹ تیار ہوئی",
+    "step_delivered": "پہنچا دی گئی",
+    "step_published": "شائع شدہ",
+    "summary_line": "{{total}} رپورٹس · {{published}} شائع شدہ · {{failed}} ترسیل ناکام"
   },
   "exceptions": {
     "title": "استثناءات",
@@ -206,6 +214,7 @@
     "tokens_revoked": "مریض کے تمام رسائی لنک منسوخ کر دیے گئے۔",
     "regenerate_success": "نئی PDF کی تیاری قطار میں ہے۔ ایک لمحے میں تازہ ہو جائے گی…",
     "deliver_success": "{{channel}} کے ذریعے رپورٹ کامیابی سے بھیج دی گئی۔",
-    "no_contact_channel": "اس مریض کا کوئی {{channel}} رابطہ درج نہیں۔ بھیجنے سے پہلے مریض کے ریکارڈ میں شامل کریں۔"
+    "no_contact_channel": "اس مریض کا کوئی {{channel}} رابطہ درج نہیں۔ بھیجنے سے پہلے مریض کے ریکارڈ میں شامل کریں۔",
+    "not_recorded": "درج نہیں"
   }
 }

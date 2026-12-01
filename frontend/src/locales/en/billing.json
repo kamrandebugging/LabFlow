@@ -289,7 +289,15 @@
     "reopening": "Reopening...",
     "reopens_title": "Reopen & correction log",
     "reopened_by": "Reopened by {{name}} at {{time}}",
-    "corrected_badge": "Corrected"
+    "corrected_badge": "Corrected",
+    "not_yet": "Not yet",
+    "open_status": "Open",
+    "step_closed": "Day closed",
+    "step_opened": "Business date",
+    "step_reopened": "Day reopened",
+    "timeline_title": "Day close timeline",
+    "toast_closed": "Day closed successfully.",
+    "toast_reopened": "Day reopened for correction."
   },
   "invoice_success_modal": {
     "title": "Invoice Created Successfully",

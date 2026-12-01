@@ -51,7 +51,18 @@
     "delete_heading": "Delete Referral Partner",
     "delete_confirm_prefix": "Are you sure you want to delete",
     "delete_confirm_suffix": "?",
-    "integrity_blocker": "Financial Integrity Blocker"
+    "integrity_blocker": "Financial Integrity Blocker",
+    "add": "Add Partner",
+    "empty": "No referral partners found.",
+    "not_recorded": "Not recorded",
+    "open_full_detail": "Open full detail",
+    "showing_count": "Showing {{n}} of {{total}} partners",
+    "title": "Referral Partners",
+    "toast_created": "Partner added.",
+    "toast_deleted": "Partner deleted.",
+    "view_cards": "Cards",
+    "view_switcher_aria": "Switch partners view",
+    "view_table": "Table"
   },
   "detail": {
     "loading": "Loading partner details...",
@@ -95,7 +106,18 @@
     "settlement_history_subtitle": "Monthly payout batching, PDF statements, and WhatsApp delivery dispatch are handled in Settlement History.",
     "upcoming_41": "Upcoming Screen 41",
     "edit_title": "Edit Referral Partner",
-    "save_changes": "Save Changes"
+    "save_changes": "Save Changes",
+    "configure_rules": "Configure Share Rules",
+    "configure_rules_desc": "Manage branch and category commission rates for this partner.",
+    "confirm_deactivate": "Deactivate {{name}}? New referrals will no longer accrue commission.",
+    "earned_ytd": "Earned YTD",
+    "ongoing": "Ongoing",
+    "rules_active": "{{n}} active rules",
+    "settlement_history": "Settlement History",
+    "settlement_history_desc": "View and manage payout statements for this partner.",
+    "toast_activated": "Partner activated.",
+    "toast_deactivated": "Partner deactivated.",
+    "toast_updated": "Partner details updated."
   },
   "rules": {
     "partner_loading": "Loading partner...",
@@ -170,7 +192,14 @@
     "immutable_title": "Immutable History:",
     "immutable_body": "The current rule will not be overwritten. It will be closed with effective_to set to the day before the new effective date, and a new rule row will be inserted.",
     "updating": "Updating...",
-    "update_rule": "Update rule"
+    "update_rule": "Update rule",
+    "kpi_active": "Active Rules",
+    "kpi_closed": "Closed Rules",
+    "kpi_total": "Total Rules",
+    "toast_closed": "Rule retired.",
+    "toast_created": "Revenue share rule created.",
+    "toast_updated": "Revenue share rule updated.",
+    "unknown_branch": "Branch unavailable"
   },
   "ledger": {
     "title": "Revenue Share Ledger",
@@ -205,7 +234,14 @@
     "unsettled": "Unsettled",
     "showing_entries": "Showing {{shown}} of {{total}} entries",
     "loading_more": "Loading...",
-    "load_more": "Load next 50 entries"
+    "load_more": "Load next 50 entries",
+    "not_yet": "Not yet",
+    "step_linked": "Linked to settlement",
+    "step_paid": "Settlement paid",
+    "step_recorded": "Ledger entry recorded",
+    "timeline_title": "Commission lifecycle",
+    "view_partner": "View Partner",
+    "view_settlement": "View Settlement"
   },
   "dashboard": {
     "restricted_title": "Access Restricted",
@@ -228,7 +264,8 @@
     "view_all": "View all settlements",
     "empty": "No historical settlements recorded for this partner.",
     "total_pkr": "Total (PKR)",
-    "view_details": "View details"
+    "view_details": "View details",
+    "no_settlements": "No settlements recorded yet."
   },
   "errors": {
     "name_required": "Partner name is required.",
@@ -248,5 +285,28 @@
     "rule_retroactive": "Retroactive date violation: The new effective_from must be after the current rule's effective_from.",
     "load_ledger": "Failed to load share ledger.",
     "load_dashboard": "Failed to load partner dashboard."
+  },
+  "delete": {
+    "blocker_title": "Cannot delete partner",
+    "confirm": "Are you sure you want to delete {{name}}? This action cannot be undone.",
+    "confirm_btn": "Delete Partner",
+    "deleting": "Deleting…",
+    "title": "Delete Referral Partner"
+  },
+  "modal": {
+    "add_title": "Add Referral Partner",
+    "create": "Create Partner",
+    "creating": "Creating…",
+    "edit_title": "Edit Referral Partner",
+    "email_label": "Email",
+    "email_placeholder": "partner@clinic.pk",
+    "name_label": "Partner Name",
+    "name_placeholder": "e.g., Dr. Sara Ahmed",
+    "org_label": "Organisation",
+    "org_placeholder": "e.g., Shifa Medical Centre",
+    "phone_label": "Phone",
+    "phone_placeholder": "+92 300 1234567",
+    "save": "Save Changes",
+    "saving": "Saving…"
   }
 }

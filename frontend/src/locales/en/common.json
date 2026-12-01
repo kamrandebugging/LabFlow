@@ -125,7 +125,8 @@
       "high": "High",
       "low": "Low",
       "critical": "Critical",
-      "normal": "Normal"
+      "normal": "Normal",
+      "abnormal": "Abnormal"
     },
     "active": "Active",
     "inactive": "Inactive",

@@ -1,22 +1,26 @@
 /**
  * Screen 36: Referral Partners List (/partners)
- * Visual Spec: frontend/public/screens/36-referral-partners.html
- * Backend: GET, POST /api/v1/referral-partners, DELETE /api/v1/referral-partners/:id
- *
- * Requirements:
- * - List referral partners with search and status filtering
- * - Owner/Manager can create new partner
- * - Owner can delete (soft-delete; surfaces 409 partner_has_ledger_entries blocker)
- * - NO partner login UI (partners have no portal credentials in v1)
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { ArrowRight, Plus, Search, Trash2, X } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { messageForError } from "../../lib/errors";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import { pushSuccessToast } from "../results/resultsNotifications";
+import {
+  ControlsDetailDrawer,
+  ControlsHeaderBand,
+  ControlsKpiStrip,
+  ControlsViewSwitcher,
+  type KpiItem,
+} from "../controls/ControlsPrimitives";
+import { useModalContract } from "../controls/modalContract";
 import { PartnerApiError, partnersService } from "./partnersService";
 import type { CreatePartnerPayload, ReferralPartner } from "./types";
+import styles from "./PartnersListScreen.module.css";
 
 export const PartnersListScreen: React.FC = () => {
   const { t } = useTranslation(["partners", "common"]);
@@ -28,13 +32,17 @@ export const PartnersListScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "all" | "active" | "inactive"
   >("all");
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
 
-  // Add Partner Modal
+  const [drawerPartner, setDrawerPartner] = useState<ReferralPartner | null>(
+    null,
+  );
+  const drawerTriggerRef = useRef<HTMLElement | null>(null);
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [formData, setFormData] = useState<CreatePartnerPayload>({
     name: "",
@@ -46,11 +54,41 @@ export const PartnersListScreen: React.FC = () => {
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Delete Action / Confirmation Modal
   const [partnerToDelete, setPartnerToDelete] =
     useState<ReferralPartner | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const addModalRef = useRef<HTMLDivElement>(null);
+  const deleteModalRef = useRef<HTMLDivElement>(null);
+
+  useModalContract(showAddModal, () => setShowAddModal(false), addModalRef);
+  useModalContract(
+    Boolean(partnerToDelete),
+    () => setPartnerToDelete(null),
+    deleteModalRef,
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const fetchPartners = async () => {
     try {
@@ -70,9 +108,7 @@ export const PartnersListScreen: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchPartners();
-    // The loader closes over the current language; it must not re-run on every
-    // render. Language changes refetch through the explicit refresh button.
+    void fetchPartners();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -103,6 +139,7 @@ export const PartnersListScreen: React.FC = () => {
         email: "",
         is_active: true,
       });
+      pushSuccessToast(t("partners:list.toast_created"));
       await fetchPartners();
     } catch (err: unknown) {
       if (err instanceof PartnerApiError) {
@@ -123,6 +160,7 @@ export const PartnersListScreen: React.FC = () => {
       setDeleteError(null);
       await partnersService.deletePartner(partnerToDelete.id);
       setPartnerToDelete(null);
+      pushSuccessToast(t("partners:list.toast_deleted"));
       await fetchPartners();
     } catch (err: unknown) {
       if (err instanceof PartnerApiError) {
@@ -139,7 +177,6 @@ export const PartnersListScreen: React.FC = () => {
     }
   };
 
-  // Filtered partners
   const filteredPartners = useMemo(() => {
     return partners.filter((p) => {
       const q = searchQuery.toLowerCase();
@@ -159,430 +196,501 @@ export const PartnersListScreen: React.FC = () => {
     });
   }, [partners, searchQuery, statusFilter]);
 
-  // Derived metrics
-  const totalCount = partners.length;
-  const activeCount = partners.filter((p) => p.is_active).length;
-  const inactiveCount = totalCount - activeCount;
+  const kpiItems: KpiItem[] = useMemo(() => {
+    const activeCount = partners.filter((p) => p.is_active).length;
+    const inactiveCount = partners.filter((p) => !p.is_active).length;
+    return [
+      {
+        key: "total",
+        label: t("partners:list.total_partners"),
+        value: partners.length,
+      },
+      {
+        key: "active",
+        label: t("partners:list.active_referrals"),
+        value: activeCount,
+        tone: "success",
+      },
+      {
+        key: "inactive",
+        label: t("partners:list.inactive_paused"),
+        value: inactiveCount,
+        tone: inactiveCount > 0 ? "warning" : "default",
+      },
+    ];
+  }, [partners, t]);
 
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-50 p-6 flex flex-col gap-6">
-      {/* Breadcrumb & Header */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <span>{t("common:nav.management")}</span>
-          <span className="material-symbols-outlined text-[14px] rtl:rotate-180">
-            chevron_right
-          </span>
-          <span className="text-slate-800 font-semibold">
-            {t("partners:nav.referral_partners")}
-          </span>
-        </div>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {t("partners:nav.referral_partners")}
-            </h1>
-            <p className="text-sm text-slate-600">
-              {t("partners:list.subtitle")}
-            </p>
-          </div>
-          {canManage && (
+    <div className={styles.page}>
+      <ResultsToastHost />
+
+      <ControlsHeaderBand
+        title={t("partners:list.title")}
+        subtitle={t("partners:list.subtitle")}
+        summary={t("partners:list.showing_partners", {
+          count: filteredPartners.length,
+        })}
+        actions={
+          canManage ? (
             <button
               type="button"
               onClick={() => {
                 setFormError(null);
                 setShowAddModal(true);
               }}
-              className="bg-teal-600 hover:bg-teal-700 text-white font-medium text-sm px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm transition-colors self-start sm:self-auto"
+              className={styles.primaryBtn}
             >
-              <span className="material-symbols-outlined text-[18px]">add</span>
+              <Plus className="w-4 h-4" aria-hidden="true" />
               <span>{t("partners:list.add_partner")}</span>
             </button>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              {t("partners:list.total_partners")}
-            </p>
-            <p className="text-2xl font-bold text-slate-900 mt-1">
-              {totalCount}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
-            <span className="material-symbols-outlined text-xl">handshake</span>
-          </div>
-        </div>
+      <ControlsKpiStrip items={kpiItems} />
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              {t("partners:list.active_referrals")}
-            </p>
-            <p className="text-2xl font-bold text-emerald-700 mt-1">
-              {activeCount}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
-            <span className="material-symbols-outlined text-xl">
-              check_circle
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              {t("partners:list.inactive_paused")}
-            </p>
-            <p className="text-2xl font-bold text-slate-600 mt-1">
-              {inactiveCount}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
-            <span className="material-symbols-outlined text-xl">
-              pause_circle
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter / Search Toolbar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
-          {/* Search box */}
-          <div className="relative w-full sm:w-80">
-            <span className="material-symbols-outlined absolute start-3 top-2.5 text-slate-400 text-[18px]">
-              search
-            </span>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("partners:list.search_placeholder")}
-              className="w-full ps-9 pe-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
-            />
-          </div>
-
-          {/* Status filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-slate-500">
-              {t("partners:list.status_label")}
-            </span>
-            <select
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as "all" | "active" | "inactive")
-              }
-              className="text-xs font-medium bg-white border border-slate-300 rounded-lg py-1.5 px-3 text-slate-700 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
-            >
-              <option value="all">{t("partners:list.all_statuses")}</option>
-              <option value="active">{t("common:status.active")}</option>
-              <option value="inactive">{t("common:status.inactive")}</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Counter badge */}
-        <div className="text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md self-start md:self-auto">
-          {t("partners:list.showing_partners", {
-            count: filteredPartners.length,
-          })}
-        </div>
-      </div>
-
-      {/* Error Banner */}
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl text-sm flex items-center justify-between">
+        <div role="alert" className={styles.errorCard}>
           <span>{error}</span>
           <button
             type="button"
-            onClick={fetchPartners}
-            className="text-red-700 font-semibold underline text-xs ms-4"
+            onClick={() => void fetchPartners()}
+            className={styles.neutralBtn}
           >
-            {t("partners:list.retry")}
+            {t("common:actions.retry")}
           </button>
         </div>
       )}
 
-      {/* Partners Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+      <div className={styles.toolbar}>
+        <div className={styles.searchWrap}>
+          <Search className={styles.searchIcon} aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t("partners:list.search_placeholder")}
+            aria-label={t("partners:list.search_placeholder")}
+            className={styles.searchInput}
+          />
+        </div>
+
+        <div className={styles.toolbarRight}>
+          <select
+            value={statusFilter}
+            aria-label={t("common:labels.status")}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "all" | "active" | "inactive")
+            }
+            className={styles.selectInput}
+          >
+            <option value="all">{t("common:labels.all")}</option>
+            <option value="active">{t("common:status.active")}</option>
+            <option value="inactive">{t("common:status.inactive")}</option>
+          </select>
+          <ControlsViewSwitcher
+            view={viewMode}
+            onChange={setViewMode}
+            tableLabel={t("partners:list.view_table")}
+            cardsLabel={t("partners:list.view_cards")}
+            ariaLabel={t("partners:list.view_switcher_aria")}
+          />
+        </div>
+      </div>
+
+      <div className={styles.tableCard}>
         {loading ? (
-          <div className="p-12 text-center text-slate-500 text-sm">
-            {t("partners:list.loading")}
-          </div>
+          <div className={styles.stateBox}>{t("partners:list.loading")}</div>
         ) : filteredPartners.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 flex flex-col items-center gap-2">
-            <span className="material-symbols-outlined text-4xl text-slate-400">
-              handshake
-            </span>
-            <p className="font-semibold text-slate-800">
-              {t("partners:list.empty_title")}
-            </p>
-            <p className="text-xs text-slate-500 max-w-sm">
-              {searchQuery || statusFilter !== "all"
-                ? t("partners:list.empty_filtered")
-                : t("partners:list.empty_none")}
-            </p>
+          <div className={styles.stateBox}>{t("partners:list.empty")}</div>
+        ) : viewMode === "cards" ? (
+          <div className={styles.cardsGrid}>
+            {filteredPartners.map((partner) => {
+              const initials = partner.name
+                .split(" ")
+                .filter(Boolean)
+                .map((w) => w.charAt(0).toUpperCase())
+                .slice(0, 2)
+                .join("");
+              return (
+                <article
+                  key={partner.id}
+                  className={styles.partnerCard}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("a,button")) return;
+                    drawerTriggerRef.current = e.currentTarget;
+                    setDrawerPartner(partner);
+                  }}
+                >
+                  <div className={styles.identityRow}>
+                    <span className={styles.avatarTile}>{initials || "P"}</span>
+                    <div>
+                      <Link
+                        to={`/partners/${partner.id}`}
+                        className={styles.partnerLink}
+                      >
+                        {partner.name}
+                      </Link>
+                      {partner.email && (
+                        <div className={styles.emailText} dir="ltr">
+                          {partner.email}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {partner.organisation && (
+                      <span className={styles.orgChip}>
+                        {partner.organisation}
+                      </span>
+                    )}
+                    <span
+                      className={[
+                        styles.statusPill,
+                        partner.is_active
+                          ? styles.statusActive
+                          : styles.statusInactive,
+                      ].join(" ")}
+                    >
+                      <span className={styles.statusDot} aria-hidden="true" />
+                      <span>
+                        {partner.is_active
+                          ? t("common:status.active")
+                          : t("common:status.inactive")}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <Link
+                      to={`/partners/${partner.id}`}
+                      className={styles.neutralBtn}
+                    >
+                      {t("partners:list.view_details")}
+                    </Link>
+                    {isOwner && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setPartnerToDelete(partner);
+                        }}
+                        className={styles.dangerOutlineBtn}
+                        aria-label={t("partners:list.delete_aria", {
+                          name: partner.name,
+                        })}
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         ) : (
-          <table className="w-full text-start border-collapse">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                <th className="py-3 px-4">
-                  {t("partners:list.table_partner")}
-                </th>
-                <th className="py-3 px-4">
-                  {t("partners:list.table_organisation")}
-                </th>
-                <th className="py-3 px-4">
-                  {t("partners:list.table_contact")}
-                </th>
-                <th className="py-3 px-4">{t("common:labels.status")}</th>
-                <th className="py-3 px-4 text-end">
-                  {t("common:labels.actions")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredPartners.map((partner) => {
-                const initials = partner.name
-                  .split(" ")
-                  .filter(Boolean)
-                  .map((w) => w.charAt(0).toUpperCase())
-                  .slice(0, 2)
-                  .join("");
+          <div className={styles.tableScroll}>
+            <table className={styles.table}>
+              <thead className={styles.thead}>
+                <tr>
+                  <th className={styles.th}>{t("common:labels.name")}</th>
+                  <th className={styles.th}>
+                    {t("partners:list.table_organisation")}
+                  </th>
+                  <th className={styles.th}>
+                    {t("partners:list.table_contact")}
+                  </th>
+                  <th className={styles.th}>{t("common:labels.status")}</th>
+                  <th className={`${styles.th} ${styles.thEnd}`}>
+                    {t("common:labels.actions")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredPartners.map((partner) => {
+                  const initials = partner.name
+                    .split(" ")
+                    .filter(Boolean)
+                    .map((w) => w.charAt(0).toUpperCase())
+                    .slice(0, 2)
+                    .join("");
 
-                return (
-                  <tr
-                    key={partner.id}
-                    className="hover:bg-slate-50 transition-colors group"
-                  >
-                    <td className="py-3.5 px-4 font-medium text-slate-900">
-                      <div className="flex items-center gap-3">
-                        <span className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-xs shrink-0">
-                          {initials || "P"}
+                  return (
+                    <tr
+                      key={partner.id}
+                      className={styles.tbodyRow}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("a,button"))
+                          return;
+                        drawerTriggerRef.current = e.currentTarget;
+                        setDrawerPartner(partner);
+                      }}
+                    >
+                      <td className={styles.td}>
+                        <div className={styles.identityRow}>
+                          <span className={styles.avatarTile}>
+                            {initials || "P"}
+                          </span>
+                          <div>
+                            <Link
+                              to={`/partners/${partner.id}`}
+                              className={styles.partnerLink}
+                            >
+                              {partner.name}
+                            </Link>
+                            {partner.email && (
+                              <div className={styles.emailText} dir="ltr">
+                                {partner.email}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className={styles.td}>
+                        {partner.organisation ? (
+                          <span className={styles.orgChip}>
+                            {partner.organisation}
+                          </span>
+                        ) : (
+                          <span className={styles.mutedNotRecorded}>
+                            {t("partners:list.not_recorded")}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className={styles.td}>
+                        {partner.phone ? (
+                          <bdi dir="ltr">{partner.phone}</bdi>
+                        ) : (
+                          <span className={styles.mutedNotRecorded}>
+                            {t("partners:list.not_recorded")}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className={styles.td}>
+                        <span
+                          className={[
+                            styles.statusPill,
+                            partner.is_active
+                              ? styles.statusActive
+                              : styles.statusInactive,
+                          ].join(" ")}
+                        >
+                          <span
+                            className={styles.statusDot}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {partner.is_active
+                              ? t("common:status.active")
+                              : t("common:status.inactive")}
+                          </span>
                         </span>
-                        <div>
+                      </td>
+
+                      <td className={`${styles.td} ${styles.tdEnd}`}>
+                        <div className="inline-flex items-center gap-2">
                           <Link
                             to={`/partners/${partner.id}`}
-                            className="text-slate-900 font-semibold hover:text-teal-700 transition-colors"
+                            className={styles.neutralBtn}
                           >
-                            {partner.name}
+                            <span>{t("partners:list.view_details")}</span>
+                            <ArrowRight
+                              className="w-3.5 h-3.5 rtl:rotate-180"
+                              aria-hidden="true"
+                            />
                           </Link>
-                          {partner.email && (
-                            <div className="text-xs text-slate-500 font-normal">
-                              {partner.email}
-                            </div>
+                          {isOwner && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setPartnerToDelete(partner);
+                              }}
+                              className={styles.dangerOutlineBtn}
+                              title={t("partners:list.delete_title")}
+                              aria-label={t("partners:list.delete_aria", {
+                                name: partner.name,
+                              })}
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
                           )}
                         </div>
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4 text-slate-600">
-                      {partner.organisation ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                          {partner.organisation}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 text-xs">—</span>
-                      )}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-slate-600 font-mono text-xs">
-                      <bdi dir="ltr">{partner.phone || "—"}</bdi>
-                    </td>
-
-                    <td className="py-3.5 px-4">
-                      {partner.is_active ? (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                          <span>{t("common:status.active")}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                          <span>{t("common:status.inactive")}</span>
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-end">
-                      <div className="inline-flex items-center gap-3">
-                        <Link
-                          to={`/partners/${partner.id}`}
-                          className="text-teal-600 hover:text-teal-800 font-medium text-xs transition-colors"
-                        >
-                          <span>{t("partners:list.view_details")}</span>{" "}
-                          <span
-                            aria-hidden="true"
-                            className="inline-block rtl:-scale-x-100"
-                          >
-                            →
-                          </span>
-                        </Link>
-                        {isOwner && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDeleteError(null);
-                              setPartnerToDelete(partner);
-                            }}
-                            className="p-1 text-slate-400 hover:text-red-600 rounded transition-colors"
-                            title={t("partners:list.delete_title")}
-                            aria-label={t("partners:list.delete_aria", {
-                              name: partner.name,
-                            })}
-                          >
-                            <span className="material-symbols-outlined text-[18px]">
-                              delete
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
+      {/* Partner Detail Drawer */}
+      <ControlsDetailDrawer
+        isOpen={Boolean(drawerPartner)}
+        onClose={() => setDrawerPartner(null)}
+        title={drawerPartner ? drawerPartner.name : ""}
+        subtitle={drawerPartner?.organisation ?? undefined}
+        closeAriaLabel={t("common:actions.close")}
+        triggerRef={drawerTriggerRef}
+        footer={
+          drawerPartner && (
+            <Link
+              to={`/partners/${drawerPartner.id}`}
+              className={styles.primaryBtn}
+            >
+              <span>{t("partners:list.open_full_detail")}</span>
+              <ArrowRight
+                className="w-3.5 h-3.5 rtl:rotate-180"
+                aria-hidden="true"
+              />
+            </Link>
+          )
+        }
+      >
+        {drawerPartner && (
+          <div className={styles.drawerFacts}>
+            <div>
+              <p className={styles.drawerLabel}>
+                {t("partners:list.table_contact")}
+              </p>
+              <p className={styles.drawerValue} dir="ltr">
+                {drawerPartner.phone || t("partners:list.not_recorded")}
+              </p>
+            </div>
+            <div>
+              <p className={styles.drawerLabel}>{t("common:labels.email")}</p>
+              <p className={styles.drawerValue} dir="ltr">
+                {drawerPartner.email || t("partners:list.not_recorded")}
+              </p>
+            </div>
+            <div>
+              <p className={styles.drawerLabel}>{t("common:labels.status")}</p>
+              <p className={styles.drawerValue}>
+                {drawerPartner.is_active
+                  ? t("common:status.active")
+                  : t("common:status.inactive")}
+              </p>
+            </div>
+          </div>
+        )}
+      </ControlsDetailDrawer>
+
       {/* Add Partner Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-partner-title"
+          className={styles.modalBackdrop}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowAddModal(false);
+          }}
+        >
+          <div ref={addModalRef} className={styles.modalPanel}>
+            <div className={styles.modalHeader}>
+              <h2 id="add-partner-title" className={styles.modalTitle}>
                 {t("partners:list.add_title")}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
                 aria-label={t("common:actions.close")}
+                className={styles.neutralBtn}
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             {formError && (
-              <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg text-xs">
+              <div role="alert" className={styles.inlineError}>
                 {formError}
               </div>
             )}
 
-            <form onSubmit={handleCreatePartner} className="space-y-4">
+            <form
+              onSubmit={(e) => void handleCreatePartner(e)}
+              className={styles.formStack}
+            >
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                  {t("partners:fields.partner_name")}
+                <label className={styles.fieldLabel}>
+                  {t("partners:modal.name_label")}
                 </label>
                 <input
                   type="text"
                   required
+                  placeholder={t("partners:list.name_placeholder")}
                   value={formData.name}
                   onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, name: e.target.value }))
+                    setFormData({ ...formData, name: e.target.value })
                   }
-                  placeholder={t("partners:list.name_placeholder")}
-                  className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-600"
+                  className={styles.formInput}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                  {t("partners:fields.organisation")}
+                <label className={styles.fieldLabel}>
+                  {t("partners:modal.org_label")}
                 </label>
                 <input
                   type="text"
+                  placeholder={t("partners:list.organisation_placeholder")}
                   value={formData.organisation || ""}
                   onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      organisation: e.target.value,
-                    }))
+                    setFormData({ ...formData, organisation: e.target.value })
                   }
-                  placeholder={t("partners:list.organisation_placeholder")}
-                  className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-600"
+                  className={styles.formInput}
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    {t("common:labels.phone")}
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.phone || ""}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        phone: e.target.value,
-                      }))
-                    }
-                    placeholder={t("partners:list.phone_placeholder")}
-                    className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-600"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    {t("common:labels.email")}
-                  </label>
-                  <input
-                    type="email"
-                    value={formData.email || ""}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        email: e.target.value,
-                      }))
-                    }
-                    placeholder={t("partners:list.email_placeholder")}
-                    className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-600"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="partner-is-active"
-                  checked={formData.is_active ?? true}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      is_active: e.target.checked,
-                    }))
-                  }
-                  className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 h-4 w-4"
-                />
-                <label
-                  htmlFor="partner-is-active"
-                  className="text-xs text-slate-700 select-none"
-                >
-                  {t("partners:fields.active_accessions")}
+              <div>
+                <label className={styles.fieldLabel}>
+                  {t("partners:modal.phone_label")}
                 </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  placeholder={t("partners:list.phone_placeholder")}
+                  value={formData.phone || ""}
+                  onChange={(e) =>
+                    setFormData({ ...formData, phone: e.target.value })
+                  }
+                  className={styles.formInput}
+                />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+              <div>
+                <label className={styles.fieldLabel}>
+                  {t("partners:modal.email_label")}
+                </label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  placeholder={t("partners:list.email_placeholder")}
+                  value={formData.email || ""}
+                  onChange={(e) =>
+                    setFormData({ ...formData, email: e.target.value })
+                  }
+                  className={styles.formInput}
+                />
+              </div>
+
+              <div className={styles.modalFooter}>
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                  className={styles.neutralBtn}
                 >
                   {t("common:actions.cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={formSubmitting}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors disabled:opacity-50"
+                  className={styles.primaryBtn}
                 >
                   {formSubmitting
                     ? t("partners:list.creating")
@@ -594,52 +702,53 @@ export const PartnersListScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Partner Confirm Modal (destructive — never closes on backdrop click) */}
       {partnerToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center gap-3 text-red-600">
-              <span className="material-symbols-outlined text-2xl">
-                warning
-              </span>
-              <h3 className="text-base font-bold text-slate-900">
-                {t("partners:list.delete_heading")}
-              </h3>
-            </div>
-
-            <p className="text-xs text-slate-600">
-              {t("partners:list.delete_confirm_prefix")}{" "}
-              <strong className="text-slate-900">
-                <bdi dir="ltr">{partnerToDelete.name}</bdi>
-              </strong>
-              {t("partners:list.delete_confirm_suffix")}
-            </p>
-
-            {deleteError && (
-              <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded-lg text-xs space-y-1">
-                <div className="font-semibold flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-sm text-amber-700">
-                    lock
-                  </span>
-                  <span>{t("partners:list.integrity_blocker")}</span>
-                </div>
-                <p>{deleteError}</p>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-partner-title"
+          className={styles.modalBackdrop}
+        >
+          <div ref={deleteModalRef} className={styles.modalPanel}>
+            <div className={styles.modalHeader}>
+              <h2 id="delete-partner-title" className={styles.modalTitle}>
+                {t("partners:delete.title")}
+              </h2>
               <button
                 type="button"
                 onClick={() => setPartnerToDelete(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                aria-label={t("common:actions.close")}
+                className={styles.neutralBtn}
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="m-0 text-sm">
+              {t("partners:delete.confirm", { name: partnerToDelete.name })}
+            </p>
+
+            {deleteError && (
+              <div role="alert" className={styles.inlineError}>
+                <strong>{t("partners:list.integrity_blocker")}</strong>
+                <div>{deleteError}</div>
+              </div>
+            )}
+
+            <div className={styles.modalFooter}>
+              <button
+                type="button"
+                onClick={() => setPartnerToDelete(null)}
+                className={styles.neutralBtn}
               >
                 {t("common:actions.cancel")}
               </button>
               <button
                 type="button"
                 disabled={deleteSubmitting}
-                onClick={handleDeletePartner}
-                className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors disabled:opacity-50"
+                onClick={() => void handleDeletePartner()}
+                className={styles.dangerBtn}
               >
                 {deleteSubmitting
                   ? t("partners:list.deleting")
@@ -652,3 +761,4 @@ export const PartnersListScreen: React.FC = () => {
     </div>
   );
 };
+export default PartnersListScreen;

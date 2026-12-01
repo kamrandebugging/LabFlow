@@ -47,7 +47,9 @@
     "error_brand_name": "Brand display name must be between 1 and 120 characters.",
     "error_accent": "Brand accent colour must be a valid 6-character hex code (e.g. #005C55).",
     "error_validity": "Report link validity days must be between 1 and 30 days.",
-    "error_transfer": "Transfer late threshold must be at least 1 hour."
+    "error_transfer": "Transfer late threshold must be at least 1 hour.",
+    "summary_editable": "Editable by owner",
+    "summary_readonly": "Read-only view"
   },
   "branches": {
     "title": "Branches",
@@ -121,7 +123,15 @@
     "error_invalid_code_add": "Branch code must be exactly 3 uppercase letters or digits (e.g. LHE).",
     "error_invalid_code_edit": "Branch code must be exactly 3 uppercase alphanumeric characters.",
     "error_code_immutable": "Branch code is permanently locked because patients or specimens already reference this branch.",
-    "error_open_work": "Cannot close branch: open work is active at this facility. All specimens and transfers must be completed first."
+    "error_open_work": "Cannot close branch: open work is active at this facility. All specimens and transfers must be completed first.",
+    "col_type": "Type",
+    "not_recorded": "Not recorded",
+    "step_opened": "Branch active",
+    "summary_line": "{{total}} branches · {{active}} active · {{closed}} closed",
+    "toast_closed": "Branch closed.",
+    "toast_created": "Branch created.",
+    "toast_reopened": "Branch reopened.",
+    "toast_updated": "Branch updated."
   },
   "account": {
     "title": "Account & Security",
@@ -170,7 +180,11 @@
     "disabled_notice": "Two-factor authentication disabled.",
     "error_enrol_start": "Could not start enrolment.",
     "error_code_mismatch": "That code did not match. Check the device clock and try again.",
-    "error_disable": "Could not disable two-factor authentication."
+    "error_disable": "Could not disable two-factor authentication.",
+    "check_password_ok": "Password active",
+    "meter_score": "{{done}} of {{total}} checks complete",
+    "meter_summary": "{{done}} / {{total}} security checks complete",
+    "meter_title": "Account security posture"
   },
   "exports": {
     "title": "Data Export",
@@ -284,7 +298,26 @@
     "confirm_reactivate": "Reactivate {{name}}? They can log in again with their existing two-factor state.",
     "notice_reactivated": "{{name}} was reactivated.",
     "notice_deactivated": "{{name}} was deactivated.",
-    "notice_updated": "{{name}} was updated."
+    "notice_updated": "{{name}} was updated.",
+    "confirm_reset_totp": "Reset 2FA for {{name}}? They will need to re-enroll their authenticator app.",
+    "error_reset_totp": "Could not reset 2FA for this staff member.",
+    "kpi_2fa": "2FA Enrolled",
+    "kpi_active": "Active",
+    "kpi_deactivated": "Deactivated",
+    "kpi_total": "Total Staff",
+    "not_yet": "Not yet",
+    "notice_reset_totp": "2FA has been reset.",
+    "reset_totp": "Reset 2FA",
+    "resetting_totp": "Resetting 2FA…",
+    "save_changes": "Save Changes",
+    "step_active": "Account active",
+    "step_created": "Account created",
+    "step_totp": "2FA enrolled",
+    "summary_line": "{{total}} staff · {{active}} active · {{deactivated}} deactivated",
+    "timeline_title": "Account timeline",
+    "view_cards": "Cards",
+    "view_switcher_aria": "Switch staff view",
+    "view_table": "Table"
   },
   "catalog": {
     "title": "Diagnostic Test Catalog",

@@ -23,13 +23,16 @@
     "cancel_settlement": "Cancel settlement",
     "confirming": "Confirming...",
     "confirm_payment": "Confirm payment",
-    "download_statement": "Download statement PDF"
+    "download_statement": "Download statement PDF",
+    "load_more": "Load More",
+    "open_full_detail": "Open full detail"
   },
   "exceptions": {
     "title": "Settlement Exceptions Detected",
     "drafts_awaiting": "draft(s) awaiting approval",
     "drafts_older": "draft(s) older than 7 days",
-    "failed": "failed delivery notification(s)"
+    "failed": "failed delivery notification(s)",
+    "summary": "{{count}} settlements failed or require review."
   },
   "summary": {
     "loaded_total": "Loaded Total",
@@ -52,7 +55,8 @@
     "id": "Settlement ID",
     "partner": "Partner",
     "period": "Period",
-    "created_at": "Created At"
+    "created_at": "Created At",
+    "total": "Total"
   },
   "states": {
     "loading": "Loading settlements...",
@@ -112,5 +116,15 @@
     "action_failed": "Action failed.",
     "send_statement_failed": "Failed to send statement.",
     "version_conflict": "Version conflict: This settlement was modified in another session. Refreshed with latest state."
-  }
+  },
+  "empty": {
+    "no_matches": "No settlements match the current filters."
+  },
+  "timeline": {
+    "approved": "Approved",
+    "created": "Statement created",
+    "not_yet": "Not yet",
+    "paid": "Paid"
+  },
+  "unknown_partner": "Unknown partner"
 }

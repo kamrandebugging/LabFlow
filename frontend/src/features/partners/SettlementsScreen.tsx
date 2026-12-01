@@ -1,19 +1,30 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowDownToLine,
-  ChevronRight,
-  Clock,
-  Filter,
+  ArrowRight,
   Search,
   Wallet,
   X,
 } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { messageForError } from "../../lib/errors";
-import { formatMoney, statusLabel } from "../../lib/format";
+import { formatDate, formatMoney, statusLabel } from "../../lib/format";
+import {
+  ControlsDetailDrawer,
+  ControlsHeaderBand,
+  ControlsKpiStrip,
+  ControlsTimeline,
+  type KpiItem,
+} from "../controls/ControlsPrimitives";
 import { PartnerApiError, partnersService } from "./partnersService";
 import type {
   ReferralPartner,
@@ -22,6 +33,7 @@ import type {
   SettlementListResponse,
   SettlementStatus,
 } from "./types";
+import styles from "./SettlementsScreen.module.css";
 
 export const SettlementsScreen: React.FC = () => {
   const { t, i18n } = useTranslation(["settlements", "common"]);
@@ -30,12 +42,10 @@ export const SettlementsScreen: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const isAuthorized = user?.role === "owner" || user?.role === "manager";
 
-  // URL query params
   const initialPartnerId = searchParams.get("partner_id") || "";
   const initialPeriod = searchParams.get("period") || "";
   const initialStatus = (searchParams.get("status") || "ALL").toUpperCase();
 
-  // Data state
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [exceptions, setExceptions] = useState<SettlementExceptionsData | null>(
     null,
@@ -46,21 +56,44 @@ export const SettlementsScreen: React.FC = () => {
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Filter state
   const [activeTab, setActiveTab] = useState<string>(initialStatus);
   const [selectedPartnerId, setSelectedPartnerId] =
     useState<string>(initialPartnerId);
   const [selectedPeriod, setSelectedPeriod] = useState<string>(initialPeriod);
   const [searchTerm, setSearchTerm] = useState<string>("");
 
-  // Partner map
+  const [drawerSettlement, setDrawerSettlement] = useState<Settlement | null>(
+    null,
+  );
+  const drawerTriggerRef = useRef<HTMLElement | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const partnerMap = useMemo(() => {
     const map = new Map<string, string>();
     partners.forEach((p) => map.set(p.id, p.name));
     return map;
   }, [partners]);
 
-  /** Server codes become translated text; a raw `detail` is never rendered. */
   const translateError = useCallback(
     (err: unknown): string =>
       messageForError(err, (key) =>
@@ -69,7 +102,6 @@ export const SettlementsScreen: React.FC = () => {
     [t],
   );
 
-  // Load partners and exceptions
   useEffect(() => {
     if (!isAuthorized) return;
     let isMounted = true;
@@ -125,8 +157,6 @@ export const SettlementsScreen: React.FC = () => {
       } catch (err: unknown) {
         if (err instanceof PartnerApiError) {
           setErrorMsg(translateError(err));
-        } else if (err instanceof Error) {
-          setErrorMsg(t("settlements:errors.load_failed"));
         } else {
           setErrorMsg(t("settlements:errors.load_failed"));
         }
@@ -146,7 +176,7 @@ export const SettlementsScreen: React.FC = () => {
   );
 
   useEffect(() => {
-    fetchSettlements();
+    void fetchSettlements();
   }, [fetchSettlements]);
 
   const handleTabChange = (tab: string) => {
@@ -192,8 +222,6 @@ export const SettlementsScreen: React.FC = () => {
 
   const handleExportCsv = () => {
     if (settlements.length === 0) return;
-    // The exported file keeps its stable English column names: it is a data
-    // artefact consumed by spreadsheets, not on-screen text.
     const headers = [
       "Settlement ID",
       "Partner Name",
@@ -232,7 +260,6 @@ export const SettlementsScreen: React.FC = () => {
     document.body.removeChild(link);
   };
 
-  // Filter client-side by search
   const filteredSettlements = useMemo(() => {
     if (!searchTerm.trim()) return settlements;
     const term = searchTerm.toLowerCase();
@@ -247,7 +274,6 @@ export const SettlementsScreen: React.FC = () => {
     });
   }, [settlements, searchTerm, partnerMap]);
 
-  // Aggregate stats from loaded set
   const totalSettlementAmount = useMemo(() => {
     const sum = settlements.reduce(
       (acc, s) => acc + parseFloat(s.total || "0"),
@@ -256,30 +282,78 @@ export const SettlementsScreen: React.FC = () => {
     return sum.toFixed(2);
   }, [settlements]);
 
-  // Status tabs read from the shared settlement status words.
   const statusTabLabel = (tab: string): string =>
     tab === "ALL"
       ? t("common:labels.all")
       : t(`common:status.settlement.${tab.toLowerCase()}`);
 
-  const selectedPartnerName = selectedPartnerId
-    ? partnerMap.get(selectedPartnerId)
-    : undefined;
+  const kpiItems: KpiItem[] = useMemo(() => {
+    const paidCount = settlements.filter((s) => s.status === "PAID").length;
+    const pendingCount = exceptions?.drafts_awaiting_approval ?? 0;
+    return [
+      {
+        key: "loaded_total",
+        label: t("settlements:summary.loaded_total"),
+        value: formatMoney(totalSettlementAmount, lang),
+        hint: t("settlements:summary.batches", {
+          batches: settlements.length,
+        }),
+      },
+      {
+        key: "pending_approvals",
+        label: t("settlements:summary.pending_approvals"),
+        value: pendingCount,
+        tone: pendingCount > 0 ? "warning" : "default",
+      },
+      {
+        key: "paid_count",
+        label: t("common:status.settlement.paid"),
+        value: paidCount,
+        tone: "success",
+      },
+      {
+        key: "active_filter",
+        label: t("settlements:summary.selected_filter"),
+        value: statusTabLabel(activeTab),
+      },
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeTab,
+    exceptions?.drafts_awaiting_approval,
+    lang,
+    settlements,
+    t,
+    totalSettlementAmount,
+  ]);
+
+  const getStatusTone = (status: SettlementStatus): string => {
+    switch (status) {
+      case "PAID":
+        return styles.toneSuccess ?? "";
+      case "APPROVED":
+        return styles.toneInfo ?? "";
+      case "SENT":
+      case "DRAFT":
+        return styles.toneWarning ?? "";
+      case "CANCELLED":
+        return styles.toneDanger ?? "";
+      default:
+        return styles.toneNeutral ?? "";
+    }
+  };
 
   if (!isAuthorized) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-xs text-slate-600">
-        <div className="bg-white border border-slate-200 rounded-xl p-8 max-w-md text-center shadow-xs">
-          <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto mb-3" />
-          <h2 className="text-sm font-bold text-slate-900 mb-1">
+      <div className={styles.accessScreen}>
+        <div className={styles.accessCard}>
+          <AlertTriangle className="w-8 h-8" aria-hidden="true" />
+          <h2 className="m-0 text-base font-bold">
             {t("settlements:access.title")}
           </h2>
-          <p className="text-slate-600 mb-4">{t("settlements:access.body")}</p>
-          <Link
-            to="/partners"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 text-white rounded-lg font-semibold hover:bg-teal-700 transition-colors"
-          >
-            <span>{t("settlements:access.back_to_partners")}</span>
+          <p className="m-0 text-sm">{t("settlements:access.body")}</p>
+          <Link to="/partners" className={styles.primaryBtn}>
+            {t("settlements:access.back_to_partners")}
           </Link>
         </div>
       </div>
@@ -287,415 +361,337 @@ export const SettlementsScreen: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col selection:bg-teal-100 selection:text-teal-900">
-      <main className="flex-1 p-6 md:p-8 max-w-6xl mx-auto w-full space-y-6">
-        {/* BREADCRUMB & HEADER */}
-        <div>
-          <nav className="flex items-center gap-1.5 text-xs text-slate-500 mb-1.5">
-            <span>{t("common:nav.management")}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
-            <Link
-              to="/partners"
-              className="hover:text-slate-800 transition-colors"
-            >
-              {t("settlements:page.partners_breadcrumb")}
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
-            <span className="text-slate-900 font-semibold">
-              {t("common:nav.settlements")}
-            </span>
-          </nav>
+    <div className={styles.page}>
+      <ControlsHeaderBand
+        backLink={
+          <Link to="/partners" className={styles.backLink}>
+            <span>{t("settlements:page.partners_breadcrumb")}</span>
+          </Link>
+        }
+        title={t("common:nav.settlements")}
+        subtitle={t("settlements:page.subtitle")}
+        summary={t("settlements:summary.batches", {
+          batches: settlements.length,
+        })}
+        actions={
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={settlements.length === 0}
+            className={styles.neutralBtn}
+          >
+            <ArrowDownToLine className="w-4 h-4" aria-hidden="true" />
+            <span>{t("settlements:actions.export_csv")}</span>
+          </button>
+        }
+      />
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-                {t("common:nav.settlements")}
-              </h1>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {t("settlements:page.subtitle")}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                disabled={settlements.length === 0}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50"
-              >
-                <ArrowDownToLine className="w-3.5 h-3.5 text-slate-500" />
-                <span>{t("settlements:actions.export_csv")}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* EXCEPTIONS BANNER */}
-        {exceptions &&
-          (exceptions.drafts_awaiting_approval > 0 ||
-            exceptions.drafts_older_than_7_days > 0 ||
-            exceptions.failed_deliveries > 0) && (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-amber-900 shadow-xs">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div className="text-xs space-y-1">
-                <p className="font-semibold text-slate-900">
-                  {t("settlements:exceptions.title")}
-                </p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700">
-                  {exceptions.drafts_awaiting_approval > 0 && (
-                    <span>
-                      •{" "}
-                      <strong className="font-semibold">
-                        {exceptions.drafts_awaiting_approval}
-                      </strong>{" "}
-                      {t("settlements:exceptions.drafts_awaiting")}
-                    </span>
-                  )}
-                  {exceptions.drafts_older_than_7_days > 0 && (
-                    <span className="text-amber-800 font-medium">
-                      • <strong>{exceptions.drafts_older_than_7_days}</strong>{" "}
-                      {t("settlements:exceptions.drafts_older")}
-                    </span>
-                  )}
-                  {exceptions.failed_deliveries > 0 && (
-                    <span className="text-red-700 font-medium">
-                      • <strong>{exceptions.failed_deliveries}</strong>{" "}
-                      {t("settlements:exceptions.failed")}
-                    </span>
-                  )}
+      {exceptions &&
+        (exceptions.drafts_awaiting_approval > 0 ||
+          exceptions.failed_deliveries > 0) && (
+          <div className={styles.warningCard}>
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <div>
+                <strong>{t("settlements:exceptions.title")}</strong>
+                <div>
+                  {exceptions.drafts_awaiting_approval}{" "}
+                  {t("settlements:exceptions.drafts_awaiting")}
+                  {exceptions.failed_deliveries > 0
+                    ? ` · ${exceptions.failed_deliveries} ${t("settlements:exceptions.failed")}`
+                    : ""}
                 </div>
               </div>
             </div>
-          )}
-
-        {/* ERROR BANNER */}
-        {errorMsg && (
-          <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs flex items-center gap-3">
-            <span>{errorMsg}</span>
           </div>
         )}
 
-        {/* SUMMARY STAT CARDS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium">
-                {t("settlements:summary.loaded_total")}
-              </span>
-              <Wallet className="w-4 h-4 text-teal-600" />
-            </div>
-            <div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
-              {formatMoney(totalSettlementAmount, lang)}
-            </div>
-            <div className="text-xs text-slate-500 mt-1">
-              {t("settlements:summary.batches", {
-                batches: settlements.length,
-              })}
-            </div>
-          </div>
+      <ControlsKpiStrip items={kpiItems} />
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium">
-                {t("settlements:summary.selected_filter")}
-              </span>
-              <Filter className="w-4 h-4 text-slate-400" />
-            </div>
-            <div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
-              {statusTabLabel(activeTab)}
-            </div>
-            <div className="text-xs text-slate-500 mt-1">
-              {selectedPeriod ? (
-                <bdi dir="ltr">{selectedPeriod}</bdi>
-              ) : (
-                t("settlements:summary.all_periods")
-              )}{" "}
-              ·{" "}
-              {selectedPartnerName ? (
-                <bdi dir="ltr">{selectedPartnerName}</bdi>
-              ) : selectedPartnerId ? (
-                t("settlements:summary.selected_partner")
-              ) : (
-                t("settlements:summary.all_partners")
-              )}
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium">
-                {t("settlements:summary.pending_approvals")}
-              </span>
-              <Clock className="w-4 h-4 text-amber-500" />
-            </div>
-            <div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
-              {exceptions?.drafts_awaiting_approval ?? 0}
-            </div>
-            <div className="text-xs text-slate-500 mt-1">
-              {t("settlements:summary.pending_approvals_hint")}
-            </div>
-          </div>
+      {errorMsg && (
+        <div role="alert" className={styles.errorCard}>
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => void fetchSettlements()}
+            className={styles.neutralBtn}
+          >
+            {t("common:actions.retry")}
+          </button>
         </div>
+      )}
 
-        {/* STATUS TABS & TOOLBAR */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs space-y-3">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            {/* Status tabs */}
-            <div className="inline-flex p-1 bg-slate-100 rounded-lg self-start text-xs font-medium">
-              {(
-                [
-                  "ALL",
-                  "DRAFT",
-                  "APPROVED",
-                  "SENT",
-                  "PAID",
-                  "CANCELLED",
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => handleTabChange(tab)}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    activeTab === tab
-                      ? "bg-white text-slate-900 shadow-xs font-semibold"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {statusTabLabel(tab)}
-                </button>
-              ))}
-            </div>
-
-            {/* Right filters */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Search */}
-              <div className="relative min-w-[200px]">
-                <Search className="absolute start-2.5 top-2.5 text-slate-400 w-4 h-4 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder={t("settlements:filters.search_placeholder")}
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg ps-9 pe-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-teal-600 focus:border-teal-600 focus:bg-white transition-all"
-                />
-              </div>
-
-              {/* Partner filter */}
-              <div className="relative min-w-[160px]">
-                <select
-                  aria-label={t("settlements:filters.partner_aria")}
-                  value={selectedPartnerId}
-                  onChange={(e) => handlePartnerChange(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-600 focus:border-teal-600"
-                >
-                  <option value="">
-                    {t("settlements:filters.all_partners")}
-                  </option>
-                  {partners.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Period filter */}
-              <div className="relative w-32">
-                <input
-                  type="text"
-                  placeholder={t("settlements:filters.period_placeholder")}
-                  value={selectedPeriod}
-                  onChange={(e) => handlePeriodChange(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-700 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-600 focus:border-teal-600"
-                />
-              </div>
-
-              {/* Reset */}
-              {(selectedPartnerId ||
-                selectedPeriod ||
-                searchTerm ||
-                activeTab !== "ALL") && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
-                  title={t("settlements:filters.reset")}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* SETTLEMENTS TABLE */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-          {isLoading ? (
-            <div className="p-12 text-center text-xs text-slate-500">
-              {t("settlements:states.loading")}
-            </div>
-          ) : filteredSettlements.length === 0 ? (
-            <div className="p-12 text-center text-xs text-slate-500">
-              {t("settlements:states.empty")}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-44 font-mono">
-                      {t("settlements:table.id")}
-                    </th>
-                    <th className="py-3 px-4 w-52">
-                      {t("settlements:table.partner")}
-                    </th>
-                    <th className="py-3 px-4 w-28 font-mono">
-                      {t("settlements:table.period")}
-                    </th>
-                    <th className="py-3 px-4 w-36 text-end font-mono">
-                      {t("common:labels.total")}
-                    </th>
-                    <th className="py-3 px-4 w-32 text-center">
-                      {t("common:labels.status")}
-                    </th>
-                    <th className="py-3 px-4 w-40 text-slate-500">
-                      {t("settlements:table.created_at")}
-                    </th>
-                    <th className="py-3 px-4 text-end w-28">
-                      {t("common:labels.actions")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {filteredSettlements.map((settlement) => {
-                    const partnerName = partnerMap.get(
-                      settlement.referral_partner_id,
-                    );
-
-                    const statusStyles: Record<
-                      SettlementStatus,
-                      { badge: string; dot: string }
-                    > = {
-                      DRAFT: {
-                        badge: "bg-amber-50 text-amber-700 border-amber-200",
-                        dot: "bg-amber-600",
-                      },
-                      APPROVED: {
-                        badge: "bg-blue-50 text-blue-700 border-blue-200",
-                        dot: "bg-blue-600",
-                      },
-                      SENT: {
-                        badge: "bg-purple-50 text-purple-700 border-purple-200",
-                        dot: "bg-purple-600",
-                      },
-                      PAID: {
-                        badge:
-                          "bg-emerald-50 text-emerald-700 border-emerald-200",
-                        dot: "bg-emerald-600",
-                      },
-                      CANCELLED: {
-                        badge: "bg-slate-100 text-slate-600 border-slate-200",
-                        dot: "bg-slate-400",
-                      },
-                    };
-
-                    const style =
-                      statusStyles[settlement.status] || statusStyles.DRAFT;
-
-                    return (
-                      <tr
-                        key={settlement.id}
-                        className="hover:bg-slate-50/70 transition-colors"
-                        data-testid={`settlement-row-${settlement.id}`}
-                      >
-                        <td className="py-3.5 px-4 font-mono font-medium text-slate-900 whitespace-nowrap">
-                          <bdi dir="ltr">{settlement.id.slice(0, 13)}...</bdi>
-                        </td>
-                        <td className="py-3.5 px-4 font-medium text-slate-900">
-                          <Link
-                            to={`/partners/${settlement.referral_partner_id}`}
-                            className="hover:text-teal-700 transition-colors"
-                          >
-                            {partnerName ? (
-                              partnerName
-                            ) : (
-                              <>
-                                {t("settlements:table.partner")}{" "}
-                                <bdi dir="ltr">
-                                  {settlement.referral_partner_id.slice(0, 8)}
-                                </bdi>
-                              </>
-                            )}
-                          </Link>
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-800 whitespace-nowrap">
-                          <bdi dir="ltr">{settlement.period}</bdi>
-                        </td>
-                        <td className="py-3.5 px-4 text-end font-mono font-semibold text-slate-900 whitespace-nowrap">
-                          {formatMoney(settlement.total, lang)}
-                        </td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${style.badge}`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${style.dot}`}
-                            ></span>
-                            {/* Raw status code: shared with the ledger badge. */}
-                            <bdi>
-                              {statusLabel(
-                                "settlement",
-                                settlement.status.toLowerCase(),
-                                (key) => t(`common:${key}`),
-                              )}
-                            </bdi>
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-500 font-mono text-[11px] whitespace-nowrap">
-                          <bdi dir="ltr">
-                            {settlement.created_at.slice(0, 10)}
-                          </bdi>
-                        </td>
-                        <td className="py-3.5 px-4 text-end">
-                          <Link
-                            to={`/settlements/${settlement.id}`}
-                            className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-900 font-semibold"
-                          >
-                            <span>{t("settlements:actions.detail")}</span>
-                            <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* TABLE FOOTER / PAGINATION */}
-          <div className="p-4 bg-slate-50/90 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="text-slate-500 font-mono text-[11px]">
-              {t("settlements:states.showing", {
-                settlements: filteredSettlements.length,
-              })}
-            </div>
-
-            {nextCursor && (
+      <div className={styles.toolbar}>
+        <div className={styles.toolbarTop}>
+          <div className={styles.tabsGroup}>
+            {(
+              ["ALL", "DRAFT", "APPROVED", "SENT", "PAID", "CANCELLED"] as const
+            ).map((tab) => (
               <button
+                key={tab}
                 type="button"
-                disabled={isLoadingMore}
-                onClick={() => fetchSettlements(nextCursor)}
-                className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-medium shadow-xs transition-colors disabled:opacity-50"
+                onClick={() => handleTabChange(tab)}
+                className={`${styles.tabBtn} ${activeTab === tab ? styles.tabBtnActive : ""}`}
               >
-                {isLoadingMore
-                  ? t("settlements:actions.loading")
-                  : t("settlements:actions.load_next")}
+                {statusTabLabel(tab)}
               </button>
-            )}
+            ))}
           </div>
+
+          {(activeTab !== "ALL" ||
+            selectedPartnerId ||
+            selectedPeriod ||
+            searchTerm) && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className={styles.neutralBtn}
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t("common:actions.clear")}</span>
+            </button>
+          )}
         </div>
-      </main>
+
+        <div className={styles.filtersRow}>
+          <div className={styles.searchWrap}>
+            <Search className={styles.searchIcon} aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder={t("settlements:filters.search_placeholder")}
+              aria-label={t("settlements:filters.search_placeholder")}
+              className={styles.searchInput}
+            />
+          </div>
+
+          <select
+            value={selectedPartnerId}
+            aria-label={t("settlements:filters.all_partners")}
+            onChange={(e) => handlePartnerChange(e.target.value)}
+            className={styles.selectInput}
+          >
+            <option value="">{t("settlements:filters.all_partners")}</option>
+            {partners.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="month"
+            value={selectedPeriod}
+            aria-label={t("settlements:table.period")}
+            onChange={(e) => handlePeriodChange(e.target.value)}
+            className={styles.selectInput}
+          />
+        </div>
+      </div>
+
+      <div className={styles.tableCard}>
+        {isLoading ? (
+          <div className={styles.stateBox}>
+            <span>{t("common:empty.loading")}</span>
+          </div>
+        ) : filteredSettlements.length === 0 ? (
+          <div className={styles.stateBox}>
+            <Wallet className="w-8 h-8" aria-hidden="true" />
+            <span>{t("settlements:states.empty")}</span>
+          </div>
+        ) : (
+          <div className={styles.tableScroll}>
+            <table className={styles.table}>
+              <thead className={styles.thead}>
+                <tr>
+                  <th className={styles.th}>{t("settlements:table.period")}</th>
+                  <th className={styles.th}>
+                    {t("settlements:table.partner")}
+                  </th>
+                  <th className={styles.th}>{t("common:labels.status")}</th>
+                  <th className={`${styles.th} ${styles.thEnd}`}>
+                    {t("settlements:table.total")}
+                  </th>
+                  <th className={`${styles.th} ${styles.thEnd}`}>
+                    {t("common:labels.actions")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredSettlements.map((settlement) => {
+                  const partnerLabel =
+                    partnerMap.get(settlement.referral_partner_id) ||
+                    t("settlements:unknown_partner");
+                  return (
+                    <tr
+                      key={settlement.id}
+                      className={styles.tbodyRow}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("a,button"))
+                          return;
+                        drawerTriggerRef.current = e.currentTarget;
+                        setDrawerSettlement(settlement);
+                      }}
+                    >
+                      <td className={styles.td}>
+                        <span className={styles.periodChip}>
+                          <bdi dir="ltr">{settlement.period}</bdi>
+                        </span>
+                      </td>
+                      <td className={styles.td}>
+                        <strong>
+                          <bdi dir="ltr">{partnerLabel}</bdi>
+                        </strong>
+                      </td>
+                      <td className={styles.td}>
+                        <span
+                          className={`${styles.statusPill} ${getStatusTone(settlement.status)}`}
+                        >
+                          <span
+                            className={styles.statusDot}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {statusLabel(
+                              "settlement",
+                              settlement.status.toLowerCase(),
+                              (key) => t(`common:${key}`),
+                            )}
+                          </span>
+                        </span>
+                      </td>
+                      <td
+                        className={`${styles.td} ${styles.tdEnd} ${styles.moneyMono}`}
+                      >
+                        <bdi dir="ltr">
+                          {formatMoney(settlement.total, lang)}
+                        </bdi>
+                      </td>
+                      <td className={`${styles.td} ${styles.tdEnd}`}>
+                        <Link
+                          to={`/settlements/${settlement.id}`}
+                          className={styles.neutralBtn}
+                        >
+                          <span>{t("common:actions.view")}</span>
+                          <ArrowRight
+                            className="w-3.5 h-3.5 rtl:rotate-180"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {nextCursor && !isLoading && (
+          <div className={styles.loadMoreWrap}>
+            <button
+              type="button"
+              onClick={() => void fetchSettlements(nextCursor)}
+              disabled={isLoadingMore}
+              className={styles.neutralBtn}
+            >
+              {isLoadingMore
+                ? t("common:empty.loading")
+                : t("settlements:actions.load_more")}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <ControlsDetailDrawer
+        isOpen={Boolean(drawerSettlement)}
+        onClose={() => setDrawerSettlement(null)}
+        title={
+          drawerSettlement ? <bdi dir="ltr">{drawerSettlement.period}</bdi> : ""
+        }
+        subtitle={
+          drawerSettlement
+            ? partnerMap.get(drawerSettlement.referral_partner_id) ||
+              t("settlements:unknown_partner")
+            : undefined
+        }
+        closeAriaLabel={t("common:actions.close")}
+        triggerRef={drawerTriggerRef}
+        footer={
+          drawerSettlement && (
+            <Link
+              to={`/settlements/${drawerSettlement.id}`}
+              className={styles.primaryBtn}
+            >
+              <span>{t("settlements:actions.open_full_detail")}</span>
+              <ArrowRight
+                className="w-3.5 h-3.5 rtl:rotate-180"
+                aria-hidden="true"
+              />
+            </Link>
+          )
+        }
+      >
+        {drawerSettlement && (
+          <>
+            <div className={styles.drawerFacts}>
+              <div>
+                <p className={styles.drawerLabel}>
+                  {t("settlements:table.total")}
+                </p>
+                <p className={`${styles.drawerValue} ${styles.moneyMono}`}>
+                  <bdi dir="ltr">
+                    {formatMoney(drawerSettlement.total, lang)}
+                  </bdi>
+                </p>
+              </div>
+              <div>
+                <p className={styles.drawerLabel}>
+                  {t("common:labels.status")}
+                </p>
+                <p className={styles.drawerValue}>
+                  {statusLabel(
+                    "settlement",
+                    drawerSettlement.status.toLowerCase(),
+                    (key) => t(`common:${key}`),
+                  )}
+                </p>
+              </div>
+            </div>
+            <ControlsTimeline
+              steps={[
+                {
+                  key: "created",
+                  label: t("settlements:timeline.created"),
+                  timestamp: formatDate(drawerSettlement.created_at),
+                  done: true,
+                },
+                {
+                  key: "approved",
+                  label: t("settlements:timeline.approved"),
+                  timestamp: drawerSettlement.approved_at
+                    ? formatDate(drawerSettlement.approved_at)
+                    : null,
+                  done: Boolean(drawerSettlement.approved_at),
+                },
+                {
+                  key: "paid",
+                  label: t("settlements:timeline.paid"),
+                  timestamp:
+                    drawerSettlement.status === "PAID"
+                      ? formatDate(drawerSettlement.updated_at)
+                      : null,
+                  done: drawerSettlement.status === "PAID",
+                },
+              ]}
+              pendingLabel={t("settlements:timeline.not_yet")}
+            />
+          </>
+        )}
+      </ControlsDetailDrawer>
     </div>
   );
 };
+export default SettlementsScreen;

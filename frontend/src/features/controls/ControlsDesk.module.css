@@ -1,0 +1,463 @@
+/* ============================================================
+   Controls Desk Shared Primitives — Veyla Design System
+   Uses only design tokens from theme/tokens.css and logical
+   CSS properties for RTL/LTR mirroring. Zero hex/rgb/hsl.
+   ============================================================ */
+
+/* 1. Header Band — calm teal-wash band at top of every Controls screen */
+.headerBand {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+@media (min-width: 768px) {
+  .headerBand {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.headerBandMain {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.headerBackWrap {
+  margin-bottom: 0.25rem;
+}
+
+.headerTitle {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+  line-height: 1.2;
+}
+
+.headerSubtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.headerSummary {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-accent-text);
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+}
+
+/* 2. KPI / Summary Strip */
+.kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.kpiCard {
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  padding: 0.9rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.kpiCard:hover {
+  transform: translateY(-1px);
+}
+
+.kpiLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.kpiValue {
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--color-text);
+  line-height: 1.2;
+}
+
+.kpiValueSuccess {
+  color: var(--color-success);
+}
+
+.kpiValueWarning {
+  color: var(--color-warning);
+}
+
+.kpiValueDanger {
+  color: var(--color-danger);
+}
+
+.kpiHint {
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+}
+
+/* 3. Segmented View Switcher (Table / Cards) */
+.viewSwitcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--veyla-well);
+  border: 1px solid var(--color-border);
+  gap: 0.2rem;
+}
+
+.viewSwitcherBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.viewSwitcherBtn:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.viewSwitcherBtnActive {
+  background-color: var(--veyla-card);
+  color: var(--color-accent-text);
+  box-shadow: var(--shadow-veyla-pill);
+}
+
+/* 4. Trailing-side Detail Drawer */
+.drawerBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background-color: var(--color-overlay);
+}
+
+.drawerPanel {
+  width: 100%;
+  max-width: 30rem;
+  height: 100%;
+  background-color: var(--veyla-card);
+  border-inline-start: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-dropdown);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.drawerHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--veyla-well);
+}
+
+.drawerTitle {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.drawerSubtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.drawerCloseBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.drawerCloseBtn:hover {
+  background-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.drawerCloseBtn:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.drawerBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.drawerFooter {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--color-border);
+  background-color: var(--veyla-well);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
+
+/* 5. Destructive Confirm Modal (never closes on backdrop click) */
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background-color: var(--color-overlay);
+}
+
+.modalPanel {
+  width: 100%;
+  max-width: 28rem;
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-dropdown);
+  padding: 1.5rem;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.modalBodyText {
+  margin: 1rem 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.modalFooter {
+  margin-top: 1.25rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
+
+.neutralBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: var(--veyla-well);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+.neutralBtn:hover {
+  background-color: var(--color-border);
+}
+
+.neutralBtn:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.dangerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: var(--color-danger);
+  color: var(--color-veyla-worst-text);
+  border: 1px solid var(--color-danger);
+  cursor: pointer;
+}
+
+.dangerBtn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.dangerBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.dangerBtn:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+/* 6. Vertical Activity Timeline */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-inline-start: 0.25rem;
+}
+
+.timelineStep {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  position: relative;
+}
+
+.timelineDot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-pill);
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+  background-color: var(--color-border-strong);
+  border: 2px solid var(--veyla-card);
+}
+
+.timelineDotDone {
+  background-color: var(--color-leaf);
+}
+
+.timelineContent {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.timelineLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.timelineMeta {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.timelinePending {
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+  font-style: italic;
+}
+
+/* 7. Security Strength Ring (Account & Security) */
+.securityMeter {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-card);
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.ringSvg {
+  width: 4.5rem;
+  height: 4.5rem;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+}
+
+.ringTrack {
+  fill: none;
+  stroke: var(--veyla-well);
+  stroke-width: 6;
+}
+
+.ringFill {
+  fill: none;
+  stroke: var(--color-leaf);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--motion-base) var(--ease-out);
+}
+
+.ringMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.ringTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.ringScore {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-accent-text);
+}

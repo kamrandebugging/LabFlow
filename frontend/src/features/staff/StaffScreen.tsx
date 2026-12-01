@@ -1,6 +1,15 @@
 import type { ReactElement, ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import {
+  BadgeCheck,
+  Check,
+  Copy,
+  Search,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 
 import type {
   CreateStaffInput,
@@ -14,6 +23,22 @@ import { staffService } from "./staffService";
 import { useAuthStore } from "../auth/authStore";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import {
+  pushErrorToast,
+  pushSuccessToast,
+} from "../results/resultsNotifications";
+import {
+  ControlsConfirmModal,
+  ControlsDetailDrawer,
+  ControlsHeaderBand,
+  ControlsKpiStrip,
+  ControlsTimeline,
+  ControlsViewSwitcher,
+  type KpiItem,
+} from "../controls/ControlsPrimitives";
+import { useModalContract } from "../controls/modalContract";
+import styles from "./StaffScreen.module.css";
 
 const ROLE_HELP_KEYS: Record<StaffRole, string> = {
   manager: "settings:staff.role_help_manager",
@@ -21,6 +46,8 @@ const ROLE_HELP_KEYS: Record<StaffRole, string> = {
   technician: "settings:staff.role_help_technician",
   pathologist: "settings:staff.role_help_pathologist",
 };
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 /** Mirrors the server rule: Manager resets Receptionist/Technician only. */
 function canResetAccount(
@@ -37,45 +64,58 @@ function canResetAccount(
 type BusyAction =
   "create" | "edit" | "deactivate" | "reactivate" | "reset" | "resetTotp";
 
+type ConfirmState =
+  | { kind: "reset"; row: StaffRow }
+  | { kind: "resetTotp"; row: StaffRow }
+  | { kind: "toggleActive"; row: StaffRow }
+  | null;
+
 function Modal({
   title,
   subtitle,
   onClose,
+  triggerRef,
   children,
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
+  triggerRef?: React.RefObject<HTMLElement | null>;
   children: ReactNode;
 }): ReactElement {
   const { t } = useTranslation(["settings", "common"]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalContract(true, onClose, panelRef, triggerRef);
+
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 p-4">
+    <div
+      className={styles.modalBackdrop}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"
+        className={styles.modalPanel}
       >
-        <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
+        <div className={styles.modalHeader}>
           <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-              {title}
-            </h2>
-            {subtitle && (
-              <p className="text-xs text-slate-500 mt-1">{subtitle}</p>
-            )}
+            <h2 className={styles.modalTitle}>{title}</h2>
+            {subtitle && <p className={styles.modalSubtitle}>{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className={styles.modalCloseBtn}
             aria-label={t("common:actions.close")}
           >
-            <span className="material-symbols-outlined text-[20px]">close</span>
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className={styles.modalBody}>{children}</div>
       </div>
     </div>
   );
@@ -97,42 +137,33 @@ function TempPasswordPanel({
   };
 
   return (
-    <div className="space-y-4" data-testid="temp-password-panel">
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-        <p className="text-sm font-semibold text-amber-900">
-          {t("settings:staff.temp_title")}
-        </p>
-        <p className="text-xs text-amber-800 mt-1">
+    <div className={styles.formStack} data-testid="temp-password-panel">
+      <div className={styles.tempBox}>
+        <p className={styles.staffName}>{t("settings:staff.temp_title")}</p>
+        <p className={styles.helpText}>
           <Trans
             i18nKey="settings:staff.temp_give"
             values={{ name: result.staff.display_name }}
             components={{ bdi: <bdi dir="ltr" /> }}
           />
         </p>
-        <div className="mt-3 flex items-center gap-3">
-          <code
-            dir="ltr"
-            className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 select-all"
-          >
+        <div className={styles.tempCodeRow}>
+          <code dir="ltr" className={styles.tempCode}>
             {result.temp_password}
           </code>
-          <button
-            type="button"
-            onClick={copy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100"
-          >
-            <span className="material-symbols-outlined text-[16px]">
-              {copied ? "check" : "content_copy"}
+          <button type="button" onClick={copy} className={styles.neutralBtn}>
+            {copied ? (
+              <Check className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Copy className="w-4 h-4" aria-hidden="true" />
+            )}
+            <span>
+              {copied ? t("settings:staff.copied") : t("common:actions.copy")}
             </span>
-            {copied ? t("settings:staff.copied") : t("common:actions.copy")}
           </button>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={onDone}
-        className="w-full rounded-lg bg-[#005c55] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0f766e]"
-      >
+      <button type="button" onClick={onDone} className={styles.primaryBtn}>
         {t("settings:staff.temp_saved")}
       </button>
     </div>
@@ -194,11 +225,11 @@ function CreateStaffForm({
   return (
     <form
       onSubmit={submit}
-      className="space-y-4"
+      className={styles.formStack}
       data-testid="create-staff-form"
     >
       <div>
-        <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <label className={styles.fieldLabel}>
           {t("settings:staff.form_display_name")}
         </label>
         <input
@@ -207,35 +238,36 @@ function CreateStaffForm({
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           placeholder={t("settings:staff.form_display_placeholder")}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+          className={styles.formInput}
         />
       </div>
 
       <div>
-        <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <label className={styles.fieldLabel}>
           {t("settings:staff.form_email")}
         </label>
         <input
           required
           type="email"
+          dir="ltr"
           aria-label={t("settings:staff.form_email")}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder={t("settings:staff.form_email_placeholder")}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+          className={styles.formInput}
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className={styles.formGrid2}>
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+          <label className={styles.fieldLabel}>
             {t("settings:staff.form_role")}
           </label>
           <select
             aria-label={t("settings:staff.form_role")}
             value={role}
             onChange={(e) => setRole(e.target.value as StaffRole)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+            className={styles.formInput}
           >
             {data.enabled_roles.length === 0 && (
               <option value="">{t("settings:staff.form_no_roles")}</option>
@@ -246,15 +278,11 @@ function CreateStaffForm({
               </option>
             ))}
           </select>
-          {role && (
-            <p className="mt-1 text-[11px] text-slate-500">
-              {t(ROLE_HELP_KEYS[role])}
-            </p>
-          )}
+          {role && <p className={styles.helpText}>{t(ROLE_HELP_KEYS[role])}</p>}
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+          <label className={styles.fieldLabel}>
             {t("settings:staff.form_branch")}
           </label>
           <select
@@ -262,7 +290,7 @@ function CreateStaffForm({
             value={tenantWide ? "" : branchId}
             onChange={(e) => setBranchId(e.target.value)}
             disabled={tenantWide}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+            className={styles.formInput}
           >
             {tenantWide ? (
               <option value="">{t("settings:staff.form_all_branches")}</option>
@@ -278,33 +306,22 @@ function CreateStaffForm({
       </div>
 
       {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-        >
+        <p role="alert" className={styles.inlineError}>
           {error}
         </p>
       )}
 
-      <div className="flex items-center justify-end gap-3 pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
+      <div className={styles.formFooter}>
+        <button type="button" onClick={onCancel} className={styles.neutralBtn}>
           {t("common:actions.cancel")}
         </button>
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#005c55] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0f766e] disabled:opacity-60"
-        >
-          <span className="material-symbols-outlined text-[18px]">
-            person_add
+        <button type="submit" disabled={busy} className={styles.primaryBtn}>
+          <UserPlus className="w-4 h-4" aria-hidden="true" />
+          <span>
+            {busy
+              ? t("settings:staff.form_creating")
+              : t("settings:staff.form_create")}
           </span>
-          {busy
-            ? t("settings:staff.form_creating")
-            : t("settings:staff.form_create")}
         </button>
       </div>
     </form>
@@ -353,27 +370,34 @@ function EditStaffForm({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4" data-testid="edit-staff-form">
+    <form
+      onSubmit={submit}
+      className={styles.formStack}
+      data-testid="edit-staff-form"
+    >
       <div>
-        <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <label className={styles.fieldLabel}>
           {t("settings:staff.form_display_name")}
         </label>
         <input
           required
+          aria-label={t("settings:staff.form_display_name")}
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+          className={styles.formInput}
         />
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+      <div className={styles.formGrid2}>
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+          <label className={styles.fieldLabel}>
             {t("settings:staff.form_role")}
           </label>
           <select
+            aria-label={t("settings:staff.form_role")}
             value={role}
-            onChange={(e) => setRole(e.target.value as StaffRole | "owner")}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+            onChange={(e) => setRole(e.target.value as StaffRole)}
+            className={styles.formInput}
           >
             {data.enabled_roles.map((item) => (
               <option key={item.role} value={item.role}>
@@ -381,12 +405,9 @@ function EditStaffForm({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {t("settings:staff.form_role_note")}
-          </p>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+          <label className={styles.fieldLabel}>
             {t("settings:staff.form_branch")}
           </label>
           <select
@@ -394,7 +415,7 @@ function EditStaffForm({
             value={tenantWide ? "" : branchId}
             onChange={(e) => setBranchId(e.target.value)}
             disabled={tenantWide}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+            className={styles.formInput}
           >
             {tenantWide ? (
               <option value="">{t("settings:staff.form_all_branches")}</option>
@@ -410,28 +431,17 @@ function EditStaffForm({
       </div>
 
       {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-        >
+        <p role="alert" className={styles.inlineError}>
           {error}
         </p>
       )}
 
-      <div className="flex items-center justify-end gap-3 pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
+      <div className={styles.formFooter}>
+        <button type="button" onClick={onCancel} className={styles.neutralBtn}>
           {t("common:actions.cancel")}
         </button>
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-lg bg-[#005c55] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0f766e] disabled:opacity-60"
-        >
-          {busy ? t("settings:staff.saving") : t("settings:staff.form_save")}
+        <button type="submit" disabled={busy} className={styles.primaryBtn}>
+          {busy ? t("settings:staff.saving") : t("settings:staff.save_changes")}
         </button>
       </div>
     </form>
@@ -440,36 +450,57 @@ function EditStaffForm({
 
 function DetailPanel({ detail }: { detail: StaffDetail }): ReactElement {
   const { t } = useTranslation(["settings", "common"]);
+  const timelineSteps = [
+    {
+      key: "created",
+      label: t("settings:staff.step_created"),
+      detail: detail.email,
+      done: true,
+    },
+    {
+      key: "totp",
+      label: t("settings:staff.step_totp"),
+      detail:
+        detail.totp_status === "enabled"
+          ? t("settings:staff.totp_enabled")
+          : t("settings:staff.totp_disabled"),
+      done: detail.totp_status === "enabled",
+    },
+    {
+      key: "active",
+      label: t("settings:staff.step_active"),
+      detail:
+        detail.status === "active"
+          ? t("settings:staff.account_active")
+          : t("settings:staff.account_deactivated"),
+      done: detail.status === "active",
+    },
+  ];
+
   return (
-    <div className="space-y-5" data-testid="staff-detail">
-      <div className="grid grid-cols-2 gap-4 text-sm">
+    <div className={styles.formStack} data-testid="staff-detail">
+      <div className={styles.detailGrid}>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">
-            {t("common:labels.name")}
-          </p>
-          <p className="font-semibold text-slate-900">
+          <p className={styles.detailLabel}>{t("common:labels.name")}</p>
+          <p className={styles.detailValue}>
             <bdi dir="ltr">{detail.display_name}</bdi>
           </p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">
-            {t("common:labels.email")}
-          </p>
-          <p className="font-mono text-slate-800 break-all" dir="ltr">
+          <p className={styles.detailLabel}>{t("common:labels.email")}</p>
+          <p className={styles.detailValue} dir="ltr">
             {detail.email}
           </p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">
-            {t("settings:staff.col_role")}
+          <p className={styles.detailLabel}>{t("settings:staff.col_role")}</p>
+          <p className={styles.detailValue}>
+            {t(`common:role.${detail.role}`)}
           </p>
-          <p className="text-slate-800">{t(`common:role.${detail.role}`)}</p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">
-            {t("settings:staff.col_branch")}
-          </p>
-          <p className="text-slate-800">
+          <p className={styles.detailLabel}>{t("settings:staff.col_branch")}</p>
+          <p className={styles.detailValue}>
             {detail.branch ? (
               <bdi dir="ltr">
                 {detail.branch.code} — {detail.branch.name}
@@ -480,20 +511,16 @@ function DetailPanel({ detail }: { detail: StaffDetail }): ReactElement {
           </p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">
-            {t("common:labels.status")}
-          </p>
-          <p className="text-slate-800 capitalize">
+          <p className={styles.detailLabel}>{t("common:labels.status")}</p>
+          <p className={styles.detailValue}>
             {detail.status === "active"
               ? t("settings:staff.account_active")
               : t("settings:staff.account_deactivated")}
           </p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">
-            {t("settings:staff.totp_title")}
-          </p>
-          <p className="text-slate-800 capitalize">
+          <p className={styles.detailLabel}>{t("settings:staff.totp_title")}</p>
+          <p className={styles.detailValue}>
             {detail.totp_status === "enabled"
               ? t("settings:staff.totp_enabled")
               : t("settings:staff.totp_disabled")}
@@ -502,26 +529,34 @@ function DetailPanel({ detail }: { detail: StaffDetail }): ReactElement {
       </div>
 
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 mb-2">
+        <h3 className={styles.sectionHeading}>
+          {t("settings:staff.timeline_title")}
+        </h3>
+        <ControlsTimeline
+          steps={timelineSteps}
+          pendingLabel={t("settings:staff.not_yet")}
+        />
+      </div>
+
+      <div>
+        <h3 className={styles.sectionHeading}>
           {t("settings:staff.audit_title")}
         </h3>
         {detail.audit_history.length === 0 ? (
-          <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
-            {t("settings:staff.audit_empty")}
-          </p>
+          <p className={styles.helpText}>{t("settings:staff.audit_empty")}</p>
         ) : (
-          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+          <ul className={styles.auditList}>
             {detail.audit_history.map((row) => (
-              <li key={row.id} className="px-3 py-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800">
-                    {row.action}
-                  </span>
-                  <span className="text-slate-500">
-                    {row.at ? new Date(row.at).toLocaleString() : ""}
+              <li key={row.id} className={styles.auditItem}>
+                <div className={styles.auditTop}>
+                  <span>{row.action}</span>
+                  <span>
+                    <bdi dir="ltr">
+                      {row.at ? new Date(row.at).toLocaleString() : ""}
+                    </bdi>
                   </span>
                 </div>
-                <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all text-[11px] text-slate-500">
+                <pre className={styles.auditJson}>
                   {JSON.stringify({ before: row.before, after: row.after })}
                 </pre>
               </li>
@@ -539,29 +574,63 @@ export function StaffScreen(): ReactElement {
   const [data, setData] = useState<StaffListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [queryInput, setQueryInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "" | "active" | "deactivated"
   >("");
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<StaffRow | null>(null);
+  const [detailRow, setDetailRow] = useState<StaffRow | null>(null);
   const [detail, setDetail] = useState<StaffDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [tempResult, setTempResult] =
     useState<StaffTempPasswordResponse | null>(null);
+  const [confirmState, setConfirmState] = useState<ConfirmState>(null);
   const [busyRow, setBusyRow] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<BusyAction | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const drawerTriggerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(queryInput.trim());
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [queryInput]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
     setError(null);
     try {
       const result = await staffService.list({
-        q: query.trim() || undefined,
+        q: debouncedQuery || undefined,
         status: statusFilter,
         limit: 50,
       });
@@ -576,7 +645,7 @@ export function StaffScreen(): ReactElement {
     } finally {
       setLoading(false);
     }
-  }, [query, statusFilter, t]);
+  }, [debouncedQuery, statusFilter, t]);
 
   const loadMore = async (): Promise<void> => {
     if (!nextCursor || loadingMore) return;
@@ -584,7 +653,7 @@ export function StaffScreen(): ReactElement {
     setError(null);
     try {
       const result = await staffService.list({
-        q: query.trim() || undefined,
+        q: debouncedQuery || undefined,
         status: statusFilter,
         cursor: nextCursor,
         limit: 50,
@@ -630,87 +699,68 @@ export function StaffScreen(): ReactElement {
   const handleCreated = (result: StaffTempPasswordResponse): void => {
     setCreateOpen(false);
     setTempResult(result);
-    setNotice(null);
     void load();
   };
 
-  const handleReset = async (row: StaffRow): Promise<void> => {
-    if (
-      !window.confirm(
-        t("settings:staff.confirm_reset", { name: row.display_name }),
-      )
-    ) {
+  const executeConfirmedAction = async (): Promise<void> => {
+    if (!confirmState) return;
+    const { kind, row } = confirmState;
+    setBusyRow(row.id);
+
+    if (kind === "reset") {
+      setBusyAction("reset");
+      try {
+        setTempResult(await staffService.resetPassword(row.id));
+        setConfirmState(null);
+        void load();
+      } catch (err: unknown) {
+        pushErrorToast(
+          err instanceof ApiError
+            ? messageForError(err, (key, options) =>
+                t(`common:${key}`, options),
+              )
+            : t("settings:staff.error_reset"),
+        );
+      } finally {
+        setBusyRow(null);
+        setBusyAction(null);
+      }
       return;
     }
-    setBusyRow(row.id);
-    setBusyAction("reset");
-    setError(null);
-    try {
-      setTempResult(await staffService.resetPassword(row.id));
-      void load();
-    } catch (err: unknown) {
-      setError(
-        err instanceof ApiError
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
-          : t("settings:staff.error_reset"),
-      );
-    } finally {
-      setBusyRow(null);
-      setBusyAction(null);
-    }
-  };
 
-  const handleResetTotp = async (row: StaffRow): Promise<void> => {
-    if (
-      !window.confirm(
-        `Reset two-factor authentication for ${row.display_name}? They will be asked to enrol again (optional).`,
-      )
-    ) {
+    if (kind === "resetTotp") {
+      setBusyAction("resetTotp");
+      try {
+        await staffService.resetTotp(row.id);
+        setConfirmState(null);
+        pushSuccessToast(
+          t("settings:staff.notice_reset_totp", { name: row.display_name }),
+        );
+        void load();
+      } catch (err: unknown) {
+        pushErrorToast(
+          err instanceof ApiError
+            ? messageForError(err, (key, options) =>
+                t(`common:${key}`, options),
+              )
+            : t("settings:staff.error_reset_totp"),
+        );
+      } finally {
+        setBusyRow(null);
+        setBusyAction(null);
+      }
       return;
     }
-    setBusyRow(row.id);
-    setBusyAction("resetTotp");
-    setError(null);
-    try {
-      await staffService.resetTotp(row.id);
-      setNotice(`Two-factor authentication reset for ${row.display_name}.`);
-      void load();
-    } catch (err: unknown) {
-      setError(
-        err instanceof ApiError
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
-          : "Could not reset two-factor authentication.",
-      );
-    } finally {
-      setBusyRow(null);
-      setBusyAction(null);
-    }
-  };
 
-  const handleToggleActive = async (row: StaffRow): Promise<void> => {
     const action = row.is_active ? "deactivate" : "reactivate";
-    if (
-      !window.confirm(
-        row.is_active
-          ? t("settings:staff.confirm_deactivate", {
-              name: row.display_name,
-            })
-          : t("settings:staff.confirm_reactivate", {
-              name: row.display_name,
-            }),
-      )
-    ) {
-      return;
-    }
-    setBusyRow(row.id);
     setBusyAction(action);
-    setError(null);
     try {
       const updated = row.is_active
         ? await staffService.deactivate(row.id)
         : await staffService.reactivate(row.id);
       replaceRow(updated);
-      setNotice(
+      setConfirmState(null);
+      pushSuccessToast(
         t(
           updated.is_active
             ? "settings:staff.notice_reactivated"
@@ -719,7 +769,7 @@ export function StaffScreen(): ReactElement {
         ),
       );
     } catch (err: unknown) {
-      setError(
+      pushErrorToast(
         err instanceof ApiError
           ? messageForError(err, (key, options) => t(`common:${key}`, options))
           : t("settings:staff.error_update"),
@@ -730,13 +780,18 @@ export function StaffScreen(): ReactElement {
     }
   };
 
-  const openDetail = async (row: StaffRow): Promise<void> => {
+  const openDetail = async (
+    row: StaffRow,
+    trigger?: HTMLElement | null,
+  ): Promise<void> => {
+    drawerTriggerRef.current = trigger ?? null;
+    setDetailRow(row);
     setDetailLoading(true);
     setDetail(null);
     try {
       setDetail(await staffService.get(row.id));
     } catch (err: unknown) {
-      setError(
+      pushErrorToast(
         err instanceof ApiError
           ? messageForError(err, (key, options) => t(`common:${key}`, options))
           : t("settings:staff.error_profile"),
@@ -745,6 +800,25 @@ export function StaffScreen(): ReactElement {
       setDetailLoading(false);
     }
   };
+
+  const filteredRows = useMemo(() => {
+    const rows = data?.results ?? [];
+    const q = queryInput.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (statusFilter === "active" && !row.is_active) return false;
+      if (statusFilter === "deactivated" && row.is_active) return false;
+      if (q) {
+        return (
+          row.display_name.toLowerCase().includes(q) ||
+          row.email.toLowerCase().includes(q) ||
+          row.role.toLowerCase().includes(q) ||
+          (row.branch?.name ?? "").toLowerCase().includes(q) ||
+          (row.branch?.code ?? "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [data?.results, queryInput, statusFilter]);
 
   const seatText = useMemo(() => {
     if (!data) return "";
@@ -757,54 +831,116 @@ export function StaffScreen(): ReactElement {
     });
   }, [data, t]);
 
+  const kpiItems: KpiItem[] = useMemo(() => {
+    const rows = data?.results ?? [];
+    const activeCount = rows.filter((r) => r.is_active).length;
+    const inactiveCount = rows.filter((r) => !r.is_active).length;
+    const totpCount = rows.filter((r) => r.totp_status === "enabled").length;
+    return [
+      {
+        key: "total",
+        label: t("settings:staff.kpi_total"),
+        value: data ? data.staff_count : "—",
+      },
+      {
+        key: "active",
+        label: t("settings:staff.kpi_active"),
+        value: data ? activeCount : "—",
+        tone: "success",
+      },
+      {
+        key: "deactivated",
+        label: t("settings:staff.kpi_deactivated"),
+        value: data ? inactiveCount : "—",
+        tone: inactiveCount > 0 ? "warning" : "default",
+      },
+      {
+        key: "2fa",
+        label: t("settings:staff.kpi_2fa"),
+        value: data ? totpCount : "—",
+      },
+    ];
+  }, [data, t]);
+
+  const headerSummary = useMemo(() => {
+    if (!data) return undefined;
+    const inactiveCount = data.results.filter((r) => !r.is_active).length;
+    return t("settings:staff.summary_line", {
+      total: data.staff_count,
+      roles: data.enabled_roles.length,
+      inactive: inactiveCount,
+    });
+  }, [data, t]);
+
+  const confirmDialogConfig = useMemo(() => {
+    if (!confirmState) return null;
+    const { kind, row } = confirmState;
+    if (kind === "reset") {
+      return {
+        title: t("settings:staff.reset_password"),
+        body: t("settings:staff.confirm_reset", { name: row.display_name }),
+        confirmLabel: t("settings:staff.reset_password"),
+      };
+    }
+    if (kind === "resetTotp") {
+      return {
+        title: t("settings:staff.reset_totp"),
+        body: t("settings:staff.confirm_reset_totp", {
+          name: row.display_name,
+        }),
+        confirmLabel: t("settings:staff.reset_totp"),
+      };
+    }
+    return {
+      title: row.is_active
+        ? t("settings:staff.deactivate")
+        : t("settings:staff.reactivate"),
+      body: row.is_active
+        ? t("settings:staff.confirm_deactivate", { name: row.display_name })
+        : t("settings:staff.confirm_reactivate", { name: row.display_name }),
+      confirmLabel: row.is_active
+        ? t("settings:staff.deactivate")
+        : t("settings:staff.reactivate"),
+    };
+  }, [confirmState, t]);
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-8">
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="mb-1 flex items-center gap-2 text-xs text-slate-500">
-            <span>{t("common:nav.settings")}</span>
-            <span className="material-symbols-outlined text-[14px] rtl:rotate-180">
-              chevron_right
-            </span>
-            <span className="font-medium text-teal-700">
-              {t("common:nav.staff")}
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {t("settings:staff.title")}
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-600">
-            {t("settings:staff.subtitle")}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setCreateOpen(true);
-            setError(null);
-          }}
-          disabled={!data || data.enabled_roles.length === 0}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#005c55] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0f766e] disabled:opacity-60"
-        >
-          <span className="material-symbols-outlined text-[18px]">
-            person_add
-          </span>
-          {t("settings:staff.add")}
-        </button>
-      </div>
+    <div className={styles.page}>
+      <ResultsToastHost />
+
+      <ControlsHeaderBand
+        title={t("settings:staff.title")}
+        subtitle={t("settings:staff.subtitle")}
+        summary={headerSummary}
+        actions={
+          <button
+            ref={addBtnRef}
+            type="button"
+            onClick={() => {
+              setCreateOpen(true);
+              setError(null);
+            }}
+            disabled={!data || data.enabled_roles.length === 0}
+            className={styles.primaryBtn}
+          >
+            <UserPlus className="w-4 h-4" aria-hidden="true" />
+            <span>{t("settings:staff.add")}</span>
+          </button>
+        }
+      />
+
+      <ControlsKpiStrip items={kpiItems} />
 
       {data && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 shadow-sm">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-[16px] text-teal-700">
-              badge
-            </span>
-            {seatText}
+        <div className={styles.seatBar}>
+          <span className={styles.seatBadge}>
+            <BadgeCheck className="w-4 h-4" aria-hidden="true" />
+            <span>{seatText}</span>
           </span>
-          <span className="text-slate-300">|</span>
+          <span className={styles.seatDivider}>|</span>
           <span>
             {t("settings:staff.enabled_roles")}{" "}
-            <strong className="text-slate-800">
+            <strong>
               {data.enabled_roles
                 .map((role) => t(`common:role.${role.role}`))
                 .join(", ") || t("settings:staff.no_roles")}
@@ -813,177 +949,263 @@ export function StaffScreen(): ReactElement {
         </div>
       )}
 
-      {notice && (
-        <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)}>
-            <span className="material-symbols-outlined text-[18px]">close</span>
+      {error && (
+        <div role="alert" className={styles.errorCard}>
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className={styles.retryBtn}
+          >
+            {t("common:actions.retry")}
           </button>
         </div>
       )}
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-        >
-          {error}
-        </div>
-      )}
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-xs">
-          <span className="material-symbols-outlined absolute start-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400">
-            search
-          </span>
+      <div className={styles.toolbar}>
+        <div className={styles.searchWrap}>
+          <Search className={styles.searchIcon} aria-hidden="true" />
           <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            ref={searchRef}
+            value={queryInput}
+            onChange={(e) => setQueryInput(e.target.value)}
             placeholder={t("settings:staff.search_placeholder")}
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 ps-9 pe-3 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+            aria-label={t("settings:staff.search_placeholder")}
+            className={styles.searchInput}
           />
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as "" | "active" | "deactivated")
-          }
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
-        >
-          <option value="">{t("settings:staff.all_statuses")}</option>
-          <option value="active">{t("settings:staff.account_active")}</option>
-          <option value="deactivated">
-            {t("settings:staff.account_deactivated")}
-          </option>
-        </select>
+        <div className={styles.toolbarRight}>
+          <select
+            value={statusFilter}
+            aria-label={t("common:labels.status")}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "" | "active" | "deactivated")
+            }
+            className={styles.selectInput}
+          >
+            <option value="">{t("settings:staff.all_statuses")}</option>
+            <option value="active">{t("settings:staff.account_active")}</option>
+            <option value="deactivated">
+              {t("settings:staff.account_deactivated")}
+            </option>
+          </select>
+          <ControlsViewSwitcher
+            view={viewMode}
+            onChange={setViewMode}
+            tableLabel={t("settings:staff.view_table")}
+            cardsLabel={t("settings:staff.view_cards")}
+            ariaLabel={t("settings:staff.view_switcher_aria")}
+          />
+        </div>
       </div>
 
       {loading ? (
-        <div className="space-y-2">
+        <div
+          className={styles.skeletonStack}
+          aria-label={t("common:empty.loading")}
+        >
           {[0, 1, 2].map((index) => (
-            <div key={index} className="h-16 rounded-lg bg-slate-100" />
+            <div key={index} className={styles.skeletonRow} />
           ))}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className={styles.directoryCard}>
           {data?.owner && (
-            <div className="flex flex-col gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#86f2e4] text-xs font-bold text-[#006f66]">
+            <div className={styles.ownerBar}>
+              <div className={styles.ownerIdentity}>
+                <span className={styles.avatarTile}>
                   {data.owner.display_name.slice(0, 2).toUpperCase()}
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">
-                    <bdi dir="ltr">{data.owner.display_name}</bdi>{" "}
-                    <span className="ms-1 rounded bg-[#005c55] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                  <p className={styles.staffName}>
+                    <bdi dir="ltr">{data.owner.display_name}</bdi>
+                    <span className={styles.ownerBadge}>
                       {t("settings:staff.owner_badge")}
                     </span>
                   </p>
-                  <p className="text-xs text-slate-500" dir="ltr">
+                  <p className={styles.staffEmail} dir="ltr">
                     {data.owner.email}
                   </p>
                 </div>
               </div>
-              <span className="text-[11px] text-slate-500">
+              <span className={styles.ownerNote}>
                 {t("settings:staff.owner_note")}
               </span>
             </div>
           )}
 
-          {data && data.results.length === 0 ? (
-            <div className="px-6 py-12 text-center">
-              <span className="material-symbols-outlined text-[36px] text-slate-300">
-                group_off
-              </span>
-              <p className="mt-2 text-sm font-semibold text-slate-800">
+          {data && filteredRows.length === 0 ? (
+            <div className={styles.emptyState}>
+              <Users className="w-9 h-9" aria-hidden="true" />
+              <p className={styles.emptyTitle}>
                 {t("settings:staff.empty_title")}
               </p>
-              <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
+              <p className={styles.emptyBody}>
                 {t("settings:staff.empty_body")}
               </p>
             </div>
+          ) : viewMode === "cards" ? (
+            <div className={styles.cardsGrid}>
+              {filteredRows.map((row) => (
+                <article key={row.id} className={styles.staffCard}>
+                  <div className={styles.staffCardTop}>
+                    <div className={styles.ownerIdentity}>
+                      <span className={styles.avatarTile}>
+                        {row.display_name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <div>
+                        <p className={styles.staffName}>
+                          <bdi dir="ltr">{row.display_name}</bdi>
+                        </p>
+                        <p className={styles.staffEmail} dir="ltr">
+                          {row.email}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={[
+                        styles.statusPill,
+                        row.is_active
+                          ? styles.statusActive
+                          : styles.statusInactive,
+                      ].join(" ")}
+                    >
+                      <span className={styles.statusDot} aria-hidden="true" />
+                      <span>
+                        {row.is_active
+                          ? t("settings:staff.account_active")
+                          : t("settings:staff.account_deactivated")}
+                      </span>
+                    </span>
+                  </div>
+                  <div className={styles.staffCardChips}>
+                    <span className={styles.roleChip}>
+                      {t(`common:role.${row.role}`)}
+                    </span>
+                    <span className={styles.branchChip}>
+                      {row.branch ? (
+                        <bdi dir="ltr">
+                          {row.branch.code} — {row.branch.name}
+                        </bdi>
+                      ) : (
+                        t("common:topbar.all_branches")
+                      )}
+                    </span>
+                  </div>
+                  <div className={styles.staffCardActions}>
+                    <button
+                      type="button"
+                      onClick={(e) => void openDetail(row, e.currentTarget)}
+                      className={styles.actionBtn}
+                    >
+                      {t("common:actions.view")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditTarget(row)}
+                      className={styles.actionBtn}
+                    >
+                      {t("common:actions.edit")}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-sm">
-                <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+            <div className={styles.tableScroll}>
+              <table className={styles.table}>
+                <thead className={styles.thead}>
                   <tr>
-                    <th className="px-4 py-3 font-semibold">
-                      {t("common:labels.name")}
-                    </th>
-                    <th className="px-4 py-3 font-semibold">
+                    <th className={styles.th}>{t("common:labels.name")}</th>
+                    <th className={styles.th}>
                       {t("settings:staff.col_role")}
                     </th>
-                    <th className="px-4 py-3 font-semibold">
+                    <th className={styles.th}>
                       {t("settings:staff.col_branch")}
                     </th>
-                    <th className="px-4 py-3 font-semibold">
-                      {t("common:labels.status")}
-                    </th>
-                    <th className="px-4 py-3 font-semibold">
-                      {t("settings:staff.col_2fa")}
-                    </th>
-                    <th className="px-4 py-3 text-end font-semibold">
+                    <th className={styles.th}>{t("common:labels.status")}</th>
+                    <th className={styles.th}>{t("settings:staff.col_2fa")}</th>
+                    <th className={`${styles.th} ${styles.thEnd}`}>
                       {t("common:labels.actions")}
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {(data?.results ?? []).map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">
+                <tbody>
+                  {filteredRows.map((row) => (
+                    <tr
+                      key={row.id}
+                      className={styles.tbodyRow}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("button")) return;
+                        void openDetail(row, e.currentTarget);
+                      }}
+                    >
+                      <td className={styles.td}>
+                        <p className={styles.staffName}>
                           <bdi dir="ltr">{row.display_name}</bdi>
                         </p>
-                        <p
-                          className="text-xs text-slate-500 break-all"
-                          dir="ltr"
-                        >
+                        <p className={styles.staffEmail} dir="ltr">
                           {row.email}
                         </p>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        {t(`common:role.${row.role}`)}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        {row.branch ? (
-                          <bdi dir="ltr">
-                            {row.branch.code} — {row.branch.name}
-                          </bdi>
-                        ) : (
-                          t("common:topbar.all_branches")
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            row.is_active
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {row.is_active
-                            ? t("settings:staff.account_active")
-                            : t("settings:staff.account_deactivated")}
+                      <td className={styles.td}>
+                        <span className={styles.roleChip}>
+                          {t(`common:role.${row.role}`)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-600 capitalize">
-                        {row.totp_status === "enabled"
-                          ? t("settings:staff.totp_enabled")
-                          : t("settings:staff.totp_disabled")}
+                      <td className={styles.td}>
+                        <span className={styles.branchChip}>
+                          {row.branch ? (
+                            <bdi dir="ltr">
+                              {row.branch.code} — {row.branch.name}
+                            </bdi>
+                          ) : (
+                            t("common:topbar.all_branches")
+                          )}
+                        </span>
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-end gap-1">
+                      <td className={styles.td}>
+                        <span
+                          className={[
+                            styles.statusPill,
+                            row.is_active
+                              ? styles.statusActive
+                              : styles.statusInactive,
+                          ].join(" ")}
+                        >
+                          <span
+                            className={styles.statusDot}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {row.is_active
+                              ? t("settings:staff.account_active")
+                              : t("settings:staff.account_deactivated")}
+                          </span>
+                        </span>
+                      </td>
+                      <td className={styles.td}>
+                        <span className={styles.totpBadge}>
+                          {row.totp_status === "enabled"
+                            ? t("settings:staff.totp_enabled")
+                            : t("settings:staff.totp_disabled")}
+                        </span>
+                      </td>
+                      <td className={`${styles.td} ${styles.tdEnd}`}>
+                        <div className={styles.rowActions}>
                           <button
                             type="button"
-                            onClick={() => void openDetail(row)}
-                            className="rounded px-2 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-50"
+                            onClick={(e) =>
+                              void openDetail(row, e.currentTarget)
+                            }
+                            className={styles.actionBtn}
                           >
                             {t("common:actions.view")}
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditTarget(row)}
-                            className="rounded px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                            className={styles.actionBtn}
                           >
                             {t("common:actions.edit")}
                           </button>
@@ -991,8 +1213,10 @@ export function StaffScreen(): ReactElement {
                             <button
                               type="button"
                               disabled={busyRow === row.id}
-                              onClick={() => void handleReset(row)}
-                              className="rounded px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                              onClick={() =>
+                                setConfirmState({ kind: "reset", row })
+                              }
+                              className={styles.actionBtn}
                             >
                               {busyRow === row.id && busyAction === "reset"
                                 ? t("settings:staff.resetting")
@@ -1003,23 +1227,27 @@ export function StaffScreen(): ReactElement {
                             <button
                               type="button"
                               disabled={busyRow === row.id}
-                              onClick={() => void handleResetTotp(row)}
-                              className="rounded px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                              onClick={() =>
+                                setConfirmState({ kind: "resetTotp", row })
+                              }
+                              className={styles.actionBtn}
                             >
                               {busyRow === row.id && busyAction === "resetTotp"
-                                ? "Resetting…"
-                                : "Reset 2FA"}
+                                ? t("settings:staff.resetting_totp")
+                                : t("settings:staff.reset_totp")}
                             </button>
                           )}
                           <button
                             type="button"
                             disabled={busyRow === row.id}
-                            onClick={() => void handleToggleActive(row)}
-                            className={`rounded px-2 py-1 text-xs font-semibold disabled:opacity-50 ${
+                            onClick={() =>
+                              setConfirmState({ kind: "toggleActive", row })
+                            }
+                            className={
                               row.is_active
-                                ? "text-red-700 hover:bg-red-50"
-                                : "text-emerald-700 hover:bg-emerald-50"
-                            }`}
+                                ? styles.dangerOutlineBtn
+                                : styles.actionBtn
+                            }
                           >
                             {busyRow === row.id &&
                             (busyAction === "deactivate" ||
@@ -1041,12 +1269,12 @@ export function StaffScreen(): ReactElement {
       )}
 
       {nextCursor && (
-        <div className="flex justify-center">
+        <div className={styles.loadMoreWrap}>
           <button
             type="button"
             onClick={() => void loadMore()}
             disabled={loadingMore}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            className={styles.neutralBtn}
           >
             {loadingMore
               ? t("common:empty.loading")
@@ -1060,6 +1288,7 @@ export function StaffScreen(): ReactElement {
           title={t("settings:staff.modal_add_title")}
           subtitle={t("settings:staff.modal_add_subtitle")}
           onClose={() => setCreateOpen(false)}
+          triggerRef={addBtnRef}
         >
           <CreateStaffForm
             data={data}
@@ -1083,7 +1312,7 @@ export function StaffScreen(): ReactElement {
             onSaved={(row) => {
               setEditTarget(null);
               replaceRow(row);
-              setNotice(
+              pushSuccessToast(
                 t("settings:staff.notice_updated", { name: row.display_name }),
               );
               void load();
@@ -1093,21 +1322,69 @@ export function StaffScreen(): ReactElement {
         </Modal>
       )}
 
-      {(detailLoading || detail) && (
-        <Modal
-          title={
-            detail ? detail.display_name : t("settings:staff.profile_title")
-          }
-          subtitle={detail ? detail.email : t("settings:staff.profile_loading")}
-          onClose={() => setDetail(null)}
-        >
-          {detailLoading ? (
-            <div className="h-40 rounded-lg bg-slate-100 animate-pulse" />
-          ) : detail ? (
-            <DetailPanel detail={detail} />
-          ) : null}
-        </Modal>
-      )}
+      <ControlsDetailDrawer
+        isOpen={Boolean(detailLoading || detailRow)}
+        onClose={() => {
+          setDetailRow(null);
+          setDetail(null);
+        }}
+        title={
+          detail
+            ? detail.display_name
+            : detailRow
+              ? detailRow.display_name
+              : t("settings:staff.profile_title")
+        }
+        subtitle={
+          detail
+            ? detail.email
+            : (detailRow?.email ?? t("settings:staff.profile_loading"))
+        }
+        closeAriaLabel={t("common:actions.close")}
+        triggerRef={drawerTriggerRef}
+        footer={
+          detailRow && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const row = detailRow;
+                  setDetailRow(null);
+                  setDetail(null);
+                  setEditTarget(row);
+                }}
+                className={styles.neutralBtn}
+              >
+                {t("common:actions.edit")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const row = detailRow;
+                  setDetailRow(null);
+                  setDetail(null);
+                  setConfirmState({ kind: "toggleActive", row });
+                }}
+                className={
+                  detailRow.is_active
+                    ? styles.dangerOutlineBtn
+                    : styles.neutralBtn
+                }
+              >
+                {detailRow.is_active
+                  ? t("settings:staff.deactivate")
+                  : t("settings:staff.reactivate")}
+              </button>
+            </>
+          )
+        }
+      >
+        {detailLoading ? (
+          <div className={styles.skeletonRow} />
+        ) : detail ? (
+          <DetailPanel detail={detail} />
+        ) : null}
+      </ControlsDetailDrawer>
 
       {tempResult && (
         <Modal
@@ -1119,11 +1396,26 @@ export function StaffScreen(): ReactElement {
             result={tempResult}
             onDone={() => {
               setTempResult(null);
-              setNotice(t("settings:staff.temp_notice"));
+              pushSuccessToast(t("settings:staff.temp_notice"));
             }}
           />
         </Modal>
       )}
+
+      {confirmDialogConfig && (
+        <ControlsConfirmModal
+          isOpen={Boolean(confirmState)}
+          title={confirmDialogConfig.title}
+          body={confirmDialogConfig.body}
+          confirmLabel={confirmDialogConfig.confirmLabel}
+          cancelLabel={t("common:actions.cancel")}
+          closeAriaLabel={t("common:actions.close")}
+          busy={Boolean(busyRow)}
+          onConfirm={() => void executeConfirmedAction()}
+          onCancel={() => setConfirmState(null)}
+        />
+      )}
     </div>
   );
 }
+export default StaffScreen;

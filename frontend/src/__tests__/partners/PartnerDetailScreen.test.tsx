@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { PartnerDetailScreen } from "../../features/partners/PartnerDetailScreen";
 import { partnersService } from "../../features/partners/partnersService";
@@ -180,6 +186,12 @@ describe("Screen 37: PartnerDetailScreen (/partners/:id)", () => {
 
     const deactivateBtn = screen.getByRole("button", { name: /deactivate/i });
     fireEvent.click(deactivateBtn);
+
+    const dialog = await screen.findByRole("dialog");
+    const confirmBtn = within(dialog).getByRole("button", {
+      name: /deactivate/i,
+    });
+    fireEvent.click(confirmBtn);
 
     await waitFor(() => {
       expect(partnersService.updatePartner).toHaveBeenCalledWith(

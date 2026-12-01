@@ -125,7 +125,8 @@
       "high": "زیادہ",
       "low": "کم",
       "critical": "Critical",
-      "normal": "نارمل"
+      "normal": "نارمل",
+      "abnormal": "غیر معمولی"
     },
     "active": "فعال",
     "inactive": "غیر فعال",

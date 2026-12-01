@@ -51,7 +51,18 @@
     "delete_heading": "ریفرل پارٹنر حذف کریں",
     "delete_confirm_prefix": "کیا آپ واقعی",
     "delete_confirm_suffix": " کو حذف کرنا چاہتے ہیں؟",
-    "integrity_blocker": "مالی سالمیت کی رکاوٹ"
+    "integrity_blocker": "مالی سالمیت کی رکاوٹ",
+    "add": "شراکت دار شامل کریں",
+    "empty": "کوئی حوالہ شراکت دار نہیں ملا۔",
+    "not_recorded": "درج نہیں",
+    "open_full_detail": "مکمل تفصیل کھولیں",
+    "showing_count": "{{total}} میں سے {{n}} شراکت دار دکھائے جا رہے ہیں",
+    "title": "حوالہ شراکت دار",
+    "toast_created": "شراکت دار شامل ہو گیا۔",
+    "toast_deleted": "شراکت دار حذف ہو گیا۔",
+    "view_cards": "کارڈز",
+    "view_switcher_aria": "شراکت داروں کا منظر تبدیل کریں",
+    "view_table": "جدول"
   },
   "detail": {
     "loading": "پارٹنر کی تفصیلات لوڈ ہو رہی ہیں...",
@@ -95,7 +106,18 @@
     "settlement_history_subtitle": "ماہانہ ادائیگیوں کی بیچنگ، PDF اسٹیٹمنٹس اور WhatsApp کے ذریعے ترسیل 'تصفیوں کی تاریخ' میں سنبھالی جاتی ہے۔",
     "upcoming_41": "آنے والی اسکرین 41",
     "edit_title": "ریفرل پارٹنر میں ترمیم",
-    "save_changes": "تبدیلیاں محفوظ کریں"
+    "save_changes": "تبدیلیاں محفوظ کریں",
+    "configure_rules": "حصہ قواعد ترتیب دیں",
+    "configure_rules_desc": "اس شراکت دار کے لیے برانچ اور زمرہ کمیشن کی شرحیں منظم کریں۔",
+    "confirm_deactivate": "کیا {{name}} کو غیر فعال کریں؟ نئے حوالہ جات پر کمیشن جمع نہیں ہوگا۔",
+    "earned_ytd": "سال تا تاریخ آمدنی",
+    "ongoing": "جاری",
+    "rules_active": "{{n}} فعال قواعد",
+    "settlement_history": "تصفیہ کی تاریخ",
+    "settlement_history_desc": "اس شراکت دار کے لیے ادائیگی کے بیانات دیکھیں اور منظم کریں۔",
+    "toast_activated": "شراکت دار فعال کر دیا گیا۔",
+    "toast_deactivated": "شراکت دار غیر فعال کر دیا گیا۔",
+    "toast_updated": "شراکت دار کی تفصیلات اپ ڈیٹ ہو گئیں۔"
   },
   "rules": {
     "partner_loading": "پارٹنر لوڈ ہو رہا ہے...",
@@ -170,7 +192,14 @@
     "immutable_title": "ناقابلِ تبدیل تاریخ:",
     "immutable_body": "موجودہ قاعدہ اوور رائٹ نہیں ہوگا۔ اسے بند کر دیا جائے گا اور effective_to نئی لاگو تاریخ سے ایک دن پہلے مقرر ہوگا، پھر قاعدے کی نئی قطار شامل کی جائے گی۔",
     "updating": "اپ ڈیٹ ہو رہا ہے...",
-    "update_rule": "قاعدہ اپ ڈیٹ کریں"
+    "update_rule": "قاعدہ اپ ڈیٹ کریں",
+    "kpi_active": "فعال قواعد",
+    "kpi_closed": "بند قواعد",
+    "kpi_total": "کل قواعد",
+    "toast_closed": "قاعدہ بند کر دیا گیا۔",
+    "toast_created": "آمدنی کے حصے کا قاعدہ بن گیا۔",
+    "toast_updated": "آمدنی کے حصے کا قاعدہ اپ ڈیٹ ہو گیا۔",
+    "unknown_branch": "برانچ دستیاب نہیں"
   },
   "ledger": {
     "title": "آمدنی کے حصے کا لیجر",
@@ -205,7 +234,14 @@
     "unsettled": "غیر تصفیہ شدہ",
     "showing_entries": "{{total}} میں سے {{shown}} اندراجات دکھائے جا رہے ہیں",
     "loading_more": "لوڈ ہو رہا ہے...",
-    "load_more": "اگلے 50 اندراجات لوڈ کریں"
+    "load_more": "اگلے 50 اندراجات لوڈ کریں",
+    "not_yet": "ابھی نہیں",
+    "step_linked": "تصفیے سے منسلک",
+    "step_paid": "تصفیہ ادا کر دیا گیا",
+    "step_recorded": "لیجر اندراج ریکارڈ ہو گیا",
+    "timeline_title": "کمیشن کا لائف سائیکل",
+    "view_partner": "شراکت دار دیکھیں",
+    "view_settlement": "تصفیہ دیکھیں"
   },
   "dashboard": {
     "restricted_title": "رسائی محدود ہے",
@@ -228,7 +264,8 @@
     "view_all": "تمام تصفیے دیکھیں",
     "empty": "اس پارٹنر کے لیے کوئی سابقہ تصفیہ درج نہیں۔",
     "total_pkr": "کل (PKR)",
-    "view_details": "تفصیلات دیکھیں"
+    "view_details": "تفصیلات دیکھیں",
+    "no_settlements": "ابھی تک کوئی تصفیہ ریکارڈ نہیں ہوا۔"
   },
   "errors": {
     "name_required": "پارٹنر کا نام لازمی ہے۔",
@@ -248,5 +285,28 @@
     "rule_retroactive": "گذشتہ تاریخ کی خلاف ورزی: نیا effective_from موجودہ قاعدے کے effective_from کے بعد ہونا چاہیے۔",
     "load_ledger": "آمدنی کے حصے کا لیجر لوڈ کرنے میں ناکامی۔",
     "load_dashboard": "پارٹنر ڈیش بورڈ لوڈ کرنے میں ناکامی۔"
+  },
+  "delete": {
+    "blocker_title": "شراکت دار حذف نہیں کیا جا سکتا",
+    "confirm": "کیا آپ واقعی {{name}} کو حذف کرنا چاہتے ہیں؟ یہ عمل واپس نہیں ہو سکتا۔",
+    "confirm_btn": "شراکت دار حذف کریں",
+    "deleting": "حذف کیا جا رہا ہے…",
+    "title": "حوالہ شراکت دار حذف کریں"
+  },
+  "modal": {
+    "add_title": "حوالہ شراکت دار شامل کریں",
+    "create": "شراکت دار بنائیں",
+    "creating": "بنایا جا رہا ہے…",
+    "edit_title": "حوالہ شراکت دار میں ترمیم کریں",
+    "email_label": "ای میل",
+    "email_placeholder": "partner@clinic.pk",
+    "name_label": "شراکت دار کا نام",
+    "name_placeholder": "مثلاً ڈاکٹر سارہ احمد",
+    "org_label": "ادارہ",
+    "org_placeholder": "مثلاً شفا میڈیکل سینٹر",
+    "phone_label": "فون",
+    "phone_placeholder": "+92 300 1234567",
+    "save": "تبدیلیاں محفوظ کریں",
+    "saving": "محفوظ کیا جا رہا ہے…"
   }
 }

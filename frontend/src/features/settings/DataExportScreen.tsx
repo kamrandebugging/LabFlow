@@ -1,9 +1,21 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import {
+  AlertCircle,
+  Download,
+  FileDown,
+  Lock,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { messageForError } from "../../lib/errors";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import { pushSuccessToast } from "../results/resultsNotifications";
+import { ControlsHeaderBand } from "../controls/ControlsPrimitives";
 import { settingsService } from "./settingsService";
 import type { DataExport } from "./types";
+import styles from "./DataExportScreen.module.css";
 
 export const DataExportScreen: React.FC = () => {
   const { t } = useTranslation(["settings", "common"]);
@@ -13,9 +25,7 @@ export const DataExportScreen: React.FC = () => {
   const [activeExport, setActiveExport] = useState<DataExport | null>(null);
   const [isRequesting, setIsRequesting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Poll timer ref to safely clean up polling on unmount
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const cleanupPolling = (): void => {
@@ -41,7 +51,7 @@ export const DataExportScreen: React.FC = () => {
 
         if (statusData.status === "complete" || statusData.status === "ready") {
           cleanupPolling();
-          setSuccessMsg(t("settings:exports.generated"));
+          pushSuccessToast(t("settings:exports.generated"));
         } else if (statusData.status === "failed") {
           cleanupPolling();
           setErrorMsg(t("settings:exports.failed_poll"));
@@ -60,7 +70,6 @@ export const DataExportScreen: React.FC = () => {
 
     setIsRequesting(true);
     setErrorMsg(null);
-    setSuccessMsg(null);
     cleanupPolling();
 
     try {
@@ -83,79 +92,44 @@ export const DataExportScreen: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 bg-slate-50 min-h-screen px-4 sm:px-8 py-6 max-w-4xl mx-auto space-y-6">
-      {/* Header & Breadcrumb */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-3 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-            <span>{t("common:nav.settings")}</span>
-            <span className="material-symbols-outlined text-[14px] rtl:rotate-180">
-              chevron_right
-            </span>
-            <span className="text-teal-700 font-medium">
-              {t("settings:exports.breadcrumb")}
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {t("settings:exports.title")}
-          </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
-            {t("settings:exports.subtitle")}
-          </p>
-        </div>
+    <div className={styles.page}>
+      <ResultsToastHost />
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-700 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-xs">
-            <span className="material-symbols-outlined text-[15px] text-teal-600">
-              lock
-            </span>
+      <ControlsHeaderBand
+        title={t("settings:exports.title")}
+        subtitle={t("settings:exports.subtitle")}
+        summary={t("settings:exports.owner_only")}
+        actions={
+          <span className={styles.badgePill}>
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t("settings:exports.archive_badge")}</span>
           </span>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Notifications */}
       {errorMsg && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-start gap-3 text-red-800 text-sm">
-          <span className="material-symbols-outlined text-[20px] text-red-600 shrink-0">
-            error
-          </span>
+        <div role="alert" className={styles.errorCard}>
+          <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
           <div>
-            <p className="font-semibold">{t("settings:exports.error_title")}</p>
-            <p className="text-red-700 mt-0.5">{errorMsg}</p>
+            <strong>{t("settings:exports.error_title")}</strong>
+            <div>{errorMsg}</div>
           </div>
         </div>
       )}
 
-      {successMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 flex items-start gap-3 text-emerald-800 text-sm">
-          <span className="material-symbols-outlined text-[20px] text-emerald-600 shrink-0">
-            check_circle
-          </span>
-          <p className="font-medium">{successMsg}</p>
-        </div>
-      )}
-
-      {/* Security Guarantee Banner */}
-      <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 flex items-start gap-3.5 text-xs text-amber-900">
-        <span className="material-symbols-outlined text-[22px] text-amber-700 shrink-0 mt-0.5">
-          security
-        </span>
-        <div className="space-y-1">
-          <p className="font-bold text-amber-950">
+      <div className={styles.guaranteeCard}>
+        <ShieldAlert className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <div>
+          <p className={styles.guaranteeTitle}>
             {t("settings:exports.guarantee_title")}
           </p>
-          <p className="leading-relaxed text-amber-800">
+          <p className={styles.guaranteeBody}>
             <Trans
               i18nKey="settings:exports.guarantee_body"
-              components={{
-                code: (
-                  <code className="font-mono bg-amber-100/80 px-1 py-0.5 rounded text-amber-900" />
-                ),
-              }}
+              components={{ code: <code /> }}
             />
           </p>
-          <p className="font-semibold text-amber-950 pt-0.5">
+          <p className={styles.guaranteeBody}>
             <Trans
               i18nKey="settings:exports.secrets_body"
               components={{ bdi: <bdi dir="ltr" /> }}
@@ -164,78 +138,58 @@ export const DataExportScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Request Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-6">
-        <div className="flex items-start justify-between">
+      <section className={styles.mainCard}>
+        <div className={styles.cardHeader}>
           <div>
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 className={styles.cardTitle}>
               {t("settings:exports.request_title")}
             </h2>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className={styles.cardSubtitle}>
               {t("settings:exports.request_desc")}
             </p>
           </div>
-          <span className="text-xs text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md font-medium">
+          <span className={styles.ownerChip}>
             {t("settings:exports.owner_only")}
           </span>
         </div>
 
-        {/* Export Scope Details */}
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
+        <div>
+          <p className={styles.scopeLabel}>
             {t("settings:exports.scope_title")}
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
-              <span className="font-bold text-slate-900 block">
-                {t("settings:exports.scope_patients")}
-              </span>
-              <span className="text-slate-500 block">
-                {t("settings:exports.scope_patients_desc")}
-              </span>
+          <div className={styles.scopeGrid}>
+            <div className={styles.scopeItem}>
+              <strong>{t("settings:exports.scope_patients")}</strong>
+              <span>{t("settings:exports.scope_patients_desc")}</span>
             </div>
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
-              <span className="font-bold text-slate-900 block">
-                {t("settings:exports.scope_samples")}
-              </span>
-              <span className="text-slate-500 block">
-                {t("settings:exports.scope_samples_desc")}
-              </span>
+            <div className={styles.scopeItem}>
+              <strong>{t("settings:exports.scope_samples")}</strong>
+              <span>{t("settings:exports.scope_samples_desc")}</span>
             </div>
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
-              <span className="font-bold text-slate-900 block">
-                {t("settings:exports.scope_reports")}
-              </span>
-              <span className="text-slate-500 block">
-                {t("settings:exports.scope_reports_desc")}
-              </span>
+            <div className={styles.scopeItem}>
+              <strong>{t("settings:exports.scope_reports")}</strong>
+              <span>{t("settings:exports.scope_reports_desc")}</span>
             </div>
           </div>
         </div>
 
-        {/* Read-only Mode Notice */}
-        <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px] text-teal-600 shrink-0">
-            verified_user
-          </span>
+        <div className={styles.readOnlyNotice}>
+          <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{t("settings:exports.read_only_note")}</span>
         </div>
 
-        {/* Action Button */}
         {isOwner ? (
-          <div className="pt-2 flex items-center justify-between">
-            <span className="text-xs text-slate-500">
+          <div className={styles.actionRow}>
+            <span className={styles.cardSubtitle}>
               {t("settings:exports.links_note")}
             </span>
             <button
               type="button"
-              onClick={handleRequestExport}
+              onClick={() => void handleRequestExport()}
               disabled={isRequesting || activeExport?.status === "pending"}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 disabled:bg-teal-400 text-white rounded-lg text-sm font-semibold shadow-sm transition-all"
+              className={styles.primaryBtn}
             >
-              <span className="material-symbols-outlined text-[18px]">
-                download
-              </span>
+              <Download className="w-4 h-4" aria-hidden="true" />
               <span>
                 {isRequesting
                   ? t("settings:exports.initiating")
@@ -246,106 +200,89 @@ export const DataExportScreen: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="bg-slate-100 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 text-center">
+          <div className={styles.readOnlyNotice}>
             {t("settings:exports.not_owner")}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Active Export Status Card */}
       {activeExport && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-bold text-slate-900">
-                {t("settings:exports.status_title")}
-              </h3>
-              <span className="font-mono text-xs text-slate-500">
-                ({activeExport.id})
-              </span>
-            </div>
+        <section className={styles.mainCard}>
+          <div className={styles.statusHeader}>
+            <h3 className={styles.cardTitle}>
+              {t("settings:exports.status_title")}
+            </h3>
 
             {activeExport.status === "pending" && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
-                <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-                {t("settings:exports.processing")}
+              <span className={`${styles.statusPill} ${styles.tonePending}`}>
+                <span className={styles.statusDot} aria-hidden="true" />
+                <span>{t("settings:exports.processing")}</span>
               </span>
             )}
 
             {(activeExport.status === "complete" ||
               activeExport.status === "ready") && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
-                {t("settings:exports.ready")}
+              <span className={`${styles.statusPill} ${styles.toneReady}`}>
+                <span className={styles.statusDot} aria-hidden="true" />
+                <span>{t("settings:exports.ready")}</span>
               </span>
             )}
 
             {activeExport.status === "failed" && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-red-50 text-red-700 border border-red-200 font-semibold">
-                <span className="w-2 h-2 rounded-full bg-red-600"></span>
-                {t("settings:exports.failed")}
+              <span className={`${styles.statusPill} ${styles.toneFailed}`}>
+                <span className={styles.statusDot} aria-hidden="true" />
+                <span>{t("settings:exports.failed")}</span>
               </span>
             )}
           </div>
 
-          <div className="text-xs text-slate-600 space-y-2">
-            <p>
-              <strong>{t("settings:exports.requested")}</strong>{" "}
+          <p className={styles.cardSubtitle}>
+            <strong>{t("settings:exports.requested")}</strong>{" "}
+            <bdi dir="ltr">
               {new Date(activeExport.requested_at).toLocaleString("en-GB")}
-            </p>
+            </bdi>
+          </p>
 
-            {activeExport.status === "pending" && (
-              <div className="space-y-2 pt-2">
-                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-teal-600 h-full w-2/3 animate-pulse"></div>
-                </div>
-                <p className="text-slate-500 text-[11px]">
-                  {t("settings:exports.compiling")}
-                </p>
+          {activeExport.status === "pending" && (
+            <div>
+              <div className={styles.progressTrack}>
+                <div className={styles.progressFill} />
               </div>
-            )}
-
-            {(activeExport.status === "complete" ||
-              activeExport.status === "ready") && (
-              <div className="pt-3 space-y-3">
-                <p className="text-emerald-700 font-semibold">
-                  {t("settings:exports.verified")}
-                </p>
-                {activeExport.download_url ? (
-                  <a
-                    href={activeExport.download_url}
-                    download
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-all"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">
-                      file_download
-                    </span>
-                    <span>{t("settings:exports.download")}</span>
-                  </a>
-                ) : (
-                  <a
-                    href={`/api/v1/exports/${activeExport.id}/download`}
-                    download
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-all"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">
-                      file_download
-                    </span>
-                    <span>{t("settings:exports.download")}</span>
-                  </a>
-                )}
-              </div>
-            )}
-
-            {activeExport.status === "failed" && (
-              <p className="text-red-600">
-                {t("settings:exports.error_details")}{" "}
-                {t("settings:exports.failed_generic")}
+              <p className={styles.cardSubtitle}>
+                {t("settings:exports.compiling")}
               </p>
-            )}
-          </div>
-        </div>
+            </div>
+          )}
+
+          {(activeExport.status === "complete" ||
+            activeExport.status === "ready") && (
+            <div>
+              <p className={styles.cardTitle}>
+                {t("settings:exports.verified")}
+              </p>
+              <a
+                href={
+                  activeExport.download_url ||
+                  `/api/v1/exports/${activeExport.id}/download`
+                }
+                download
+                className={styles.primaryBtn}
+              >
+                <FileDown className="w-4 h-4" aria-hidden="true" />
+                <span>{t("settings:exports.download")}</span>
+              </a>
+            </div>
+          )}
+
+          {activeExport.status === "failed" && (
+            <p className={styles.errorCard}>
+              {t("settings:exports.error_details")}{" "}
+              {t("settings:exports.failed_generic")}
+            </p>
+          )}
+        </section>
       )}
     </div>
   );
 };
+export default DataExportScreen;

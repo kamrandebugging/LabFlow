@@ -289,7 +289,15 @@
     "reopening": "کھولا جا رہا ہے...",
     "reopens_title": "دوبارہ کھولنے اور تصحیح کا ریکارڈ",
     "reopened_by": "{{name}} نے {{time}} پر دوبارہ کھولا",
-    "corrected_badge": "تصحیح شدہ"
+    "corrected_badge": "تصحیح شدہ",
+    "not_yet": "ابھی نہیں",
+    "open_status": "کھلا",
+    "step_closed": "دن بند ہو گیا",
+    "step_opened": "کاروباری تاریخ",
+    "step_reopened": "دن دوبارہ کھولا گیا",
+    "timeline_title": "دن بند کرنے کی ٹائم لائن",
+    "toast_closed": "دن کامیابی سے بند ہو گیا۔",
+    "toast_reopened": "تصحیح کے لیے دن دوبارہ کھول دیا گیا۔"
   },
   "invoice_success_modal": {
     "title": "انوائس کامیابی سے تیار ہو گئی",
