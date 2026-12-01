@@ -21,6 +21,8 @@ from apps.accounts.views_staff import (
     StaffReactivateView,
     StaffResetPasswordView,
     StaffResetTotpView,
+    StaffRoleMatrixView,
+    StaffTodayStatsView,
 )
 from apps.platform.tls import tls_check_view
 
@@ -46,6 +48,10 @@ urlpatterns = [
     # Branches: CRUD + close/reopen (Doc 04 §8.2, §8.3, §11.3, KAN-158 / LAB-33)
     path("api/v1/branches", include("apps.branches.urls")),
     path("api/v1/branches/", include("apps.branches.urls")),
+    # Support: staff tickets + changelog (Admin Foundation, Screen 2)
+    path("api/v1/", include("apps.support.urls")),
+    # Connected Services (Admin Foundation, Screen 5)
+    path("api/v1/", include("apps.integrations.urls")),
     # Reports: async PDF pipeline (Doc 03 §5.6, KAN-155 / LAB-30)
     path("api/v1/", include("apps.reports.urls")),
     # Settlements: approve / cancel / mark-paid / send (Doc 05 §7, KAN-261 / LAB-42)
@@ -145,6 +151,23 @@ urlpatterns = [
         "api/v1/staff/<uuid:staff_id>/branches/",
         StaffBranchesView.as_view(),
         name="staff-branches-slash",
+    ),
+    # Team stats + permission matrix (Admin Foundation, Screen 3)
+    path("api/v1/staff/stats", StaffTodayStatsView.as_view(), name="staff-stats"),
+    path(
+        "api/v1/staff/stats/",
+        StaffTodayStatsView.as_view(),
+        name="staff-stats-slash",
+    ),
+    path(
+        "api/v1/staff/role-matrix",
+        StaffRoleMatrixView.as_view(),
+        name="staff-role-matrix",
+    ),
+    path(
+        "api/v1/staff/role-matrix/",
+        StaffRoleMatrixView.as_view(),
+        name="staff-role-matrix-slash",
     ),
     # Webhook callbacks from n8n (Doc 06 §10, KAN-264 / LAB-45) — the only
     # endpoints an external service calls. No JWT/session; the callback key

@@ -134,10 +134,11 @@ export const settingsService = {
    * POST /api/v1/branches/<id>/close (Owner only)
    * Soft-deletes branch; fails with 409 branch_has_open_work if open work exists.
    */
-  async closeBranch(branchId: string): Promise<Branch> {
+  async closeBranch(branchId: string, reason?: string): Promise<Branch> {
     const res = await fetch(`/api/v1/branches/${branchId}/close`, {
       method: "POST",
       headers: getAuthHeaders(),
+      body: JSON.stringify(reason ? { reason } : {}),
     });
     return handleResponse<Branch>(res);
   },

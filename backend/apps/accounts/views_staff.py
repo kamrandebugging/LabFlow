@@ -27,9 +27,14 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from apps.accounts.models import StaffUser
+from apps.accounts.models import Role, StaffUser
+from apps.accounts.role_config import role_label
 from apps.accounts.services import StaffBranchError, StaffBranchService
-from apps.accounts.staff_service import StaffError, StaffService
+from apps.accounts.staff_service import (
+    StaffError,
+    StaffService,
+    compute_today_stats,
+)
 
 
 class StaffWriteThrottle(SimpleRateThrottle):
@@ -302,3 +307,78 @@ class StaffPasswordRequestResolveView(StaffWriteThrottleMixin, APIView):
         except StaffError as exc:
             return _staff_error(exc)
         return Response(payload, status=status.HTTP_200_OK)
+
+
+class StaffTodayStatsView(APIView):
+    """GET /api/v1/staff/stats — per-staff TODAY counts for Team cards.
+
+    Read-only aggregation over real rows (see compute_today_stats);
+    Owner/Manager only, no side effects.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        data = compute_today_stats()
+        return Response(data, status=status.HTTP_200_OK)
+
+
+#: Permission-matrix rows for /staff/role-matrix (Admin Foundation, Screen 3).
+#: Each row names the REAL route+method that performs the capability; a role
+#: is shown as allowed only when the central ROLE_POLICY truly allows it.
+#: This keeps the display-only matrix in exact sync with backend gates —
+#: never a hardcoded grid that could contradict enforcement.
+MATRIX_ROWS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    ("approve_results", (("result-approve", "POST"),)),
+    ("enter_results", (("result-entry", "POST"),)),
+    ("collect_samples", (("sample-collection", "POST"),)),
+    (
+        "register_patient_create_invoice",
+        (("patient-list-create", "POST"), ("invoice-collection", "POST")),
+    ),
+    ("refund_credit_note", (("invoice-credit-note", "POST"),)),
+    ("day_close", (("day-close", "POST"),)),
+    ("change_test_prices", (("test-prices", "POST"),)),
+    ("change_reference_ranges", (("test-ranges", "POST"),)),
+    ("manage_staff", (("staff-collection", "POST"),)),
+    ("reply_critical_notifications", (("critical-notification", "POST"),)),
+    ("read_reports", (("report-list", "GET"),)),
+    ("export_data", (("export-request", "POST"),)),
+)
+
+
+class StaffRoleMatrixView(APIView):
+    """GET /api/v1/staff/role-matrix — derived from the central ROLE_POLICY.
+
+    Display-only (the matrix cannot change permissions); Owner/Manager read.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        from apps.core.authorization import ROLE_POLICY
+
+        roles = [choice for choice, _label in Role.choices]
+        permissions_out = []
+        for row_key, routes in MATRIX_ROWS:
+            allowed: set[str] | None = None
+            for url_name, method in routes:
+                entry = ROLE_POLICY.get(url_name) or {}
+                role_set = entry.get(method)
+                if role_set is None:
+                    allowed = set()
+                    break
+                allowed = set(role_set) if allowed is None else allowed & set(role_set)
+            permissions_out.append(
+                {
+                    "key": row_key,
+                    "roles": {role: role in (allowed or set()) for role in roles},
+                }
+            )
+        return Response(
+            {
+                "roles": [{"key": role, "label": role_label(role)} for role in roles],
+                "permissions": permissions_out,
+            },
+            status=status.HTTP_200_OK,
+        )

@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import i18n, {
@@ -9,6 +10,7 @@ import i18n, {
 } from "../../i18n";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { TenantSettingsScreen } from "../../features/settings/TenantSettingsScreen";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 import { useAuthStore } from "../../features/auth/authStore";
 
 vi.mock("../../features/settings/settingsService", async () => {
@@ -89,12 +91,14 @@ describe("language preference (Doc 07 §9)", () => {
     });
   });
 
-  it("Settings option switches the whole app and stays in sync with the header switcher", async () => {
+  it("Settings Appearance tab switches the whole app and stays in sync with the header switcher", async () => {
     render(
-      <>
-        <LanguageSwitcher />
-        <TenantSettingsScreen />
-      </>,
+      <ThemeProvider>
+        <MemoryRouter initialEntries={["/settings/tenant?tab=appearance"]}>
+          <LanguageSwitcher />
+          <TenantSettingsScreen />
+        </MemoryRouter>
+      </ThemeProvider>,
     );
 
     const select = await screen.findByLabelText("Select Language");

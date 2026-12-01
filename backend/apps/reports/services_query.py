@@ -646,6 +646,44 @@ class ReportExceptionsService:
                 }
             )
 
+        # 6. Connected services switched Off (Admin Foundation, Screen 5 §5.4)
+        # — reuses this derivation; no second alert system was built.
+        try:
+            from apps.integrations.models import Integration
+
+            off_services = list(
+                Integration.objects.filter(
+                    status=Integration.Status.OFF, is_connected=True
+                )
+            )
+        except Exception:  # pragma: no cover - integrations app always present
+            off_services = []
+        for svc in off_services:
+            results.append(
+                {
+                    "id": f"integration-{svc.id}",
+                    "kind": "integration_off",
+                    "title": f"Connected service off: {svc.service_key}",
+                    "severity": "warning",
+                    "reference_id": str(svc.id),
+                    "reference_code": svc.service_key,
+                    "patient_name": None,
+                    "branch_name": None,
+                    "created_at": (
+                        svc.updated_at.isoformat() if svc.updated_at else None
+                    ),
+                    "details": {
+                        "service_key": svc.service_key,
+                        "status": svc.status,
+                        "last_health_check_at": (
+                            svc.last_health_check_at.isoformat()
+                            if svc.last_health_check_at
+                            else None
+                        ),
+                    },
+                }
+            )
+
         counts = {
             "total": len(results),
             "failed_generation": sum(
@@ -659,6 +697,11 @@ class ReportExceptionsService:
                 1 for r in results if r["kind"] == "critical_unacknowledged"
             ),
             "stuck_sample": sum(1 for r in results if r["kind"] == "stuck_sample"),
+            # Additive key (response grows, never reshapes): services the
+            # Owner switched Off on the Connected Services screen.
+            "integration_off": sum(
+                1 for r in results if r["kind"] == "integration_off"
+            ),
         }
 
         return {"results": results, "counts": counts}

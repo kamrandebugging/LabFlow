@@ -1,7 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+import i18n, { applyDocumentLanguage } from "../../i18n";
+import { ThemeProvider } from "../../theme/ThemeProvider";
+import { THEME_STORAGE_KEY } from "../../theme/themeContext";
 import { TenantSettingsScreen } from "../../features/settings/TenantSettingsScreen";
 import { settingsService } from "../../features/settings/settingsService";
+import { accountService } from "../../features/settings/accountService";
+import { integrationsService } from "../../features/integrations/integrationsService";
 import { useAuthStore } from "../../features/auth/authStore";
 
 vi.mock("../../features/settings/settingsService", async () => {
@@ -13,169 +20,232 @@ vi.mock("../../features/settings/settingsService", async () => {
     settingsService: {
       getSettings: vi.fn(),
       updateSettings: vi.fn(),
+      requestExport: vi.fn(),
+      getExportStatus: vi.fn(),
     },
   };
 });
 
-const mockSettings = {
-  brand_display_name: {
-    value: "City Diagnostic Lab",
-    default: "City Diagnostic Lab",
-    type: "str",
-    description: "Lab display name on patient reports",
+vi.mock("../../features/settings/accountService", async () => {
+  const actual = await vi.importActual(
+    "../../features/settings/accountService",
+  );
+  return {
+    ...actual,
+    accountService: {
+      changePassword: vi.fn(),
+      startTotpEnroll: vi.fn(),
+      confirmTotpEnroll: vi.fn(),
+      disableTotp: vi.fn(),
+    },
+  };
+});
+
+vi.mock("../../features/integrations/integrationsService", () => ({
+  integrationsService: {
+    health: vi.fn(),
   },
-  brand_accent_colour: {
-    value: "#005C55",
-    default: "#005C55",
-    type: "hex_colour",
-    description: "Brand accent colour for report headers",
-  },
-  billing_hold_enabled: {
-    value: false,
-    default: false,
-    type: "bool",
-    description: "Block new invoices when tenant billing hold is enabled",
-  },
-  report_default_language: {
-    value: "en",
-    default: "en",
-    type: "str",
-    description: "Default language for patient notices (en/ur)",
-  },
-  report_link_validity_days: {
-    value: 7,
-    default: 7,
-    type: "int",
-    description: "Report link token validity in days (1-30)",
-  },
-  transfer_late_after_hours: {
-    value: 24,
-    default: 24,
-    type: "int",
-    description: "Hours before specimen transfer is flagged late",
-  },
+}));
+
+const BASE_SETTINGS = {
+  brand_display_name: { value: "City Diagnostic Lab" },
+  brand_accent_colour: { value: "#005C55" },
+  brand_logo_url: { value: "" },
+  billing_hold_enabled: { value: false },
+  report_default_language: { value: "en" },
+  report_link_validity_days: { value: 7 },
+  transfer_late_after_hours: { value: 24 },
+  record_retention_months: { value: 18 },
+  alert_queue_threshold: { value: true },
+  alert_new_signin_places: { value: true },
+  alert_source_trouble: { value: true },
+  alert_morning_digest: { value: true },
+  alert_critical_chime: { value: false },
 };
 
-describe("Screen 34: TenantSettingsScreen (/settings/tenant)", () => {
+function renderSettings(initialEntry = "/settings/tenant"): void {
+  render(
+    <ThemeProvider>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <TenantSettingsScreen />
+      </MemoryRouter>
+    </ThemeProvider>,
+  );
+}
+
+describe("TenantSettingsScreen (locked 6-tab Veyla design)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useAuthStore.getState().setSession("mock-token", {
+    window.localStorage.clear();
+    delete document.documentElement.dataset.density;
+    document.documentElement.removeAttribute("data-theme");
+    void i18n.changeLanguage("en");
+    applyDocumentLanguage("en");
+
+    useAuthStore.getState().setSession("token", {
       id: "u1",
-      email: "owner@labflow.app",
-      name: "Ali Raza",
+      email: "owner@citylab.pk",
+      name: "Dr. Ali Raza",
       role: "owner",
       branch_ids: ["b1"],
+      must_change_password: false,
+      totp_enabled: false,
     });
-    vi.mocked(settingsService.getSettings).mockResolvedValue(mockSettings);
-  });
 
-  it("renders all 6 registered settings and the Asia/Karachi timezone indicator", async () => {
-    render(<TenantSettingsScreen />);
-
-    expect(
-      screen.getByRole("heading", { name: "Tenant Settings" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Asia\/Karachi \(PKT, UTC\+5\)/),
-    ).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getByLabelText("Brand Display Name")).toHaveValue(
-        "City Diagnostic Lab",
-      );
-      expect(screen.getByLabelText("Default Patient Language")).toHaveValue(
-        "en",
-      );
-      expect(screen.getByLabelText("Report Link Validity")).toHaveValue(7);
-      expect(screen.getByLabelText("Transfer Late Threshold")).toHaveValue(24);
-      expect(screen.getByLabelText("Tenant Billing Hold")).not.toBeChecked();
+    vi.mocked(settingsService.getSettings).mockResolvedValue(
+      BASE_SETTINGS as never,
+    );
+    vi.mocked(settingsService.updateSettings).mockResolvedValue(
+      BASE_SETTINGS as never,
+    );
+    vi.mocked(integrationsService.health).mockResolvedValue({
+      state: "none",
+      connected: 0,
+      troubled: [],
     });
   });
 
-  it("submits stringified values via settingsService.updateSettings", async () => {
-    vi.mocked(settingsService.updateSettings).mockResolvedValue({
-      brand_display_name: { value: "City Reference Labs" },
-    });
+  afterEach(() => {
+    delete document.documentElement.dataset.density;
+    document.documentElement.removeAttribute("data-theme");
+    void i18n.changeLanguage("en");
+    applyDocumentLanguage("en");
+  });
 
-    render(<TenantSettingsScreen />);
+  it("renders all 6 locked tabs and Profile tab defaults", async () => {
+    renderSettings();
+
+    expect(
+      await screen.findByText(/Your account and the City Diagnostic Lab/i),
+    ).toBeInTheDocument();
+
+    for (const label of [
+      "Profile",
+      "Workspace",
+      "Alerts",
+      "Appearance",
+      "Data",
+      "Security",
+    ]) {
+      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+    }
+
+    expect(screen.getByText("OP")).toBeInTheDocument();
+    expect(screen.getByText(/signs in with a password/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+  });
+
+  it("switches to Workspace, shows Pakistan + disabled auto-assign, and saves", async () => {
+    renderSettings("/settings/tenant?tab=workspace");
+
+    const nameInput = await screen.findByLabelText("Workspace name");
+    expect(nameInput).toHaveValue("City Diagnostic Lab");
+    expect(screen.getByText("Pakistan")).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: /Hand out results automatically/i }),
+    ).toBeDisabled();
+
+    fireEvent.change(nameInput, { target: { value: "City Lab Updated" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save workspace" }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText("Brand Display Name")).toHaveValue(
-        "City Diagnostic Lab",
+      expect(settingsService.updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ brand_display_name: "City Lab Updated" }),
       );
     });
+  });
 
-    fireEvent.change(screen.getByLabelText("Brand Display Name"), {
-      target: { value: "City Reference Labs" },
-    });
-    fireEvent.click(screen.getByLabelText("Tenant Billing Hold"));
-    fireEvent.change(screen.getByLabelText("Default Patient Language"), {
-      target: { value: "ur" },
-    });
-    fireEvent.change(screen.getByLabelText("Report Link Validity"), {
-      target: { value: "14" },
-    });
+  it("flips an Alert toggle and persists immediately", async () => {
+    renderSettings("/settings/tenant?tab=alerts");
 
-    fireEvent.click(screen.getByText("Save Settings"));
+    const chimeToggle = await screen.findByRole("switch", {
+      name: /Sound for escalations/i,
+    });
+    expect(chimeToggle).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(chimeToggle);
 
     await waitFor(() => {
       expect(settingsService.updateSettings).toHaveBeenCalledWith({
-        brand_display_name: "City Reference Labs",
-        brand_accent_colour: "#005C55",
-        brand_logo_url: "",
-        billing_hold_enabled: "true",
-        report_default_language: "ur",
-        report_link_validity_days: "14",
-        transfer_late_after_hours: "24",
+        alert_critical_chime: "true",
       });
-      expect(
-        screen.getByText("Tenant settings updated successfully."),
-      ).toBeInTheDocument();
     });
   });
 
-  it("validates report_link_validity_days bounds (1-30)", async () => {
-    render(<TenantSettingsScreen />);
+  it("switches theme and compact density on Appearance tab", async () => {
+    renderSettings("/settings/tenant?tab=appearance");
 
-    await waitFor(() => {
-      expect(screen.getByLabelText("Report Link Validity")).toHaveValue(7);
+    const darkBtn = await screen.findByRole("radio", { name: "Dark" });
+    fireEvent.click(darkBtn);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+    const compactToggle = screen.getByRole("switch", {
+      name: /Compact tables/i,
+    });
+    fireEvent.click(compactToggle);
+    expect(document.documentElement.dataset.density).toBe("compact");
+  });
+
+  it("triggers data export on Data tab", async () => {
+    vi.mocked(settingsService.requestExport).mockResolvedValue({
+      export_id: "exp-1",
+      status: "processing",
+    });
+    vi.mocked(settingsService.getExportStatus).mockResolvedValue({
+      id: "exp-1",
+      status: "ready",
+      requested_at: "2026-12-01T10:00:00Z",
+      completed_at: "2026-12-01T10:00:05Z",
+      download_url: "/downloads/exp-1.zip",
     });
 
-    fireEvent.change(screen.getByLabelText("Report Link Validity"), {
-      target: { value: "45" },
-    });
+    renderSettings("/settings/tenant?tab=data");
 
-    fireEvent.submit(screen.getByTestId("tenant-settings-form"));
+    const exportBtn = await screen.findByRole("button", { name: "Export" });
+    fireEvent.click(exportBtn);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(
-          "Report link validity days must be between 1 and 30 days.",
-        ),
-      ).toBeInTheDocument();
-      expect(settingsService.updateSettings).not.toHaveBeenCalled();
+      expect(settingsService.requestExport).toHaveBeenCalledTimes(1);
     });
   });
 
-  it("renders read-only mode for non-owner/manager roles", async () => {
-    useAuthStore.getState().setSession("mock-token", {
-      id: "u3",
-      email: "reception@labflow.app",
-      name: "Rehan Reception",
-      role: "reception",
+  it("fixes D1 (real posture count) and D2 (single temp-password banner) on Security tab", async () => {
+    useAuthStore.getState().setSession("token", {
+      id: "u1",
+      email: "owner@citylab.pk",
+      name: "Dr. Ali Raza",
+      role: "owner",
       branch_ids: ["b1"],
+      must_change_password: true,
+      totp_enabled: true,
     });
+    vi.mocked(accountService.startTotpEnroll).mockResolvedValue({
+      secret: "ABCDEF",
+      otpauth_uri: "otpauth://totp/LabFlow",
+    } as never);
 
-    render(<TenantSettingsScreen />);
+    renderSettings("/settings/tenant?tab=security");
 
-    await waitFor(() => {
-      expect(screen.getByLabelText("Brand Display Name")).toBeDisabled();
-      expect(screen.getByLabelText("Tenant Billing Hold")).toBeDisabled();
-      expect(screen.getByLabelText("Default Patient Language")).toBeDisabled();
-      expect(screen.queryByText("Save Settings")).not.toBeInTheDocument();
-      expect(
-        screen.getByText(/You are viewing tenant settings in read-only mode/i),
-      ).toBeInTheDocument();
-    });
+    // D1: real posture count, never {{done}}
+    expect(
+      await screen.findByText("1 / 2 security checks complete"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/\{\{done\}\}/)).not.toBeInTheDocument();
+
+    // D2: ONE temp-password banner only
+    expect(screen.getAllByTestId("temp-password-banner")).toHaveLength(1);
+  });
+
+  it("renders cleanly in Urdu + dark mode", async () => {
+    document.documentElement.dataset.theme = "dark";
+    await i18n.changeLanguage("ur");
+    applyDocumentLanguage("ur");
+
+    renderSettings("/settings/tenant?tab=profile");
+
+    expect(
+      await screen.findByRole("heading", { name: "ترتیبات" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "سیکیورٹی" })).toBeInTheDocument();
   });
 });

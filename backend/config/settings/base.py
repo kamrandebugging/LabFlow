@@ -128,6 +128,8 @@ TENANT_APPS: tuple[str, ...] = (
     "apps.reports",
     "apps.notifications",
     "apps.automation",
+    "apps.support",
+    "apps.integrations",
 )
 
 INSTALLED_APPS: list[str] = list(SHARED_APPS) + [
@@ -541,5 +543,12 @@ CELERY_BEAT_SCHEDULE = {
     "security-anomaly-sweep-daily": {
         "task": "core.anomaly_sweep",
         "schedule": crontab(minute=30, hour=2),
+    },
+    # Admin Foundation (Screen 1, Alerts): morning digest at 08:00 PKT.
+    # Delivery is double-gated per tenant (alert_morning_digest setting +
+    # Connected Services email status) inside the task.
+    "notifications-morning-digest-daily-0800": {
+        "task": "notifications.send_morning_digest",
+        "schedule": crontab(minute=0, hour=8),
     },
 }

@@ -28,7 +28,13 @@ def _reject_unknown_fields(
 
 
 class BranchSerializer(serializers.Serializer):
-    """Branch read shape (Doc 04 §15 table)."""
+    """Branch read shape (Doc 04 §15 table).
+
+    ``samples_today`` and ``staff_count`` are additive display fields for the
+    Team-style cards/drawer (Admin Foundation, Screen 4). They are present
+    only when the view annotated the queryset (list endpoint); elsewhere they
+    serialize as null and the frontend keeps its loaded values.
+    """
 
     id = serializers.UUIDField()
     code = serializers.CharField()
@@ -38,6 +44,16 @@ class BranchSerializer(serializers.Serializer):
     is_collection_centre = serializers.BooleanField()
     result_entry_enabled = serializers.BooleanField()
     deleted_at = serializers.DateTimeField(allow_null=True)
+    samples_today = serializers.SerializerMethodField()
+    staff_count = serializers.SerializerMethodField()
+
+    def get_samples_today(self, branch: Any) -> int | None:
+        value = getattr(branch, "samples_today", None)
+        return value if isinstance(value, int) else None
+
+    def get_staff_count(self, branch: Any) -> int | None:
+        value = getattr(branch, "staff_count", None)
+        return value if isinstance(value, int) else None
 
 
 class BranchCreateSerializer(serializers.Serializer):

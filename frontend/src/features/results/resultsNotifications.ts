@@ -17,6 +17,9 @@ export interface Toast {
   id: number;
   kind: ToastKind;
   message: string;
+  /** Optional inline action (e.g. "Undo") shown as a button in the toast. */
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export type NotificationKind =
@@ -91,7 +94,11 @@ export function dismissToast(id: number): void {
  * Queue a toast. It dismisses itself after TOAST_TTL_MS. Re-firing the same
  * message while it is still visible replaces it instead of stacking duplicates.
  */
-export function pushToast(kind: ToastKind, message: string): number {
+export function pushToast(
+  kind: ToastKind,
+  message: string,
+  action?: { label: string; onClick: () => void },
+): number {
   const id = nextToastId++;
   const same = state.toasts.find((toast) => toast.message === message);
   if (same) dismissToast(same.id);
@@ -99,7 +106,15 @@ export function pushToast(kind: ToastKind, message: string): number {
   commit({
     toasts: [
       ...state.toasts.filter((toast) => toast.id !== id),
-      { id, kind, message },
+      action
+        ? {
+            id,
+            kind,
+            message,
+            actionLabel: action.label,
+            onAction: action.onClick,
+          }
+        : { id, kind, message },
     ],
   });
 

@@ -122,5 +122,8 @@
   "sample_error": "errors.generic",
   "settlement_error": "errors.generic",
   "staff_error": "errors.generic",
-  "staff_branch_error": "errors.generic"
+  "staff_branch_error": "errors.generic",
+  "integration_service_unavailable": "errors.not_available",
+  "integration_already_connected": "errors.already_exists",
+  "test_connection_failed": "errors.generic"
 }

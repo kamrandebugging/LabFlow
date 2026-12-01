@@ -67,6 +67,23 @@ def _validate_transfer_late_hours(value: str) -> int:
     return hours
 
 
+_RETENTION_MONTH_CHOICES = (12, 18, 24, 36, 60)
+
+
+def _validate_retention_months(value: str) -> int:
+    """Validate the records-retention choice (12 | 18 | 24 | 36 | 60 months)."""
+    try:
+        months = int(value.strip())
+    except (ValueError, AttributeError) as exc:
+        raise ValueError(f"Invalid integer: {value!r}") from exc
+    if months not in _RETENTION_MONTH_CHOICES:
+        raise ValueError(
+            f"Out of range: {months} (expected one of "
+            f"{' / '.join(str(m) for m in _RETENTION_MONTH_CHOICES)})"
+        )
+    return months
+
+
 def _validate_display_name(value: str) -> str:
     """Validate brand display name (max 100 chars; empty means 'use tenant name')."""
     stripped = value.strip()
@@ -189,6 +206,53 @@ SETTING_REGISTRY: dict[str, SettingSpec] = {
         description=(
             "Hide money and price fields from technicians on invoice list and detail."
         ),
+    ),
+    # --- Admin Foundation (locked Veyla Settings, 2026-12-01) -----------------
+    # Registry-only additions (Doc 02 §5.12): no migration, table shape unchanged.
+    "record_retention_months": SettingSpec(
+        key="record_retention_months",
+        type_name="retention_months",
+        default="18",
+        validator=_validate_retention_months,
+        description=(
+            "How long declined-result records are kept (12 | 18 | 24 | 36 | 60 "
+            "months). Policy record only: nothing is purged automatically yet."
+        ),
+    ),
+    "alert_queue_threshold": SettingSpec(
+        key="alert_queue_threshold",
+        type_name="bool",
+        default="true",
+        validator=_validate_bool,
+        description="Alert when more than 40 results are waiting (fixed threshold).",
+    ),
+    "alert_new_signin_places": SettingSpec(
+        key="alert_new_signin_places",
+        type_name="bool",
+        default="true",
+        validator=_validate_bool,
+        description="Ask to confirm sign-ins from a new country or device.",
+    ),
+    "alert_source_trouble": SettingSpec(
+        key="alert_source_trouble",
+        type_name="bool",
+        default="true",
+        validator=_validate_bool,
+        description="Alert when a connected service goes Limited or Off.",
+    ),
+    "alert_morning_digest": SettingSpec(
+        key="alert_morning_digest",
+        type_name="bool",
+        default="true",
+        validator=_validate_bool,
+        description="Yesterday's numbers by email at 08:00 Asia/Karachi.",
+    ),
+    "alert_critical_chime": SettingSpec(
+        key="alert_critical_chime",
+        type_name="bool",
+        default="false",
+        validator=_validate_bool,
+        description="Short chime when a critical result arrives.",
     ),
 }
 

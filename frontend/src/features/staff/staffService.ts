@@ -8,8 +8,10 @@ import type {
   CreateStaffInput,
   StaffDetail,
   StaffListResponse,
+  StaffRoleMatrixResponse,
   StaffRow,
   StaffTempPasswordResponse,
+  StaffTodayStatsResponse,
   UpdateStaffInput,
 } from "./types";
 
@@ -97,5 +99,13 @@ export const staffService = {
       method: "POST",
       body: {},
     });
+  },
+
+  getStats(): Promise<StaffTodayStatsResponse> {
+    return apiRequest<StaffTodayStatsResponse>("/staff/stats");
+  },
+
+  getRoleMatrix(): Promise<StaffRoleMatrixResponse> {
+    return apiRequest<StaffRoleMatrixResponse>("/staff/role-matrix");
   },
 };

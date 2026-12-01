@@ -24,6 +24,7 @@ import enReports from "./locales/en/reports.json";
 import enPartners from "./locales/en/partners.json";
 import enSettlements from "./locales/en/settlements.json";
 import enSettings from "./locales/en/settings.json";
+import enHelp from "./locales/en/help.json";
 
 import urCommon from "./locales/ur/common.json";
 import urAuth from "./locales/ur/auth.json";
@@ -35,6 +36,7 @@ import urReports from "./locales/ur/reports.json";
 import urPartners from "./locales/ur/partners.json";
 import urSettlements from "./locales/ur/settlements.json";
 import urSettings from "./locales/ur/settings.json";
+import urHelp from "./locales/ur/help.json";
 
 export const APP_LANGUAGES = ["en", "ur"] as const;
 export type AppLanguage = (typeof APP_LANGUAGES)[number];
@@ -52,6 +54,7 @@ export const NAMESPACES = [
   "partners",
   "settlements",
   "settings",
+  "help",
 ] as const;
 
 const resources = {
@@ -66,6 +69,7 @@ const resources = {
     partners: enPartners,
     settlements: enSettlements,
     settings: enSettings,
+    help: enHelp,
   },
   ur: {
     common: urCommon,
@@ -78,6 +82,7 @@ const resources = {
     partners: urPartners,
     settlements: urSettlements,
     settings: urSettings,
+    help: urHelp,
   },
 } as const;
 

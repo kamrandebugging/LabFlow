@@ -644,3 +644,7 @@
   padding-top: 0.875rem;
   border-top: 1px solid var(--color-border);
 }
+
+:global(html[data-density="compact"]) .td {
+  padding-block: 0.5rem;
+}

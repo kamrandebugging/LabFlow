@@ -1,11 +1,23 @@
+/**
+ * Staff (locked Veyla Team design, Admin Foundation Screen 3).
+ *
+ * ONE screen, two tabs (Staff · Roles), cards-only roster with client-side
+ * search and role filter pills, real role-specific today stats from
+ * /api/v1/staff/stats, read-only permission matrix from /api/v1/staff/role-matrix,
+ * and an Invite modal that creates a staff account with a one-time temp
+ * password (no face-enrolment graphic).
+ */
+
 import type { ReactElement, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import {
-  BadgeCheck,
   Check,
   Copy,
+  MoreHorizontal,
   Search,
+  Send,
   UserPlus,
   Users,
   X,
@@ -13,41 +25,37 @@ import {
 
 import type {
   CreateStaffInput,
-  StaffDetail,
   StaffListResponse,
   StaffRole,
+  StaffRoleMatrixResponse,
   StaffRow,
   StaffTempPasswordResponse,
+  StaffTodayStatsResponse,
 } from "./types";
 import { staffService } from "./staffService";
 import { useAuthStore } from "../auth/authStore";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { initialsFrom } from "../../lib/initials";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import {
   pushErrorToast,
   pushSuccessToast,
 } from "../results/resultsNotifications";
-import {
-  ControlsConfirmModal,
-  ControlsDetailDrawer,
-  ControlsHeaderBand,
-  ControlsKpiStrip,
-  ControlsTimeline,
-  ControlsViewSwitcher,
-  type KpiItem,
-} from "../controls/ControlsPrimitives";
+import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import { useModalContract } from "../controls/modalContract";
 import styles from "./StaffScreen.module.css";
 
-const ROLE_HELP_KEYS: Record<StaffRole, string> = {
-  manager: "settings:staff.role_help_manager",
-  reception: "settings:staff.role_help_reception",
-  technician: "settings:staff.role_help_technician",
-  pathologist: "settings:staff.role_help_pathologist",
-};
+const STAFF_TABS = ["staff", "roles"] as const;
+type StaffTab = (typeof STAFF_TABS)[number];
 
-const SEARCH_DEBOUNCE_MS = 300;
+const ROLE_ORDER: Array<StaffRole | "owner"> = [
+  "owner",
+  "manager",
+  "reception",
+  "technician",
+  "pathologist",
+];
 
 /** Mirrors the server rule: Manager resets Receptionist/Technician only. */
 function canResetAccount(
@@ -60,9 +68,6 @@ function canResetAccount(
   }
   return false;
 }
-
-type BusyAction =
-  "create" | "edit" | "deactivate" | "reactivate" | "reset" | "resetTotp";
 
 type ConfirmState =
   | { kind: "reset"; row: StaffRow }
@@ -112,7 +117,7 @@ function Modal({
             className={styles.modalCloseBtn}
             aria-label={t("common:actions.close")}
           >
-            <X className="w-5 h-5" aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div className={styles.modalBody}>{children}</div>
@@ -130,6 +135,7 @@ function TempPasswordPanel({
 }): ReactElement {
   const { t } = useTranslation(["settings", "common"]);
   const [copied, setCopied] = useState(false);
+
   const copy = (): void => {
     void navigator.clipboard.writeText(result.temp_password);
     setCopied(true);
@@ -139,7 +145,7 @@ function TempPasswordPanel({
   return (
     <div className={styles.formStack} data-testid="temp-password-panel">
       <div className={styles.tempBox}>
-        <p className={styles.staffName}>{t("settings:staff.temp_title")}</p>
+        <p className={styles.personName}>{t("settings:staff.temp_title")}</p>
         <p className={styles.helpText}>
           <Trans
             i18nKey="settings:staff.temp_give"
@@ -153,9 +159,9 @@ function TempPasswordPanel({
           </code>
           <button type="button" onClick={copy} className={styles.neutralBtn}>
             {copied ? (
-              <Check className="w-4 h-4" aria-hidden="true" />
+              <Check size={15} aria-hidden="true" />
             ) : (
-              <Copy className="w-4 h-4" aria-hidden="true" />
+              <Copy size={15} aria-hidden="true" />
             )}
             <span>
               {copied ? t("settings:staff.copied") : t("common:actions.copy")}
@@ -163,42 +169,53 @@ function TempPasswordPanel({
           </button>
         </div>
       </div>
-      <button type="button" onClick={onDone} className={styles.primaryBtn}>
-        {t("settings:staff.temp_saved")}
-      </button>
+      <div className={styles.modalActions}>
+        <button type="button" onClick={onDone} className={styles.primaryBtn}>
+          {t("settings:staff.temp_saved")}
+        </button>
+      </div>
     </div>
   );
 }
 
-function CreateStaffForm({
+function InviteStaffModal({
   data,
+  seatsUsed,
+  seatsLimit,
+  onClose,
   onCreated,
-  onCancel,
+  triggerRef,
 }: {
   data: StaffListResponse;
-  onCreated: (result: StaffTempPasswordResponse) => void;
-  onCancel: () => void;
+  seatsUsed: number;
+  seatsLimit: number | null;
+  onClose: () => void;
+  onCreated: (res: StaffTempPasswordResponse) => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
 }): ReactElement {
   const { t } = useTranslation(["settings", "common"]);
+  const defaultRole: StaffRole = data.enabled_roles[0]?.role ?? "reception";
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<StaffRole | "">(
-    data.enabled_roles[0]?.role ?? "",
-  );
+  const [role, setRole] = useState<StaffRole>(defaultRole);
   const [branchId, setBranchId] = useState<string>(data.branches[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const tenantWide = role === "pathologist";
+  const isPathologist = role === "pathologist";
 
-  const submit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault();
+  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
     setError(null);
-    if (!role) {
+    if (!displayName.trim() || !email.trim()) {
+      setError(t("common:errors.validation"));
+      return;
+    }
+    if (!data.enabled_roles.some((r) => r.role === role)) {
       setError(t("settings:staff.error_role_required"));
       return;
     }
-    if (!tenantWide && !branchId) {
+    if (!isPathologist && !branchId) {
       setError(t("settings:staff.error_branch_required"));
       return;
     }
@@ -206,15 +223,16 @@ function CreateStaffForm({
     try {
       const payload: CreateStaffInput = {
         display_name: displayName.trim(),
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         role,
-        branch_id: tenantWide ? null : branchId,
+        branch_id: isPathologist ? null : branchId,
       };
-      onCreated(await staffService.create(payload));
-    } catch (err: unknown) {
+      const res = await staffService.create(payload);
+      onCreated(res);
+    } catch (err) {
       setError(
         err instanceof ApiError
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
+          ? messageForError(err.code, t)
           : t("settings:staff.error_create"),
       );
     } finally {
@@ -223,145 +241,170 @@ function CreateStaffForm({
   };
 
   return (
-    <form
-      onSubmit={submit}
-      className={styles.formStack}
-      data-testid="create-staff-form"
+    <Modal
+      title={t("settings:staff.invite_title")}
+      subtitle={
+        seatsLimit !== null
+          ? t("settings:staff.invite_seats_used", {
+              used: seatsUsed,
+              limit: seatsLimit,
+            })
+          : undefined
+      }
+      onClose={onClose}
+      triggerRef={triggerRef}
     >
-      <div>
-        <label className={styles.fieldLabel}>
-          {t("settings:staff.form_display_name")}
-        </label>
-        <input
-          required
-          aria-label={t("settings:staff.form_display_name")}
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          placeholder={t("settings:staff.form_display_placeholder")}
-          className={styles.formInput}
-        />
-      </div>
-
-      <div>
-        <label className={styles.fieldLabel}>
-          {t("settings:staff.form_email")}
-        </label>
-        <input
-          required
-          type="email"
-          dir="ltr"
-          aria-label={t("settings:staff.form_email")}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder={t("settings:staff.form_email_placeholder")}
-          className={styles.formInput}
-        />
-      </div>
-
-      <div className={styles.formGrid2}>
+      <p className={styles.helpText}>
+        {t("settings:staff.invite_first_signin")}
+      </p>
+      <form onSubmit={handleSubmit} className={styles.formStack}>
         <div>
-          <label className={styles.fieldLabel}>
-            {t("settings:staff.form_role")}
+          <label htmlFor="invite-name" className={styles.fieldLabel}>
+            {t("settings:staff.form_display_name")}
           </label>
-          <select
-            aria-label={t("settings:staff.form_role")}
-            value={role}
-            onChange={(e) => setRole(e.target.value as StaffRole)}
-            className={styles.formInput}
-          >
-            {data.enabled_roles.length === 0 && (
-              <option value="">{t("settings:staff.form_no_roles")}</option>
-            )}
-            {data.enabled_roles.map((item) => (
-              <option key={item.role} value={item.role}>
-                {t(`common:role.${item.role}`)}
-              </option>
-            ))}
-          </select>
-          {role && <p className={styles.helpText}>{t(ROLE_HELP_KEYS[role])}</p>}
+          <input
+            id="invite-name"
+            type="text"
+            required
+            maxLength={120}
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder={t("settings:staff.form_display_placeholder")}
+            className={styles.fieldInput}
+          />
         </div>
 
         <div>
-          <label className={styles.fieldLabel}>
-            {t("settings:staff.form_branch")}
+          <label htmlFor="invite-email" className={styles.fieldLabel}>
+            {t("settings:staff.form_email")}
+          </label>
+          <input
+            id="invite-email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder={t("settings:staff.form_email_placeholder")}
+            className={styles.fieldInput}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="invite-role" className={styles.fieldLabel}>
+            {t("settings:staff.form_role")}
           </label>
           <select
-            aria-label={t("settings:staff.form_branch")}
-            value={tenantWide ? "" : branchId}
-            onChange={(e) => setBranchId(e.target.value)}
-            disabled={tenantWide}
-            className={styles.formInput}
+            id="invite-role"
+            value={role}
+            onChange={(e) => setRole(e.target.value as StaffRole)}
+            disabled={data.enabled_roles.length === 0}
+            className={styles.fieldSelect}
           >
-            {tenantWide ? (
-              <option value="">{t("settings:staff.form_all_branches")}</option>
+            {data.enabled_roles.length === 0 ? (
+              <option value="">{t("settings:staff.form_no_roles")}</option>
             ) : (
-              data.branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.code} — {branch.name}
+              data.enabled_roles.map((r) => (
+                <option key={r.role} value={r.role}>
+                  {t(`common:role.${r.role}`, { defaultValue: r.label })}
                 </option>
               ))
             )}
           </select>
         </div>
-      </div>
 
-      {error && (
-        <p role="alert" className={styles.inlineError}>
-          {error}
-        </p>
-      )}
+        <div>
+          <label htmlFor="invite-branch" className={styles.fieldLabel}>
+            {t("settings:staff.form_branch")}
+          </label>
+          <select
+            id="invite-branch"
+            value={isPathologist ? "" : branchId}
+            disabled={isPathologist}
+            onChange={(e) => setBranchId(e.target.value)}
+            className={styles.fieldSelect}
+          >
+            {isPathologist ? (
+              <option value="">{t("settings:staff.form_all_branches")}</option>
+            ) : (
+              data.branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} — {b.name}
+                </option>
+              ))
+            )}
+          </select>
+        </div>
 
-      <div className={styles.formFooter}>
-        <button type="button" onClick={onCancel} className={styles.neutralBtn}>
-          {t("common:actions.cancel")}
-        </button>
-        <button type="submit" disabled={busy} className={styles.primaryBtn}>
-          <UserPlus className="w-4 h-4" aria-hidden="true" />
-          <span>
-            {busy
-              ? t("settings:staff.form_creating")
-              : t("settings:staff.form_create")}
-          </span>
-        </button>
-      </div>
-    </form>
+        {error && (
+          <div className={styles.errorBox} role="alert">
+            {error}
+          </div>
+        )}
+
+        <div className={styles.modalActions}>
+          <button type="button" onClick={onClose} className={styles.neutralBtn}>
+            {t("common:actions.cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={busy || data.enabled_roles.length === 0}
+            className={styles.primaryBtn}
+          >
+            <Send size={15} aria-hidden="true" />
+            <span>
+              {busy
+                ? t("settings:staff.invite_sending")
+                : t("settings:staff.invite_send")}
+            </span>
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
-function EditStaffForm({
-  staff,
+function EditStaffModal({
+  row,
   data,
+  onClose,
   onSaved,
-  onCancel,
 }: {
-  staff: StaffRow;
+  row: StaffRow;
   data: StaffListResponse;
-  onSaved: (row: StaffRow) => void;
-  onCancel: () => void;
+  onClose: () => void;
+  onSaved: () => void;
 }): ReactElement {
   const { t } = useTranslation(["settings", "common"]);
-  const [displayName, setDisplayName] = useState(staff.display_name);
-  const [role, setRole] = useState<StaffRole | "owner">(staff.role);
-  const [branchId, setBranchId] = useState(staff.branch?.id ?? "");
+  const [displayName, setDisplayName] = useState(row.display_name);
+  const [role, setRole] = useState<StaffRole>(
+    row.role === "owner" ? "manager" : row.role,
+  );
+  const [branchId, setBranchId] = useState<string>(
+    row.branch?.id ?? data.branches[0]?.id ?? "",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const tenantWide = role === "pathologist";
 
-  const submit = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault();
+  const isPathologist = role === "pathologist";
+
+  const handleSave = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      const updated = await staffService.update(staff.id, {
+      await staffService.update(row.id, {
         display_name: displayName.trim(),
-        role: role === "owner" ? undefined : role,
-        branch_id: tenantWide ? null : branchId || null,
+        role,
+        branch_id: isPathologist ? null : branchId,
       });
-      onSaved(updated);
-    } catch (err: unknown) {
+      pushSuccessToast(
+        t("settings:staff.notice_updated", { name: displayName.trim() }),
+      );
+      onSaved();
+    } catch (err) {
       setError(
         err instanceof ApiError
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
+          ? messageForError(err.code, t)
           : t("settings:staff.error_save"),
       );
     } finally {
@@ -370,1052 +413,835 @@ function EditStaffForm({
   };
 
   return (
-    <form
-      onSubmit={submit}
-      className={styles.formStack}
-      data-testid="edit-staff-form"
+    <Modal
+      title={t("settings:staff.modal_edit_title", { name: row.display_name })}
+      subtitle={t("settings:staff.modal_edit_subtitle")}
+      onClose={onClose}
     >
-      <div>
-        <label className={styles.fieldLabel}>
-          {t("settings:staff.form_display_name")}
-        </label>
-        <input
-          required
-          aria-label={t("settings:staff.form_display_name")}
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          className={styles.formInput}
-        />
-      </div>
-
-      <div className={styles.formGrid2}>
+      <form onSubmit={handleSave} className={styles.formStack}>
         <div>
-          <label className={styles.fieldLabel}>
+          <label htmlFor="edit-staff-name" className={styles.fieldLabel}>
+            {t("settings:staff.form_display_name")}
+          </label>
+          <input
+            id="edit-staff-name"
+            type="text"
+            required
+            maxLength={120}
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            className={styles.fieldInput}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="edit-staff-role" className={styles.fieldLabel}>
             {t("settings:staff.form_role")}
           </label>
           <select
-            aria-label={t("settings:staff.form_role")}
+            id="edit-staff-role"
             value={role}
             onChange={(e) => setRole(e.target.value as StaffRole)}
-            className={styles.formInput}
+            className={styles.fieldSelect}
           >
-            {data.enabled_roles.map((item) => (
-              <option key={item.role} value={item.role}>
-                {t(`common:role.${item.role}`)}
+            {data.enabled_roles.map((r) => (
+              <option key={r.role} value={r.role}>
+                {t(`common:role.${r.role}`, { defaultValue: r.label })}
               </option>
             ))}
           </select>
         </div>
+
         <div>
-          <label className={styles.fieldLabel}>
+          <label htmlFor="edit-staff-branch" className={styles.fieldLabel}>
             {t("settings:staff.form_branch")}
           </label>
           <select
-            aria-label={t("settings:staff.form_branch")}
-            value={tenantWide ? "" : branchId}
+            id="edit-staff-branch"
+            value={isPathologist ? "" : branchId}
+            disabled={isPathologist}
             onChange={(e) => setBranchId(e.target.value)}
-            disabled={tenantWide}
-            className={styles.formInput}
+            className={styles.fieldSelect}
           >
-            {tenantWide ? (
+            {isPathologist ? (
               <option value="">{t("settings:staff.form_all_branches")}</option>
             ) : (
-              data.branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.code} — {branch.name}
+              data.branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} — {b.name}
                 </option>
               ))
             )}
           </select>
         </div>
-      </div>
 
-      {error && (
-        <p role="alert" className={styles.inlineError}>
-          {error}
-        </p>
-      )}
+        {error && (
+          <div className={styles.errorBox} role="alert">
+            {error}
+          </div>
+        )}
 
-      <div className={styles.formFooter}>
-        <button type="button" onClick={onCancel} className={styles.neutralBtn}>
-          {t("common:actions.cancel")}
-        </button>
-        <button type="submit" disabled={busy} className={styles.primaryBtn}>
-          {busy ? t("settings:staff.saving") : t("settings:staff.save_changes")}
-        </button>
-      </div>
-    </form>
+        <div className={styles.modalActions}>
+          <button type="button" onClick={onClose} className={styles.neutralBtn}>
+            {t("common:actions.cancel")}
+          </button>
+          <button type="submit" disabled={busy} className={styles.primaryBtn}>
+            {busy ? t("settings:staff.saving") : t("settings:staff.form_save")}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
-function DetailPanel({ detail }: { detail: StaffDetail }): ReactElement {
-  const { t } = useTranslation(["settings", "common"]);
-  const timelineSteps = [
-    {
-      key: "created",
-      label: t("settings:staff.step_created"),
-      detail: detail.email,
-      done: true,
-    },
-    {
-      key: "totp",
-      label: t("settings:staff.step_totp"),
-      detail:
-        detail.totp_status === "enabled"
-          ? t("settings:staff.totp_enabled")
-          : t("settings:staff.totp_disabled"),
-      done: detail.totp_status === "enabled",
-    },
-    {
-      key: "active",
-      label: t("settings:staff.step_active"),
-      detail:
-        detail.status === "active"
-          ? t("settings:staff.account_active")
-          : t("settings:staff.account_deactivated"),
-      done: detail.status === "active",
-    },
-  ];
+function statForRow(
+  row: StaffRow,
+  stats: StaffTodayStatsResponse | null,
+  t: (key: string) => string,
+): { label: string; value: number; total: number } {
+  const entry = stats?.staff[row.id];
+  const totals = stats?.lab_totals;
 
-  return (
-    <div className={styles.formStack} data-testid="staff-detail">
-      <div className={styles.detailGrid}>
-        <div>
-          <p className={styles.detailLabel}>{t("common:labels.name")}</p>
-          <p className={styles.detailValue}>
-            <bdi dir="ltr">{detail.display_name}</bdi>
-          </p>
-        </div>
-        <div>
-          <p className={styles.detailLabel}>{t("common:labels.email")}</p>
-          <p className={styles.detailValue} dir="ltr">
-            {detail.email}
-          </p>
-        </div>
-        <div>
-          <p className={styles.detailLabel}>{t("settings:staff.col_role")}</p>
-          <p className={styles.detailValue}>
-            {t(`common:role.${detail.role}`)}
-          </p>
-        </div>
-        <div>
-          <p className={styles.detailLabel}>{t("settings:staff.col_branch")}</p>
-          <p className={styles.detailValue}>
-            {detail.branch ? (
-              <bdi dir="ltr">
-                {detail.branch.code} — {detail.branch.name}
-              </bdi>
-            ) : (
-              t("common:topbar.all_branches")
-            )}
-          </p>
-        </div>
-        <div>
-          <p className={styles.detailLabel}>{t("common:labels.status")}</p>
-          <p className={styles.detailValue}>
-            {detail.status === "active"
-              ? t("settings:staff.account_active")
-              : t("settings:staff.account_deactivated")}
-          </p>
-        </div>
-        <div>
-          <p className={styles.detailLabel}>{t("settings:staff.totp_title")}</p>
-          <p className={styles.detailValue}>
-            {detail.totp_status === "enabled"
-              ? t("settings:staff.totp_enabled")
-              : t("settings:staff.totp_disabled")}
-          </p>
-        </div>
-      </div>
-
-      <div>
-        <h3 className={styles.sectionHeading}>
-          {t("settings:staff.timeline_title")}
-        </h3>
-        <ControlsTimeline
-          steps={timelineSteps}
-          pendingLabel={t("settings:staff.not_yet")}
-        />
-      </div>
-
-      <div>
-        <h3 className={styles.sectionHeading}>
-          {t("settings:staff.audit_title")}
-        </h3>
-        {detail.audit_history.length === 0 ? (
-          <p className={styles.helpText}>{t("settings:staff.audit_empty")}</p>
-        ) : (
-          <ul className={styles.auditList}>
-            {detail.audit_history.map((row) => (
-              <li key={row.id} className={styles.auditItem}>
-                <div className={styles.auditTop}>
-                  <span>{row.action}</span>
-                  <span>
-                    <bdi dir="ltr">
-                      {row.at ? new Date(row.at).toLocaleString() : ""}
-                    </bdi>
-                  </span>
-                </div>
-                <pre className={styles.auditJson}>
-                  {JSON.stringify({ before: row.before, after: row.after })}
-                </pre>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
+  if (row.role === "pathologist") {
+    return {
+      label: t("settings:staff.stat_decisions"),
+      value: entry?.decisions_today ?? 0,
+      total: totals?.decisions ?? 0,
+    };
+  }
+  if (row.role === "reception") {
+    return {
+      label: t("settings:staff.stat_invoices"),
+      value: entry?.invoices_today ?? 0,
+      total: totals?.invoices ?? 0,
+    };
+  }
+  if (row.role === "technician") {
+    return {
+      label: t("settings:staff.stat_samples"),
+      value: entry?.samples_today ?? 0,
+      total: totals?.samples ?? 0,
+    };
+  }
+  const decisions = entry?.decisions_today ?? 0;
+  if (decisions > 0) {
+    return {
+      label: t("settings:staff.stat_decisions"),
+      value: decisions,
+      total: totals?.decisions ?? 0,
+    };
+  }
+  return {
+    label: t("settings:staff.stat_invoices"),
+    value: entry?.invoices_today ?? 0,
+    total: totals?.invoices ?? 0,
+  };
 }
 
 export function StaffScreen(): ReactElement {
   const { t } = useTranslation(["settings", "common"]);
-  const actorRole = useAuthStore((state) => state.user?.role);
-  const [data, setData] = useState<StaffListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [queryInput, setQueryInput] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<
-    "" | "active" | "deactivated"
-  >("");
-  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const user = useAuthStore((s) => s.user);
+  const isOwner = user?.role === "owner";
 
-  const [createOpen, setCreateOpen] = useState(false);
-  const [editTarget, setEditTarget] = useState<StaffRow | null>(null);
-  const [detailRow, setDetailRow] = useState<StaffRow | null>(null);
-  const [detail, setDetail] = useState<StaffDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [tempResult, setTempResult] =
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const tab: StaffTab = (STAFF_TABS as readonly string[]).includes(rawTab ?? "")
+    ? (rawTab as StaffTab)
+    : "staff";
+
+  const selectTab = (next: StaffTab): void => {
+    const p = new URLSearchParams(searchParams);
+    p.set("tab", next);
+    setSearchParams(p);
+  };
+
+  const [data, setData] = useState<StaffListResponse | null>(null);
+  const [stats, setStats] = useState<StaffTodayStatsResponse | null>(null);
+  const [matrix, setMatrix] = useState<StaffRoleMatrixResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<string>("all");
+  const [selectedRoleCard, setSelectedRoleCard] = useState<string>(
+    user?.role ?? "owner",
+  );
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [editingRow, setEditingRow] = useState<StaffRow | null>(null);
+  const [tempPassword, setTempPassword] =
     useState<StaffTempPasswordResponse | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState>(null);
-  const [busyRow, setBusyRow] = useState<string | null>(null);
-  const [busyAction, setBusyAction] = useState<BusyAction | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
-  const searchRef = useRef<HTMLInputElement>(null);
-  const addBtnRef = useRef<HTMLButtonElement>(null);
-  const drawerTriggerRef = useRef<HTMLElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const inviteBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(queryInput.trim());
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [queryInput]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-      e.preventDefault();
-      searchRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const load = useCallback(async (): Promise<void> => {
+  const loadAll = useCallback(async (): Promise<void> => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
-      const result = await staffService.list({
-        q: debouncedQuery || undefined,
-        status: statusFilter,
-        limit: 50,
-      });
-      setData(result);
-      setNextCursor(result.next_cursor);
-    } catch (err: unknown) {
-      setError(
+      const first = await staffService.list({ limit: 200 });
+      let allRows = [...first.results];
+      let cursor = first.next_cursor;
+      let guard = 0;
+      while (cursor && guard < 10) {
+        guard += 1;
+        const page = await staffService.list({ cursor, limit: 200 });
+        allRows = allRows.concat(page.results);
+        cursor = page.next_cursor;
+      }
+      setData({ ...first, results: allRows, next_cursor: null });
+
+      const [statsRes, matrixRes] = await Promise.allSettled([
+        staffService.getStats(),
+        staffService.getRoleMatrix(),
+      ]);
+      if (statsRes.status === "fulfilled") setStats(statsRes.value);
+      if (matrixRes.status === "fulfilled") setMatrix(matrixRes.value);
+    } catch (err) {
+      setLoadError(
         err instanceof ApiError
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
+          ? messageForError(err.code, t)
           : t("settings:staff.error_load"),
       );
     } finally {
       setLoading(false);
     }
-  }, [debouncedQuery, statusFilter, t]);
-
-  const loadMore = async (): Promise<void> => {
-    if (!nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    setError(null);
-    try {
-      const result = await staffService.list({
-        q: debouncedQuery || undefined,
-        status: statusFilter,
-        cursor: nextCursor,
-        limit: 50,
-      });
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              results: [...prev.results, ...result.results],
-              staff_count: result.staff_count,
-            }
-          : result,
-      );
-      setNextCursor(result.next_cursor);
-    } catch (err: unknown) {
-      setError(
-        err instanceof ApiError
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
-          : t("settings:staff.error_load_more"),
-      );
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  }, [t]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadAll();
+  }, [loadAll]);
 
-  const replaceRow = (row: StaffRow): void => {
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            results: prev.results.map((item) =>
-              item.id === row.id ? row : item,
-            ),
-          }
-        : prev,
-    );
-  };
-
-  const handleCreated = (result: StaffTempPasswordResponse): void => {
-    setCreateOpen(false);
-    setTempResult(result);
-    void load();
-  };
-
-  const executeConfirmedAction = async (): Promise<void> => {
-    if (!confirmState) return;
-    const { kind, row } = confirmState;
-    setBusyRow(row.id);
-
-    if (kind === "reset") {
-      setBusyAction("reset");
-      try {
-        setTempResult(await staffService.resetPassword(row.id));
-        setConfirmState(null);
-        void load();
-      } catch (err: unknown) {
-        pushErrorToast(
-          err instanceof ApiError
-            ? messageForError(err, (key, options) =>
-                t(`common:${key}`, options),
-              )
-            : t("settings:staff.error_reset"),
-        );
-      } finally {
-        setBusyRow(null);
-        setBusyAction(null);
-      }
-      return;
-    }
-
-    if (kind === "resetTotp") {
-      setBusyAction("resetTotp");
-      try {
-        await staffService.resetTotp(row.id);
-        setConfirmState(null);
-        pushSuccessToast(
-          t("settings:staff.notice_reset_totp", { name: row.display_name }),
-        );
-        void load();
-      } catch (err: unknown) {
-        pushErrorToast(
-          err instanceof ApiError
-            ? messageForError(err, (key, options) =>
-                t(`common:${key}`, options),
-              )
-            : t("settings:staff.error_reset_totp"),
-        );
-      } finally {
-        setBusyRow(null);
-        setBusyAction(null);
-      }
-      return;
-    }
-
-    const action = row.is_active ? "deactivate" : "reactivate";
-    setBusyAction(action);
-    try {
-      const updated = row.is_active
-        ? await staffService.deactivate(row.id)
-        : await staffService.reactivate(row.id);
-      replaceRow(updated);
-      setConfirmState(null);
-      pushSuccessToast(
-        t(
-          updated.is_active
-            ? "settings:staff.notice_reactivated"
-            : "settings:staff.notice_deactivated",
-          { name: updated.display_name },
-        ),
-      );
-    } catch (err: unknown) {
-      pushErrorToast(
-        err instanceof ApiError
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
-          : t("settings:staff.error_update"),
-      );
-    } finally {
-      setBusyRow(null);
-      setBusyAction(null);
-    }
-  };
-
-  const openDetail = async (
-    row: StaffRow,
-    trigger?: HTMLElement | null,
-  ): Promise<void> => {
-    drawerTriggerRef.current = trigger ?? null;
-    setDetailRow(row);
-    setDetailLoading(true);
-    setDetail(null);
-    try {
-      setDetail(await staffService.get(row.id));
-    } catch (err: unknown) {
-      pushErrorToast(
-        err instanceof ApiError
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
-          : t("settings:staff.error_profile"),
-      );
-    } finally {
-      setDetailLoading(false);
-    }
-  };
-
-  const filteredRows = useMemo(() => {
-    const rows = data?.results ?? [];
-    const q = queryInput.trim().toLowerCase();
-    return rows.filter((row) => {
-      if (statusFilter === "active" && !row.is_active) return false;
-      if (statusFilter === "deactivated" && row.is_active) return false;
-      if (q) {
-        return (
-          row.display_name.toLowerCase().includes(q) ||
-          row.email.toLowerCase().includes(q) ||
-          row.role.toLowerCase().includes(q) ||
-          (row.branch?.name ?? "").toLowerCase().includes(q) ||
-          (row.branch?.code ?? "").toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [data?.results, queryInput, statusFilter]);
-
-  const seatText = useMemo(() => {
-    if (!data) return "";
-    if (data.plan_staff_limit === null) {
-      return t("settings:staff.seat_unlimited", { n: data.staff_count });
-    }
-    return t("settings:staff.seat_limit", {
-      n: data.staff_count,
-      limit: data.plan_staff_limit,
-    });
-  }, [data, t]);
-
-  const kpiItems: KpiItem[] = useMemo(() => {
-    const rows = data?.results ?? [];
-    const activeCount = rows.filter((r) => r.is_active).length;
-    const inactiveCount = rows.filter((r) => !r.is_active).length;
-    const totpCount = rows.filter((r) => r.totp_status === "enabled").length;
-    return [
-      {
-        key: "total",
-        label: t("settings:staff.kpi_total"),
-        value: data ? data.staff_count : "—",
-      },
-      {
-        key: "active",
-        label: t("settings:staff.kpi_active"),
-        value: data ? activeCount : "—",
-        tone: "success",
-      },
-      {
-        key: "deactivated",
-        label: t("settings:staff.kpi_deactivated"),
-        value: data ? inactiveCount : "—",
-        tone: inactiveCount > 0 ? "warning" : "default",
-      },
-      {
-        key: "2fa",
-        label: t("settings:staff.kpi_2fa"),
-        value: data ? totpCount : "—",
-      },
-    ];
-  }, [data, t]);
-
-  const headerSummary = useMemo(() => {
-    if (!data) return undefined;
-    const inactiveCount = data.results.filter((r) => !r.is_active).length;
-    return t("settings:staff.summary_line", {
-      total: data.staff_count,
-      roles: data.enabled_roles.length,
-      inactive: inactiveCount,
-    });
-  }, [data, t]);
-
-  const confirmDialogConfig = useMemo(() => {
-    if (!confirmState) return null;
-    const { kind, row } = confirmState;
-    if (kind === "reset") {
-      return {
-        title: t("settings:staff.reset_password"),
-        body: t("settings:staff.confirm_reset", { name: row.display_name }),
-        confirmLabel: t("settings:staff.reset_password"),
-      };
-    }
-    if (kind === "resetTotp") {
-      return {
-        title: t("settings:staff.reset_totp"),
-        body: t("settings:staff.confirm_reset_totp", {
-          name: row.display_name,
-        }),
-        confirmLabel: t("settings:staff.reset_totp"),
-      };
-    }
-    return {
-      title: row.is_active
-        ? t("settings:staff.deactivate")
-        : t("settings:staff.reactivate"),
-      body: row.is_active
-        ? t("settings:staff.confirm_deactivate", { name: row.display_name })
-        : t("settings:staff.confirm_reactivate", { name: row.display_name }),
-      confirmLabel: row.is_active
-        ? t("settings:staff.deactivate")
-        : t("settings:staff.reactivate"),
+  // "/" focuses the search input on the Staff tab.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "/" || tab !== "staff") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      searchRef.current?.focus();
     };
-  }, [confirmState, t]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab]);
+
+  // Close row "..." menu on outside click or Escape.
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onDown = (e: MouseEvent): void => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-staff-menu]")) setOpenMenuId(null);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [openMenuId]);
+
+  const allMembers = useMemo(() => {
+    if (!data) return [];
+    const list: StaffRow[] = [];
+    if (data.owner) list.push(data.owner);
+    list.push(...data.results);
+    return list;
+  }, [data]);
+
+  const visibleRolePills = useMemo(() => {
+    const enabled = new Set(data?.enabled_roles.map((r) => r.role) ?? []);
+    return ROLE_ORDER.filter((r) => r === "owner" || enabled.has(r));
+  }, [data]);
+
+  const filteredMembers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allMembers.filter((m) => {
+      if (roleFilter !== "all" && m.role !== roleFilter) return false;
+      if (!q) return true;
+      return (
+        m.display_name.toLowerCase().includes(q) ||
+        m.email.toLowerCase().includes(q)
+      );
+    });
+  }, [allMembers, roleFilter, search]);
+
+  const seatsUsed = data?.staff_count ?? allMembers.length;
+  const seatsLimit = data?.plan_staff_limit ?? null;
+  const seatsPct =
+    seatsLimit && seatsLimit > 0
+      ? Math.min(100, Math.round((seatsUsed / seatsLimit) * 100))
+      : 0;
+
+  const handleConfirmAction = async (): Promise<void> => {
+    if (!confirmState) return;
+    setConfirmBusy(true);
+    try {
+      if (confirmState.kind === "reset") {
+        const res = await staffService.resetPassword(confirmState.row.id);
+        setConfirmState(null);
+        setTempPassword(res);
+        pushSuccessToast(t("settings:staff.temp_notice"));
+      } else if (confirmState.kind === "resetTotp") {
+        await staffService.resetTotp(confirmState.row.id);
+        setConfirmState(null);
+        pushSuccessToast(t("settings:staff.notice_reset_totp"));
+        void loadAll();
+      } else if (confirmState.kind === "toggleActive") {
+        if (confirmState.row.is_active) {
+          await staffService.deactivate(confirmState.row.id);
+          pushSuccessToast(
+            t("settings:staff.notice_deactivated", {
+              name: confirmState.row.display_name,
+            }),
+          );
+        } else {
+          await staffService.reactivate(confirmState.row.id);
+          pushSuccessToast(
+            t("settings:staff.notice_reactivated", {
+              name: confirmState.row.display_name,
+            }),
+          );
+        }
+        setConfirmState(null);
+        void loadAll();
+      }
+    } catch (err) {
+      pushErrorToast(
+        err instanceof ApiError
+          ? messageForError(err.code, t)
+          : t("common:errors.generic"),
+      );
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
 
   return (
     <div className={styles.page}>
       <ResultsToastHost />
 
-      <ControlsHeaderBand
-        title={t("settings:staff.title")}
-        subtitle={t("settings:staff.subtitle")}
-        summary={headerSummary}
-        actions={
-          <button
-            ref={addBtnRef}
-            type="button"
-            onClick={() => {
-              setCreateOpen(true);
-              setError(null);
-            }}
-            disabled={!data || data.enabled_roles.length === 0}
-            className={styles.primaryBtn}
-          >
-            <UserPlus className="w-4 h-4" aria-hidden="true" />
-            <span>{t("settings:staff.add")}</span>
-          </button>
-        }
-      />
-
-      <ControlsKpiStrip items={kpiItems} />
-
-      {data && (
-        <div className={styles.seatBar}>
-          <span className={styles.seatBadge}>
-            <BadgeCheck className="w-4 h-4" aria-hidden="true" />
-            <span>{seatText}</span>
-          </span>
-          <span className={styles.seatDivider}>|</span>
-          <span>
-            {t("settings:staff.enabled_roles")}{" "}
-            <strong>
-              {data.enabled_roles
-                .map((role) => t(`common:role.${role.role}`))
-                .join(", ") || t("settings:staff.no_roles")}
-            </strong>
-          </span>
-        </div>
-      )}
-
-      {error && (
-        <div role="alert" className={styles.errorCard}>
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className={styles.retryBtn}
-          >
-            {t("common:actions.retry")}
-          </button>
-        </div>
-      )}
-
-      <div className={styles.toolbar}>
-        <div className={styles.searchWrap}>
-          <Search className={styles.searchIcon} aria-hidden="true" />
-          <input
-            ref={searchRef}
-            value={queryInput}
-            onChange={(e) => setQueryInput(e.target.value)}
-            placeholder={t("settings:staff.search_placeholder")}
-            aria-label={t("settings:staff.search_placeholder")}
-            className={styles.searchInput}
-          />
-        </div>
-        <div className={styles.toolbarRight}>
-          <select
-            value={statusFilter}
-            aria-label={t("common:labels.status")}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as "" | "active" | "deactivated")
-            }
-            className={styles.selectInput}
-          >
-            <option value="">{t("settings:staff.all_statuses")}</option>
-            <option value="active">{t("settings:staff.account_active")}</option>
-            <option value="deactivated">
-              {t("settings:staff.account_deactivated")}
-            </option>
-          </select>
-          <ControlsViewSwitcher
-            view={viewMode}
-            onChange={setViewMode}
-            tableLabel={t("settings:staff.view_table")}
-            cardsLabel={t("settings:staff.view_cards")}
-            ariaLabel={t("settings:staff.view_switcher_aria")}
-          />
-        </div>
-      </div>
-
-      {loading ? (
-        <div
-          className={styles.skeletonStack}
-          aria-label={t("common:empty.loading")}
-        >
-          {[0, 1, 2].map((index) => (
-            <div key={index} className={styles.skeletonRow} />
-          ))}
-        </div>
-      ) : (
-        <div className={styles.directoryCard}>
-          {data?.owner && (
-            <div className={styles.ownerBar}>
-              <div className={styles.ownerIdentity}>
-                <span className={styles.avatarTile}>
-                  {data.owner.display_name.slice(0, 2).toUpperCase()}
-                </span>
-                <div>
-                  <p className={styles.staffName}>
-                    <bdi dir="ltr">{data.owner.display_name}</bdi>
-                    <span className={styles.ownerBadge}>
-                      {t("settings:staff.owner_badge")}
-                    </span>
-                  </p>
-                  <p className={styles.staffEmail} dir="ltr">
-                    {data.owner.email}
-                  </p>
+      <header className={styles.headerRow}>
+        <div>
+          <h1 className={styles.pageTitle}>{t("settings:staff.title")}</h1>
+          {data && (
+            <div className={styles.seatsRow}>
+              <p className={styles.seatsText}>
+                <bdi dir="ltr">
+                  {seatsLimit !== null
+                    ? t("settings:staff.seats_line", {
+                        used: seatsUsed,
+                        limit: seatsLimit,
+                      })
+                    : t("settings:staff.staff_count_only", {
+                        count: seatsUsed,
+                      })}
+                </bdi>
+              </p>
+              {seatsLimit !== null && (
+                <div className={styles.seatsBarTrack} aria-hidden="true">
+                  <div
+                    className={styles.seatsBarFill}
+                    style={{ width: `${seatsPct}%` }}
+                  />
                 </div>
-              </div>
-              <span className={styles.ownerNote}>
-                {t("settings:staff.owner_note")}
-              </span>
+              )}
             </div>
           )}
+        </div>
 
-          {data && filteredRows.length === 0 ? (
-            <div className={styles.emptyState}>
-              <Users className="w-9 h-9" aria-hidden="true" />
-              <p className={styles.emptyTitle}>
+        {isOwner && (
+          <button
+            ref={inviteBtnRef}
+            type="button"
+            className={styles.primaryBtn}
+            onClick={() => setInviteOpen(true)}
+            disabled={!data}
+          >
+            <UserPlus size={16} aria-hidden="true" />
+            <span>{t("settings:staff.invite_btn")}</span>
+          </button>
+        )}
+      </header>
+
+      <nav
+        className={styles.tabRow}
+        aria-label={t("settings:screen.tabs_aria")}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "staff"}
+          className={`${styles.tab} ${tab === "staff" ? styles.tabActive : ""}`}
+          onClick={() => selectTab("staff")}
+        >
+          <span>{t("settings:staff.tab_staff")}</span>
+          {data && (
+            <span className={styles.tabCount}>
+              <bdi dir="ltr">{allMembers.length}</bdi>
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "roles"}
+          className={`${styles.tab} ${tab === "roles" ? styles.tabActive : ""}`}
+          onClick={() => selectTab("roles")}
+        >
+          <span>{t("settings:staff.tab_roles")}</span>
+        </button>
+      </nav>
+
+      {loadError && (
+        <div className={styles.errorBox} role="alert">
+          {loadError}
+        </div>
+      )}
+
+      {loading && !data ? (
+        <div className={styles.cardsGrid} aria-busy="true">
+          <div className={styles.skeletonCard} />
+          <div className={styles.skeletonCard} />
+          <div className={styles.skeletonCard} />
+        </div>
+      ) : tab === "staff" ? (
+        <>
+          <div className={styles.toolbar}>
+            <div className={styles.searchWrap}>
+              <span className={styles.searchIcon}>
+                <Search size={15} aria-hidden="true" />
+              </span>
+              <input
+                ref={searchRef}
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("settings:staff.find_person")}
+                aria-label={t("settings:staff.find_person")}
+                className={styles.searchInput}
+              />
+            </div>
+
+            <div
+              className={styles.filterPills}
+              role="group"
+              aria-label={t("settings:staff.filter_aria")}
+            >
+              <button
+                type="button"
+                className={`${styles.filterPill} ${
+                  roleFilter === "all" ? styles.filterPillActive : ""
+                }`}
+                onClick={() => setRoleFilter("all")}
+              >
+                {t("settings:staff.pill_everyone")}
+              </button>
+              {visibleRolePills.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`${styles.filterPill} ${
+                    roleFilter === r ? styles.filterPillActive : ""
+                  }`}
+                  onClick={() => setRoleFilter(r)}
+                >
+                  {t(`common:role.${r}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {data &&
+          data.results.length === 0 &&
+          !search.trim() &&
+          roleFilter === "all" ? (
+            <section className={styles.emptyCard}>
+              <Users size={28} aria-hidden="true" />
+              <h2 className={styles.emptyTitle}>
                 {t("settings:staff.empty_title")}
-              </p>
+              </h2>
               <p className={styles.emptyBody}>
                 {t("settings:staff.empty_body")}
               </p>
-            </div>
-          ) : viewMode === "cards" ? (
+              {isOwner && (
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={() => setInviteOpen(true)}
+                >
+                  <UserPlus size={16} aria-hidden="true" />
+                  <span>{t("settings:staff.invite_btn")}</span>
+                </button>
+              )}
+            </section>
+          ) : filteredMembers.length === 0 ? (
+            <section className={styles.emptyCard}>
+              <p className={styles.emptyBody}>
+                {t("settings:staff.no_results")}
+              </p>
+              <button
+                type="button"
+                className={styles.neutralBtn}
+                onClick={() => {
+                  setSearch("");
+                  setRoleFilter("all");
+                }}
+              >
+                {t("settings:staff.clear_filters")}
+              </button>
+            </section>
+          ) : (
             <div className={styles.cardsGrid}>
-              {filteredRows.map((row) => (
-                <article key={row.id} className={styles.staffCard}>
-                  <div className={styles.staffCardTop}>
-                    <div className={styles.ownerIdentity}>
-                      <span className={styles.avatarTile}>
-                        {row.display_name.slice(0, 2).toUpperCase()}
+              {filteredMembers.map((row, idx) => {
+                const canEdit = isOwner && !row.is_owner;
+                const canReset = canResetAccount(user?.role, row);
+                const hasMenu = canEdit || canReset;
+                const stat = statForRow(row, stats, t);
+                const pct =
+                  stat.total > 0
+                    ? Math.min(100, Math.round((stat.value / stat.total) * 100))
+                    : 0;
+
+                return (
+                  <article
+                    key={row.id}
+                    className={`${styles.personCard} ${
+                      !row.is_active ? styles.personCardDeactivated : ""
+                    }`}
+                  >
+                    <div className={styles.cardTop}>
+                      <div
+                        className={`${styles.avatar} ${
+                          idx % 3 === 2 ? styles.avatarAlt : ""
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {initialsFrom(row.display_name)}
+                      </div>
+
+                      {hasMenu && (
+                        <div className={styles.menuWrap} data-staff-menu>
+                          <button
+                            type="button"
+                            className={styles.menuBtn}
+                            aria-label={t("settings:staff.menu_aria", {
+                              name: row.display_name,
+                            })}
+                            aria-expanded={openMenuId === row.id}
+                            onClick={() =>
+                              setOpenMenuId((cur) =>
+                                cur === row.id ? null : row.id,
+                              )
+                            }
+                          >
+                            <MoreHorizontal size={18} aria-hidden="true" />
+                          </button>
+                          {openMenuId === row.id && (
+                            <div className={styles.menuDropdown} role="menu">
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={styles.menuItem}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setEditingRow(row);
+                                  }}
+                                >
+                                  {t("settings:staff.menu_edit")}
+                                </button>
+                              )}
+                              {canReset && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={styles.menuItem}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setConfirmState({ kind: "reset", row });
+                                  }}
+                                >
+                                  {t("settings:staff.menu_reset_password")}
+                                </button>
+                              )}
+                              {canReset && row.totp_enabled && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={styles.menuItem}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setConfirmState({ kind: "resetTotp", row });
+                                  }}
+                                >
+                                  {t("settings:staff.menu_reset_totp")}
+                                </button>
+                              )}
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={`${styles.menuItem} ${
+                                    row.is_active ? styles.menuItemDanger : ""
+                                  }`}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setConfirmState({
+                                      kind: "toggleActive",
+                                      row,
+                                    });
+                                  }}
+                                >
+                                  {row.is_active
+                                    ? t("settings:staff.menu_deactivate")
+                                    : t("settings:staff.menu_reactivate")}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <h2 className={styles.personName}>{row.display_name}</h2>
+                      <p className={styles.personEmail}>
+                        <bdi dir="ltr">{row.email}</bdi>
+                      </p>
+                    </div>
+
+                    <div className={styles.chipsRow}>
+                      <span className={styles.roleChip}>
+                        {t(`common:role.${row.role}`)}
                       </span>
-                      <div>
-                        <p className={styles.staffName}>
-                          <bdi dir="ltr">{row.display_name}</bdi>
-                        </p>
-                        <p className={styles.staffEmail} dir="ltr">
-                          {row.email}
-                        </p>
+                      <span className={styles.branchChip}>
+                        {row.branch
+                          ? row.branch.name
+                          : t("settings:staff.all_branches_chip")}
+                      </span>
+                      {!row.is_active && (
+                        <span className={styles.deactivatedChip}>
+                          {t("settings:staff.account_deactivated")}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className={styles.statFooter}>
+                      <div className={styles.statRow}>
+                        <span>{stat.label}</span>
+                        <span className={styles.statValue}>
+                          <bdi dir="ltr">{stat.value}</bdi>
+                        </span>
+                      </div>
+                      <div className={styles.statTrack} aria-hidden="true">
+                        <div
+                          className={styles.statFill}
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
                     </div>
-                    <span
-                      className={[
-                        styles.statusPill,
-                        row.is_active
-                          ? styles.statusActive
-                          : styles.statusInactive,
-                      ].join(" ")}
-                    >
-                      <span className={styles.statusDot} aria-hidden="true" />
-                      <span>
-                        {row.is_active
-                          ? t("settings:staff.account_active")
-                          : t("settings:staff.account_deactivated")}
-                      </span>
-                    </span>
-                  </div>
-                  <div className={styles.staffCardChips}>
-                    <span className={styles.roleChip}>
-                      {t(`common:role.${row.role}`)}
-                    </span>
-                    <span className={styles.branchChip}>
-                      {row.branch ? (
-                        <bdi dir="ltr">
-                          {row.branch.code} — {row.branch.name}
-                        </bdi>
-                      ) : (
-                        t("common:topbar.all_branches")
-                      )}
-                    </span>
-                  </div>
-                  <div className={styles.staffCardActions}>
-                    <button
-                      type="button"
-                      onClick={(e) => void openDetail(row, e.currentTarget)}
-                      className={styles.actionBtn}
-                    >
-                      {t("common:actions.view")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditTarget(row)}
-                      className={styles.actionBtn}
-                    >
-                      {t("common:actions.edit")}
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className={styles.tableScroll}>
-              <table className={styles.table}>
-                <thead className={styles.thead}>
-                  <tr>
-                    <th className={styles.th}>{t("common:labels.name")}</th>
-                    <th className={styles.th}>
-                      {t("settings:staff.col_role")}
-                    </th>
-                    <th className={styles.th}>
-                      {t("settings:staff.col_branch")}
-                    </th>
-                    <th className={styles.th}>{t("common:labels.status")}</th>
-                    <th className={styles.th}>{t("settings:staff.col_2fa")}</th>
-                    <th className={`${styles.th} ${styles.thEnd}`}>
-                      {t("common:labels.actions")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRows.map((row) => (
-                    <tr
-                      key={row.id}
-                      className={styles.tbodyRow}
-                      onClick={(e) => {
-                        if ((e.target as HTMLElement).closest("button")) return;
-                        void openDetail(row, e.currentTarget);
-                      }}
-                    >
-                      <td className={styles.td}>
-                        <p className={styles.staffName}>
-                          <bdi dir="ltr">{row.display_name}</bdi>
-                        </p>
-                        <p className={styles.staffEmail} dir="ltr">
-                          {row.email}
-                        </p>
-                      </td>
-                      <td className={styles.td}>
-                        <span className={styles.roleChip}>
-                          {t(`common:role.${row.role}`)}
-                        </span>
-                      </td>
-                      <td className={styles.td}>
-                        <span className={styles.branchChip}>
-                          {row.branch ? (
-                            <bdi dir="ltr">
-                              {row.branch.code} — {row.branch.name}
-                            </bdi>
-                          ) : (
-                            t("common:topbar.all_branches")
-                          )}
-                        </span>
-                      </td>
-                      <td className={styles.td}>
-                        <span
-                          className={[
-                            styles.statusPill,
-                            row.is_active
-                              ? styles.statusActive
-                              : styles.statusInactive,
-                          ].join(" ")}
-                        >
-                          <span
-                            className={styles.statusDot}
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {row.is_active
-                              ? t("settings:staff.account_active")
-                              : t("settings:staff.account_deactivated")}
-                          </span>
-                        </span>
-                      </td>
-                      <td className={styles.td}>
-                        <span className={styles.totpBadge}>
-                          {row.totp_status === "enabled"
-                            ? t("settings:staff.totp_enabled")
-                            : t("settings:staff.totp_disabled")}
-                        </span>
-                      </td>
-                      <td className={`${styles.td} ${styles.tdEnd}`}>
-                        <div className={styles.rowActions}>
-                          <button
-                            type="button"
-                            onClick={(e) =>
-                              void openDetail(row, e.currentTarget)
-                            }
-                            className={styles.actionBtn}
-                          >
-                            {t("common:actions.view")}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditTarget(row)}
-                            className={styles.actionBtn}
-                          >
-                            {t("common:actions.edit")}
-                          </button>
-                          {canResetAccount(actorRole, row) && (
-                            <button
-                              type="button"
-                              disabled={busyRow === row.id}
-                              onClick={() =>
-                                setConfirmState({ kind: "reset", row })
-                              }
-                              className={styles.actionBtn}
-                            >
-                              {busyRow === row.id && busyAction === "reset"
-                                ? t("settings:staff.resetting")
-                                : t("settings:staff.reset_password")}
-                            </button>
-                          )}
-                          {canResetAccount(actorRole, row) && (
-                            <button
-                              type="button"
-                              disabled={busyRow === row.id}
-                              onClick={() =>
-                                setConfirmState({ kind: "resetTotp", row })
-                              }
-                              className={styles.actionBtn}
-                            >
-                              {busyRow === row.id && busyAction === "resetTotp"
-                                ? t("settings:staff.resetting_totp")
-                                : t("settings:staff.reset_totp")}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={busyRow === row.id}
-                            onClick={() =>
-                              setConfirmState({ kind: "toggleActive", row })
-                            }
-                            className={
-                              row.is_active
-                                ? styles.dangerOutlineBtn
-                                : styles.actionBtn
-                            }
-                          >
-                            {busyRow === row.id &&
-                            (busyAction === "deactivate" ||
-                              busyAction === "reactivate")
-                              ? t("settings:staff.saving")
-                              : row.is_active
-                                ? t("settings:staff.deactivate")
-                                : t("settings:staff.reactivate")}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </article>
+                );
+              })}
             </div>
           )}
-        </div>
-      )}
-
-      {nextCursor && (
-        <div className={styles.loadMoreWrap}>
-          <button
-            type="button"
-            onClick={() => void loadMore()}
-            disabled={loadingMore}
-            className={styles.neutralBtn}
-          >
-            {loadingMore
-              ? t("common:empty.loading")
-              : t("settings:staff.load_more")}
-          </button>
-        </div>
-      )}
-
-      {createOpen && data && (
-        <Modal
-          title={t("settings:staff.modal_add_title")}
-          subtitle={t("settings:staff.modal_add_subtitle")}
-          onClose={() => setCreateOpen(false)}
-          triggerRef={addBtnRef}
-        >
-          <CreateStaffForm
-            data={data}
-            onCreated={handleCreated}
-            onCancel={() => setCreateOpen(false)}
-          />
-        </Modal>
-      )}
-
-      {editTarget && data && (
-        <Modal
-          title={t("settings:staff.modal_edit_title", {
-            name: editTarget.display_name,
-          })}
-          subtitle={t("settings:staff.modal_edit_subtitle")}
-          onClose={() => setEditTarget(null)}
-        >
-          <EditStaffForm
-            staff={editTarget}
-            data={data}
-            onSaved={(row) => {
-              setEditTarget(null);
-              replaceRow(row);
-              pushSuccessToast(
-                t("settings:staff.notice_updated", { name: row.display_name }),
+        </>
+      ) : (
+        <>
+          <div className={styles.rolesGrid}>
+            {visibleRolePills.map((roleKey) => {
+              const members = allMembers.filter((m) => m.role === roleKey);
+              const selected = selectedRoleCard === roleKey;
+              return (
+                <button
+                  key={roleKey}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`${styles.roleCard} ${
+                    selected ? styles.roleCardSelected : ""
+                  }`}
+                  onClick={() => setSelectedRoleCard(roleKey)}
+                >
+                  <h2 className={styles.roleCardTitle}>
+                    {t(`common:role.${roleKey}`)}
+                  </h2>
+                  <p className={styles.roleCardDesc}>
+                    {t(`settings:staff.role_desc_${roleKey}`)}
+                  </p>
+                  {members.length > 0 && (
+                    <div className={styles.roleAvatars}>
+                      {members.slice(0, 5).map((m) => (
+                        <span
+                          key={m.id}
+                          className={styles.roleAvatarMini}
+                          title={m.display_name}
+                        >
+                          {initialsFrom(m.display_name)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </button>
               );
-              void load();
-            }}
-            onCancel={() => setEditTarget(null)}
-          />
-        </Modal>
+            })}
+          </div>
+
+          <section className={styles.matrixCard}>
+            <h2 className={styles.matrixTitle}>
+              {t("settings:staff.matrix_title")}
+            </h2>
+            <p className={styles.matrixSub}>{t("settings:staff.matrix_sub")}</p>
+            {matrix ? (
+              <div className={styles.matrixWrap}>
+                <table className={styles.matrixTable}>
+                  <thead>
+                    <tr>
+                      <th scope="col" />
+                      {matrix.roles.map((r) => (
+                        <th
+                          key={r.key}
+                          scope="col"
+                          className={
+                            selectedRoleCard === r.key
+                              ? styles.matrixColSelected
+                              : ""
+                          }
+                        >
+                          {t(`common:role.${r.key}`, { defaultValue: r.label })}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {matrix.permissions.map((perm) => (
+                      <tr key={perm.key}>
+                        <td>{t(`settings:staff.matrix.${perm.key}`)}</td>
+                        {matrix.roles.map((r) => {
+                          const allowed = Boolean(perm.roles[r.key]);
+                          return (
+                            <td
+                              key={r.key}
+                              className={
+                                selectedRoleCard === r.key
+                                  ? styles.matrixColSelected
+                                  : ""
+                              }
+                            >
+                              {allowed ? (
+                                <span
+                                  className={styles.checkCircle}
+                                  aria-label={t("common:labels.yes")}
+                                >
+                                  <Check size={13} aria-hidden="true" />
+                                </span>
+                              ) : (
+                                <span
+                                  className={styles.dashMuted}
+                                  aria-label={t("common:labels.no")}
+                                >
+                                  —
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className={styles.helpText}>{t("common:empty.no_data")}</p>
+            )}
+          </section>
+        </>
       )}
 
-      <ControlsDetailDrawer
-        isOpen={Boolean(detailLoading || detailRow)}
-        onClose={() => {
-          setDetailRow(null);
-          setDetail(null);
-        }}
-        title={
-          detail
-            ? detail.display_name
-            : detailRow
-              ? detailRow.display_name
-              : t("settings:staff.profile_title")
-        }
-        subtitle={
-          detail
-            ? detail.email
-            : (detailRow?.email ?? t("settings:staff.profile_loading"))
-        }
-        closeAriaLabel={t("common:actions.close")}
-        triggerRef={drawerTriggerRef}
-        footer={
-          detailRow && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  const row = detailRow;
-                  setDetailRow(null);
-                  setDetail(null);
-                  setEditTarget(row);
-                }}
-                className={styles.neutralBtn}
-              >
-                {t("common:actions.edit")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const row = detailRow;
-                  setDetailRow(null);
-                  setDetail(null);
-                  setConfirmState({ kind: "toggleActive", row });
-                }}
-                className={
-                  detailRow.is_active
-                    ? styles.dangerOutlineBtn
-                    : styles.neutralBtn
-                }
-              >
-                {detailRow.is_active
-                  ? t("settings:staff.deactivate")
-                  : t("settings:staff.reactivate")}
-              </button>
-            </>
-          )
-        }
-      >
-        {detailLoading ? (
-          <div className={styles.skeletonRow} />
-        ) : detail ? (
-          <DetailPanel detail={detail} />
-        ) : null}
-      </ControlsDetailDrawer>
+      {inviteOpen && data && (
+        <InviteStaffModal
+          data={data}
+          seatsUsed={seatsUsed}
+          seatsLimit={seatsLimit}
+          onClose={() => setInviteOpen(false)}
+          triggerRef={inviteBtnRef}
+          onCreated={(res) => {
+            setInviteOpen(false);
+            setTempPassword(res);
+            pushSuccessToast(t("settings:staff.invite_created"));
+            void loadAll();
+          }}
+        />
+      )}
 
-      {tempResult && (
+      {editingRow && data && (
+        <EditStaffModal
+          row={editingRow}
+          data={data}
+          onClose={() => setEditingRow(null)}
+          onSaved={() => {
+            setEditingRow(null);
+            void loadAll();
+          }}
+        />
+      )}
+
+      {tempPassword && (
         <Modal
           title={t("settings:staff.temp_modal_title")}
           subtitle={t("settings:staff.temp_modal_subtitle")}
-          onClose={() => setTempResult(null)}
+          onClose={() => setTempPassword(null)}
         >
           <TempPasswordPanel
-            result={tempResult}
-            onDone={() => {
-              setTempResult(null);
-              pushSuccessToast(t("settings:staff.temp_notice"));
-            }}
+            result={tempPassword}
+            onDone={() => setTempPassword(null)}
           />
         </Modal>
       )}
 
-      {confirmDialogConfig && (
+      {confirmState && (
         <ControlsConfirmModal
-          isOpen={Boolean(confirmState)}
-          title={confirmDialogConfig.title}
-          body={confirmDialogConfig.body}
-          confirmLabel={confirmDialogConfig.confirmLabel}
-          cancelLabel={t("common:actions.cancel")}
+          isOpen={true}
           closeAriaLabel={t("common:actions.close")}
-          busy={Boolean(busyRow)}
-          onConfirm={() => void executeConfirmedAction()}
+          title={
+            confirmState.kind === "reset"
+              ? t("settings:staff.reset_password")
+              : confirmState.kind === "resetTotp"
+                ? t("settings:staff.reset_totp")
+                : confirmState.row.is_active
+                  ? t("settings:staff.deactivate")
+                  : t("settings:staff.reactivate")
+          }
+          body={
+            confirmState.kind === "reset"
+              ? t("settings:staff.confirm_reset", {
+                  name: confirmState.row.display_name,
+                })
+              : confirmState.kind === "resetTotp"
+                ? t("settings:staff.confirm_reset_totp", {
+                    name: confirmState.row.display_name,
+                  })
+                : confirmState.row.is_active
+                  ? t("settings:staff.confirm_deactivate", {
+                      name: confirmState.row.display_name,
+                    })
+                  : t("settings:staff.confirm_reactivate", {
+                      name: confirmState.row.display_name,
+                    })
+          }
+          confirmLabel={t("common:actions.confirm")}
+          cancelLabel={t("common:actions.cancel")}
+          busy={confirmBusy}
           onCancel={() => setConfirmState(null)}
+          onConfirm={() => void handleConfirmAction()}
         />
       )}
     </div>
   );
 }
-export default StaffScreen;

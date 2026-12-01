@@ -38,8 +38,12 @@ describe("role-aware navigation and route capability map", () => {
       );
       expect(links).not.toContain("/settings/staff");
       expect(links).not.toContain("/settings/branches");
+      expect(links).not.toContain("/settings/integrations");
       expect(links).not.toContain("/partners");
       expect(links).not.toContain("/catalog");
+      expect(canAccessPath(role, "/help")).toBe(true);
+      expect(canAccessPath(role, "/settings/tenant")).toBe(true);
+      expect(canAccessPath(role, "/settings/integrations")).toBe(false);
     }
     for (const role of ["manager", "reception", "technician"] as const) {
       const links = [

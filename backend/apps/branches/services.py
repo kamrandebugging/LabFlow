@@ -404,8 +404,14 @@ class BranchService:
         branch_id: uuid.UUID,
         ip: str | None = None,
         user_agent: str | None = None,
+        reason: str | None = None,
     ) -> Branch:
-        """Doc 04 §8.3: soft-delete after in-transaction preconditions."""
+        """Doc 04 §8.3: soft-delete after in-transaction preconditions.
+
+        ``reason`` is an additive field (Admin Foundation, Screen 4): the
+        branches app has no history table, so the Owner-supplied reason is
+        stored in the ``branch.closed`` audit row (never dropped).
+        """
         with transaction.atomic():
             try:
                 branch = Branch.objects.select_for_update().get(pk=branch_id)
@@ -438,7 +444,9 @@ class BranchService:
             branch.deleted_at = timezone.now()
             branch.save(update_fields=["deleted_at", "updated_at"])
             _adjust_tenant_branch_count(-1)
-            after = {"deleted_at": branch.deleted_at.isoformat()}
+            after: dict[str, object] = {"deleted_at": branch.deleted_at.isoformat()}
+            if reason:
+                after["reason"] = reason[:500]
             cls._audit(actor, "branch.closed", branch, before, after, ip, user_agent)
         return branch
 

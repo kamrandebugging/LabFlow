@@ -32,6 +32,14 @@ vi.mock("../../features/staff/staffService", async () => {
       deactivate: vi.fn(),
       reactivate: vi.fn(),
       resetTotp: vi.fn(),
+      getStats: vi.fn().mockResolvedValue({
+        staff: {},
+        lab_totals: { decisions: 0, invoices: 0, samples: 0 },
+      }),
+      getRoleMatrix: vi.fn().mockResolvedValue({
+        roles: [{ key: "owner", label: "Lab Owner" }],
+        permissions: [],
+      }),
     },
   };
 });
@@ -75,9 +83,10 @@ const CONTROLS_CSS_MODULES = [
   "reports/ReportsListScreen.module.css",
   "reports/ReportDetailScreen.module.css",
   "settings/TenantSettingsScreen.module.css",
-  "settings/DataExportScreen.module.css",
   "settings/BranchesScreen.module.css",
-  "settings/AccountSecurityScreen.module.css",
+  "help/HelpScreen.module.css",
+  "integrations/ConnectedServicesScreen.module.css",
+  "../components/ui/VeylaToggle.module.css",
   "billing/DayCloseScreen.module.css",
   "partners/SettlementsScreen.module.css",
   "partners/SettlementDetailScreen.module.css",
@@ -94,9 +103,16 @@ const CONTROLS_TSX_FILES = [
   "reports/ReportsListScreen.tsx",
   "reports/ReportDetailScreen.tsx",
   "settings/TenantSettingsScreen.tsx",
-  "settings/DataExportScreen.tsx",
+  "settings/tabs/SettingsProfileTab.tsx",
+  "settings/tabs/SettingsWorkspaceTab.tsx",
+  "settings/tabs/SettingsAlertsTab.tsx",
+  "settings/tabs/SettingsAppearanceTab.tsx",
+  "settings/tabs/SettingsDataTab.tsx",
+  "settings/tabs/SettingsSecurityTab.tsx",
   "settings/BranchesScreen.tsx",
-  "settings/AccountSecurityScreen.tsx",
+  "help/HelpScreen.tsx",
+  "integrations/ConnectedServicesScreen.tsx",
+  "../components/ui/VeylaToggle.tsx",
   "billing/DayCloseScreen.tsx",
   "partners/SettlementsScreen.tsx",
   "partners/SettlementDetailScreen.tsx",
@@ -287,7 +303,7 @@ describe("Controls Desk screens integration (view switcher, Urdu, dark mode, err
     await i18n.changeLanguage("en");
   });
 
-  it("StaffScreen switches to Cards view and opens detail drawer", async () => {
+  it("StaffScreen renders cards grid and switches to Roles tab", async () => {
     vi.mocked(staffService.list).mockResolvedValue({
       owner: null,
       next_cursor: null,
@@ -333,11 +349,12 @@ describe("Controls Desk screens integration (view switcher, Urdu, dark mode, err
     );
 
     await screen.findByText("Ayesha Tech");
-    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
-    expect(screen.getByText("Ayesha Tech")).toBeInTheDocument();
+    expect(screen.getByText("1 of 10 seats")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "View" }));
-    expect(screen.getByTestId("controls-detail-drawer")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+    expect(
+      await screen.findByText("What each role can do"),
+    ).toBeInTheDocument();
   });
 
   it("PartnersListScreen renders in Urdu + dark mode and handles error retry", async () => {

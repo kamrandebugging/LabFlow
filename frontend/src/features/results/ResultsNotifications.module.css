@@ -66,6 +66,31 @@
   line-height: 1.45;
 }
 
+.toastAction {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+  margin-inline-end: 0.25rem;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.toastAction:hover {
+  background-color: var(--color-well);
+}
+
+.toastAction:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
 .toastClose {
   display: inline-flex;
   align-items: center;

@@ -14,6 +14,8 @@ export interface Branch {
   is_collection_centre: boolean;
   result_entry_enabled: boolean;
   deleted_at: string | null;
+  samples_today?: number | null;
+  staff_count?: number | null;
 }
 
 export interface CreateBranchPayload {

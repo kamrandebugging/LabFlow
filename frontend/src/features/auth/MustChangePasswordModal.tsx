@@ -56,7 +56,7 @@ export function MustChangePasswordModal(): ReactElement | null {
           </button>
           <button
             type="button"
-            onClick={() => navigate("/settings/account")}
+            onClick={() => navigate("/settings/tenant?tab=security")}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white rounded-lg text-sm font-semibold shadow-sm transition-all"
           >
             <span className="material-symbols-outlined text-[18px]">lock</span>

@@ -27,6 +27,7 @@ const NAMESPACES = [
   "partners",
   "settlements",
   "settings",
+  "help",
 ];
 
 const problems = [];

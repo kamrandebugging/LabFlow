@@ -1,3 +1,12 @@
+/**
+ * Branches (locked Veyla design, Admin Foundation Screen 4).
+ *
+ * Fixes D3 (removes leaked {{active}} / "1 branches" summary line) and D4
+ * (replaces broken bottom protocol card with a 1-line collapsible banner).
+ * Cards view is default; detail drawer opens on card/row click; close modal
+ * enforces destructive contract (backdrop click never closes) + required reason.
+ */
+
 import React, {
   useCallback,
   useEffect,
@@ -7,45 +16,37 @@ import React, {
 } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowLeftRight,
-  Ban,
-  CheckCircle2,
-  FlaskConical,
-  History,
-  Lock,
-  MapPin,
-  Phone,
+  Building2,
+  ChevronDown,
+  Info,
+  LayoutGrid,
+  MoreHorizontal,
   Plus,
   Search,
-  ShieldCheck,
-  Store,
+  Table2,
   X,
 } from "lucide-react";
+
 import { useAuthStore } from "../auth/authStore";
-import { messageForError } from "../../lib/errors";
-import { formatDate } from "../../lib/format";
-import { ResultsToastHost } from "../results/ResultsToastHost";
-import { pushSuccessToast } from "../results/resultsNotifications";
-import {
-  ControlsDetailDrawer,
-  ControlsHeaderBand,
-  ControlsKpiStrip,
-  ControlsTimeline,
-  ControlsViewSwitcher,
-  type KpiItem,
-} from "../controls/ControlsPrimitives";
 import { useModalContract } from "../controls/modalContract";
-import { settingsService, SettingsApiError } from "./settingsService";
-import type {
-  Branch,
-  BranchOpenWorkDetails,
-  CreateBranchPayload,
-  PlanLimitDetails,
-  UpdateBranchPayload,
-} from "./types";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import {
+  pushErrorToast,
+  pushSuccessToast,
+} from "../results/resultsNotifications";
+import { SettingsApiError, settingsService } from "./settingsService";
+import type { Branch, BranchOpenWorkDetails, PlanLimitDetails } from "./types";
 import styles from "./BranchesScreen.module.css";
+
+const BRANCH_CODE_RE = /^[A-Z0-9]{3}$/;
+const TABLE_COL_COUNT = 6;
+
+type FilterTab = "all" | "open" | "closed" | "collection";
+type ViewMode = "cards" | "table";
+
+function renderStat(val: number | null | undefined): string {
+  return val === null || val === undefined ? "—" : String(val);
+}
 
 export const BranchesScreen: React.FC = () => {
   const { t } = useTranslation(["settings", "common"]);
@@ -53,88 +54,40 @@ export const BranchesScreen: React.FC = () => {
   const isOwner = user?.role === "owner";
 
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [includeClosed, setIncludeClosed] = useState(false);
 
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<
-    "all" | "open" | "closed" | "collection"
-  >("all");
-  const [includeClosed, setIncludeClosed] = useState<boolean>(true);
-  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const [filterTab, setFilterTab] = useState<FilterTab>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [protocolOpen, setProtocolOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
-  const [drawerBranch, setDrawerBranch] = useState<Branch | null>(null);
-  const drawerTriggerRef = useRef<HTMLElement | null>(null);
-
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+  const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
+  const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [closingBranch, setClosingBranch] = useState<Branch | null>(null);
-  const [closeBlockerDetails, setCloseBlockerDetails] =
-    useState<BranchOpenWorkDetails | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  const [formCode, setFormCode] = useState<string>("");
-  const [formName, setFormName] = useState<string>("");
-  const [formAddress, setFormAddress] = useState<string>("");
-  const [formPhone, setFormPhone] = useState<string>("");
-  const [formIsCollection, setFormIsCollection] = useState<boolean>(false);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const addBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const searchRef = useRef<HTMLInputElement>(null);
-  const createModalRef = useRef<HTMLDivElement>(null);
-  const editModalRef = useRef<HTMLDivElement>(null);
-  const closeModalRef = useRef<HTMLDivElement>(null);
-
-  useModalContract(
-    isCreateModalOpen,
-    () => setIsCreateModalOpen(false),
-    createModalRef,
-  );
-  useModalContract(
-    Boolean(editingBranch),
-    () => setEditingBranch(null),
-    editModalRef,
-  );
-  useModalContract(
-    Boolean(closingBranch),
-    () => setClosingBranch(null),
-    closeModalRef,
-  );
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-      e.preventDefault();
-      searchRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const fetchBranches = useCallback(async (): Promise<void> => {
-    setIsLoading(true);
-    setErrorMsg(null);
+  const fetchBranches = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const data = await settingsService.getBranches(
         isOwner ? includeClosed : false,
       );
       setBranches(data);
-    } catch (err: unknown) {
-      setErrorMsg(
-        messageForError(err, (key, options) => t(`common:${key}`, options)),
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : t("settings:branches.load_error_title"),
       );
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   }, [includeClosed, isOwner, t]);
 
@@ -142,248 +95,77 @@ export const BranchesScreen: React.FC = () => {
     void fetchBranches();
   }, [fetchBranches]);
 
-  const metrics = useMemo(() => {
-    const total = branches.length;
-    const testingLabs = branches.filter((b) => !b.is_collection_centre).length;
-    const collectionCentres = branches.filter(
-      (b) => b.is_collection_centre,
-    ).length;
-    const openCount = branches.filter((b) => !b.deleted_at).length;
-    const closedCount = branches.filter((b) => !!b.deleted_at).length;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "/") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-    return { total, testingLabs, collectionCentres, openCount, closedCount };
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onDown = (e: MouseEvent): void => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-branch-menu]")) setOpenMenuId(null);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [openMenuId]);
+
+  const counts = useMemo(() => {
+    const open = branches.filter((b) => b.deleted_at === null);
+    const closed = branches.filter((b) => b.deleted_at !== null);
+    const testing = open.filter((b) => !b.is_collection_centre);
+    const collection = open.filter((b) => b.is_collection_centre);
+    return {
+      total: branches.length,
+      open: open.length,
+      closed: closed.length,
+      testing: testing.length,
+      collection: collection.length,
+    };
   }, [branches]);
 
-  const kpiItems: KpiItem[] = useMemo(
-    () => [
-      {
-        key: "total",
-        label: t("settings:branches.metric_total"),
-        value: metrics.total,
-      },
-      {
-        key: "testing",
-        label: t("settings:branches.metric_testing"),
-        value: metrics.testingLabs,
-        tone: "success",
-      },
-      {
-        key: "collection",
-        label: t("settings:branches.metric_collection"),
-        value: metrics.collectionCentres,
-      },
-      {
-        key: "closed",
-        label: t("settings:branches.status_closed"),
-        value: metrics.closedCount,
-        tone: metrics.closedCount > 0 ? "warning" : "default",
-      },
-    ],
-    [metrics, t],
-  );
-
-  const filteredBranches = useMemo(() => {
-    return branches.filter((branch) => {
-      if (activeTab === "open" && branch.deleted_at) return false;
-      if (activeTab === "closed" && !branch.deleted_at) return false;
-      if (activeTab === "collection" && !branch.is_collection_centre)
-        return false;
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesName = branch.name.toLowerCase().includes(q);
-        const matchesCode = branch.code.toLowerCase().includes(q);
-        const matchesAddress =
-          branch.address?.toLowerCase().includes(q) ?? false;
-        const matchesPhone = branch.phone?.toLowerCase().includes(q) ?? false;
-        if (!matchesName && !matchesCode && !matchesAddress && !matchesPhone) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [branches, activeTab, searchQuery]);
-
-  const handleOpenAdd = (): void => {
-    setFormCode("");
-    setFormName("");
-    setFormAddress("");
-    setFormPhone("");
-    setFormIsCollection(false);
-    setActionError(null);
-    setIsCreateModalOpen(true);
-  };
-
-  const handleOpenEdit = (branch: Branch): void => {
-    setEditingBranch(branch);
-    setFormCode(branch.code);
-    setFormName(branch.name);
-    setFormAddress(branch.address || "");
-    setFormPhone(branch.phone || "");
-    setFormIsCollection(branch.is_collection_centre);
-    setActionError(null);
-  };
-
-  const handleSubmitAdd = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (!formCode.trim() || !formName.trim()) {
-      setActionError(t("settings:branches.error_required"));
-      return;
-    }
-
-    setIsSubmitting(true);
-    setActionError(null);
-
-    const payload: CreateBranchPayload = {
-      code: formCode.trim().toUpperCase(),
-      name: formName.trim(),
-      address: formAddress.trim() || null,
-      phone: formPhone.trim() || null,
-      is_collection_centre: formIsCollection,
-    };
-
-    try {
-      await settingsService.createBranch(payload);
-      setIsCreateModalOpen(false);
-      pushSuccessToast(t("settings:branches.toast_created"));
-      await fetchBranches();
-    } catch (err: unknown) {
-      const isSettingsErr =
-        err instanceof SettingsApiError ||
-        (typeof err === "object" && err !== null && "code" in err);
-      const code = isSettingsErr ? (err as { code: string }).code : undefined;
-      const details = isSettingsErr
-        ? (err as { details?: unknown }).details
-        : undefined;
-
-      if (code === "plan_limit_reached") {
-        const limitDetails = details as PlanLimitDetails | undefined;
-        if (limitDetails?.plan_limit) {
-          setActionError(
-            t("settings:branches.error_plan_limit", {
-              limit: limitDetails.plan_limit,
-              current: limitDetails.current_count,
-            }),
-          );
-        } else {
-          setActionError(t("settings:branches.error_plan_limit_short"));
-        }
-      } else if (code === "duplicate_branch_code") {
-        setActionError(
-          t("settings:branches.error_duplicate_code", {
-            code: formCode.toUpperCase(),
-          }),
-        );
-      } else if (code === "invalid_branch_code") {
-        setActionError(t("settings:branches.error_invalid_code_add"));
-      } else {
-        setActionError(
-          messageForError(err, (key, options) => t(`common:${key}`, options)),
-        );
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSubmitEdit = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (!editingBranch) return;
-
-    setIsSubmitting(true);
-    setActionError(null);
-
-    const payload: UpdateBranchPayload = {
-      name: formName.trim(),
-      address: formAddress.trim() || null,
-      phone: formPhone.trim() || null,
-      is_collection_centre: formIsCollection,
-    };
-
-    if (formCode.trim().toUpperCase() !== editingBranch.code) {
-      payload.code = formCode.trim().toUpperCase();
-    }
-
-    try {
-      await settingsService.updateBranch(editingBranch.id, payload);
-      setEditingBranch(null);
-      pushSuccessToast(t("settings:branches.toast_updated"));
-      await fetchBranches();
-    } catch (err: unknown) {
-      const isSettingsErr =
-        err instanceof SettingsApiError ||
-        (typeof err === "object" && err !== null && "code" in err);
-      const code = isSettingsErr ? (err as { code: string }).code : undefined;
-
-      if (code === "branch_code_immutable") {
-        setActionError(t("settings:branches.error_code_immutable"));
-      } else if (code === "duplicate_branch_code") {
-        setActionError(
-          t("settings:branches.error_duplicate_code", {
-            code: formCode.toUpperCase(),
-          }),
-        );
-      } else if (code === "invalid_branch_code") {
-        setActionError(t("settings:branches.error_invalid_code_edit"));
-      } else {
-        setActionError(
-          messageForError(err, (key, options) => t(`common:${key}`, options)),
-        );
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleExecuteClose = async (): Promise<void> => {
-    if (!closingBranch) return;
-
-    setIsSubmitting(true);
-    setCloseBlockerDetails(null);
-    setActionError(null);
-
-    try {
-      await settingsService.closeBranch(closingBranch.id);
-      setClosingBranch(null);
-      pushSuccessToast(t("settings:branches.toast_closed"));
-      await fetchBranches();
-    } catch (err: unknown) {
-      const isSettingsErr =
-        err instanceof SettingsApiError ||
-        (typeof err === "object" && err !== null && "code" in err);
-      const code = isSettingsErr ? (err as { code: string }).code : undefined;
-      const details = isSettingsErr
-        ? (err as { details?: unknown }).details
-        : undefined;
-
-      if (code === "branch_has_open_work") {
-        const workDetails = details as BranchOpenWorkDetails | undefined;
-        setCloseBlockerDetails(workDetails || {});
-        setActionError(t("settings:branches.error_open_work"));
-      } else {
-        setActionError(
-          messageForError(err, (key, options) => t(`common:${key}`, options)),
-        );
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleExecuteReopen = async (branchId: string): Promise<void> => {
-    setIsSubmitting(true);
-    setErrorMsg(null);
-    try {
-      await settingsService.reopenBranch(branchId);
-      pushSuccessToast(t("settings:branches.toast_reopened"));
-      await fetchBranches();
-    } catch (err: unknown) {
-      setErrorMsg(
-        messageForError(err, (key, options) => t(`common:${key}`, options)),
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return branches.filter((b) => {
+      if (filterTab === "open" && b.deleted_at !== null) return false;
+      if (filterTab === "closed" && b.deleted_at === null) return false;
+      if (filterTab === "collection" && !b.is_collection_centre) return false;
+      if (!q) return true;
+      return (
+        b.code.toLowerCase().includes(q) ||
+        b.name.toLowerCase().includes(q) ||
+        (b.address ?? "").toLowerCase().includes(q)
       );
-    } finally {
-      setIsSubmitting(false);
+    });
+  }, [branches, filterTab, searchQuery]);
+
+  const handleReopen = async (branch: Branch): Promise<void> => {
+    try {
+      const updated = await settingsService.reopenBranch(branch.id);
+      setBranches((prev) =>
+        prev.map((b) => (b.id === updated.id ? updated : b)),
+      );
+      if (selectedBranch?.id === updated.id) setSelectedBranch(updated);
+      pushSuccessToast(t("settings:branches.toast_reopened"));
+    } catch (err) {
+      pushErrorToast(
+        err instanceof Error ? err.message : t("common:errors.generic"),
+      );
     }
   };
 
@@ -391,86 +173,112 @@ export const BranchesScreen: React.FC = () => {
     <div className={styles.page}>
       <ResultsToastHost />
 
-      <ControlsHeaderBand
-        title={t("settings:branches.title")}
-        subtitle={t("settings:branches.subtitle")}
-        summary={t("settings:branches.summary_line", {
-          total: metrics.total,
-          open: metrics.openCount,
-          closed: metrics.closedCount,
-        })}
-        actions={
-          isOwner ? (
-            <button
-              type="button"
-              onClick={handleOpenAdd}
-              className={styles.primaryBtn}
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>{t("settings:branches.add")}</span>
-            </button>
-          ) : undefined
-        }
-      />
-
-      {errorMsg && (
-        <div role="alert" className={styles.errorCard}>
-          <div>
-            <strong>{t("settings:branches.load_error_title")}</strong>
-            <div>{errorMsg}</div>
-          </div>
-          <button
-            type="button"
-            onClick={() => void fetchBranches()}
-            className={styles.neutralBtn}
-          >
-            {t("common:actions.retry")}
-          </button>
+      <header className={styles.headerRow}>
+        <div>
+          <h1 className={styles.pageTitle}>{t("settings:branches.title")}</h1>
+          <p className={styles.pageSubtitle}>
+            {t("settings:branches.subtitle")}
+          </p>
         </div>
-      )}
 
-      <ControlsKpiStrip items={kpiItems} />
+        {isOwner && (
+          <button
+            ref={addBtnRef}
+            type="button"
+            className={styles.primaryBtn}
+            onClick={() => setIsAddOpen(true)}
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span>{t("settings:branches.add")}</span>
+          </button>
+        )}
+      </header>
+
+      <section
+        className={styles.kpiGrid}
+        aria-label={t("settings:branches.title")}
+      >
+        <div className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>
+            {t("settings:branches.metric_total")}
+          </span>
+          <span className={styles.kpiValue}>
+            <bdi dir="ltr">{counts.total}</bdi>
+          </span>
+        </div>
+        <div className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>
+            {t("settings:branches.metric_testing")}
+          </span>
+          <span className={styles.kpiValue}>
+            <bdi dir="ltr">{counts.testing}</bdi>
+          </span>
+        </div>
+        <div className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>
+            {t("settings:branches.metric_collection")}
+          </span>
+          <span className={styles.kpiValue}>
+            <bdi dir="ltr">{counts.collection}</bdi>
+          </span>
+        </div>
+        <div className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>
+            {t("settings:branches.metric_closed")}
+          </span>
+          <span className={styles.kpiValue}>
+            <bdi dir="ltr">{counts.closed}</bdi>
+          </span>
+        </div>
+      </section>
 
       <div className={styles.toolbar}>
-        <div className={styles.tabsGroup}>
-          <button
-            type="button"
-            onClick={() => setActiveTab("all")}
-            className={`${styles.tabBtn} ${activeTab === "all" ? styles.tabBtnActive : ""}`}
-          >
-            {t("settings:branches.tab_all", { n: metrics.total })}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("open")}
-            className={`${styles.tabBtn} ${activeTab === "open" ? styles.tabBtnActive : ""}`}
-          >
-            {t("settings:branches.tab_open", { n: metrics.openCount })}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("closed")}
-            className={`${styles.tabBtn} ${activeTab === "closed" ? styles.tabBtnActive : ""}`}
-          >
-            {t("settings:branches.tab_closed", { n: metrics.closedCount })}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("collection")}
-            className={`${styles.tabBtn} ${activeTab === "collection" ? styles.tabBtnActive : ""}`}
-          >
-            {t("settings:branches.tab_collection", {
-              n: metrics.collectionCentres,
-            })}
-          </button>
+        <div className={styles.filterPills} role="tablist">
+          {(
+            [
+              {
+                id: "all",
+                label: t("settings:branches.tab_all", { n: counts.total }),
+              },
+              {
+                id: "open",
+                label: t("settings:branches.tab_open", { n: counts.open }),
+              },
+              {
+                id: "closed",
+                label: t("settings:branches.tab_closed", { n: counts.closed }),
+              },
+              {
+                id: "collection",
+                label: t("settings:branches.tab_collection", {
+                  n: counts.collection,
+                }),
+              },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={filterTab === item.id}
+              className={`${styles.filterPill} ${
+                filterTab === item.id ? styles.filterPillActive : ""
+              }`}
+              onClick={() => setFilterTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
         <div className={styles.toolbarRight}>
           <div className={styles.searchWrap}>
-            <Search className={styles.searchIcon} aria-hidden="true" />
+            <span className={styles.searchIcon}>
+              <Search size={15} aria-hidden="true" />
+            </span>
             <input
               ref={searchRef}
-              type="text"
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("settings:branches.search_placeholder")}
@@ -480,7 +288,7 @@ export const BranchesScreen: React.FC = () => {
           </div>
 
           {isOwner && (
-            <label className={styles.checkboxLabel}>
+            <label className={styles.checkLabel}>
               <input
                 type="checkbox"
                 checked={includeClosed}
@@ -490,128 +298,286 @@ export const BranchesScreen: React.FC = () => {
             </label>
           )}
 
-          <ControlsViewSwitcher
-            view={viewMode}
-            onChange={setViewMode}
-            tableLabel={t("settings:staff.view_table")}
-            cardsLabel={t("settings:staff.view_cards")}
-            ariaLabel={t("settings:staff.view_switcher_aria")}
-          />
+          <div
+            className={styles.viewSeg}
+            role="group"
+            aria-label={t("settings:branches.view_switcher_aria")}
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === "cards"}
+              className={`${styles.viewBtn} ${
+                viewMode === "cards" ? styles.viewBtnActive : ""
+              }`}
+              onClick={() => setViewMode("cards")}
+            >
+              <LayoutGrid size={14} aria-hidden="true" />
+              <span>{t("settings:branches.view_cards")}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "table"}
+              className={`${styles.viewBtn} ${
+                viewMode === "table" ? styles.viewBtnActive : ""
+              }`}
+              onClick={() => setViewMode("table")}
+            >
+              <Table2 size={14} aria-hidden="true" />
+              <span>{t("settings:branches.view_table")}</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {isLoading && (
-        <div className={styles.skeletonGrid}>
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className={styles.skeletonCard} />
-          ))}
+      <div className={styles.protocolBanner}>
+        <button
+          type="button"
+          className={styles.protocolTrigger}
+          aria-expanded={protocolOpen}
+          onClick={() => setProtocolOpen((v) => !v)}
+        >
+          <span className={styles.protocolTriggerLeft}>
+            <Info size={15} aria-hidden="true" />
+            <span>{t("settings:branches.protocol_toggle")}</span>
+          </span>
+          <ChevronDown
+            size={15}
+            aria-hidden="true"
+            style={{
+              transform: protocolOpen ? "rotate(180deg)" : undefined,
+            }}
+          />
+        </button>
+        {protocolOpen && (
+          <p className={styles.protocolText}>
+            {t("settings:branches.protocol_short")}
+          </p>
+        )}
+      </div>
+
+      {loadError && (
+        <div className={styles.errorBox} role="alert">
+          {loadError}
         </div>
       )}
 
-      {!isLoading && filteredBranches.length === 0 && (
-        <div className={styles.emptyState}>
-          <Store className="w-8 h-8" aria-hidden="true" />
-          <h3 className={styles.cardTitle}>
+      {loading && branches.length === 0 ? (
+        viewMode === "table" ? (
+          <div className={styles.tableCard}>
+            <table className={styles.table}>
+              <tbody>
+                <tr>
+                  <td colSpan={TABLE_COL_COUNT}>{t("common:empty.loading")}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className={styles.cardsGrid} aria-busy="true">
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
+          </div>
+        )
+      ) : filtered.length === 0 ? (
+        <section className={styles.emptyCard}>
+          <Building2 size={28} aria-hidden="true" />
+          <h2 className={styles.emptyTitle}>
             {t("settings:branches.empty_title")}
-          </h3>
-          <p className={styles.drawerLabel}>
-            {searchQuery ? (
-              <Trans
-                i18nKey="settings:branches.empty_search"
-                values={{ query: searchQuery }}
-                components={{ bdi: <bdi dir="ltr" /> }}
-              />
-            ) : (
-              t("settings:branches.empty_none")
-            )}
+          </h2>
+          <p className={styles.emptyBody}>
+            {searchQuery.trim()
+              ? t("settings:branches.empty_search", { query: searchQuery })
+              : t("settings:branches.empty_none")}
           </p>
-          {isOwner && !searchQuery && (
+          {isOwner && branches.length === 0 && (
             <button
               type="button"
-              onClick={handleOpenAdd}
               className={styles.primaryBtn}
+              onClick={() => setIsAddOpen(true)}
             >
-              <Plus className="w-4 h-4" aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               <span>{t("settings:branches.add_first")}</span>
             </button>
           )}
-        </div>
-      )}
+        </section>
+      ) : viewMode === "cards" ? (
+        <div className={styles.cardsGrid}>
+          {filtered.map((branch) => {
+            const isClosed = branch.deleted_at !== null;
+            return (
+              <article
+                key={branch.id}
+                className={styles.branchCard}
+                onClick={() => setSelectedBranch(branch)}
+              >
+                <div className={styles.cardTop}>
+                  <div>
+                    <div className={styles.branchCode}>
+                      <bdi dir="ltr">{branch.code}</bdi>
+                    </div>
+                    <h2 className={styles.branchName}>{branch.name}</h2>
+                  </div>
 
-      {!isLoading && filteredBranches.length > 0 && viewMode === "table" && (
-        <div className={styles.tableCard}>
-          <div className={styles.tableScroll}>
-            <table className={styles.table}>
-              <thead className={styles.thead}>
-                <tr>
-                  <th className={styles.th}>
-                    {t("settings:branches.code_label_add")}
-                  </th>
-                  <th className={styles.th}>{t("common:labels.name")}</th>
-                  <th className={styles.th}>
-                    {t("settings:branches.col_type")}
-                  </th>
-                  <th className={styles.th}>{t("common:labels.status")}</th>
                   {isOwner && (
-                    <th className={`${styles.th} ${styles.thEnd}`}>
-                      {t("common:labels.actions")}
-                    </th>
+                    <div
+                      className={styles.menuWrap}
+                      data-branch-menu
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className={styles.menuBtn}
+                        aria-label={`${branch.code} ${t("common:labels.actions")}`}
+                        aria-expanded={openMenuId === branch.id}
+                        onClick={() =>
+                          setOpenMenuId((cur) =>
+                            cur === branch.id ? null : branch.id,
+                          )
+                        }
+                      >
+                        <MoreHorizontal size={18} aria-hidden="true" />
+                      </button>
+                      {openMenuId === branch.id && (
+                        <div className={styles.menuDropdown} role="menu">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className={styles.menuItem}
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setEditingBranch(branch);
+                            }}
+                          >
+                            {t("settings:branches.edit")}
+                          </button>
+                          {isClosed ? (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={styles.menuItem}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                void handleReopen(branch);
+                              }}
+                            >
+                              {t("settings:branches.reopen")}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={`${styles.menuItem} ${styles.menuItemDanger}`}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setClosingBranch(branch);
+                              }}
+                            >
+                              {t("settings:branches.close")}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )}
+                </div>
+
+                <div className={styles.chipsRow}>
+                  <span className={styles.typeChip}>
+                    {branch.is_collection_centre
+                      ? t("settings:branches.badge_collection")
+                      : t("settings:branches.badge_testing")}
+                  </span>
+                  <span
+                    className={`${styles.statusPill} ${
+                      isClosed ? styles.statusClosed : styles.statusOpen
+                    }`}
+                  >
+                    <span className={styles.statusDot} aria-hidden="true" />
+                    <span>
+                      {isClosed
+                        ? t("settings:branches.status_closed")
+                        : t("settings:branches.status_open")}
+                    </span>
+                  </span>
+                </div>
+
+                {branch.address ? (
+                  <p className={styles.addressLine}>{branch.address}</p>
+                ) : (
+                  <p className={styles.addressMuted}>
+                    {t("settings:branches.no_address")}
+                    {isOwner
+                      ? ` · ${t("settings:branches.address_edit_hint")}`
+                      : ""}
+                  </p>
+                )}
+
+                <div className={styles.cardStats}>
+                  <div className={styles.statItem}>
+                    <span className={styles.statLabel}>
+                      {t("settings:branches.samples_today")}
+                    </span>
+                    <span className={styles.statValue}>
+                      <bdi dir="ltr">{renderStat(branch.samples_today)}</bdi>
+                    </span>
+                  </div>
+                  <div className={styles.statItem}>
+                    <span className={styles.statLabel}>
+                      {t("settings:branches.staff_count")}
+                    </span>
+                    <span className={styles.statValue}>
+                      <bdi dir="ltr">{renderStat(branch.staff_count)}</bdi>
+                    </span>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className={styles.tableCard}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{t("settings:branches.col_code")}</th>
+                <th scope="col">{t("settings:branches.col_name")}</th>
+                <th scope="col">{t("settings:branches.col_type")}</th>
+                <th scope="col">{t("settings:branches.col_status")}</th>
+                <th scope="col">{t("settings:branches.col_samples_today")}</th>
+                <th scope="col">{t("settings:branches.col_actions")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={TABLE_COL_COUNT}>
+                    {t("settings:branches.empty_title")}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {filteredBranches.map((branch) => {
-                  const isClosed = !!branch.deleted_at;
+              ) : (
+                filtered.map((branch) => {
+                  const isClosed = branch.deleted_at !== null;
                   return (
                     <tr
                       key={branch.id}
-                      className={styles.tbodyRow}
-                      onClick={(e) => {
-                        if ((e.target as HTMLElement).closest("button")) return;
-                        drawerTriggerRef.current = e.currentTarget;
-                        setDrawerBranch(branch);
-                      }}
+                      className={styles.tableRow}
+                      onClick={() => setSelectedBranch(branch)}
                     >
-                      <td className={styles.td}>
-                        <span className={styles.codeChip}>
-                          <Lock className="w-3 h-3" aria-hidden="true" />
-                          <bdi dir="ltr">{branch.code}</bdi>
-                        </span>
+                      <td className={styles.monoCode}>
+                        <bdi dir="ltr">{branch.code}</bdi>
                       </td>
-                      <td className={styles.td}>
-                        <strong>
-                          <bdi dir="ltr">{branch.name}</bdi>
-                        </strong>
-                        <div className={styles.cardMetaItem}>
-                          {branch.address ? (
-                            <bdi dir="ltr">{branch.address}</bdi>
-                          ) : (
-                            t("settings:branches.no_address")
-                          )}
-                        </div>
+                      <td>{branch.name}</td>
+                      <td>
+                        {branch.is_collection_centre
+                          ? t("settings:branches.badge_collection")
+                          : t("settings:branches.badge_testing")}
                       </td>
-                      <td className={styles.td}>
+                      <td>
                         <span
-                          className={[
-                            styles.typeChip,
-                            branch.is_collection_centre
-                              ? styles.typeChipCollection
-                              : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" ")}
-                        >
-                          {branch.is_collection_centre
-                            ? t("settings:branches.badge_collection")
-                            : t("settings:branches.badge_testing")}
-                        </span>
-                      </td>
-                      <td className={styles.td}>
-                        <span
-                          className={[
-                            styles.statusPill,
-                            isClosed ? styles.statusClosed : styles.statusOpen,
-                          ].join(" ")}
+                          className={`${styles.statusPill} ${
+                            isClosed ? styles.statusClosed : styles.statusOpen
+                          }`}
                         >
                           <span
                             className={styles.statusDot}
@@ -624,713 +590,647 @@ export const BranchesScreen: React.FC = () => {
                           </span>
                         </span>
                       </td>
-                      {isOwner && (
-                        <td className={`${styles.td} ${styles.tdEnd}`}>
-                          <div className="inline-flex items-center gap-2">
+                      <td>
+                        <bdi dir="ltr">{renderStat(branch.samples_today)}</bdi>
+                      </td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {isOwner ? (
+                          <div className={styles.rowActions}>
+                            <button
+                              type="button"
+                              className={styles.neutralBtn}
+                              onClick={() => setEditingBranch(branch)}
+                            >
+                              {t("settings:branches.edit")}
+                            </button>
                             {isClosed ? (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  void handleExecuteReopen(branch.id)
-                                }
-                                disabled={isSubmitting}
                                 className={styles.neutralBtn}
+                                onClick={() => void handleReopen(branch)}
                               >
                                 {t("settings:branches.reopen")}
                               </button>
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setClosingBranch(branch);
-                                  setCloseBlockerDetails(null);
-                                  setActionError(null);
-                                }}
-                                disabled={isSubmitting}
                                 className={styles.dangerOutlineBtn}
+                                onClick={() => setClosingBranch(branch)}
                               >
                                 {t("settings:branches.close")}
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(branch)}
-                              className={styles.neutralBtn}
-                            >
-                              {t("settings:branches.edit")}
-                            </button>
                           </div>
-                        </td>
-                      )}
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {!isLoading && filteredBranches.length > 0 && viewMode === "cards" && (
-        <div className={styles.cardsGrid}>
-          {filteredBranches.map((branch) => {
-            const isClosed = !!branch.deleted_at;
-            return (
-              <div
-                key={branch.id}
-                className={[
-                  styles.branchCard,
-                  isClosed ? styles.branchCardClosed : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                onClick={(e) => {
-                  if ((e.target as HTMLElement).closest("button")) return;
-                  drawerTriggerRef.current = e.currentTarget;
-                  setDrawerBranch(branch);
-                }}
-              >
-                <div className={styles.cardTop}>
-                  <div>
-                    <h3 className={styles.cardTitle}>
-                      <bdi dir="ltr">{branch.name}</bdi>
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-2 mt-1">
-                      <span className={styles.codeChip}>
-                        <Lock className="w-3 h-3" aria-hidden="true" />
-                        <bdi dir="ltr">{branch.code}</bdi>
-                      </span>
-                      <span
-                        className={[
-                          styles.typeChip,
-                          branch.is_collection_centre
-                            ? styles.typeChipCollection
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                      >
-                        {branch.is_collection_centre
-                          ? t("settings:branches.badge_collection")
-                          : t("settings:branches.badge_testing")}
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={[
-                      styles.statusPill,
-                      isClosed ? styles.statusClosed : styles.statusOpen,
-                    ].join(" ")}
-                  >
-                    <span className={styles.statusDot} aria-hidden="true" />
-                    <span>
-                      {isClosed
-                        ? t("settings:branches.status_closed")
-                        : t("settings:branches.status_open")}
-                    </span>
-                  </span>
-                </div>
-
-                <div className={styles.cardMetaList}>
-                  <div className={styles.cardMetaItem}>
-                    <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>
-                      {branch.address ? (
-                        <bdi dir="ltr">{branch.address}</bdi>
-                      ) : (
-                        t("settings:branches.no_address")
-                      )}
-                    </span>
-                  </div>
-                  {branch.phone && (
-                    <div className={styles.cardMetaItem}>
-                      <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span dir="ltr">{branch.phone}</span>
-                    </div>
-                  )}
-                  <div className={styles.cardMetaItem}>
-                    {branch.result_entry_enabled ? (
-                      <>
-                        <CheckCircle2
-                          className="w-3.5 h-3.5"
-                          aria-hidden="true"
-                        />
-                        <span>{t("settings:branches.result_entry_on")}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Ban className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{t("settings:branches.result_entry_off")}</span>
-                      </>
-                    )}
-                  </div>
-                  <div className={styles.cardMetaItem}>
-                    {branch.is_collection_centre ? (
-                      <>
-                        <ArrowLeftRight
-                          className="w-3.5 h-3.5"
-                          aria-hidden="true"
-                        />
-                        <span>{t("settings:branches.routes_specimens")}</span>
-                      </>
-                    ) : (
-                      <>
-                        <FlaskConical
-                          className="w-3.5 h-3.5"
-                          aria-hidden="true"
-                        />
-                        <span>{t("settings:branches.full_bench")}</span>
-                      </>
-                    )}
-                  </div>
-                  {isClosed && branch.deleted_at && (
-                    <div className={styles.cardMetaItem}>
-                      <History className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>
-                        <Trans
-                          i18nKey="settings:branches.closed_on"
-                          values={{ date: formatDate(branch.deleted_at) }}
-                          components={{ bdi: <bdi dir="ltr" /> }}
-                        />
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {isOwner && (
-                  <div className={styles.cardFooter}>
-                    {isClosed ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleExecuteReopen(branch.id)}
-                        disabled={isSubmitting}
-                        className={styles.neutralBtn}
-                      >
-                        {t("settings:branches.reopen")}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setClosingBranch(branch);
-                          setCloseBlockerDetails(null);
-                          setActionError(null);
-                        }}
-                        disabled={isSubmitting}
-                        className={styles.dangerOutlineBtn}
-                      >
-                        {t("settings:branches.close")}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(branch)}
-                      className={styles.neutralBtn}
-                    >
-                      {t("settings:branches.edit")}
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <div className={styles.policyBox}>
-        <div className={styles.policyIcon}>
-          <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-        </div>
-        <div>
-          <h4 className={styles.cardTitle}>
-            {t("settings:branches.policy_title")}
-          </h4>
-          <p className={styles.cardMetaItem}>
-            <Trans
-              i18nKey="settings:branches.policy_body"
-              components={{ code: <code /> }}
-            />
-          </p>
-        </div>
-      </div>
-
-      {/* Branch Detail Drawer */}
-      <ControlsDetailDrawer
-        isOpen={Boolean(drawerBranch)}
-        onClose={() => setDrawerBranch(null)}
-        title={drawerBranch ? <bdi dir="ltr">{drawerBranch.name}</bdi> : ""}
-        subtitle={drawerBranch ? <bdi dir="ltr">{drawerBranch.code}</bdi> : ""}
-        closeAriaLabel={t("common:actions.close")}
-        triggerRef={drawerTriggerRef}
-        footer={
-          drawerBranch &&
-          isOwner && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  const b = drawerBranch;
-                  setDrawerBranch(null);
-                  handleOpenEdit(b);
-                }}
-                className={styles.neutralBtn}
-              >
-                {t("settings:branches.edit")}
-              </button>
-              {drawerBranch.deleted_at ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const b = drawerBranch;
-                    setDrawerBranch(null);
-                    void handleExecuteReopen(b.id);
-                  }}
-                  className={styles.primaryBtn}
-                >
-                  {t("settings:branches.reopen")}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const b = drawerBranch;
-                    setDrawerBranch(null);
-                    setClosingBranch(b);
-                    setCloseBlockerDetails(null);
-                    setActionError(null);
-                  }}
-                  className={styles.dangerOutlineBtn}
-                >
-                  {t("settings:branches.close")}
-                </button>
+                })
               )}
-            </>
-          )
-        }
-      >
-        {drawerBranch && (
-          <>
-            <div className={styles.drawerFacts}>
-              <div>
-                <p className={styles.drawerLabel}>
-                  {t("settings:branches.col_type")}
-                </p>
-                <p className={styles.drawerValue}>
-                  {drawerBranch.is_collection_centre
-                    ? t("settings:branches.badge_collection")
-                    : t("settings:branches.badge_testing")}
-                </p>
-              </div>
-              <div>
-                <p className={styles.drawerLabel}>
-                  {t("common:labels.status")}
-                </p>
-                <p className={styles.drawerValue}>
-                  {drawerBranch.deleted_at
-                    ? t("settings:branches.status_closed")
-                    : t("settings:branches.status_open")}
-                </p>
-              </div>
-              <div>
-                <p className={styles.drawerLabel}>
-                  {t("settings:branches.address_label")}
-                </p>
-                <p className={styles.drawerValue}>
-                  {drawerBranch.address || t("settings:branches.no_address")}
-                </p>
-              </div>
-              <div>
-                <p className={styles.drawerLabel}>
-                  {t("settings:branches.phone_label")}
-                </p>
-                <p className={styles.drawerValue} dir="ltr">
-                  {drawerBranch.phone || t("settings:branches.not_recorded")}
-                </p>
-              </div>
-            </div>
-            <ControlsTimeline
-              steps={[
-                {
-                  key: "created",
-                  label: t("settings:branches.step_opened"),
-                  done: !drawerBranch.deleted_at,
-                },
-                {
-                  key: "closed",
-                  label: t("settings:branches.status_closed"),
-                  timestamp: drawerBranch.deleted_at
-                    ? formatDate(drawerBranch.deleted_at)
-                    : null,
-                  done: Boolean(drawerBranch.deleted_at),
-                },
-              ]}
-              pendingLabel={t("settings:branches.status_open")}
-            />
-          </>
-        )}
-      </ControlsDetailDrawer>
-
-      {/* Modal: Add Branch */}
-      {isCreateModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-branch-title"
-          className={styles.modalBackdrop}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setIsCreateModalOpen(false);
-          }}
-        >
-          <div ref={createModalRef} className={styles.modalPanel}>
-            <div className={styles.modalHeader}>
-              <h3 id="add-branch-title" className={styles.modalTitle}>
-                {t("settings:branches.modal_add_title")}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                aria-label={t("common:actions.close")}
-                className={styles.neutralBtn}
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            {actionError && (
-              <div role="alert" className={styles.inlineError}>
-                {actionError}
-              </div>
-            )}
-
-            <form
-              onSubmit={(e) => void handleSubmitAdd(e)}
-              className={styles.formStack}
-            >
-              <div>
-                <label className={styles.fieldLabel}>
-                  {t("settings:branches.code_label_add")}
-                </label>
-                <input
-                  type="text"
-                  required
-                  dir="ltr"
-                  maxLength={3}
-                  value={formCode}
-                  onChange={(e) => setFormCode(e.target.value.toUpperCase())}
-                  placeholder={t("settings:branches.code_placeholder")}
-                  className={styles.formInput}
-                />
-                <p className={styles.cardMetaItem}>
-                  {t("settings:branches.code_help")}
-                </p>
-              </div>
-
-              <div>
-                <label className={styles.fieldLabel}>
-                  {t("settings:branches.name_label")}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder={t("settings:branches.name_placeholder")}
-                  className={styles.formInput}
-                />
-              </div>
-
-              <div>
-                <label className={styles.fieldLabel}>
-                  {t("settings:branches.address_label")}
-                </label>
-                <input
-                  type="text"
-                  value={formAddress}
-                  onChange={(e) => setFormAddress(e.target.value)}
-                  placeholder={t("settings:branches.address_placeholder")}
-                  className={styles.formInput}
-                />
-              </div>
-
-              <div>
-                <label className={styles.fieldLabel}>
-                  {t("settings:branches.phone_label")}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={formPhone}
-                  onChange={(e) => setFormPhone(e.target.value)}
-                  placeholder={t("settings:branches.phone_placeholder")}
-                  className={styles.formInput}
-                />
-              </div>
-
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={formIsCollection}
-                  onChange={(e) => setFormIsCollection(e.target.checked)}
-                />
-                <span>{t("settings:branches.is_collection")}</span>
-              </label>
-
-              <div className={styles.modalFooter}>
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  disabled={isSubmitting}
-                  className={styles.neutralBtn}
-                >
-                  {t("common:actions.cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className={styles.primaryBtn}
-                >
-                  {isSubmitting
-                    ? t("common:actions.saving")
-                    : t("settings:branches.create")}
-                </button>
-              </div>
-            </form>
-          </div>
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* Modal: Edit Branch */}
-      {editingBranch && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-branch-title"
-          className={styles.modalBackdrop}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setEditingBranch(null);
+      {selectedBranch && (
+        <BranchDetailDrawer
+          branch={selectedBranch}
+          isOwner={isOwner}
+          onClose={() => setSelectedBranch(null)}
+          onEdit={() => {
+            const b = selectedBranch;
+            setSelectedBranch(null);
+            setEditingBranch(b);
           }}
-        >
-          <div ref={editModalRef} className={styles.modalPanel}>
-            <div className={styles.modalHeader}>
-              <h3 id="edit-branch-title" className={styles.modalTitle}>
-                <Trans
-                  i18nKey="settings:branches.modal_edit_title"
-                  values={{ name: editingBranch.name }}
-                  components={{ bdi: <bdi dir="ltr" /> }}
-                />
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingBranch(null)}
-                aria-label={t("common:actions.close")}
-                className={styles.neutralBtn}
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            {actionError && (
-              <div role="alert" className={styles.inlineError}>
-                {actionError}
-              </div>
-            )}
-
-            <form
-              onSubmit={(e) => void handleSubmitEdit(e)}
-              className={styles.formStack}
-            >
-              <div>
-                <label className={styles.fieldLabel}>
-                  {t("settings:branches.code_label_edit")}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  maxLength={3}
-                  value={formCode}
-                  onChange={(e) => setFormCode(e.target.value.toUpperCase())}
-                  className={styles.formInput}
-                />
-                <p className={styles.cardMetaItem}>
-                  {t("settings:branches.code_note_edit")}
-                </p>
-              </div>
-
-              <div>
-                <label className={styles.fieldLabel}>
-                  {t("settings:branches.name_label")}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  className={styles.formInput}
-                />
-              </div>
-
-              <div>
-                <label className={styles.fieldLabel}>
-                  {t("settings:branches.address_label")}
-                </label>
-                <input
-                  type="text"
-                  value={formAddress}
-                  onChange={(e) => setFormAddress(e.target.value)}
-                  className={styles.formInput}
-                />
-              </div>
-
-              <div>
-                <label className={styles.fieldLabel}>
-                  {t("settings:branches.phone_label")}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={formPhone}
-                  onChange={(e) => setFormPhone(e.target.value)}
-                  className={styles.formInput}
-                />
-              </div>
-
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={formIsCollection}
-                  onChange={(e) => setFormIsCollection(e.target.checked)}
-                />
-                <span>{t("settings:branches.is_collection")}</span>
-              </label>
-
-              <div className={styles.modalFooter}>
-                <button
-                  type="button"
-                  onClick={() => setEditingBranch(null)}
-                  disabled={isSubmitting}
-                  className={styles.neutralBtn}
-                >
-                  {t("common:actions.cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className={styles.primaryBtn}
-                >
-                  {isSubmitting
-                    ? t("common:actions.saving")
-                    : t("settings:branches.save_changes")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          onReopen={() => void handleReopen(selectedBranch)}
+        />
       )}
 
-      {/* Modal: Close Branch Confirmation (destructive — never closes on backdrop click) */}
+      {(isAddOpen || editingBranch) && (
+        <BranchFormModal
+          branch={editingBranch}
+          onClose={() => {
+            setIsAddOpen(false);
+            setEditingBranch(null);
+          }}
+          triggerRef={editingBranch ? undefined : addBtnRef}
+          onSaved={(saved, created) => {
+            setIsAddOpen(false);
+            setEditingBranch(null);
+            setBranches((prev) =>
+              created
+                ? [...prev, saved]
+                : prev.map((b) => (b.id === saved.id ? saved : b)),
+            );
+            pushSuccessToast(
+              created
+                ? t("settings:branches.toast_created")
+                : t("settings:branches.toast_updated"),
+            );
+          }}
+        />
+      )}
+
       {closingBranch && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="close-branch-title"
-          className={styles.modalBackdrop}
-        >
-          <div ref={closeModalRef} className={styles.modalPanel}>
-            <div className={styles.modalHeader}>
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
-                <h3 id="close-branch-title" className={styles.modalTitle}>
-                  <Trans
-                    i18nKey="settings:branches.modal_close_title"
-                    values={{
-                      name: closingBranch.name,
-                      code: closingBranch.code,
-                    }}
-                    components={{ bdi: <bdi dir="ltr" /> }}
-                  />
-                </h3>
-              </div>
-            </div>
-
-            <p className={styles.cardMetaItem}>
-              {t("settings:branches.close_help")}
-            </p>
-
-            {closeBlockerDetails && (
-              <div role="alert" className={styles.inlineError}>
-                <p className="font-bold flex items-center gap-1.5">
-                  <AlertCircle className="w-4 h-4" aria-hidden="true" />
-                  <span>{t("settings:branches.blocker_title")}</span>
-                </p>
-                <ul className="list-disc list-inside space-y-1 ps-1 mt-1">
-                  {typeof closeBlockerDetails.samples_held === "number" &&
-                    closeBlockerDetails.samples_held > 0 && (
-                      <li>
-                        <strong>
-                          <bdi dir="ltr">
-                            {closeBlockerDetails.samples_held}
-                          </bdi>
-                        </strong>{" "}
-                        {t("settings:branches.blocker_samples")}
-                      </li>
-                    )}
-                  {typeof closeBlockerDetails.open_transfers_in === "number" &&
-                    closeBlockerDetails.open_transfers_in > 0 && (
-                      <li>
-                        <strong>
-                          <bdi dir="ltr">
-                            {closeBlockerDetails.open_transfers_in}
-                          </bdi>
-                        </strong>{" "}
-                        {t("settings:branches.blocker_in")}
-                      </li>
-                    )}
-                  {typeof closeBlockerDetails.open_transfers_out === "number" &&
-                    closeBlockerDetails.open_transfers_out > 0 && (
-                      <li>
-                        <strong>
-                          <bdi dir="ltr">
-                            {closeBlockerDetails.open_transfers_out}
-                          </bdi>
-                        </strong>{" "}
-                        {t("settings:branches.blocker_out")}
-                      </li>
-                    )}
-                </ul>
-                <p className="mt-1">{t("settings:branches.blocker_hint")}</p>
-              </div>
-            )}
-
-            {actionError && !closeBlockerDetails && (
-              <div role="alert" className={styles.inlineError}>
-                {actionError}
-              </div>
-            )}
-
-            <div className={styles.modalFooter}>
-              <button
-                type="button"
-                onClick={() => setClosingBranch(null)}
-                disabled={isSubmitting}
-                className={styles.neutralBtn}
-              >
-                {t("common:actions.cancel")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleExecuteClose()}
-                disabled={isSubmitting}
-                className={styles.dangerBtn}
-              >
-                {isSubmitting
-                  ? t("settings:branches.closing")
-                  : t("settings:branches.confirm_close")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <CloseBranchModal
+          branch={closingBranch}
+          onClose={() => setClosingBranch(null)}
+          onClosed={(updated) => {
+            setClosingBranch(null);
+            setBranches((prev) =>
+              includeClosed
+                ? prev.map((b) => (b.id === updated.id ? updated : b))
+                : prev.filter((b) => b.id !== updated.id),
+            );
+            pushSuccessToast(t("settings:branches.toast_closed"));
+          }}
+        />
       )}
     </div>
   );
 };
-export default BranchesScreen;
+
+function BranchDetailDrawer({
+  branch,
+  isOwner,
+  onClose,
+  onEdit,
+  onReopen,
+}: {
+  branch: Branch;
+  isOwner: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onReopen: () => void;
+}): React.ReactElement {
+  const { t } = useTranslation(["settings", "common"]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalContract(true, onClose, panelRef);
+  const isClosed = branch.deleted_at !== null;
+
+  return (
+    <div
+      className={styles.drawerBackdrop}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${branch.code} ${branch.name}`}
+        className={styles.drawerPanel}
+      >
+        <div className={styles.drawerHeader}>
+          <div>
+            <div className={styles.branchCode}>
+              <bdi dir="ltr">{branch.code}</bdi>
+            </div>
+            <h2 className={styles.modalTitle}>{branch.name}</h2>
+          </div>
+          <button
+            type="button"
+            className={styles.modalCloseBtn}
+            onClick={onClose}
+            aria-label={t("common:actions.close")}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className={styles.chipsRow}>
+          <span className={styles.typeChip}>
+            {branch.is_collection_centre
+              ? t("settings:branches.badge_collection")
+              : t("settings:branches.badge_testing")}
+          </span>
+          <span
+            className={`${styles.statusPill} ${
+              isClosed ? styles.statusClosed : styles.statusOpen
+            }`}
+          >
+            <span className={styles.statusDot} aria-hidden="true" />
+            <span>
+              {isClosed
+                ? t("settings:branches.status_closed")
+                : t("settings:branches.status_open")}
+            </span>
+          </span>
+        </div>
+
+        <div className={styles.drawerFieldList}>
+          <div>
+            <div className={styles.drawerFieldLabel}>
+              {t("settings:branches.address_label")}
+            </div>
+            <p className={styles.drawerFieldVal}>
+              {branch.address || t("settings:branches.not_recorded")}
+            </p>
+          </div>
+          <div>
+            <div className={styles.drawerFieldLabel}>
+              {t("settings:branches.phone_label")}
+            </div>
+            <p className={styles.drawerFieldVal}>
+              {branch.phone ? (
+                <bdi dir="ltr">{branch.phone}</bdi>
+              ) : (
+                t("settings:branches.not_recorded")
+              )}
+            </p>
+          </div>
+          <div>
+            <div className={styles.drawerFieldLabel}>
+              {t("settings:branches.samples_today")}
+            </div>
+            <p className={styles.drawerFieldVal}>
+              <bdi dir="ltr">{renderStat(branch.samples_today)}</bdi>
+            </p>
+          </div>
+          <div>
+            <div className={styles.drawerFieldLabel}>
+              {t("settings:branches.staff_count")}
+            </div>
+            <p className={styles.drawerFieldVal}>
+              <bdi dir="ltr">{renderStat(branch.staff_count)}</bdi>
+            </p>
+            <p className={styles.helpText}>
+              {t("settings:branches.staff_roster_hint")}
+            </p>
+          </div>
+        </div>
+
+        <div className={styles.drawerSection}>
+          <div className={styles.drawerFieldLabel}>
+            {t("settings:branches.policy_title")}
+          </div>
+          <p className={styles.protocolText}>
+            <Trans
+              i18nKey="settings:branches.policy_body"
+              components={{
+                code: <code dir="ltr" className={styles.monoCode} />,
+              }}
+            />
+          </p>
+        </div>
+
+        {isOwner && (
+          <div className={styles.modalActions}>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              onClick={onEdit}
+            >
+              {t("settings:branches.edit")}
+            </button>
+            {isClosed && (
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                onClick={onReopen}
+              >
+                {t("settings:branches.reopen")}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BranchFormModal({
+  branch,
+  onClose,
+  onSaved,
+  triggerRef,
+}: {
+  branch: Branch | null;
+  onClose: () => void;
+  onSaved: (branch: Branch, created: boolean) => void;
+  triggerRef?: React.RefObject<HTMLButtonElement | null>;
+}): React.ReactElement {
+  const { t } = useTranslation(["settings", "common"]);
+  const isEdit = branch !== null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalContract(true, onClose, panelRef, triggerRef);
+
+  const [code, setCode] = useState(branch?.code ?? "");
+  const [name, setName] = useState(branch?.name ?? "");
+  const [address, setAddress] = useState(branch?.address ?? "");
+  const [phone, setPhone] = useState(branch?.phone ?? "");
+  const [isCollection, setIsCollection] = useState(
+    branch?.is_collection_centre ?? false,
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    const cleanCode = code.trim().toUpperCase();
+    const cleanName = name.trim();
+    if (!cleanCode || !cleanName) {
+      setError(t("settings:branches.error_required"));
+      return;
+    }
+    if (!BRANCH_CODE_RE.test(cleanCode)) {
+      setError(
+        isEdit
+          ? t("settings:branches.error_invalid_code_edit")
+          : t("settings:branches.error_invalid_code_add"),
+      );
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (isEdit && branch) {
+        const updated = await settingsService.updateBranch(branch.id, {
+          code: cleanCode,
+          name: cleanName,
+          address: address.trim() || null,
+          phone: phone.trim() || null,
+          is_collection_centre: isCollection,
+        });
+        onSaved(updated, false);
+      } else {
+        const created = await settingsService.createBranch({
+          code: cleanCode,
+          name: cleanName,
+          address: address.trim() || null,
+          phone: phone.trim() || null,
+          is_collection_centre: isCollection,
+        });
+        onSaved(created, true);
+      }
+    } catch (err) {
+      if (err instanceof SettingsApiError) {
+        if (err.code === "plan_limit_reached") {
+          const det = err.details as PlanLimitDetails | null;
+          setError(
+            det?.plan_limit !== undefined
+              ? t("settings:branches.error_plan_limit", {
+                  limit: det.plan_limit,
+                  current: det.current_count ?? "?",
+                })
+              : err.message,
+          );
+        } else if (err.code === "branch_code_immutable") {
+          setError(t("settings:branches.error_code_immutable"));
+        } else if (err.code === "duplicate_branch_code") {
+          setError(
+            t("settings:branches.error_duplicate_code", { code: cleanCode }),
+          );
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError(t("common:errors.generic"));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className={styles.modalBackdrop}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          isEdit && branch
+            ? t("settings:branches.modal_edit_title", { name: branch.name })
+            : t("settings:branches.modal_add_title")
+        }
+        className={styles.modalPanel}
+      >
+        <div className={styles.modalHeader}>
+          <h2 className={styles.modalTitle}>
+            {isEdit && branch
+              ? t("settings:branches.modal_edit_title", { name: branch.name })
+              : t("settings:branches.modal_add_title")}
+          </h2>
+          <button
+            type="button"
+            className={styles.modalCloseBtn}
+            onClick={onClose}
+            aria-label={t("common:actions.close")}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className={styles.formStack}>
+          <div>
+            <label htmlFor="branch-code" className={styles.fieldLabel}>
+              {isEdit
+                ? t("settings:branches.code_label_edit")
+                : t("settings:branches.code_label_add")}
+            </label>
+            <input
+              id="branch-code"
+              type="text"
+              maxLength={3}
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder={t("settings:branches.code_placeholder")}
+              className={`${styles.fieldInput} ${styles.fieldInputMono}`}
+            />
+            <p className={styles.helpText}>
+              {isEdit
+                ? t("settings:branches.code_note_edit")
+                : t("settings:branches.code_help")}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="branch-name" className={styles.fieldLabel}>
+              {t("settings:branches.name_label")}
+            </label>
+            <input
+              id="branch-name"
+              type="text"
+              required
+              maxLength={120}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t("settings:branches.name_placeholder")}
+              className={styles.fieldInput}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="branch-address" className={styles.fieldLabel}>
+              {t("settings:branches.address_label")}
+            </label>
+            <input
+              id="branch-address"
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder={t("settings:branches.address_placeholder")}
+              className={styles.fieldInput}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="branch-phone" className={styles.fieldLabel}>
+              {t("settings:branches.phone_label")}
+            </label>
+            <input
+              id="branch-phone"
+              type="text"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder={t("settings:branches.phone_placeholder")}
+              className={styles.fieldInput}
+            />
+          </div>
+
+          <label className={styles.checkLabel}>
+            <input
+              type="checkbox"
+              checked={isCollection}
+              onChange={(e) => setIsCollection(e.target.checked)}
+            />
+            <span>{t("settings:branches.is_collection")}</span>
+          </label>
+
+          {error && (
+            <div className={styles.errorBox} role="alert">
+              {error}
+            </div>
+          )}
+
+          <div className={styles.modalActions}>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              onClick={onClose}
+            >
+              {t("common:actions.cancel")}
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className={styles.primaryBtn}
+            >
+              {saving
+                ? t("common:actions.saving")
+                : isEdit
+                  ? t("settings:branches.save_changes")
+                  : t("settings:branches.create")}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function CloseBranchModal({
+  branch,
+  onClose,
+  onClosed,
+}: {
+  branch: Branch;
+  onClose: () => void;
+  onClosed: (branch: Branch) => void;
+}): React.ReactElement {
+  const { t } = useTranslation(["settings", "common"]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Destructive modal contract: Escape/X/Cancel close, backdrop NEVER closes.
+  useModalContract(true, onClose, panelRef);
+
+  const [reason, setReason] = useState("");
+  const [closing, setClosing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [blockers, setBlockers] = useState<BranchOpenWorkDetails | null>(null);
+
+  const handleConfirm = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    setBlockers(null);
+    if (!reason.trim()) {
+      setError(t("settings:branches.close_reason_required"));
+      return;
+    }
+    setClosing(true);
+    try {
+      const updated = await settingsService.closeBranch(
+        branch.id,
+        reason.trim(),
+      );
+      onClosed(updated);
+    } catch (err) {
+      if (err instanceof SettingsApiError) {
+        if (err.code === "branch_has_open_work") {
+          setError(t("settings:branches.error_open_work"));
+          setBlockers((err.details as BranchOpenWorkDetails) ?? null);
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError(t("common:errors.generic"));
+      }
+    } finally {
+      setClosing(false);
+    }
+  };
+
+  return (
+    <div className={styles.modalBackdrop}>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("settings:branches.modal_close_title", {
+          name: branch.name,
+          code: branch.code,
+        })}
+        className={styles.modalPanel}
+      >
+        <div className={styles.modalHeader}>
+          <h2 className={styles.modalTitle}>
+            {t("settings:branches.modal_close_title", {
+              name: branch.name,
+              code: branch.code,
+            })}
+          </h2>
+          <button
+            type="button"
+            className={styles.modalCloseBtn}
+            onClick={onClose}
+            aria-label={t("common:actions.close")}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={handleConfirm} className={styles.formStack}>
+          <p className={styles.helpText}>{t("settings:branches.close_help")}</p>
+
+          <div>
+            <label htmlFor="close-branch-reason" className={styles.fieldLabel}>
+              {t("settings:branches.close_reason_label")}
+            </label>
+            <textarea
+              id="close-branch-reason"
+              rows={3}
+              required
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={t("settings:branches.close_reason_placeholder")}
+              className={styles.fieldTextarea}
+            />
+          </div>
+
+          {error && (
+            <div className={styles.errorBox} role="alert">
+              {error}
+            </div>
+          )}
+
+          {blockers && (
+            <div className={styles.blockerBox}>
+              <strong>{t("settings:branches.blocker_title")}</strong>
+              <ul>
+                {typeof blockers.samples_held === "number" && (
+                  <li>
+                    <bdi dir="ltr">{blockers.samples_held}</bdi>{" "}
+                    {t("settings:branches.blocker_samples")}
+                  </li>
+                )}
+                {typeof blockers.open_transfers_in === "number" && (
+                  <li>
+                    <bdi dir="ltr">{blockers.open_transfers_in}</bdi>{" "}
+                    {t("settings:branches.blocker_in")}
+                  </li>
+                )}
+                {typeof blockers.open_transfers_out === "number" && (
+                  <li>
+                    <bdi dir="ltr">{blockers.open_transfers_out}</bdi>{" "}
+                    {t("settings:branches.blocker_out")}
+                  </li>
+                )}
+              </ul>
+              <p className={styles.helpText}>
+                {t("settings:branches.blocker_hint")}
+              </p>
+            </div>
+          )}
+
+          <div className={styles.modalActions}>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              onClick={onClose}
+            >
+              {t("common:actions.cancel")}
+            </button>
+            <button
+              type="submit"
+              disabled={closing}
+              className={styles.dangerBtn}
+            >
+              {closing
+                ? t("settings:branches.closing")
+                : t("settings:branches.confirm_close")}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

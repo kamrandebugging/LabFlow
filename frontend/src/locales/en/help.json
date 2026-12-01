@@ -1,0 +1,192 @@
+{
+  "title": "Help",
+  "subtitle": "Answers for your lab, a way to reach LabFlow support, and what changed lately.",
+  "tabs_aria": "Help sections",
+  "tab_guides": "Guides",
+  "tab_contact": "Contact us",
+  "tab_whatsnew": "What's new",
+  "guides": {
+    "search_placeholder": "Search the guides",
+    "no_match": "No guides match \"{{query}}\".",
+    "clear_search": "Clear search",
+    "groups": {
+      "results": "Results & Approvals",
+      "samples": "Samples & Worklist",
+      "billing": "Patients & Billing",
+      "reports": "Reports & Delivery",
+      "manage": "Lab Management",
+      "account": "Account & Preferences"
+    },
+    "needs_review": {
+      "q": "What does \"Needs review\" mean?",
+      "a": "A result has been entered by a technician and is waiting for a pathologist's decision. The approvals queue sorts oldest first so no patient waits twice."
+    },
+    "undo_decision": {
+      "q": "Can I undo a decision?",
+      "a": "A pathologist can only amend a result or withdraw before a decision is finalised. Once a result is approved and delivered as a PDF or WhatsApp report, there is no undo — use Amend result to record a corrected value with a reason."
+    },
+    "language_dark": {
+      "q": "How do I change language or dark mode?",
+      "a": "Use the theme button and language switcher in the top bar, or open Settings > Appearance. Both are saved on this device only and never change what patients receive on printed reports."
+    },
+    "forgot_password": {
+      "q": "I forgot my password — what do I do?",
+      "a": "LabFlow has no self-service email password reset. Staff members should ask their Lab Owner to issue a one-time temporary password (valid for 24 hours). A Lab Owner who is locked out should contact the Platform Owner."
+    },
+    "register_patient": {
+      "q": "How do I register a patient?",
+      "a": "Open Patients from the sidebar (or click + New) and enter the patient's name, age/date of birth, sex, and phone number. Saving creates the patient record and lets you create an invoice immediately."
+    },
+    "invoice_payment": {
+      "q": "How do I create an invoice and take a payment?",
+      "a": "Open Invoices, select the patient and branch, add the requested tests or panels, and apply any partner or discount if applicable. Record the cash or card payment received in PKR — partial payments leave the balance open."
+    },
+    "refund_vs_credit_note": {
+      "q": "Refund vs credit note — what is the difference?",
+      "a": "A refund returns cash to the patient while keeping the invoice open or adjusted. A credit note is a full reversal only (one per invoice, Owner or Manager only, with a mandatory reason). Never issue both for the same amount."
+    },
+    "print_report": {
+      "q": "How do I print a report?",
+      "a": "Open Reports once all tests on the order are approved, then click Print or Download PDF. The report prints with your lab's branding at the top and is ready for the patient."
+    },
+    "whatsapp_report": {
+      "q": "How do I send a report on WhatsApp?",
+      "a": "From a ready report in Reports, click Send on WhatsApp to open the pre-filled WhatsApp message with the secure report link for the patient's registered phone number."
+    },
+    "collect_sample": {
+      "q": "How do I collect a sample?",
+      "a": "Open Samples, find the paid order waiting for collection, confirm the container type and patient identity, and mark the sample as Collected. A unique accession barcode is generated for tracking."
+    },
+    "what_is_worklist": {
+      "q": "What is the Worklist?",
+      "a": "The Worklist shows all collected or received samples that still need lab results entered, sorted by branch and urgency so technicians can process benches in order."
+    },
+    "enter_result": {
+      "q": "How do I enter a result?",
+      "a": "Select a test row in the Worklist, enter the measured value (or structured findings), review the automatic reference-range flag, and submit it for pathologist review."
+    },
+    "recollect": {
+      "q": "What is Recollect?",
+      "a": "When a specimen is haemolysed, insufficient, or mislabelled, mark it for Recollect with a reason. This flags the order so reception and phlebotomy can collect a fresh specimen without re-billing."
+    },
+    "sample_transfer": {
+      "q": "What is a sample transfer?",
+      "a": "Collection centres and satellite branches transfer specimens to a full testing facility using the custody-handshake flow: dispatch from the origin branch and receive at the destination bench."
+    },
+    "barcode_label": {
+      "q": "How do I print a barcode label?",
+      "a": "Open Samples > Labels (or click Print label on a collected specimen) to generate the accession barcode sticker for the tube."
+    },
+    "approve_reject": {
+      "q": "How do I approve or reject a result?",
+      "a": "Open Approvals in the sidebar to inspect results waiting for review. Click Approve to release the result toward reporting, or Reject to send it back to the bench for re-check."
+    },
+    "rejection_note": {
+      "q": "Why is a rejection note mandatory?",
+      "a": "Technicians need to know why a result was rejected (for example, dilution check, repeat run, or specimen issue). LabFlow requires a non-empty note before a rejection can be saved."
+    },
+    "amend_result": {
+      "q": "How do I amend a result?",
+      "a": "On an already approved result, choose Amend, enter the corrected value and a mandatory clinical/audit reason, and save. The original value and amendment history remain recorded."
+    },
+    "critical_value": {
+      "q": "What happens when a value is critical?",
+      "a": "Values crossing critical thresholds are flagged in red and require critical-value notification logging (who was notified and when) so urgent clinical findings are never missed."
+    },
+    "missing_range": {
+      "q": "What does \"No reference range configured\" mean?",
+      "a": "Reference ranges match by test, age band, and sex (M, F, or Both). If no range in the catalog matches the patient's age and sex, LabFlow shows a dash and \"No reference range configured\" instead of guessing normal."
+    },
+    "day_close": {
+      "q": "How do I close the day?",
+      "a": "Open Day Close, review the branch's cash, card, refund, and credit-note totals for the shift, count the physical drawer, and submit the Day Close record (Owner or Manager)."
+    },
+    "settlements": {
+      "q": "How do settlements work?",
+      "a": "Partners and referring doctors earn agreed commission rules on eligible tests. Open Settlements to generate a period statement, review line items, and mark it approved or paid."
+    },
+    "staff_roles": {
+      "q": "How do I add staff and set roles?",
+      "a": "Open Staff and click Invite (Owner only) to create a staff account with a role and branch, generating a one-time temporary password. Use the Roles tab to view what each role can do."
+    },
+    "price_range": {
+      "q": "How do I change a test price or a reference range?",
+      "a": "Open Catalog, select the test, and update its PKR price (Owner only) or add/edit age-and-sex reference ranges (Owner or Pathologist, depending on policy)."
+    }
+  },
+  "contact": {
+    "title": "Write to LabFlow support",
+    "hours": "Weekdays, Pakistan time",
+    "subject": "Subject",
+    "topic": "Topic",
+    "message": "What happened",
+    "send": "Send",
+    "required": "Please enter both a subject and what happened.",
+    "sent_toast": "Ticket sent — we will reply on this page.",
+    "tickets_title": "Your tickets",
+    "none_yet": "None yet",
+    "empty_title": "No tickets",
+    "empty_body": "Anything you send shows up here with its status.",
+    "reply_from": "Reply from LabFlow support",
+    "status": {
+      "open": "Open",
+      "in_progress": "In progress",
+      "resolved": "Resolved"
+    },
+    "topics": {
+      "billing": "Billing & invoices",
+      "patients": "Patients",
+      "reports": "Reports delivery",
+      "samples": "Samples & collection",
+      "results": "Results entry",
+      "approvals": "Approvals",
+      "ranges": "Reference ranges",
+      "settlements": "Settlements",
+      "staff": "Staff & roles",
+      "day_close": "Day Close",
+      "login": "Login & 2FA",
+      "other": "Other"
+    }
+  },
+  "whatsnew": {
+    "empty_title": "No updates yet.",
+    "empty_body": "Release notes from real LabFlow updates will appear here.",
+    "version_label": "Version {{version}}",
+    "try_it": "Try it",
+    "badge": {
+      "new": "New",
+      "improved": "Improved",
+      "faster": "Faster"
+    }
+  },
+  "changelog": {
+    "62ef204": {
+      "title": "Verdict-first Pathologist Approvals",
+      "body": "Redesigned Approvals desk with keyboard-ready review, mandatory rejection notes, Urdu support, and dark mode."
+    },
+    "9732192": {
+      "title": "Exceptions & Catalog Veyla Alignment",
+      "body": "Updated Exceptions queue and Test Catalog screens with clearer status badges, reference-range tables, and dark mode."
+    },
+    "44e46dd": {
+      "title": "Worklist & Sample Flow Polish",
+      "body": "Streamlined worklist filtering and bench result entry for faster sample turnaround."
+    },
+    "7fde404": {
+      "title": "Billing & Invoice Clarity",
+      "body": "Improved invoice creation, payment tracking, and credit-note guardrails."
+    },
+    "776ed6c": {
+      "title": "Day Close Reconciliation",
+      "body": "Cleaner daily cash and shift reconciliation summary for Owners and Managers."
+    },
+    "8440e22": {
+      "title": "Barcode Label Printing",
+      "body": "Direct specimen barcode label generation from the Samples desk."
+    },
+    "20e01d9": {
+      "title": "Tenant Schema & Role Foundation",
+      "body": "Core multi-tenant isolation, role-based access policy, and audit logging."
+    }
+  }
+}

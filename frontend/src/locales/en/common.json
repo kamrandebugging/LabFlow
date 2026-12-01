@@ -21,11 +21,15 @@
     "settlements": "Settlements",
     "catalog": "Catalog",
     "staff": "Staff",
-    "account": "Account & Security",
     "settings": "Settings",
+    "integrations": "Connected Services",
+    "help": "Help",
     "branches": "Branches",
+    "day_close": "Day Close",
     "operations": "Lab Operations",
-    "management": "Management"
+    "management": "Management",
+    "section_desk": "Desk",
+    "section_controls": "Controls"
   },
   "role": {
     "owner": "Lab Owner",
@@ -216,7 +220,19 @@
     "all_branches": "All branches",
     "branch_workspace": "Branch workspace",
     "logout": "Log out",
-    "restoring_session": "Restoring session…"
+    "restoring_session": "Restoring session…",
+    "status_live": "Live",
+    "new": "New",
+    "toggle_nav": "Toggle navigation",
+    "theme_to_light": "Switch to light mode",
+    "theme_to_dark": "Switch to dark mode",
+    "expand_sidebar": "Expand sidebar",
+    "collapse_sidebar": "Collapse sidebar",
+    "notice_password_title": "You are using a temporary password",
+    "notice_password_action": "Change it now",
+    "notice_totp_title": "Two-factor authentication is off",
+    "notice_totp_body": "Protect your account with an authenticator app.",
+    "notice_totp_action": "Enable 2FA"
   },
   "dashboard": {
     "pkt_label": "times are PKT",

@@ -59,6 +59,18 @@
   --color-veyla-worst-bg: #121011;
   --color-veyla-worst-text: #ffffff;
 
+  /* Static theme-preview swatches (Settings > Appearance mini previews).
+     These are deliberately NOT re-declared under [data-theme="dark"]: each
+     preview is a picture of a specific theme and must look the same no
+     matter which theme is currently active. */
+  --preview-light-page: #eaecec;
+  --preview-light-card: #feffff;
+  --preview-light-teal: #cae2e0;
+  --preview-dark-page: #111213;
+  --preview-dark-card: #191b1c;
+  --preview-dark-teal: #233b39;
+  --preview-bar-black: #121011;
+
   /* Status Colors (Semantic, paired with icon + label) */
   --color-error: #ba1a1a;
   --color-error-tint: #fee2e2;

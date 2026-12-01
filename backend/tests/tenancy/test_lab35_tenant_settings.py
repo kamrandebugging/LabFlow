@@ -42,6 +42,13 @@ def test_registry_contains_doc10_keys_plus_tech_price_visibility() -> None:
         "brand_logo_url",
         # Phase 9 Rule 3: default OFF, registry-only addition.
         "hide_prices_for_technicians",
+        # Admin Foundation (locked Veyla Settings, 2026-12-01): registry-only.
+        "record_retention_months",
+        "alert_queue_threshold",
+        "alert_new_signin_places",
+        "alert_source_trouble",
+        "alert_morning_digest",
+        "alert_critical_chime",
     }
     assert set(SETTING_REGISTRY.keys()) == expected
 

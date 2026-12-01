@@ -51,6 +51,18 @@ export function ResultsToastHost(): JSX.Element {
             />
           )}
           <span className={styles.toastBody}>{toast.message}</span>
+          {toast.actionLabel && toast.onAction ? (
+            <button
+              type="button"
+              onClick={() => {
+                toast.onAction?.();
+                dismissToast(toast.id);
+              }}
+              className={styles.toastAction}
+            >
+              {toast.actionLabel}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => dismissToast(toast.id)}

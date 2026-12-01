@@ -572,3 +572,8 @@
     transform: rotate(360deg);
   }
 }
+
+:global(html[data-density="compact"]) .td,
+:global(html[data-density="compact"]) .tdRight {
+  padding-block: 0.5rem;
+}

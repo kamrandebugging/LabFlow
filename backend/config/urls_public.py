@@ -51,6 +51,10 @@ from apps.platform.views_subscriptions import (
     PlatformSubscriptionListView,
     PlatformSubscriptionMarkPaidView,
 )
+from apps.platform.views_support import (
+    PlatformSupportTicketReplyView,
+    PlatformSupportTicketsView,
+)
 from apps.platform.views_users import (
     PlatformUserDisableView,
     PlatformUserInviteView,
@@ -377,6 +381,27 @@ urlpatterns = [
         "api/v1/platform/users/<uuid:user_id>/disable/",
         PlatformUserDisableView.as_view(),
         name="platform-users-disable-slash",
+    ),
+    # Platform Support tickets (Admin Foundation, Screen 2 backend)
+    path(
+        "api/v1/platform/support/tickets",
+        PlatformSupportTicketsView.as_view(),
+        name="platform-support-tickets",
+    ),
+    path(
+        "api/v1/platform/support/tickets/",
+        PlatformSupportTicketsView.as_view(),
+        name="platform-support-tickets-slash",
+    ),
+    path(
+        "api/v1/platform/support/tickets/<uuid:ticket_id>/reply",
+        PlatformSupportTicketReplyView.as_view(),
+        name="platform-support-ticket-reply",
+    ),
+    path(
+        "api/v1/platform/support/tickets/<uuid:ticket_id>/reply/",
+        PlatformSupportTicketReplyView.as_view(),
+        name="platform-support-ticket-reply-slash",
     ),
     # Platform Demo Requests (Phase 2)
     path(

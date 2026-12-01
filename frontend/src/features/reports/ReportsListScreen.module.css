@@ -279,6 +279,10 @@
   color: var(--color-text);
 }
 
+:global(html[data-density="compact"]) .td {
+  padding-block: 0.5rem;
+}
+
 .patientMrn {
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -567,4 +571,8 @@
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-text);
+}
+
+:global(html[data-density="compact"]) .td {
+  padding-block: 0.5rem;
 }
