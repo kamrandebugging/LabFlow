@@ -322,9 +322,7 @@ def send_morning_digest_task() -> dict[str, Any]:
     yesterday = timezone.localdate() - timedelta(days=1)
     sent_for: list[str] = []
     skipped_gate: list[str] = []
-    for tenant in Tenant.objects.exclude(schema_name="public").order_by(
-        "schema_name"
-    ):
+    for tenant in Tenant.objects.exclude(schema_name="public").order_by("schema_name"):
         try:
             with schema_context(tenant.schema_name):
                 if get_setting("alert_morning_digest") is not True:
@@ -392,9 +390,7 @@ def send_morning_digest_task() -> dict[str, Any]:
                     )
                 except Exception:
                     ok = False
-                    logger.exception(
-                        "morning digest failed for %s", tenant.schema_name
-                    )
+                    logger.exception("morning digest failed for %s", tenant.schema_name)
                 latency = int((monotonic_time.monotonic() - started) * 1000)
                 row = get_row("email")
                 if row is not None:

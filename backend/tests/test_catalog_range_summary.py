@@ -42,7 +42,7 @@ def test_test_list_includes_has_ranges_and_range_summary_preserving_shape(
 ) -> None:
     tenant = tenant_a
     with tenant_context(tenant):
-        owner = StaffUserFactory(role=Role.OWNER, email="owner@example.com")
+        owner = StaffUserFactory.create(role=Role.OWNER, email="owner@example.com")
         t_none = TestFactory(code="NORNG", name="No Range Test", unit="mg/dL")
         t_nocrit = TestFactory(code="ACTH", name="ACTH", unit="pg/mL")
         t_full = TestFactory(code="HB", name="Hemoglobin", unit="g/dL")

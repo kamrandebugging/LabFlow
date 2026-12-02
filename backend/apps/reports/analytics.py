@@ -46,7 +46,9 @@ def compute_reports_analytics(
     prev_start_date = cur_start_date - timedelta(days=days)
 
     range_start = timezone.make_aware(datetime.combine(prev_start_date, time.min), tz)
-    range_end = timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min), tz)
+    range_end = timezone.make_aware(
+        datetime.combine(today + timedelta(days=1), time.min), tz
+    )
 
     # 1. Result counts per day (checks, in-review, amendments)
     result_rows = (
@@ -82,10 +84,10 @@ def compute_reports_analytics(
     )
     approved_by_day: dict[Any, int] = {}
     rejected_by_day: dict[Any, int] = {}
-    for row in approval_rows:
-        d = row["day"]
-        approved_by_day[d] = int(row["approved"] or 0)
-        rejected_by_day[d] = int(row["rejected"] or 0)
+    for a_row in approval_rows:
+        d = a_row["day"]
+        approved_by_day[d] = int(a_row["approved"] or 0)
+        rejected_by_day[d] = int(a_row["rejected"] or 0)
 
     # 3. Turnaround time (TAT) from finalised reports
     report_rows = (
@@ -129,12 +131,8 @@ def compute_reports_analytics(
             "_tats": tats_by_day.get(d, []),
         }
 
-    cur_days = [
-        build_day(cur_start_date + timedelta(days=i)) for i in range(days)
-    ]
-    prev_days = [
-        build_day(prev_start_date + timedelta(days=i)) for i in range(days)
-    ]
+    cur_days = [build_day(cur_start_date + timedelta(days=i)) for i in range(days)]
+    prev_days = [build_day(prev_start_date + timedelta(days=i)) for i in range(days)]
 
     def metric_val(row: dict[str, Any]) -> float | int | None:
         if metric == "checks":
@@ -204,12 +202,12 @@ def compute_reports_analytics(
 
     if candidates:
         if metric in ("checks", "pass_rate"):
-            best_row = max(candidates, key=lambda x: float(x[2]))
-            hard_row = min(candidates, key=lambda x: float(x[2]))
+            best_row = max(candidates, key=lambda x: float(x[2] or 0))
+            hard_row = min(candidates, key=lambda x: float(x[2] or 0))
         else:
             # median_time: fastest (min) is best; declined: fewest (min) is best
-            best_row = min(candidates, key=lambda x: float(x[2]))
-            hard_row = max(candidates, key=lambda x: float(x[2]))
+            best_row = min(candidates, key=lambda x: float(x[2] or 0))
+            hard_row = max(candidates, key=lambda x: float(x[2] or 0))
         best_day = {"date": best_row[0], "label": best_row[1], "value": best_row[2]}
         hardest_day = {"date": hard_row[0], "label": hard_row[1], "value": hard_row[2]}
 

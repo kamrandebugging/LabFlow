@@ -50,9 +50,7 @@ def send_password_reset_email_task(
     from apps.integrations.services import email_allows, get_row, log_usage
 
     if not email_allows(essential=True):
-        logger.warning(
-            "password-reset mail skipped: Connected Services email is off"
-        )
+        logger.warning("password-reset mail skipped: Connected Services email is off")
         return {"sent": False, "skipped": "email_service_off"}
 
     import time as _time

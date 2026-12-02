@@ -100,15 +100,18 @@ class TestGateLogic:
             row.save()
             assert n8n_allows_event("report.ready") is False
 
-    def test_off_service_is_never_called(self, tenant_a: Any, monkeypatch) -> None:
+    def test_off_service_is_never_called(
+        self, tenant_a: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Prove the SEND path checks the gate: emit_webhook with n8n Off
         leaves the delivery PENDING and performs no HTTP call."""
         calls: list[tuple] = []
-        monkeypatch.setattr(
-            automation_services,
-            "_post_signed",
-            lambda url, body, sig: calls.append((url, body)) or (200, b""),
-        )
+
+        def _fake_post(url: str, body: bytes, sig: str) -> tuple[int, bytes]:
+            calls.append((url, body))
+            return 200, b""
+
+        monkeypatch.setattr(automation_services, "_post_signed", _fake_post)
         monkeypatch.setattr(
             "apps.automation.services.get_webhook_secret", lambda: "x" * 40
         )
@@ -147,7 +150,7 @@ class TestGateLogic:
 @pytest.mark.tenancy
 class TestConnectFlow:
     def test_connect_requires_real_test_then_stores_off(
-        self, tenant_a: Any, owner: StaffUser, monkeypatch
+        self, tenant_a: Any, owner: StaffUser, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from apps.integrations import services as integ_services
 
@@ -178,12 +181,10 @@ class TestConnectFlow:
             assert row.credentials_configured
             assert b"s3cret" not in (row.credentials_encrypted or "").encode()
             assert row.credentials_masked == "token"[-4:]
-            assert AuditLog.objects.filter(
-                action="integration.connected"
-            ).exists()
+            assert AuditLog.objects.filter(action="integration.connected").exists()
 
     def test_connect_failure_stores_nothing(
-        self, tenant_a: Any, owner: StaffUser, monkeypatch
+        self, tenant_a: Any, owner: StaffUser, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from apps.integrations import services as integ_services
 
@@ -212,7 +213,7 @@ class TestConnectFlow:
             assert not Integration.objects.filter(service_key="email").exists()
 
     def test_connect_dry_run_returns_ok_and_creates_no_row(
-        self, tenant_a: Any, owner: StaffUser, monkeypatch
+        self, tenant_a: Any, owner: StaffUser, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from apps.integrations import services as integ_services
 
@@ -255,7 +256,7 @@ class TestConnectFlow:
             assert res.json()["error"]["code"] == "integration_service_unavailable"
 
     def test_manager_cannot_connect_or_change_status(
-        self, tenant_a: Any, manager: StaffUser, monkeypatch
+        self, tenant_a: Any, manager: StaffUser, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from apps.integrations import services as integ_services
 
@@ -322,9 +323,7 @@ class TestStatusEndpointAndCatalog:
             )
             assert res.status_code == 200, res.content
             assert Integration.objects.get(service_key="email").status == "limited"
-            assert AuditLog.objects.filter(
-                action="integration.status_changed"
-            ).exists()
+            assert AuditLog.objects.filter(action="integration.status_changed").exists()
 
     def test_invalid_status_rejected(self, tenant_a: Any, owner: StaffUser) -> None:
         with schema_context(tenant_a.schema_name):

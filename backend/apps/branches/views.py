@@ -40,7 +40,7 @@ from apps.branches.services import (
 )
 
 
-def _today_start():
+def _today_start() -> datetime:
     """Local midnight for the tenant timezone (Asia/Karachi)."""
     return timezone.make_aware(datetime.combine(timezone.localdate(), time.min))
 
@@ -71,15 +71,17 @@ def _attach_today_metrics(branches: list[Branch]) -> None:
     }
     staff_map = {
         row["branch_id"]: row["n"]
-        for row in StaffUser.objects.filter(
-            branch_id__in=branch_ids, is_active=True
-        )
+        for row in StaffUser.objects.filter(branch_id__in=branch_ids, is_active=True)
         .values("branch_id")
         .annotate(n=Count("id"))
     }
     for branch in branches:
-        branch.samples_today = samples_map.get(branch.id, 0)
-        branch.staff_count = staff_map.get(branch.id, 0)
+        # Virtual fields (list-response only; the serializer's method
+        # fields read them via getattr and render null when absent).
+        st = samples_map.get(branch.id, 0)
+        sc = staff_map.get(branch.id, 0)
+        branch.samples_today = st  # type: ignore[attr-defined]
+        branch.staff_count = sc  # type: ignore[attr-defined]
 
 
 def _get_client_ip(request: Request) -> str:

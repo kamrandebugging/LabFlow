@@ -99,7 +99,6 @@ class InvoiceCollectionView(BranchScopedAPIView):
     scope_branch_source = "body:branch_id"
 
     def get(self, request: Request) -> Response:
-        from apps.billing.models import DayClose
 
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
@@ -1073,7 +1072,6 @@ class DayCloseView(APIView):
         }
 
     def get(self, request: Request) -> Response:
-        from apps.billing.models import DayClose
 
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:

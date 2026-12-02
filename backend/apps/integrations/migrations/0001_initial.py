@@ -7,49 +7,98 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
-            name='Integration',
+            name="Integration",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('service_key', models.CharField(max_length=32)),
-                ('status', models.CharField(choices=[('on', 'On'), ('limited', 'Limited'), ('off', 'Off')], default='off', max_length=16)),
-                ('region', models.CharField(max_length=16)),
-                ('cost_per_unit_pkr', models.DecimalField(blank=True, decimal_places=2, max_digits=12, null=True)),
-                ('cost_unit', models.CharField(blank=True, default='', max_length=16)),
-                ('credentials_encrypted', models.TextField(blank=True, null=True)),
-                ('credentials_masked', models.CharField(blank=True, default='', max_length=8)),
-                ('is_connected', models.BooleanField(default=True)),
-                ('last_health_check_at', models.DateTimeField(blank=True, null=True)),
-                ('last_latency_ms', models.IntegerField(blank=True, null=True)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                ("service_key", models.CharField(max_length=32)),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[("on", "On"), ("limited", "Limited"), ("off", "Off")],
+                        default="off",
+                        max_length=16,
+                    ),
+                ),
+                ("region", models.CharField(max_length=16)),
+                (
+                    "cost_per_unit_pkr",
+                    models.DecimalField(
+                        blank=True, decimal_places=2, max_digits=12, null=True
+                    ),
+                ),
+                ("cost_unit", models.CharField(blank=True, default="", max_length=16)),
+                ("credentials_encrypted", models.TextField(blank=True, null=True)),
+                (
+                    "credentials_masked",
+                    models.CharField(blank=True, default="", max_length=8),
+                ),
+                ("is_connected", models.BooleanField(default=True)),
+                ("last_health_check_at", models.DateTimeField(blank=True, null=True)),
+                ("last_latency_ms", models.IntegerField(blank=True, null=True)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
             ],
             options={
-                'db_table': 'integration',
-                'constraints': [models.UniqueConstraint(fields=('service_key',), name='uq_integration_service_key')],
+                "db_table": "integration",
+                "constraints": [
+                    models.UniqueConstraint(
+                        fields=("service_key",), name="uq_integration_service_key"
+                    )
+                ],
             },
         ),
         migrations.CreateModel(
-            name='IntegrationUsage',
+            name="IntegrationUsage",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('occurred_at', models.DateTimeField(auto_now_add=True)),
-                ('kind', models.CharField(max_length=32)),
-                ('latency_ms', models.IntegerField(blank=True, null=True)),
-                ('cost_pkr', models.DecimalField(blank=True, decimal_places=2, max_digits=12, null=True)),
-                ('success', models.BooleanField(default=True)),
-                ('integration', models.ForeignKey(db_column='integration_id', on_delete=django.db.models.deletion.CASCADE, related_name='usage', to='integrations.integration')),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                ("occurred_at", models.DateTimeField(auto_now_add=True)),
+                ("kind", models.CharField(max_length=32)),
+                ("latency_ms", models.IntegerField(blank=True, null=True)),
+                (
+                    "cost_pkr",
+                    models.DecimalField(
+                        blank=True, decimal_places=2, max_digits=12, null=True
+                    ),
+                ),
+                ("success", models.BooleanField(default=True)),
+                (
+                    "integration",
+                    models.ForeignKey(
+                        db_column="integration_id",
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="usage",
+                        to="integrations.integration",
+                    ),
+                ),
             ],
             options={
-                'db_table': 'integration_usage',
-                'indexes': [models.Index(fields=['occurred_at'], name='idx_usage_occurred_at'), models.Index(fields=['integration'], name='idx_usage_integration')],
+                "db_table": "integration_usage",
+                "indexes": [
+                    models.Index(fields=["occurred_at"], name="idx_usage_occurred_at"),
+                    models.Index(fields=["integration"], name="idx_usage_integration"),
+                ],
             },
         ),
     ]

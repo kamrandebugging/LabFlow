@@ -31,9 +31,7 @@ class Integration(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     service_key = models.CharField(max_length=32)
-    status = models.CharField(
-        max_length=16, choices=Status.choices, default=Status.OFF
-    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.OFF)
     region = models.CharField(max_length=16)
     cost_per_unit_pkr = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True

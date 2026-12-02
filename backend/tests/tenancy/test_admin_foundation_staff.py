@@ -96,9 +96,7 @@ class TestStaffTodayStats:
         from apps.accounts.staff_service import compute_today_stats
 
         with schema_context(tenant_a.schema_name):
-            approval = ResultApprovalFactory.create(
-                pathologist=roster["pathologist"]
-            )
+            approval = ResultApprovalFactory.create(pathologist=roster["pathologist"])
             # Push the row's created_at outside today (tomorrow) via raw update.
             future = timezone.now() + timedelta(days=1)
             type(approval).objects.filter(pk=approval.pk).update(created_at=future)

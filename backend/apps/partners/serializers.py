@@ -165,8 +165,10 @@ def attach_partner_metrics(partners: list[Any]) -> None:
     if not partners:
         return
     from datetime import datetime, time
+
     from django.db.models import Count, Sum
     from django.utils import timezone
+
     from apps.billing.models import Invoice
     from apps.partners.models import RevenueShareRule, ShareLedgerEntry
 
@@ -193,8 +195,7 @@ def attach_partner_metrics(partners: list[Any]) -> None:
         .annotate(total=Sum("amount"))
     )
     earned_map = {
-        r["referral_partner_id"]: (r["total"] or Decimal("0.00"))
-        for r in earned_rows
+        r["referral_partner_id"]: (r["total"] or Decimal("0.00")) for r in earned_rows
     }
 
     rule_rows = (

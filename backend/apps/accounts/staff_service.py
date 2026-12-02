@@ -956,9 +956,9 @@ def compute_today_stats() -> dict[str, Any]:
         .annotate(n=Count("id"))
     )
     decisions_total = 0
-    for row in decisions:
-        _bump(row["pathologist_id"], "decisions_today", row["n"])
-        decisions_total += row["n"]
+    for d_row in decisions:
+        _bump(d_row["pathologist_id"], "decisions_today", d_row["n"])
+        decisions_total += d_row["n"]
 
     invoices = (
         AuditLog.objects.filter(action="invoice.created", at__range=(start, end))
@@ -966,9 +966,9 @@ def compute_today_stats() -> dict[str, Any]:
         .annotate(n=Count("id"))
     )
     invoices_total = 0
-    for row in invoices:
-        _bump(row["actor_id"], "invoices_today", row["n"])
-        invoices_total += row["n"]
+    for i_row in invoices:
+        _bump(i_row["actor_id"], "invoices_today", i_row["n"])
+        invoices_total += i_row["n"]
 
     samples = (
         Sample.objects.filter(collected_at__range=(start, end))
@@ -976,9 +976,9 @@ def compute_today_stats() -> dict[str, Any]:
         .annotate(n=Count("id"))
     )
     samples_total = 0
-    for row in samples:
-        _bump(row["collected_by_id"], "samples_today", row["n"])
-        samples_total += row["n"]
+    for s_row in samples:
+        _bump(s_row["collected_by_id"], "samples_today", s_row["n"])
+        samples_total += s_row["n"]
 
     return {
         "staff": per_staff,

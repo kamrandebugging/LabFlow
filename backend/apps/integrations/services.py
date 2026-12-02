@@ -83,7 +83,10 @@ def log_usage(
     if cost_pkr is None and row.cost_per_unit_pkr is not None:
         cost_pkr = row.cost_per_unit_pkr
     IntegrationUsage.objects.create(
-        integration=row, kind=kind, latency_ms=latency_ms, success=success,
+        integration=row,
+        kind=kind,
+        latency_ms=latency_ms,
+        success=success,
         cost_pkr=cost_pkr,
     )
     if latency_ms is not None:

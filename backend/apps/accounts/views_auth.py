@@ -13,7 +13,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.auth_service import MANDATORY_TOTP_ROLES, AuthService
-from apps.accounts.models import AuditLog, LoginEvent, PasswordResetToken, StaffUser
+from apps.accounts.models import (
+    AuditLog,
+    LoginEvent,
+    PasswordResetToken,
+    Role,
+    StaffUser,
+)
 from apps.accounts.password_policy import validate_password_policy
 from apps.accounts.serializers_auth import (
     LoginRequestSerializer,
@@ -1125,7 +1131,9 @@ class ProfileSelfView(APIView):
                 {
                     "error": {
                         "code": "forbidden",
-                        "message": "Only the Lab Owner can edit their own profile here.",
+                        "message": (
+                            "Only the Lab Owner can edit their own profile here."
+                        ),
                     }
                 },
                 status=status.HTTP_403_FORBIDDEN,
@@ -1155,11 +1163,7 @@ class ProfileSelfView(APIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if (
-            StaffUser.objects.filter(email__iexact=email)
-            .exclude(id=user.id)
-            .exists()
-        ):
+        if StaffUser.objects.filter(email__iexact=email).exclude(id=user.id).exists():
             return Response(
                 {
                     "error": {

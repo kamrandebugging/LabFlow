@@ -10,6 +10,7 @@ no entry. Nothing is fabricated to fill the page.
 from __future__ import annotations
 
 import datetime
+from typing import Any
 
 from django.db import migrations
 
@@ -75,7 +76,7 @@ ENTRIES: list[tuple[str, str, str, str, list[str], str]] = [
 ]
 
 
-def seed_forward(apps, schema_editor) -> None:
+def seed_forward(apps: Any, schema_editor: Any) -> None:
     ChangelogEntry = apps.get_model("support", "ChangelogEntry")
     for version, date, key_suffix, badge, roles, route in ENTRIES:
         ChangelogEntry.objects.update_or_create(
@@ -91,11 +92,9 @@ def seed_forward(apps, schema_editor) -> None:
         )
 
 
-def seed_backward(apps, schema_editor) -> None:
+def seed_backward(apps: Any, schema_editor: Any) -> None:
     ChangelogEntry = apps.get_model("support", "ChangelogEntry")
-    ChangelogEntry.objects.filter(
-        version__in=[entry[0] for entry in ENTRIES]
-    ).delete()
+    ChangelogEntry.objects.filter(version__in=[entry[0] for entry in ENTRIES]).delete()
 
 
 class Migration(migrations.Migration):

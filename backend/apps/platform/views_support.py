@@ -109,9 +109,7 @@ class PlatformSupportTicketReplyView(APIView):
             )
 
         tenant = (
-            Tenant.objects.filter(pk=tenant_id)
-            .exclude(schema_name="public")
-            .first()
+            Tenant.objects.filter(pk=tenant_id).exclude(schema_name="public").first()
         )
         if tenant is None:
             return Response(

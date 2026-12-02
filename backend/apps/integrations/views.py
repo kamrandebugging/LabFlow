@@ -273,9 +273,7 @@ class IntegrationStatusView(APIView):
         valid = {choice for choice, _label in Integration.Status.choices}
         if new_status not in valid:
             return Response(
-                _format_error(
-                    "validation_error", "status must be on, limited or off."
-                ),
+                _format_error("validation_error", "status must be on, limited or off."),
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
         previous = row.status

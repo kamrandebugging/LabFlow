@@ -29,5 +29,5 @@ class ChangelogEntryFactory(TenantModelFactory):
     title_key = "help:changelog.test.title"
     body_key = "help:changelog.test.body"
     badge = ChangelogEntry.Badge.NEW
-    roles = []
+    roles: list[str] = []
     try_it_route = ""

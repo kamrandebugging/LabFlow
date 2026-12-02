@@ -33,7 +33,8 @@ def next_scheduled_draft_iso(today: date | None = None) -> str:
     """Next 1st-of-month 01:00 Asia/Karachi from Celery Beat schedule."""
     today = today or timezone.localdate()
     if today.day == 1:
-        # Beat fires at 01:00 on the 1st; if we're already on the 1st, next is next month
+        # Beat fires 01:00 on the 1st; if already on the 1st,
+        # the next run is next month
         ny, nm = _shift_month(today.year, today.month, 1)
     else:
         ny, nm = _shift_month(today.year, today.month, 1)
@@ -53,8 +54,7 @@ def compute_settlements_analytics(
     cur_months = [
         f"{y:04d}-{m:02d}"
         for y, m in (
-            _shift_month(today.year, today.month, -i)
-            for i in range(months - 1, -1, -1)
+            _shift_month(today.year, today.month, -i) for i in range(months - 1, -1, -1)
         )
     ]
     prev_months = [

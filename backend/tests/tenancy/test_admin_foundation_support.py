@@ -40,19 +40,17 @@ def two_staff(tenant_a: Any) -> dict[str, StaffUser]:
     with schema_context(tenant_a.schema_name):
         return {
             "owner": _user(tenant_a, "owner@support.local", Role.OWNER),
-            "reception_a": _user(
-                tenant_a, "reception-a@support.local", Role.RECEPTION
-            ),
-            "reception_b": _user(
-                tenant_a, "reception-b@support.local", Role.RECEPTION
-            ),
+            "reception_a": _user(tenant_a, "reception-a@support.local", Role.RECEPTION),
+            "reception_b": _user(tenant_a, "reception-b@support.local", Role.RECEPTION),
         }
 
 
 @pytest.mark.django_db
 @pytest.mark.tenancy
 class TestSupportTickets:
-    def test_creator_can_file_and_sees_own_ticket(self, tenant_a: Any, two_staff: Any) -> None:
+    def test_creator_can_file_and_sees_own_ticket(
+        self, tenant_a: Any, two_staff: Any
+    ) -> None:
         with schema_context(tenant_a.schema_name):
             creator = two_staff["reception_a"]
             client = _client()
@@ -77,7 +75,9 @@ class TestSupportTickets:
             subjects = [r["subject"] for r in res.json()["results"]]
             assert "Printer jam" in subjects
 
-    def test_other_staff_cannot_see_or_read_ticket(self, tenant_a: Any, two_staff: Any) -> None:
+    def test_other_staff_cannot_see_or_read_ticket(
+        self, tenant_a: Any, two_staff: Any
+    ) -> None:
         with schema_context(tenant_a.schema_name):
             creator = two_staff["reception_a"]
             other = two_staff["reception_b"]
@@ -174,9 +174,7 @@ class TestChangelog:
         self, tenant_a: Any, two_staff: Any
     ) -> None:
         with schema_context(tenant_a.schema_name):
-            ChangelogEntryFactory.create(
-                version="rxonly", roles=["pathologist"]
-            )
+            ChangelogEntryFactory.create(version="rxonly", roles=["pathologist"])
             reception = two_staff["reception_a"]
             patho = _user(tenant_a, "patho@support.local", Role.PATHOLOGIST)
             res = _client().get(
@@ -195,9 +193,7 @@ class TestChangelog:
 
     def test_empty_roles_visible_to_all(self, tenant_a: Any, two_staff: Any) -> None:
         with schema_context(tenant_a.schema_name):
-            entry = ChangelogEntryFactory.create(
-                version="forall", roles=[]
-            )
+            entry = ChangelogEntryFactory.create(version="forall", roles=[])
             assert entry.roles == []
             reception = two_staff["reception_a"]
             res = _client().get(

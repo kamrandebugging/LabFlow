@@ -318,7 +318,9 @@ class SettlementDraftView(APIView):
 
     def post(self, request: Request) -> Response:
         import re
+
         from django.utils import timezone
+
         from apps.partners.models import ReferralPartner
         from apps.partners.settlement_service import draft_partner_settlement
 
@@ -327,7 +329,9 @@ class SettlementDraftView(APIView):
         if denied is not None:
             return denied
 
-        raw_period = request.data.get("period") if isinstance(request.data, dict) else None
+        raw_period = (
+            request.data.get("period") if isinstance(request.data, dict) else None
+        )
         period = str(raw_period or timezone.localdate().strftime("%Y-%m"))
         if not re.match(r"^\d{4}-\d{2}$", period):
             return Response(

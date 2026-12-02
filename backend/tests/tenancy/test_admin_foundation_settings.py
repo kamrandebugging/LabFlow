@@ -90,9 +90,7 @@ class TestSettingsAPI:
             )
             assert res.status_code == 200, res.content
             assert get_setting("alert_critical_chime") is True
-            assert AuditLog.objects.filter(
-                action="tenant_setting.updated"
-            ).exists()
+            assert AuditLog.objects.filter(action="tenant_setting.updated").exists()
 
     def test_reception_cannot_patch_settings(
         self, tenant_a: Any, settings_owner: StaffUser

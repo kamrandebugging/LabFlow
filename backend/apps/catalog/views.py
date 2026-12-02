@@ -90,7 +90,9 @@ class TestListCreateView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        queryset = Test.objects.prefetch_related("reference_ranges").all().order_by("code")
+        queryset = (
+            Test.objects.prefetch_related("reference_ranges").all().order_by("code")
+        )
         q = request.query_params.get("q")
         if q:
             queryset = queryset.filter(Q(code__icontains=q) | Q(name__icontains=q))
