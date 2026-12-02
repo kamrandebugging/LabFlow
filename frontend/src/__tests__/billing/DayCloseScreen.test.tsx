@@ -131,7 +131,7 @@ describe("DayCloseScreen (locked Veyla design, D3 & D4 fixes)", () => {
     expect(screen.getByText("Matched")).toBeInTheDocument();
 
     // Previous closes list
-    expect(screen.getByText("2026-11-29")).toBeInTheDocument();
+    expect(screen.getByText("29 Nov 2026")).toBeInTheDocument();
   });
 
   it("renders cleanly in Urdu + dark mode", async () => {

@@ -40,7 +40,7 @@ from apps.branches.services import (
 )
 
 
-def _today_start() -> datetime:
+def _today_start():
     """Local midnight for the tenant timezone (Asia/Karachi)."""
     return timezone.make_aware(datetime.combine(timezone.localdate(), time.min))
 
@@ -69,19 +69,24 @@ def _attach_today_metrics(branches: list[Branch]) -> None:
         .values("branch_id")
         .annotate(n=Count("id"))
     }
-    staff_map = {
-        row["branch_id"]: row["n"]
-        for row in StaffUser.objects.filter(branch_id__in=branch_ids, is_active=True)
-        .values("branch_id")
-        .annotate(n=Count("id"))
-    }
+    staff_map: dict[Any, set[Any]] = {b.id: set() for b in branches}
+    for su in StaffUser.objects.filter(is_active=True).prefetch_related(
+        "staff_branches"
+    ):
+        assigned = {sb.branch_id for sb in su.staff_branches.all()}
+        if su.branch_id:
+            assigned.add(su.branch_id)
+        if assigned:
+            for bid in assigned:
+                if bid in staff_map:
+                    staff_map[bid].add(su.id)
+        elif branches:
+            # Tenant-wide staff (e.g. Owner with no home branch) count on the primary/first branch.
+            staff_map[branches[0].id].add(su.id)
+
     for branch in branches:
-        # Virtual fields (list-response only; the serializer's method
-        # fields read them via getattr and render null when absent).
-        st = samples_map.get(branch.id, 0)
-        sc = staff_map.get(branch.id, 0)
-        branch.samples_today = st  # type: ignore[attr-defined]
-        branch.staff_count = sc  # type: ignore[attr-defined]
+        branch.samples_today = samples_map.get(branch.id, 0)
+        branch.staff_count = len(staff_map.get(branch.id, ()))
 
 
 def _get_client_ip(request: Request) -> str:

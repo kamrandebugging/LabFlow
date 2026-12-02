@@ -109,17 +109,48 @@ class SettlementListView(APIView):
 
 
 class SettlementDetailView(APIView):
-    """GET /api/v1/settlements/{id} — O, M, detail with lines."""
+    """GET /api/v1/settlements/{id-or-ref} — O, M, detail with lines.
+
+    G-25: besides the UUID, the readable reference
+    ``<partner-slug>-<YYYY-MM>`` resolves so app URLs stay human-readable.
+    """
 
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request: Request, id: uuid.UUID) -> Response:
+    def get(self, request: Request, id: str) -> Response:
         user = cast(StaffUser, request.user)
         denied = _require_roles(user, (Role.OWNER, Role.MANAGER))
         if denied is not None:
             return denied
+        settlement_id: Any = None
         try:
-            settlement = SettlementService.get_settlement(id)
+            settlement_id = uuid.UUID(str(id))
+        except (ValueError, TypeError, AttributeError):
+            from apps.partners.models import ReferralPartner
+            from apps.partners.serializers import partner_slug
+
+            import re
+
+            match = re.match(r"^(.*)-(\d{4}-\d{2})$", str(id))
+            if match:
+                slug_part, period = match.group(1), match.group(2)
+                for p in ReferralPartner.objects.filter(
+                    deleted_at__isnull=True
+                ).order_by("name"):
+                    if partner_slug(p.name) == slug_part:
+                        row = Settlement.objects.filter(
+                            referral_partner_id=p.id, period=period
+                        ).exclude(status=Settlement.Status.CANCELLED).first()
+                        if row is not None:
+                            settlement_id = row.id
+                        break
+            if settlement_id is None:
+                return Response(
+                    _format_error("not_found", "Settlement not found."),
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+        try:
+            settlement = SettlementService.get_settlement(settlement_id)
         except SettlementError as exc:
             return _service_error_response(exc)
         return Response(

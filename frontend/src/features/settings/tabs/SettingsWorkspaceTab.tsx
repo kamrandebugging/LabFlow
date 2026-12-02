@@ -161,7 +161,7 @@ export const SettingsWorkspaceTab: React.FC<{ hub: SettingsHub }> = ({
           >
             {RETENTION_CHOICES.map((months) => (
               <option key={months} value={months}>
-                {t("settings:workspace.retention_months", { count: months })}
+                {t("settings:workspace.retention_months", { months })}
               </option>
             ))}
           </select>

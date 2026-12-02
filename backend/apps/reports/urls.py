@@ -46,14 +46,14 @@ urlpatterns = [
     # Exceptions triage list
     path("exceptions", ExceptionsListView.as_view(), name="exceptions-list"),
     path("exceptions/", ExceptionsListView.as_view(), name="exceptions-list-slash"),
-    # Staff report detail
+    # Staff report detail (uuid or readable accession id — G-25)
     path(
-        "reports/<uuid:report_id>",
+        "reports/<str:report_id>",
         ReportDetailView.as_view(),
         name="report-detail",
     ),
     path(
-        "reports/<uuid:report_id>/",
+        "reports/<str:report_id>/",
         ReportDetailView.as_view(),
         name="report-detail-slash",
     ),

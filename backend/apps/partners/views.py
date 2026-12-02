@@ -39,6 +39,7 @@ from apps.partners.serializers import (
     attach_partner_metrics,
     format_partner,
     format_rule,
+    partner_slug,
 )
 from apps.partners.services import (
     DashboardService,
@@ -48,6 +49,32 @@ from apps.partners.services import (
 )
 
 OWNER_ONLY = {Role.OWNER}
+
+
+def _resolve_partner_ref(ref: str) -> uuid.UUID:
+    """Accept either the UUID or the readable partner slug (G-25).
+
+    Slugs are matched over live partners only; the first name match in
+    name order wins when duplicates share a slug (stable, and the detail
+    response carries the real UUID for subsequent mutations).
+    """
+    try:
+        return uuid.UUID(ref)
+    except (ValueError, AttributeError):
+        from apps.partners.models import ReferralPartner
+
+        match = (
+            ReferralPartner.objects.filter(deleted_at__isnull=True)
+            .order_by("name")
+        )
+        for p in match:
+            if partner_slug(p.name) == ref:
+                return p.id
+        raise PartnerError(
+            "not_found",
+            "Partner not found.",
+            status.HTTP_404_NOT_FOUND,
+        )
 
 
 def _get_client_ip(request: Request) -> str:
@@ -158,18 +185,25 @@ class PartnerCollectionView(APIView):
 
 
 class PartnerDetailView(APIView):
-    """GET /api/v1/referral-partners/{id} — Owner only.
+    """GET /api/v1/referral-partners/{id-or-slug} — Owner only.
 
     PATCH — Owner only; identity fields editable any time (RP-4).
     DELETE — Owner only; soft delete; 409 partner_has_ledger_entries (RP-5).
+
+    G-25: the route also accepts the partner's readable slug; UUIDs stay in
+    the API but never in the visible URL.
     """
 
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request: Request, partner_id: uuid.UUID) -> Response:
+    def get(self, request: Request, partner_ref: str) -> Response:
         denied = _require_owner(request)
         if denied is not None:
             return denied
+        try:
+            partner_id = _resolve_partner_ref(partner_ref)
+        except PartnerError as exc:
+            return _service_error(exc)
         try:
             partner = PartnerService.get_partner(partner_id)
         except PartnerError as exc:
@@ -177,11 +211,15 @@ class PartnerDetailView(APIView):
         attach_partner_metrics([partner])
         return Response(format_partner(partner), status=status.HTTP_200_OK)
 
-    def patch(self, request: Request, partner_id: uuid.UUID) -> Response:
+    def patch(self, request: Request, partner_ref: str) -> Response:
         denied = _require_owner(request)
         if denied is not None:
             return denied
         user = cast(StaffUser, request.user)
+        try:
+            partner_id = _resolve_partner_ref(partner_ref)
+        except PartnerError as exc:
+            return _service_error(exc)
         serializer = PartnerUpdateSerializer(data=request.data)
         if not serializer.is_valid():
             return _validation_error(serializer)
@@ -196,11 +234,15 @@ class PartnerDetailView(APIView):
             return _service_error(exc)
         return Response(format_partner(partner), status=status.HTTP_200_OK)
 
-    def delete(self, request: Request, partner_id: uuid.UUID) -> Response:
+    def delete(self, request: Request, partner_ref: str) -> Response:
         denied = _require_owner(request)
         if denied is not None:
             return denied
         user = cast(StaffUser, request.user)
+        try:
+            partner_id = _resolve_partner_ref(partner_ref)
+        except PartnerError as exc:
+            return _service_error(exc)
         try:
             PartnerService.delete_partner(
                 actor=user,
@@ -213,7 +255,7 @@ class PartnerDetailView(APIView):
 
 
 class PartnerDashboardView(APIView):
-    """GET /api/v1/referral-partners/{id}/dashboard — Owner only (RM-3).
+    """GET /api/v1/referral-partners/{id-or-slug}/dashboard — Owner only (RM-3).
 
     YTD earned, YTD settled, pending total, last 6 settlements,
     late_entries count, has_email — all computed at read time.
@@ -221,10 +263,14 @@ class PartnerDashboardView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request: Request, partner_id: uuid.UUID) -> Response:
+    def get(self, request: Request, partner_ref: str) -> Response:
         denied = _require_owner(request)
         if denied is not None:
             return denied
+        try:
+            partner_id = _resolve_partner_ref(partner_ref)
+        except PartnerError as exc:
+            return _service_error(exc)
         try:
             data = DashboardService.get_dashboard(partner_id)
         except PartnerError as exc:
@@ -232,9 +278,12 @@ class PartnerDashboardView(APIView):
         body = {
             "partner_id": str(data["partner_id"]),
             "partner_name": data["partner_name"],
+            "slug": partner_slug(data["partner_name"]),
             "has_email": data["has_email"],
             "ytd_earned": data["ytd_earned"],
             "ytd_settled": data["ytd_settled"],
+            "ytd_paid": data["ytd_paid"],
+            "in_progress_total": data["in_progress_total"],
             "pending_total": data["pending_total"],
             "late_entries": data["late_entries"],
             "last_6_settlements": [
@@ -243,6 +292,7 @@ class PartnerDashboardView(APIView):
                     "period": s.period,
                     "status": s.status,
                     "total": f"{s.total:.2f}",
+                    "created_at": s.created_at.isoformat(),
                 }
                 for s in data["last_6_settlements"]
             ],
@@ -251,18 +301,23 @@ class PartnerDashboardView(APIView):
 
 
 class RuleCollectionView(APIView):
-    """GET /api/v1/referral-partners/{id}/rules — Owner only.
+    """GET /api/v1/referral-partners/{id-or-slug}/rules — Owner only.
 
     POST — Owner only (RR-1). Bucket-aware (partner, branch, category);
-    same-bucket overlap -> 422 rule_overlap (RR-7).
+    same-bucket overlap -> the rule is rejected with a plain-language
+    explanation (RR-7).
     """
 
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request: Request, partner_id: uuid.UUID) -> Response:
+    def get(self, request: Request, partner_ref: str) -> Response:
         denied = _require_owner(request)
         if denied is not None:
             return denied
+        try:
+            partner_id = _resolve_partner_ref(partner_ref)
+        except PartnerError as exc:
+            return _service_error(exc)
         try:
             rules = RuleService.list_rules(partner_id)
         except PartnerError as exc:
@@ -272,10 +327,14 @@ class RuleCollectionView(APIView):
             status=status.HTTP_200_OK,
         )
 
-    def post(self, request: Request, partner_id: uuid.UUID) -> Response:
+    def post(self, request: Request, partner_ref: str) -> Response:
         denied = _require_owner(request)
         if denied is not None:
             return denied
+        try:
+            partner_id = _resolve_partner_ref(partner_ref)
+        except PartnerError as exc:
+            return _service_error(exc)
         user = cast(StaffUser, request.user)
         serializer = RuleCreateSerializer(data=request.data)
         if not serializer.is_valid():

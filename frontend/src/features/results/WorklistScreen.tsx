@@ -321,12 +321,6 @@ export function WorklistScreen(): JSX.Element {
             {t("results:worklist.subtitle")}
           </p>
         </div>
-        <div className={styles.headerActions}>
-          <span className={styles.telemetryBadge}>
-            <span className={styles.telemetryDot} />
-            <span>{t("results:worklist.live_telemetry")}</span>
-          </span>
-        </div>
       </header>
 
       {/* 2. KPI Row */}

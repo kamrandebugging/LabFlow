@@ -14,6 +14,11 @@ vi.mock("../../features/partners/partnersService", async () => {
     ...actual,
     partnersService: {
       getPartnerDashboard: vi.fn(),
+      getPartner: vi.fn().mockResolvedValue(null),
+      getShareLedger: vi.fn().mockResolvedValue({
+        results: [],
+        totals: { count: 0, amount: "0.00" },
+      }),
     },
   };
 });
@@ -24,6 +29,8 @@ const mockDashboard: PartnerDashboardData = {
   has_email: true,
   ytd_earned: "345000.00",
   ytd_settled: "290000.00",
+  ytd_paid: "45000.00",
+  in_progress_total: "52000.00",
   pending_total: "55000.00",
   late_entries: 3,
   last_6_settlements: [
@@ -78,23 +85,25 @@ describe("PartnerDashboardScreen (Screen 40)", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "Partner Dashboard — Al-Razi Clinical Lab",
+        name: "Al-Razi Clinical Lab",
       }),
     ).toBeInTheDocument();
 
     expect(screen.getByText("PKR 345000.00")).toBeInTheDocument();
-    expect(screen.getByText("PKR 290000.00")).toBeInTheDocument();
+    expect(screen.getAllByText("PKR 45000.00").length).toBeGreaterThanOrEqual(
+      1,
+    );
+    expect(screen.getAllByText("PKR 52000.00").length).toBeGreaterThanOrEqual(
+      1,
+    );
     expect(screen.getByText("PKR 55000.00")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
 
     // Settlements table
-    expect(screen.getByText("2026-09")).toBeInTheDocument();
-    expect(screen.getByText("PKR 45000.00")).toBeInTheDocument();
-    expect(screen.getByText("Paid")).toBeInTheDocument();
+    expect(screen.getAllByText("01 Sep 2026").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Paid").length).toBeGreaterThanOrEqual(1);
 
-    expect(screen.getByText("2026-10")).toBeInTheDocument();
-    expect(screen.getByText("PKR 52000.00")).toBeInTheDocument();
-    expect(screen.getByText("Approved")).toBeInTheDocument();
+    expect(screen.getAllByText("01 Oct 2026").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Approved").length).toBeGreaterThanOrEqual(1);
   });
 
   it("renders honest empty state when no historical settlements exist", async () => {

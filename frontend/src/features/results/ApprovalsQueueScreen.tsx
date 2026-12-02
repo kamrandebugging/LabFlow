@@ -44,7 +44,7 @@ import styles from "./ApprovalsQueueScreen.module.css";
 const BDI = { bdi: <bdi dir="ltr" /> };
 const BDI_AND_STRONG = { bdi: <bdi dir="ltr" />, strong: <strong /> };
 
-type PriorityFilter = "all" | "critical" | "standard";
+type PriorityFilter = "all" | "critical" | "standard" | "tat_breach";
 type FlagTone = "high" | "low" | "critical" | "normal" | "abnormal";
 
 /** Which blocking pop-up the desk is showing, if any. */
@@ -283,6 +283,11 @@ export function ApprovalsQueueScreen(): JSX.Element {
     return queue.filter((item) => {
       if (priorityFilter === "critical" && !item.is_critical) return false;
       if (priorityFilter === "standard" && item.is_critical) return false;
+      if (
+        priorityFilter === "tat_breach" &&
+        waitingMinutes(item.waiting_time) <= 120
+      )
+        return false;
       if (specimenFilter !== "all" && item.specimen_type !== specimenFilter) {
         return false;
       }
@@ -318,8 +323,13 @@ export function ApprovalsQueueScreen(): JSX.Element {
         label: t("results:approvals.priority_standard"),
         count: standardCount,
       },
+      {
+        id: "tat_breach",
+        label: t("results:approvals.kpi_tat_breach"),
+        count: tatBreachCount,
+      },
     ],
-    [queue.length, criticalCount, standardCount, t],
+    [queue.length, criticalCount, standardCount, tatBreachCount, t],
   );
 
   const kpiItems = useMemo(
@@ -515,7 +525,10 @@ export function ApprovalsQueueScreen(): JSX.Element {
         <button
           type="button"
           onClick={() => setPriorityFilter("critical")}
-          className={[styles.riskItem, styles.riskCritical].join(" ")}
+          className={[
+            styles.riskItem,
+            criticalCount > 0 ? styles.riskCritical : styles.riskMuted,
+          ].join(" ")}
           data-testid="risk-critical"
         >
           <AlertTriangle className={styles.riskIcon} aria-hidden="true" />
@@ -548,13 +561,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
 
         <button
           type="button"
-          onClick={() =>
-            setDeskAlert(
-              tatBreachCount > 0
-                ? { kind: "tat", count: tatBreachCount }
-                : null,
-            )
-          }
+          onClick={() => setPriorityFilter("tat_breach")}
           className={[styles.riskItem, styles.riskTat].join(" ")}
           data-testid="risk-tat"
         >

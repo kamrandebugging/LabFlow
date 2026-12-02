@@ -30,6 +30,7 @@ import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import { useModalContract } from "../controls/modalContract";
 import { formatDate, formatMoney } from "../../lib/format";
 import { initialsFrom } from "../../lib/initials";
+import { partnerRef } from "../../lib/refs";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import {
   pushErrorToast,
@@ -242,7 +243,9 @@ export function PartnersListScreen(): ReactElement {
           </span>
           {counts.paused === 0 && (
             <span className={styles.kpiHint}>
-              {t("partners:list.zero_hint")}
+              {counts.total === 0
+                ? t("partners:list.zero_hint")
+                : t("partners:list.none_paused")}
             </span>
           )}
         </div>
@@ -514,8 +517,18 @@ export function PartnersListScreen(): ReactElement {
                           style={{ width: `${pct}%` }}
                         />
                       </div>
+                      {/* G-24: state the bar's scale so a lone referral never
+                          reads as a full month. */}
+                      <p className={styles.statScale}>
+                        <bdi dir="ltr">
+                          {t("partners:list.referrals_scale", {
+                            refs,
+                            total: counts.totalRefs,
+                          })}
+                        </bdi>
+                      </p>
                       <div className={styles.statRow}>
-                        <span>{t("partners:list.earned_total")}</span>
+                        <span>{t("partners:list.earned_all_time")}</span>
                         <span className={styles.statValue}>
                           <bdi dir="ltr">
                             {formatMoney(p.total_share_earned_pkr ?? "0.00")}
@@ -607,7 +620,17 @@ export function PartnersListScreen(): ReactElement {
       {drawerPartner && (
         <PartnerDetailDrawer
           partner={drawerPartner}
+          isOwner={isOwner}
           onClose={() => setDrawerPartner(null)}
+          onEdit={() => {
+            setDrawerPartner(null);
+            setEditingPartner(drawerPartner);
+          }}
+          onToggleActive={() => void handleToggleActive(drawerPartner)}
+          onDeactivate={() => {
+            setDrawerPartner(null);
+            setDeactivatingPartner(drawerPartner);
+          }}
         />
       )}
 
@@ -659,32 +682,50 @@ export function PartnersListScreen(): ReactElement {
 
 function PartnerDetailDrawer({
   partner,
+  isOwner,
   onClose,
+  onEdit,
+  onToggleActive,
+  onDeactivate,
 }: {
   partner: ReferralPartner;
+  isOwner: boolean;
   onClose: () => void;
+  onEdit: () => void;
+  onToggleActive: () => void;
+  onDeactivate: () => void;
 }): ReactElement {
   const { t } = useTranslation(["partners", "common"]);
   const panelRef = useRef<HTMLDivElement>(null);
   useModalContract(true, onClose, panelRef);
 
-  const [ledger, setLedger] = useState<ShareLedgerEntry[]>([]);
+  const [ledger, setLedger] = useState<ShareLedgerEntry[] | null>(null);
+  const [ledgerError, setLedgerError] = useState(false);
 
   useEffect(() => {
     let alive = true;
+    setLedger(null);
+    setLedgerError(false);
     partnersService
       .getShareLedger({ partner_id: partner.id, limit: 5 })
       .then((res) => {
         if (alive) setLedger(res.results);
       })
       .catch(() => {
-        if (alive) setLedger([]);
+        if (alive) {
+          setLedger([]);
+          setLedgerError(true);
+        }
       });
     return () => {
       alive = false;
     };
   }, [partner.id]);
 
+  const refsMonth = partner.referrals_this_month ?? 0;
+  const refsAll = partner.referrals_all_time ?? 0;
+  const rule = partner.active_rule ?? null;
+  // Drawer never renders past a dead band (G-17): actions live inside it.
   return (
     <div
       className={styles.drawerBackdrop}
@@ -700,11 +741,16 @@ function PartnerDetailDrawer({
         className={styles.drawerPanel}
       >
         <div className={styles.modalHeader}>
-          <div>
-            <h2 className={styles.partnerName}>{partner.name}</h2>
-            {partner.organisation && (
-              <p className={styles.partnerMeta}>{partner.organisation}</p>
-            )}
+          <div className={styles.drawerIdentity}>
+            <div className={styles.avatar} aria-hidden="true">
+              {initialsFrom(partner.name)}
+            </div>
+            <div>
+              <h2 className={styles.partnerName}>{partner.name}</h2>
+              {partner.organisation && (
+                <p className={styles.partnerMeta}>{partner.organisation}</p>
+              )}
+            </div>
           </div>
           <button
             type="button"
@@ -736,34 +782,164 @@ function PartnerDetailDrawer({
           </span>
         </div>
 
+        {/* G-19: labelled identity facts. */}
+        <dl className={styles.factGrid}>
+          <div>
+            <dt>{t("partners:list.added_on")}</dt>
+            <dd>
+              <bdi dir="ltr">{formatDate(partner.created_at)}</bdi>
+            </dd>
+          </div>
+          <div>
+            <dt>{t("partners:list.phone_label")}</dt>
+            <dd>
+              {partner.phone ? (
+                <bdi dir="ltr">{partner.phone}</bdi>
+              ) : (
+                t("common:empty.not_recorded")
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("partners:list.rule_label")}</dt>
+            <dd>
+              {rule ? (
+                <bdi dir="ltr">
+                  {`${rule.percent}% · ${t(`partners:list.rule_scope_${rule.scope}`)} · ${t("partners:list.rule_since")} ${formatDate(rule.effective_from)}`}
+                </bdi>
+              ) : (
+                t("partners:list.no_rule")
+              )}
+            </dd>
+          </div>
+        </dl>
+
+        {/* G-19: referrals with timeframe + all-time earned. */}
+        <dl className={styles.factGrid}>
+          <div>
+            <dt>{t("partners:list.referrals_month")}</dt>
+            <dd>
+              <bdi dir="ltr">{refsMonth}</bdi>
+            </dd>
+          </div>
+          <div>
+            <dt>{t("partners:list.referrals_all")}</dt>
+            <dd>
+              <bdi dir="ltr">{refsAll}</bdi>
+            </dd>
+          </div>
+          <div>
+            <dt>{t("partners:list.earned_all_time")}</dt>
+            <dd>
+              <bdi dir="ltr">
+                {formatMoney(partner.total_share_earned_pkr ?? "0.00")}
+              </bdi>
+            </dd>
+          </div>
+        </dl>
+
+        {/* G-19: timeline with real dates + actors where they exist. */}
         <div>
-          <p className={styles.partnerMeta}>
-            {t("partners:list.added_on")}{" "}
-            <bdi dir="ltr">{formatDate(partner.created_at)}</bdi>
-          </p>
-          {partner.phone && (
-            <p className={styles.partnerMeta}>
-              <bdi dir="ltr">{partner.phone}</bdi>
-            </p>
-          )}
+          <h3 className={styles.drawerSectionTitle}>
+            {t("partners:list.timeline")}
+          </h3>
+          <ol className={styles.timeline}>
+            <li className={styles.timelineDone}>
+              <span className={styles.timelineDot} aria-hidden="true" />
+              <div>
+                <p>{t("partners:list.tl_added")}</p>
+                <p className={styles.partnerMeta}>
+                  <bdi dir="ltr">{formatDate(partner.created_at)}</bdi>
+                </p>
+              </div>
+            </li>
+            <li
+              className={
+                partner.first_referral_at
+                  ? styles.timelineDone
+                  : styles.timelinePending
+              }
+            >
+              <span className={styles.timelineDot} aria-hidden="true" />
+              <div>
+                <p>{t("partners:list.tl_first_referral")}</p>
+                <p className={styles.partnerMeta}>
+                  {partner.first_referral_at ? (
+                    <bdi dir="ltr">{formatDate(partner.first_referral_at)}</bdi>
+                  ) : (
+                    t("common:empty.not_yet")
+                  )}
+                </p>
+              </div>
+            </li>
+            <li
+              className={
+                partner.last_payment_at
+                  ? styles.timelineDone
+                  : styles.timelinePending
+              }
+            >
+              <span className={styles.timelineDot} aria-hidden="true" />
+              <div>
+                <p>{t("partners:list.tl_last_payment")}</p>
+                <p className={styles.partnerMeta}>
+                  {partner.last_payment_at ? (
+                    <bdi dir="ltr">{formatDate(partner.last_payment_at)}</bdi>
+                  ) : (
+                    t("common:empty.not_yet")
+                  )}
+                </p>
+              </div>
+            </li>
+          </ol>
         </div>
 
+        {/* G-19: ledger rows carry full identity — date, reference, status. */}
         <div>
-          <h3 className={styles.partnerName}>
+          <h3 className={styles.drawerSectionTitle}>
             {t("partners:list.recent_ledger")}
           </h3>
-          {ledger.length === 0 ? (
-            <p className={styles.partnerMeta}>{t("common:empty.no_data")}</p>
+          {ledger === null ? (
+            <div className={styles.skeletonLine} aria-hidden="true" />
+          ) : ledgerError ? (
+            <p className={styles.partnerMeta}>{t("common:errors.load")}</p>
+          ) : ledger.length === 0 ? (
+            <p className={styles.partnerMeta}>
+              {t("partners:list.ledger_empty")}{" "}
+              {t("partners:list.ledger_empty_hint")}
+            </p>
           ) : (
             <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>{t("partners:list.col_date")}</th>
+                  <th>{t("partners:list.col_reference")}</th>
+                  <th className={styles.thEnd}>
+                    {t("partners:list.col_amount")}
+                  </th>
+                  <th>{t("partners:list.col_status")}</th>
+                </tr>
+              </thead>
               <tbody>
                 {ledger.map((row) => (
                   <tr key={row.id}>
                     <td>
-                      <bdi dir="ltr">{row.period}</bdi>
+                      <bdi dir="ltr">{formatDate(row.created_at)}</bdi>
                     </td>
                     <td>
+                      <bdi dir="ltr">{`PAY-${row.payment_id.slice(0, 8)}`}</bdi>
+                    </td>
+                    <td className={styles.tdEnd}>
                       <bdi dir="ltr">{formatMoney(row.amount)}</bdi>
+                    </td>
+                    <td>
+                      {row.settlement ? (
+                        <bdi dir="ltr">
+                          {`${t(`common:status.settlement.${row.settlement.status.toLowerCase()}`)} · ${row.settlement.period}`}
+                        </bdi>
+                      ) : (
+                        t("partners:list.unsettled")
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -772,25 +948,63 @@ function PartnerDetailDrawer({
           )}
         </div>
 
-        <div className={styles.actionsRow}>
-          <Link to={`/partners/${partner.id}`} className={styles.primaryBtn}>
+        {/* G-19: one clean action stack with a clear hierarchy. */}
+        <div className={styles.drawerActions}>
+          <Link
+            to={`/partners/${partnerRef(partner)}`}
+            className={styles.primaryBtn}
+          >
             {t("partners:list.open_full_detail")}
           </Link>
-          <Link
-            to={`/partners/${partner.id}/dashboard`}
-            className={styles.neutralBtn}
-          >
-            {t("partners:list.view_dashboard")}
-          </Link>
-          <Link
-            to={`/partners/${partner.id}/rules`}
-            className={styles.neutralBtn}
-          >
-            {t("partners:list.view_rules")}
-          </Link>
-          <Link to="/partners/ledger" className={styles.neutralBtn}>
-            {t("partners:list.view_ledger")}
-          </Link>
+          <div className={styles.actionsRow}>
+            <Link
+              to={`/partners/${partnerRef(partner)}/dashboard`}
+              className={styles.neutralBtn}
+            >
+              {t("partners:list.view_dashboard")}
+            </Link>
+            <Link
+              to={`/partners/${partnerRef(partner)}/rules`}
+              className={styles.neutralBtn}
+            >
+              {t("partners:list.view_rules")}
+            </Link>
+            <Link
+              to={`/partners/ledger?partner_id=${partner.id}`}
+              className={styles.neutralBtn}
+            >
+              {t("partners:list.view_ledger")}
+            </Link>
+          </div>
+          {isOwner && (
+            <div className={styles.actionsRow}>
+              <button
+                type="button"
+                className={styles.neutralBtn}
+                onClick={onEdit}
+              >
+                {t("common:actions.edit")} {t("partners:list.partner_word")}
+              </button>
+              <button
+                type="button"
+                className={styles.neutralBtn}
+                onClick={onToggleActive}
+              >
+                {partner.is_active
+                  ? t("partners:list.pause")
+                  : t("partners:list.resume")}
+              </button>
+              {partner.is_active && (
+                <button
+                  type="button"
+                  className={styles.dangerBtn}
+                  onClick={onDeactivate}
+                >
+                  {t("partners:list.deactivate")}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

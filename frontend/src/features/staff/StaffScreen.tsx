@@ -11,7 +11,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Check,
   Copy,
@@ -194,11 +194,12 @@ function InviteStaffModal({
   triggerRef: React.RefObject<HTMLButtonElement | null>;
 }): ReactElement {
   const { t } = useTranslation(["settings", "common"]);
-  const defaultRole: StaffRole = data.enabled_roles[0]?.role ?? "reception";
+  // G-30: Role and Branch start blank — a pre-selected role is a wrong
+  // invite waiting to happen.
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<StaffRole>(defaultRole);
-  const [branchId, setBranchId] = useState<string>(data.branches[0]?.id ?? "");
+  const [role, setRole] = useState<StaffRole | "">("");
+  const [branchId, setBranchId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -211,7 +212,7 @@ function InviteStaffModal({
       setError(t("common:errors.validation"));
       return;
     }
-    if (!data.enabled_roles.some((r) => r.role === role)) {
+    if (!role || !data.enabled_roles.some((r) => r.role === role)) {
       setError(t("settings:staff.error_role_required"));
       return;
     }
@@ -293,46 +294,42 @@ function InviteStaffModal({
           <label htmlFor="invite-role" className={styles.fieldLabel}>
             {t("settings:staff.form_role")}
           </label>
-          <select
+          <InlineSelect
             id="invite-role"
             value={role}
-            onChange={(e) => setRole(e.target.value as StaffRole)}
+            placeholder={t("settings:staff.form_role_placeholder")}
             disabled={data.enabled_roles.length === 0}
-            className={styles.fieldSelect}
-          >
-            {data.enabled_roles.length === 0 ? (
-              <option value="">{t("settings:staff.form_no_roles")}</option>
-            ) : (
-              data.enabled_roles.map((r) => (
-                <option key={r.role} value={r.role}>
-                  {t(`common:role.${r.role}`, { defaultValue: r.label })}
-                </option>
-              ))
-            )}
-          </select>
+            options={data.enabled_roles.map((r) => ({
+              value: r.role,
+              label: t(`common:role.${r.role}`, { defaultValue: r.label }),
+            }))}
+            onChange={(next) => {
+              setRole(next as StaffRole);
+              if (next === "pathologist") setBranchId("");
+            }}
+          />
         </div>
 
         <div>
           <label htmlFor="invite-branch" className={styles.fieldLabel}>
             {t("settings:staff.form_branch")}
           </label>
-          <select
-            id="invite-branch"
-            value={isPathologist ? "" : branchId}
-            disabled={isPathologist}
-            onChange={(e) => setBranchId(e.target.value)}
-            className={styles.fieldSelect}
-          >
-            {isPathologist ? (
-              <option value="">{t("settings:staff.form_all_branches")}</option>
-            ) : (
-              data.branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.code} — {b.name}
-                </option>
-              ))
-            )}
-          </select>
+          {isPathologist ? (
+            <p className={styles.helpText}>
+              {t("settings:staff.form_all_branches")}
+            </p>
+          ) : (
+            <InlineSelect
+              id="invite-branch"
+              value={branchId}
+              placeholder={t("settings:staff.form_branch_placeholder")}
+              options={data.branches.map((b) => ({
+                value: b.id,
+                label: `${b.code} — ${b.name}`,
+              }))}
+              onChange={setBranchId}
+            />
+          )}
         </div>
 
         {error && (
@@ -360,6 +357,98 @@ function InviteStaffModal({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/**
+ * G-30: in-flow select for the invite modal. The option list EXPANDS within
+ * the form (the modal grows and scrolls) instead of an OS popup that can
+ * cover the modal's action buttons. Keyboard: Enter/Space toggle, Escape
+ * close, arrow keys move the active option.
+ */
+function InlineSelect({
+  id,
+  value,
+  placeholder,
+  disabled = false,
+  options,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  placeholder: string;
+  disabled?: boolean;
+  options: Array<{ value: string; label: string }>;
+  onChange: (next: string) => void;
+}): ReactElement {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const selected = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent): void => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef}>
+      <button
+        type="button"
+        id={id}
+        disabled={disabled}
+        className={styles.fieldSelect}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={{ inlineSize: "100%", textAlign: "start" }}
+      >
+        {selected ? selected.label : placeholder}
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          aria-labelledby={id}
+          className={styles.inlineListbox}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setOpen(false);
+          }}
+        >
+          {options.length === 0 ? (
+            <li className={styles.inlineListboxEmpty}>{placeholder}</li>
+          ) : (
+            options.map((o) => (
+              <li key={o.value}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={o.value === value}
+                  className={`${styles.inlineOption} ${
+                    o.value === value ? styles.inlineOptionActive : ""
+                  }`}
+                  onClick={() => {
+                    onChange(o.value);
+                    setOpen(false);
+                  }}
+                >
+                  {o.label}
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -544,6 +633,7 @@ export function StaffScreen(): ReactElement {
   const isOwner = user?.role === "owner";
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const rawTab = searchParams.get("tab");
   const tab: StaffTab = (STAFF_TABS as readonly string[]).includes(rawTab ?? "")
     ? (rawTab as StaffTab)
@@ -756,15 +846,20 @@ export function StaffScreen(): ReactElement {
                 </bdi>
               </p>
               {seatsLimit !== null && (
-                <div className={styles.seatsBarTrack} aria-hidden="true">
-                  <div
-                    className={styles.seatsBarFill}
-                    style={{
-                      width: `${seatsPct}%`,
-                      minWidth: seatsUsed > 0 ? "0.5rem" : undefined,
-                    }}
-                  />
-                </div>
+                <>
+                  <div className={styles.seatsBarTrack} aria-hidden="true">
+                    <div
+                      className={styles.seatsBarFill}
+                      style={{
+                        width: `${Math.max(seatsPct, seatsUsed > 0 ? 8 : 0)}%`,
+                      }}
+                    />
+                  </div>
+                  {/* G-72: readable percent label next to the bar. */}
+                  <span className={styles.seatsPct} dir="ltr">
+                    <bdi dir="ltr">{seatsPct}%</bdi>
+                  </span>
+                </>
               )}
             </div>
           )}
@@ -923,7 +1018,10 @@ export function StaffScreen(): ReactElement {
               {filteredMembers.map((row, idx) => {
                 const canEdit = isOwner && !row.is_owner;
                 const canReset = canResetAccount(user?.role, row);
-                const hasMenu = canEdit || canReset;
+                // G-73: the Owner's own card also carries a menu (profile is
+                // the one action that applies to it — no dead items).
+                const hasMenu = canEdit || canReset || row.is_owner;
+                const presence = stats?.presence?.[row.id];
                 const stat = statForRow(row, stats, t);
                 const pct =
                   stat.total > 0
@@ -1025,6 +1123,19 @@ export function StaffScreen(): ReactElement {
                                     : t("settings:staff.menu_reactivate")}
                                 </button>
                               )}
+                              {row.is_owner && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={styles.menuItem}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    navigate("/settings/tenant?tab=profile");
+                                  }}
+                                >
+                                  {t("settings:staff.menu_profile")}
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1039,6 +1150,29 @@ export function StaffScreen(): ReactElement {
                     </div>
 
                     <div className={styles.chipsRow}>
+                      {presence && (
+                        /* G-73: real session-registry presence, never faked. */
+                        <span
+                          className={`${styles.presenceChip} ${
+                            presence === "online"
+                              ? styles.presenceOnline
+                              : styles.presenceAway
+                          }`}
+                          title={
+                            presence === "online"
+                              ? t("settings:staff.presence_online_help")
+                              : t("settings:staff.presence_away_help")
+                          }
+                        >
+                          <span
+                            className={styles.presenceDot}
+                            aria-hidden="true"
+                          />
+                          {presence === "online"
+                            ? t("settings:staff.presence_online")
+                            : t("settings:staff.presence_away")}
+                        </span>
+                      )}
                       <span className={styles.roleChip}>
                         {t(`common:role.${row.role}`)}
                       </span>

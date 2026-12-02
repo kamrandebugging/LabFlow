@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { platformService } from "./platformService";
 import { tenantDomain } from "./domain";
 import type { OverviewMetrics, TenantListResponse } from "./types";
+import { formatClock } from "../../lib/format";
 
 export function OverviewScreen(): JSX.Element {
   const {
@@ -607,7 +608,7 @@ export function OverviewScreen(): JSX.Element {
             >
               <div className="flex items-center gap-space-sm">
                 <span className="font-code-sm text-code-sm text-outline w-24">
-                  {log.at ? new Date(log.at).toLocaleTimeString() : "--:--"}
+                  {log.at ? formatClock(log.at) : "--:--"}
                 </span>
                 <span className="px-space-xs py-space-2xs rounded bg-surface-container font-code-sm text-code-sm text-primary font-bold">
                   {log.action}

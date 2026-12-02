@@ -10,7 +10,11 @@ import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { VeylaToggle } from "../../components/ui/VeylaToggle";
-import { VeylaTrendChart } from "../../components/ui/VeylaTrendChart";
+import {
+  VeylaTrendChart,
+  type TrendUnit,
+} from "../../components/ui/VeylaTrendChart";
+import { humanizeDuration } from "../../lib/format";
 import { reportsService } from "./reportsService";
 import type {
   ReportsAnalyticsMetric,
@@ -27,13 +31,19 @@ const METRICS: ReportsAnalyticsMetric[] = [
 ];
 const PERIODS: ReportsAnalyticsPeriod[] = ["7d", "14d"];
 
+function metricUnit(metric: ReportsAnalyticsMetric): TrendUnit {
+  if (metric === "pass_rate") return "percent";
+  if (metric === "median_time") return "duration";
+  return "count";
+}
+
 function formatMetricValue(
   metric: ReportsAnalyticsMetric,
   val: number | null,
 ): string {
   if (val === null) return "—";
   if (metric === "pass_rate") return `${val}%`;
-  if (metric === "median_time") return `${Math.round(val)}s`;
+  if (metric === "median_time") return humanizeDuration(val);
   return String(val);
 }
 
@@ -96,12 +106,15 @@ export function ReportsAnalyticsPanel(): ReactElement {
     void load();
   }, [load]);
 
-  const unitSuffix =
-    metric === "pass_rate" ? "%" : metric === "median_time" ? "s" : "";
+  const unit = metricUnit(metric);
 
   const isAverageMetric = metric === "pass_rate" || metric === "median_time";
   const heroValue = data
-    ? formatMetricValue(metric, isAverageMetric ? data.average : data.total)
+    ? isAverageMetric && data.average !== null
+      ? metric === "median_time"
+        ? (data.average_label ?? humanizeDuration(data.average))
+        : `${data.average}%`
+      : formatMetricValue(metric, data.total)
     : "—";
 
   const daysNum = period === "7d" ? 7 : 14;
@@ -209,7 +222,8 @@ export function ReportsAnalyticsPanel(): ReactElement {
                   value: p.value,
                 }))}
                 compare={compare}
-                unitSuffix={unitSuffix}
+                unit={unit}
+                previousLabel={t("reports:analytics.legend_previous")}
                 ariaLabel={t(`reports:analytics.metric_${metric}`)}
               />
 
@@ -272,6 +286,9 @@ export function ReportsAnalyticsPanel(): ReactElement {
                     {data.best_day ? (
                       <bdi dir="ltr">
                         {formatMetricValue(metric, data.best_day.value)}
+                        {data.best_day.ties && data.best_day.ties.length > 0
+                          ? ` ${t("reports:analytics.tied_days", { days: data.best_day.ties.map((x) => x.label).join(", ") })}`
+                          : ""}
                       </bdi>
                     ) : (
                       t("common:empty.no_data")
@@ -294,6 +311,10 @@ export function ReportsAnalyticsPanel(): ReactElement {
                     {data.hardest_day ? (
                       <bdi dir="ltr">
                         {formatMetricValue(metric, data.hardest_day.value)}
+                        {data.hardest_day.ties &&
+                        data.hardest_day.ties.length > 0
+                          ? ` ${t("reports:analytics.tied_days", { days: data.hardest_day.ties.map((x) => x.label).join(", ") })}`
+                          : ""}
                       </bdi>
                     ) : (
                       t("common:empty.no_data")
@@ -353,9 +374,7 @@ export function ReportsAnalyticsPanel(): ReactElement {
                     </td>
                     <td className={styles.td}>
                       <bdi dir="ltr">
-                        {row.median_seconds !== null
-                          ? `${Math.round(row.median_seconds)}s`
-                          : "—"}
+                        {row.median_seconds !== null ? row.median_label : "—"}
                       </bdi>
                     </td>
                   </tr>

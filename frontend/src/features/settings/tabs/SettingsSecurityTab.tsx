@@ -97,12 +97,14 @@ export const SettingsSecurityTab: React.FC = () => {
   const [enrol, setEnrol] = useState<{
     secret: string;
     otpauth_uri: string;
+    qr_png_base64: string;
   } | null>(null);
   const [code, setCode] = useState("");
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [totpError, setTotpError] = useState<string | null>(null);
   const [totpBusy, setTotpBusy] = useState(false);
   const [disablePw, setDisablePw] = useState("");
+  const [showSecret, setShowSecret] = useState(false);
 
   const startEnrol = async (): Promise<void> => {
     setTotpError(null);
@@ -148,7 +150,7 @@ export const SettingsSecurityTab: React.FC = () => {
     setCode("");
     setBackupCodes([]);
     setEnrol(null);
-    pushSuccessToast(t("settings:account.totp_enabled"));
+    pushSuccessToast(t("settings:account.enabled_notice"));
   };
 
   const disableTotp = async (): Promise<void> => {
@@ -172,7 +174,7 @@ export const SettingsSecurityTab: React.FC = () => {
       }
       setDisablePw("");
       setStage("off");
-      pushSuccessToast(t("settings:account.totp_disabled"));
+      pushSuccessToast(t("settings:account.disabled_notice"));
     } catch (err: unknown) {
       setTotpError(
         messageForError(err, (key, options) => t(`common:${key}`, options)),
@@ -222,7 +224,7 @@ export const SettingsSecurityTab: React.FC = () => {
         </div>
       )}
 
-      {/* D1: real posture ring */}
+      {/* D1: real posture ring — number rendered INSIDE the ring (G-42). */}
       <div className={styles.postureCard}>
         <svg
           width={ringSize}
@@ -250,6 +252,14 @@ export const SettingsSecurityTab: React.FC = () => {
             strokeDasharray={`${circumference}`}
             strokeDashoffset={`${circumference * (1 - progress)}`}
           />
+          <text
+            className={styles.ringLabel}
+            x={ringSize / 2}
+            y={ringSize / 2 + 4}
+            textAnchor="middle"
+          >
+            {doneChecks}/{totalChecks}
+          </text>
         </svg>
         <div>
           <p className={styles.ringTitle}>
@@ -266,7 +276,7 @@ export const SettingsSecurityTab: React.FC = () => {
 
       {/* Change password */}
       <h2 className={styles.cardHeading}>
-        {t("settings:account.password_title")}
+        {t("settings:account.change_title")}
       </h2>
       <p className={styles.cardSub}>
         {t("settings:account.password_subtitle")}
@@ -275,7 +285,7 @@ export const SettingsSecurityTab: React.FC = () => {
       <div className={styles.twoCol}>
         <div>
           <label htmlFor="current_password" className={styles.fieldLabel}>
-            {t("settings:account.current_password")}
+            {t("settings:account.current_label")}
           </label>
           <input
             id="current_password"
@@ -289,7 +299,7 @@ export const SettingsSecurityTab: React.FC = () => {
         </div>
         <div>
           <label htmlFor="new_password" className={styles.fieldLabel}>
-            {t("settings:account.new_password")}
+            {t("settings:account.new_label")}
           </label>
           <input
             id="new_password"
@@ -305,7 +315,7 @@ export const SettingsSecurityTab: React.FC = () => {
         </div>
         <div>
           <label htmlFor="confirm_password" className={styles.fieldLabel}>
-            {t("settings:account.confirm_password")}
+            {t("settings:account.confirm_label")}
           </label>
           <input
             id="confirm_password"
@@ -333,7 +343,7 @@ export const SettingsSecurityTab: React.FC = () => {
           data-testid="account-change-password-form"
         >
           <Check size={15} aria-hidden="true" />
-          {t("settings:account.update_password")}
+          {t("settings:account.update")}
         </button>
       </div>
 
@@ -392,12 +402,15 @@ export const SettingsSecurityTab: React.FC = () => {
           ) : (
             <button
               type="button"
-              className={styles.btnPrimary}
+              className={`${styles.btnPrimary} ${
+                totpBusy ? styles.btnPrimaryBusy : ""
+              }`}
               onClick={() => void startEnrol()}
               disabled={totpBusy}
+              aria-busy={totpBusy}
               data-testid="totp-enable"
             >
-              {t("settings:account.enable")}
+              {totpBusy ? t("settings:account.preparing") : t("settings:account.enable")}
             </button>
           )}
         </div>
@@ -409,17 +422,34 @@ export const SettingsSecurityTab: React.FC = () => {
             <span className={styles.mutedNote}>
               {t("settings:account.enrol_instructions")}
             </span>
-            <code dir="ltr" className={styles.monoWrap}>
-              {enrol.otpauth_uri}
-            </code>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
+            {/* G-41: real QR code; the otpauth URI with the live secret is
+                never printed as readable text. */}
+            {enrol.qr_png_base64 ? (
+              <img
+                src={enrol.qr_png_base64}
+                alt={t("settings:account.qr_alt")}
+                className={styles.qrImage}
+                data-testid="totp-qr"
+                width={180}
+                height={180}
+              />
+            ) : null}
+            <div className={styles.manualKeyRow}>
+              <span className={styles.mutedNote}>
+                {t("settings:account.manual_key")}
+              </span>
+              <code dir="ltr" className={styles.monoWrap}>
+                {showSecret ? enrol.secret : "•••• •••• •••• ••••"}
+              </code>
               <button
                 type="button"
                 className={styles.btnNeutral}
-                onClick={() => void copy(enrol.otpauth_uri)}
+                onClick={() => setShowSecret((v) => !v)}
+                aria-pressed={showSecret}
               >
-                <Copy size={14} aria-hidden="true" />
-                {t("settings:account.copy_uri")}
+                {showSecret
+                  ? t("settings:account.hide_key")
+                  : t("settings:account.reveal_key")}
               </button>
               <button
                 type="button"

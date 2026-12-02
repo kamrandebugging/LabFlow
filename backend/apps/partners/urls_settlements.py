@@ -45,12 +45,12 @@ urlpatterns = [
         name="settlement-draft-slash",
     ),
     path(
-        "settlements/<uuid:id>",
+        "settlements/<str:id>",
         SettlementDetailView.as_view(),
         name="settlement-detail",
     ),
     path(
-        "settlements/<uuid:id>/",
+        "settlements/<str:id>/",
         SettlementDetailView.as_view(),
         name="settlement-detail-slash",
     ),

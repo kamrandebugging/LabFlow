@@ -129,6 +129,7 @@ export interface ReportDetail {
   generation_status: ReportGenerationStatus;
   generation_error: string | null;
   current_version: number;
+  latest_pdf_url?: string | null;
   branding?: {
     display_name: string;
     accent_colour: string;
@@ -262,6 +263,8 @@ export interface ReportsAnalyticsDaySummary {
   date: string;
   label: string;
   value: number;
+  /** Days tied with the same extreme value (G-07). Earliest day wins. */
+  ties?: { date: string; label: string }[];
 }
 
 export interface ReportsAnalyticsByDayRow {
@@ -272,6 +275,7 @@ export interface ReportsAnalyticsByDayRow {
   review: number;
   declined: number;
   median_seconds: number | null;
+  median_label: string;
 }
 
 export interface ReportsAnalyticsResponse {
@@ -281,8 +285,11 @@ export interface ReportsAnalyticsResponse {
   previous_series: ReportsAnalyticsPoint[];
   total: number | null;
   average: number | null;
+  average_label?: string | null;
   delta_pct: number | null;
   previous_total: number | null;
+  previous_total_label?: string | null;
+  previous_has_data?: boolean;
   best_day: ReportsAnalyticsDaySummary | null;
   hardest_day: ReportsAnalyticsDaySummary | null;
   by_day: ReportsAnalyticsByDayRow[];

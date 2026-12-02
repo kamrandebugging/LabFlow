@@ -90,6 +90,8 @@ export interface StaffTodayStatsResponse {
     invoices: number;
     samples: number;
   };
+  /** G-73: real session-registry presence; absent when no live session. */
+  presence?: Record<string, "online" | "away">;
 }
 
 export interface StaffRoleMatrixResponse {

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { platformService } from "./platformService";
 import { tenantDomain } from "./domain";
 import type { TenantStatus } from "./types";
+import { formatClock } from "../../lib/format";
 
 export function LabsListScreen(): JSX.Element {
   const [searchTerm, setSearchTerm] = useState("");
@@ -552,7 +553,7 @@ export function LabsListScreen(): JSX.Element {
                   </div>
                   <span className="font-code-sm text-code-sm text-outline">
                     {audit.at
-                      ? new Date(audit.at).toLocaleTimeString()
+                      ? formatClock(audit.at)
                       : "--:--"}
                   </span>
                 </div>

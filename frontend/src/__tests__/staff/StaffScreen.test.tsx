@@ -191,12 +191,14 @@ describe("StaffScreen (locked Veyla Team design)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/face/i)).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Display name"), {
+    fireEvent.change(screen.getByLabelText("Full name"), {
       target: { value: "Ayesha Khan" },
     });
     fireEvent.change(screen.getByLabelText("Work email"), {
       target: { value: "ayesha@lab.pk" },
     });
+    fireEvent.click(screen.getByLabelText("Role"));
+    fireEvent.click(screen.getByRole("option", { name: "Pathologist" }));
     fireEvent.click(screen.getByRole("button", { name: "Send invite" }));
 
     await waitFor(() => {

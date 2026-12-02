@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { reportsService } from "./reportsService";
-import { formatDate, statusLabel } from "../../lib/format";
+import { formatDate, formatDateTime, statusLabel } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import { pushSuccessToast } from "../results/resultsNotifications";
@@ -31,6 +31,7 @@ import { useModalContract } from "../controls/modalContract";
 import { ReportsAnalyticsPanel } from "./ReportsAnalyticsPanel";
 import type {
   DeliveryChannel,
+  ReportDetail,
   ReportPatientContact,
   ReportStatus,
   ReportSummaryItem,
@@ -77,7 +78,26 @@ export function ReportsListScreen(): JSX.Element {
   const [drawerReport, setDrawerReport] = useState<ReportSummaryItem | null>(
     null,
   );
+  const [drawerDetail, setDrawerDetail] = useState<ReportDetail | null>(null);
   const drawerTriggerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!drawerReport) {
+      setDrawerDetail(null);
+      return;
+    }
+    let alive = true;
+    setDrawerDetail(null);
+    reportsService
+      .getReport(drawerReport.sample.accession_id)
+      .then((detail) => {
+        if (alive) setDrawerDetail(detail);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [drawerReport]);
 
   // Delivery Modal State
   const [deliveringReport, setDeliveringReport] =
@@ -279,11 +299,19 @@ export function ReportsListScreen(): JSX.Element {
         ? styles.toneWarning
         : styles.toneDanger;
 
+    const channelLabel =
+      channel === "whatsapp"
+        ? "WhatsApp"
+        : channel === "email"
+          ? "Email"
+          : channel;
+    const statusKey = status.toLowerCase();
+
     return (
       <span className={`${styles.statusPill} ${toneClass ?? ""}`}>
-        <span className="capitalize">{channel}:</span>
-        <span className="capitalize">
-          {t(`reports:list.delivery.${status}`, { defaultValue: status })}
+        <span>{channelLabel}:</span>
+        <span>
+          {t(`reports:list.delivery.${statusKey}`, { defaultValue: status })}
         </span>
       </span>
     );
@@ -581,7 +609,7 @@ export function ReportsListScreen(): JSX.Element {
                               </button>
                             )}
                             <Link
-                              to={`/reports/${report.id}`}
+                              to={`/reports/${report.sample.accession_id}`}
                               className={styles.actionBtn}
                             >
                               <span>{t("reports:list.open")}</span>
@@ -635,22 +663,65 @@ export function ReportsListScreen(): JSX.Element {
             triggerRef={drawerTriggerRef}
             footer={
               drawerReport && (
-                <Link
-                  to={`/reports/${drawerReport.id}`}
-                  className={styles.primaryBtn}
-                >
-                  <span>{t("reports:list.open_full_detail")}</span>
-                  <ArrowRight
-                    className="w-3.5 h-3.5 rtl:rotate-180"
-                    aria-hidden="true"
-                  />
-                </Link>
+                <div className={styles.drawerFooterActions}>
+                  {canRegenerate && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRegenerate(drawerReport.id)}
+                      disabled={regeneratingId === drawerReport.id}
+                      className={styles.neutralBtn}
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${
+                          regeneratingId === drawerReport.id
+                            ? styles.spinIcon
+                            : ""
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{t("reports:list.regenerate")}</span>
+                    </button>
+                  )}
+                  {canDeliver && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = drawerReport;
+                        setDrawerReport(null);
+                        openDeliveryModal(target);
+                      }}
+                      className={styles.neutralBtn}
+                    >
+                      <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t("reports:list.deliver")}</span>
+                    </button>
+                  )}
+                  <Link
+                    to={`/reports/${drawerReport.sample.accession_id}`}
+                    className={styles.primaryBtn}
+                  >
+                    <span>{t("reports:list.open_full_detail")}</span>
+                    <ArrowRight
+                      className="w-3.5 h-3.5 rtl:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
               )
             }
           >
             {drawerReport && (
               <>
                 <div className={styles.drawerFacts}>
+                  <div>
+                    <p className={styles.drawerLabel}>
+                      {t("reports:list.th_patient")}
+                    </p>
+                    <p className={styles.drawerValue}>
+                      {drawerReport.sample.patient.name} ·{" "}
+                      <bdi dir="ltr">{drawerReport.sample.patient.mrn}</bdi>
+                    </p>
+                  </div>
                   <div>
                     <p className={styles.drawerLabel}>
                       {t("reports:list.th_status")}
@@ -667,24 +738,64 @@ export function ReportsListScreen(): JSX.Element {
                     </p>
                     <p className={styles.drawerValue}>
                       {drawerReport.latest_delivery
-                        ? `${drawerReport.latest_delivery.channel}: ${drawerReport.latest_delivery.status}`
+                        ? `${
+                            drawerReport.latest_delivery.channel === "whatsapp"
+                              ? "WhatsApp"
+                              : "Email"
+                          }: ${t(
+                            `reports:list.delivery.${drawerReport.latest_delivery.status.toLowerCase()}`,
+                            {
+                              defaultValue: drawerReport.latest_delivery.status,
+                            },
+                          )}`
                         : t("reports:list.not_sent")}
                     </p>
                   </div>
                 </div>
+
+                {drawerDetail && drawerDetail.results.length > 0 && (
+                  <div className={styles.drawerResultsBox}>
+                    <p className={styles.drawerLabel}>
+                      {t("reports:list.th_tests")}
+                    </p>
+                    <ul className={styles.drawerResultList}>
+                      {drawerDetail.results
+                        .filter(
+                          (r) =>
+                            r.status !== "withdrawn" && r.status !== "rejected",
+                        )
+                        .slice(0, 6)
+                        .map((res) => (
+                          <li key={res.id} className={styles.drawerResultRow}>
+                            <span>{res.test_name}</span>
+                            <span className={styles.drawerResultVal}>
+                              <bdi dir="ltr">
+                                {res.value} {res.unit}
+                              </bdi>
+                            </span>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
+
                 <ControlsTimeline
                   steps={[
                     {
                       key: "created",
                       label: t("reports:list.step_created"),
-                      timestamp: formatDate(drawerReport.created_at),
+                      timestamp: formatDateTime(drawerReport.created_at),
                       done: true,
                     },
                     {
                       key: "published",
                       label: t("reports:list.step_published"),
                       timestamp: drawerReport.published_at
-                        ? formatDate(drawerReport.published_at)
+                        ? `${formatDateTime(drawerReport.published_at)}${
+                            drawerDetail?.versions?.[0]?.generated_by_email
+                              ? ` · ${drawerDetail.versions[0].generated_by_email}`
+                              : ""
+                          }`
                         : null,
                       done: Boolean(drawerReport.published_at),
                     },
@@ -692,7 +803,7 @@ export function ReportsListScreen(): JSX.Element {
                       key: "delivered",
                       label: t("reports:list.step_delivered"),
                       timestamp: drawerReport.latest_delivery?.sent_at
-                        ? formatDate(drawerReport.latest_delivery.sent_at)
+                        ? formatDateTime(drawerReport.latest_delivery.sent_at)
                         : null,
                       done: Boolean(drawerReport.latest_delivery?.sent_at),
                     },

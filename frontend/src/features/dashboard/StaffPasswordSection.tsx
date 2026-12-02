@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../lib/apiClient";
+import { formatDateTime } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { staffService } from "../staff/staffService";
 import type { StaffRow } from "../staff/types";
@@ -168,7 +169,7 @@ export function StaffPasswordSection(): ReactElement {
                     </p>
                     <p className={styles.requestMeta} dir="ltr">
                       {request.email} ·{" "}
-                      {new Date(request.created_at).toLocaleString()}
+                      {formatDateTime(request.created_at)}
                     </p>
                   </div>
                   <div className={styles.requestActions}>
@@ -254,7 +255,7 @@ export function StaffPasswordSection(): ReactElement {
               <span className={styles.credentialMeta}>
                 Expires{" "}
                 {credential.expiresAt
-                  ? new Date(credential.expiresAt).toLocaleString()
+                  ? formatDateTime(credential.expiresAt)
                   : "in 24 hours"}
               </span>
               <button

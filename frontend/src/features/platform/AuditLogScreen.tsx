@@ -143,6 +143,7 @@ export function AuditLogScreen() {
 
           <input
             type="date"
+            lang="en-GB"
             placeholder="From Date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
@@ -151,6 +152,7 @@ export function AuditLogScreen() {
 
           <input
             type="date"
+            lang="en-GB"
             placeholder="To Date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}

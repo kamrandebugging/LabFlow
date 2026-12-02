@@ -368,6 +368,17 @@
   color: var(--color-text-muted);
 }
 
+.riskMuted {
+  background-color: var(--veyla-well);
+  border-color: var(--color-border);
+}
+
+.riskMuted .riskIcon,
+.riskMuted .riskCount,
+.riskMuted .riskLabel {
+  color: var(--color-text-muted);
+}
+
 /* ---------------------------------------------------------------- */
 /* Filter card                                                      */
 /* ---------------------------------------------------------------- */
@@ -698,6 +709,7 @@
 .patientMrn {
   font-family: var(--font-mono);
   font-size: 0.6875rem;
+  white-space: nowrap;
   color: var(--color-text-muted);
 }
 

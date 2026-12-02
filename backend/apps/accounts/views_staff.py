@@ -314,12 +314,53 @@ class StaffTodayStatsView(APIView):
 
     Read-only aggregation over real rows (see compute_today_stats);
     Owner/Manager only, no side effects.
+
+    ``presence`` (G-73) is derived from the real session registry:
+    ``online`` when a staff member has an active session whose ``last_active``
+    (refreshed on token rotation) is within the last 15 minutes, ``away``
+    when an active session exists but is older, and absent (not faked) when
+    the member has no live session at all.
     """
 
     permission_classes = [permissions.IsAuthenticated]
 
+    PRESENCE_ONLINE_WINDOW_MINUTES = 15
+
     def get(self, request: Request) -> Response:
+        from datetime import UTC, datetime, timedelta
+
+        from apps.accounts.session_registry import get_active_sessions
+
         data = compute_today_stats()
+
+        tenant = getattr(request, "tenant", None)
+        presence: dict[str, str] = {}
+        if tenant is not None:
+            cutoff = datetime.now(UTC) - timedelta(
+                minutes=self.PRESENCE_ONLINE_WINDOW_MINUTES
+            )
+            for staff_id in data["staff"].keys() | {
+                str(uid)
+                for uid in StaffUser.objects.filter(is_active=True).values_list(
+                    "id", flat=True
+                )
+            }:
+                best: datetime | None = None
+                for session in get_active_sessions(tenant.slug, staff_id):
+                    raw = session.get("last_active")
+                    if not raw:
+                        continue
+                    try:
+                        stamp = datetime.fromisoformat(raw)
+                    except ValueError:
+                        continue
+                    if best is None or stamp > best:
+                        best = stamp
+                if best is not None:
+                    presence[staff_id] = (
+                        "online" if best >= cutoff else "away"
+                    )
+        data["presence"] = presence
         return Response(data, status=status.HTTP_200_OK)
 
 

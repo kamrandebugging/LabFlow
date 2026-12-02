@@ -172,11 +172,13 @@
   "empty": {
     "no_results": "No results found.",
     "no_data": "No data yet.",
+    "not_yet": "Not yet",
     "loading": "Loading…"
   },
   "errors": {
     "title": "Error",
     "generic": "Something went wrong. Please try again.",
+    "load": "Could not load this data. Try again.",
     "network": "Could not reach the server. Check your connection and try again.",
     "unauthorized": "Your session has expired. Please sign in again.",
     "forbidden": "You do not have permission to do this.",
