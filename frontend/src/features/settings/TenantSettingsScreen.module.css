@@ -27,9 +27,10 @@
 .tabRow {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
   border-block-end: 1px solid var(--color-border);
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .tab {
@@ -428,6 +429,7 @@ select.fieldInput {
 
 .pvDarkBase {
   background-color: var(--preview-dark-page);
+  border: 1px solid var(--color-border);
 }
 
 .pvDarkTeal {
@@ -436,15 +438,28 @@ select.fieldInput {
 
 .pvDarkCard {
   background-color: var(--preview-dark-card);
+  border: 1px solid var(--color-border);
 }
 
-.pvSystemBase {
-  background-color: var(--preview-light-page);
-  background-image: linear-gradient(
-    to bottom right,
-    var(--preview-light-page) 49%,
-    var(--preview-dark-page) 50%
-  );
+.pvSystemSplit {
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--color-border);
+}
+
+.pvSplitHalf {
+  flex: 1 1 50%;
+  min-inline-size: 0;
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border: none;
+}
+
+.pvBarWhite {
+  block-size: 40%;
+  border-radius: 0.5rem;
+  background-color: var(--preview-light-card);
 }
 
 .pvStack {

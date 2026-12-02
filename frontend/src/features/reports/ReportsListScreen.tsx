@@ -46,6 +46,11 @@ export function ReportsListScreen(): JSX.Element {
   const setViewMode = (next: "analytics" | "list"): void => {
     const p = new URLSearchParams(searchParams);
     p.set("view", next);
+    if (next === "list") {
+      p.delete("metric");
+      p.delete("period");
+      p.delete("compare");
+    }
     setSearchParams(p);
   };
 
@@ -311,7 +316,9 @@ export function ReportsListScreen(): JSX.Element {
         <div>
           <h1 className={styles.pageTitle}>{t("reports:analytics.title")}</h1>
           <p className={styles.pageSubtitle}>
-            {t("reports:analytics.subtitle")}
+            {viewMode === "list"
+              ? t("reports:list.subtitle")
+              : t("reports:analytics.subtitle")}
           </p>
         </div>
 

@@ -49,6 +49,7 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "auth-sessions-revoke-all": {"POST": ALL_STAFF},
     "auth-session-detail": {"DELETE": ALL_STAFF},
     "auth-password-change": {"POST": ALL_STAFF},
+    "auth-me": {"GET": ALL_STAFF, "PATCH": OWNER_ONLY},
     "auth-tenant": {"GET": ALL_STAFF},
     # --- Patients ------------------------------------------------------------
     # Decision (Doc 03 §6.6, recorded 2026-11-12): patient reads are all-staff

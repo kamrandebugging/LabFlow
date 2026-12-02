@@ -257,7 +257,7 @@ export const SettingsWorkspaceTab: React.FC<{ hub: SettingsHub }> = ({
             disabled={!canEdit}
             value={logoUrl}
             onChange={(e) => setLogoUrl(e.target.value)}
-            placeholder="https://example.com/lab-logo.png"
+            placeholder={t("settings:tenant.logo_url_placeholder")}
           />
           <p className={styles.fieldHelp}>
             {t("settings:tenant.logo_url_help")}

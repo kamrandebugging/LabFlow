@@ -314,10 +314,14 @@ export function DayCloseScreen(): JSX.Element {
           <input
             id="dc-date"
             type="date"
+            lang="en-GB"
             value={date}
             onChange={(e) => setDate(e.target.value)}
             className={styles.fieldInput}
           />
+          <span className={styles.fieldHint}>
+            <bdi dir="ltr">{date.split("-").reverse().join("/")}</bdi>
+          </span>
         </div>
       </div>
 

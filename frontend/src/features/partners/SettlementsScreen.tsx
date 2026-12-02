@@ -363,12 +363,12 @@ export function SettlementsScreen(): ReactElement {
         </div>
       )}
 
-      {loading && !analytics ? (
+      {loading && !analytics && !error ? (
         <div className={styles.analyticsGrid} aria-busy="true">
           <div className={styles.skeletonBox} />
           <div className={styles.skeletonBox} />
         </div>
-      ) : analytics ? (
+      ) : !error && analytics ? (
         <>
           <div className={styles.analyticsGrid}>
             <section className={styles.card}>
@@ -524,7 +524,7 @@ export function SettlementsScreen(): ReactElement {
         </>
       ) : null}
 
-      {settlements.length === 0 && !loading ? (
+      {!error && !loading && settlements.length === 0 ? (
         <section className={styles.emptyGuideCard}>
           <h2 className={styles.cardTitle}>
             {t("partners:settlements.empty_title")}
@@ -550,7 +550,7 @@ export function SettlementsScreen(): ReactElement {
             </Link>
           </div>
         </section>
-      ) : (
+      ) : !error && !loading ? (
         <section className={styles.tableCard}>
           <nav className={styles.tabRow} role="tablist">
             {STATUS_TABS.map((st) => (
@@ -714,7 +714,7 @@ export function SettlementsScreen(): ReactElement {
             </table>
           )}
         </section>
-      )}
+      ) : null}
 
       {drawerSettlement && (
         <SettlementPreviewDrawer

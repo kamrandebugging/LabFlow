@@ -15,6 +15,7 @@ import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "../../../theme/themeContext";
+import { revealThemeChange } from "../../../lib/motion";
 import {
   DENSITY_STORAGE_KEY,
   applyDensity,
@@ -85,35 +86,78 @@ export const SettingsAppearanceTab: React.FC = () => {
               className={`${styles.themeCard} ${
                 selected ? styles.themeCardSelected : ""
               }`}
-              onClick={() => setPreference(card.id)}
+              onClick={(e) =>
+                revealThemeChange(
+                  { clientX: e.clientX, clientY: e.clientY },
+                  () => setPreference(card.id),
+                )
+              }
               data-testid={`theme-card-${card.id}`}
             >
-              <span
-                aria-hidden="true"
-                className={`${styles.themePreview} ${
-                  card.id === "light"
-                    ? styles.pvLightBase
-                    : card.id === "dark"
-                      ? styles.pvDarkBase
-                      : styles.pvSystemBase
-                }`}
-              >
+              {card.id === "system" ? (
                 <span
-                  className={`${styles.pvTealBlock} ${
-                    card.id === "dark" ? styles.pvDarkTeal : styles.pvLightTeal
-                  }`}
-                />
-                <span className={styles.pvStack}>
+                  aria-hidden="true"
+                  className={`${styles.themePreview} ${styles.pvSystemSplit}`}
+                >
                   <span
-                    className={`${styles.pvBarCard} ${
+                    className={`${styles.pvSplitHalf} ${styles.pvLightBase}`}
+                  >
+                    <span
+                      className={`${styles.pvTealBlock} ${styles.pvLightTeal}`}
+                    />
+                    <span className={styles.pvStack}>
+                      <span
+                        className={`${styles.pvBarCard} ${styles.pvLightCard}`}
+                      />
+                      <span className={styles.pvBarBlack} />
+                    </span>
+                  </span>
+                  <span
+                    className={`${styles.pvSplitHalf} ${styles.pvDarkBase}`}
+                  >
+                    <span
+                      className={`${styles.pvTealBlock} ${styles.pvDarkTeal}`}
+                    />
+                    <span className={styles.pvStack}>
+                      <span
+                        className={`${styles.pvBarCard} ${styles.pvDarkCard}`}
+                      />
+                      <span className={styles.pvBarWhite} />
+                    </span>
+                  </span>
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={`${styles.themePreview} ${
+                    card.id === "light" ? styles.pvLightBase : styles.pvDarkBase
+                  }`}
+                >
+                  <span
+                    className={`${styles.pvTealBlock} ${
                       card.id === "dark"
-                        ? styles.pvDarkCard
-                        : styles.pvLightCard
+                        ? styles.pvDarkTeal
+                        : styles.pvLightTeal
                     }`}
                   />
-                  <span className={styles.pvBarBlack} />
+                  <span className={styles.pvStack}>
+                    <span
+                      className={`${styles.pvBarCard} ${
+                        card.id === "dark"
+                          ? styles.pvDarkCard
+                          : styles.pvLightCard
+                      }`}
+                    />
+                    <span
+                      className={
+                        card.id === "dark"
+                          ? styles.pvBarWhite
+                          : styles.pvBarBlack
+                      }
+                    />
+                  </span>
                 </span>
-              </span>
+              )}
               <span className={styles.themeLabel}>
                 {card.icon}
                 {t(`settings:appearance.theme_${card.id}`)}

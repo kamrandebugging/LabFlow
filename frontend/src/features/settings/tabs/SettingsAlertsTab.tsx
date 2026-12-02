@@ -133,14 +133,14 @@ export const SettingsAlertsTab: React.FC<{ hub: SettingsHub }> = ({ hub }) => {
                 <p className={styles.toggleTitle}>
                   {row.key === "alert_queue_threshold"
                     ? t(`settings:${row.titleKey}`, {
-                        threshold: QUEUE_THRESHOLD,
+                        count: QUEUE_THRESHOLD,
                       })
                     : t(`settings:${row.titleKey}`)}
                 </p>
                 <p className={styles.toggleDesc}>
                   {row.key === "alert_queue_threshold"
                     ? t(`settings:${row.descKey}`, {
-                        threshold: QUEUE_THRESHOLD,
+                        count: QUEUE_THRESHOLD,
                       })
                     : t(`settings:${row.descKey}`)}
                 </p>
@@ -155,7 +155,7 @@ export const SettingsAlertsTab: React.FC<{ hub: SettingsHub }> = ({ hub }) => {
                 disabled={!canEdit || savingKey === row.key}
                 onChange={(next) => void flip(row.key, next)}
                 label={t(`settings:${row.titleKey}`, {
-                  threshold: QUEUE_THRESHOLD,
+                  count: QUEUE_THRESHOLD,
                 })}
                 testId={`alert-${row.key}`}
               />

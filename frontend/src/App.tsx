@@ -544,7 +544,7 @@ function AmendResultWrapper(): JSX.Element {
 
 function ReportsListWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <main className="min-h-screen py-6">
       <ReportsListScreen />
     </main>
   );
@@ -613,7 +613,7 @@ function ConnectedServicesWrapper(): JSX.Element {
 
 function PartnersListWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <main className="min-h-screen py-6">
       <PartnersListScreen />
     </main>
   );
@@ -653,7 +653,7 @@ function PartnerDashboardWrapper(): JSX.Element {
 
 function SettlementsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <main className="min-h-screen py-6">
       <SettlementsScreen />
     </main>
   );

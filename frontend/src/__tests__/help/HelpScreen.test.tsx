@@ -140,7 +140,6 @@ describe("HelpScreen (locked Veyla design)", () => {
     renderHelp("/help?tab=contact");
 
     expect(await screen.findByText("No tickets")).toBeInTheDocument();
-    expect(screen.getByText("Weekdays, Pakistan time")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Subject"), {
       target: { value: "Printer issue" },

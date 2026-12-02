@@ -379,7 +379,7 @@ describe("Screen 27: Report Detail (/reports/:id)", () => {
     await waitFor(() => {
       expect(reportsService.issueAccessToken).toHaveBeenCalledWith("rep-001");
       expect(
-        screen.getByText("/report-access/sample-new-token-123"),
+        screen.getByText(/\/report-access\/sample-new-token-123/),
       ).toBeInTheDocument();
     });
   });

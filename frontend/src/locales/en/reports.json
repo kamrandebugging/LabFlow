@@ -177,6 +177,7 @@
     "version_n": "Version {{version}}",
     "pdf_not_generated": "PDF not generated yet",
     "results_title": "Laboratory Test Results",
+    "version_history": "Version history",
     "th_investigation": "Investigation",
     "th_result": "Result",
     "th_unit": "Unit",

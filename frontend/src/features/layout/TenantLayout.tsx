@@ -437,19 +437,10 @@ export function TenantLayout(): ReactElement {
           {renderNavSection(t("nav.section_controls"), controlsNav)}
         </div>
 
-        {/* Sidebar Footer: Settings, Help, Account card with queue-progress ring */}
+        {/* Sidebar Footer: Help, Account card with queue-progress ring */}
         <div className="p-3 border-t border-[var(--color-card-border)] space-y-2 bg-[var(--veyla-card)]">
           {!isSidebarCollapsed ? (
-            <div className="flex items-center justify-between px-2 text-xs text-[var(--color-text-muted)]">
-              <Link
-                to="/settings/tenant"
-                className="hover:text-[var(--color-text)] font-semibold transition-colors inline-flex items-center gap-1"
-              >
-                <span className="material-symbols-outlined text-[15px]">
-                  settings
-                </span>
-                <span>{t("nav.settings")}</span>
-              </Link>
+            <div className="flex items-center justify-end px-2 text-xs text-[var(--color-text-muted)]">
               <Link
                 to="/help"
                 className="hover:text-[var(--color-text)] font-semibold transition-colors inline-flex items-center gap-1"

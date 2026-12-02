@@ -89,12 +89,15 @@ export function ReportDetailScreen(): JSX.Element | null {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const handleCopyLink = () => {
-    if (!activeLink) return;
-    const fullUrl = activeLink.startsWith("http")
+  const patientAccessUrl = activeLink
+    ? activeLink.startsWith("http")
       ? activeLink
-      : `${window.location.origin}${activeLink}`;
-    void navigator.clipboard.writeText(fullUrl).then(() => {
+      : `${window.location.origin}${activeLink.replace(/^\/api\/v1/, "")}`
+    : null;
+
+  const handleCopyLink = () => {
+    if (!patientAccessUrl) return;
+    void navigator.clipboard.writeText(patientAccessUrl).then(() => {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
     });
@@ -194,12 +197,11 @@ export function ReportDetailScreen(): JSX.Element | null {
 
   if (loading) {
     return (
-      <div className={styles.stateScreen}>
-        <RefreshCw
-          className={`w-8 h-8 ${styles.spinIcon}`}
-          aria-hidden="true"
-        />
-        <span>{t("reports:detail.loading")}</span>
+      <div className={styles.page} aria-busy="true">
+        <div className={styles.skeletonPage}>
+          <div className={styles.skeletonHeader} />
+          <div className={styles.skeletonCard} />
+        </div>
       </div>
     );
   }
@@ -324,18 +326,19 @@ export function ReportDetailScreen(): JSX.Element | null {
         </div>
       )}
 
-      {report.generation_status === "running" && (
-        <div className={styles.runningCard}>
-          <span>{t("reports:detail.rendering")}</span>
-          <button
-            type="button"
-            onClick={() => void fetchDetail()}
-            className={styles.neutralBtn}
-          >
-            {t("common:actions.refresh")}
-          </button>
-        </div>
-      )}
+      {report.generation_status === "running" &&
+        report.current_version === 0 && (
+          <div className={styles.runningCard}>
+            <span>{t("reports:detail.rendering")}</span>
+            <button
+              type="button"
+              onClick={() => void fetchDetail()}
+              className={styles.neutralBtn}
+            >
+              {t("common:actions.refresh")}
+            </button>
+          </div>
+        )}
 
       <div className={styles.mainGrid}>
         <section className={styles.paperCard}>
@@ -372,9 +375,11 @@ export function ReportDetailScreen(): JSX.Element | null {
                 <bdi dir="ltr">{report.patient.full_name}</bdi>
               </span>
               <span className={styles.demoSub}>
-                {report.patient.gender || t("reports:detail.not_recorded")} ·{" "}
                 {report.patient.age_years != null ? (
-                  <bdi dir="ltr">{report.patient.age_years}Y</bdi>
+                  <>
+                    {report.patient.gender ? `${report.patient.gender} · ` : ""}
+                    <bdi dir="ltr">{report.patient.age_years}Y</bdi>
+                  </>
                 ) : (
                   t("reports:detail.age_not_recorded")
                 )}
@@ -387,7 +392,9 @@ export function ReportDetailScreen(): JSX.Element | null {
               </span>
               <span className={styles.demoSub}>
                 <bdi dir="ltr">
-                  {report.patient.phone || t("reports:detail.no_phone")}
+                  {report.patient.phone && !/^0+$/.test(report.patient.phone)
+                    ? report.patient.phone
+                    : t("reports:detail.no_phone")}
                 </bdi>
               </span>
             </div>
@@ -422,86 +429,123 @@ export function ReportDetailScreen(): JSX.Element | null {
           </div>
 
           <div>
-            <h3 className={styles.sectionHeading}>
-              {t("reports:detail.results_title")}
-            </h3>
-            <div className={styles.tableBox}>
-              <table className={styles.table}>
-                <thead className={styles.thead}>
-                  <tr>
-                    <th className={styles.th} scope="col">
-                      {t("reports:detail.th_investigation")}
-                    </th>
-                    <th className={styles.th} scope="col">
-                      {t("reports:detail.th_result")}
-                    </th>
-                    <th className={styles.th} scope="col">
-                      {t("reports:detail.th_unit")}
-                    </th>
-                    <th className={styles.th} scope="col">
-                      {t("reports:detail.th_flag")}
-                    </th>
-                    <th className={styles.th} scope="col">
-                      {t("reports:detail.th_status")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.results.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className={styles.td}>
-                        <span className={styles.mutedNotRecorded}>
-                          {t("reports:detail.no_results")}
-                        </span>
-                      </td>
-                    </tr>
-                  ) : (
-                    report.results.map((res) => (
-                      <tr key={res.id} className={styles.tbodyRow}>
-                        <td className={styles.td}>
-                          <strong>{res.test_name}</strong>
-                          <div className={styles.demoSub}>
-                            <bdi dir="ltr">{res.test_code}</bdi>
-                          </div>
-                        </td>
-                        <td className={styles.td}>
-                          <strong>
-                            <bdi dir="ltr">{res.value}</bdi>
-                          </strong>
-                        </td>
-                        <td className={styles.td}>
-                          {res.unit ? (
-                            <bdi dir="ltr">{res.unit}</bdi>
-                          ) : (
-                            <span className={styles.mutedNotRecorded}>
-                              {t("reports:detail.not_recorded")}
-                            </span>
-                          )}
-                        </td>
-                        <td className={styles.td}>
-                          {res.flag === "critical" ? (
-                            <span className={styles.flagCritical}>
-                              {t("common:status.flag.critical")}
-                            </span>
-                          ) : res.flag === "abnormal" ? (
-                            <span className={styles.flagAbnormal}>
-                              {t("common:status.flag.abnormal")}
-                            </span>
-                          ) : (
-                            <span>{t("common:status.flag.normal")}</span>
-                          )}
-                        </td>
-                        <td className={styles.td}>
-                          {statusLabel("result", res.status, (key) =>
-                            t(`common:${key}`),
-                          )}
-                        </td>
-                      </tr>
-                    ))
+            {(() => {
+              const currentResults = report.results.filter(
+                (r) => r.status !== "withdrawn" && r.status !== "rejected",
+              );
+              const historyResults = report.results.filter(
+                (r) => r.status === "withdrawn" || r.status === "rejected",
+              );
+              const primaryRows =
+                currentResults.length > 0 ? currentResults : report.results;
+              const secondaryRows =
+                currentResults.length > 0 ? historyResults : [];
+              const renderFlag = (res: ReportDetail["results"][number]) => {
+                if (res.status === "withdrawn" || res.status === "rejected") {
+                  return <span className={styles.mutedNotRecorded}>—</span>;
+                }
+                if (res.flag === "critical") {
+                  return (
+                    <span className={styles.flagCritical}>
+                      {t("common:status.flag.critical")}
+                    </span>
+                  );
+                }
+                if (res.flag === "abnormal") {
+                  return (
+                    <span className={styles.flagAbnormal}>
+                      {t("common:status.flag.abnormal")}
+                    </span>
+                  );
+                }
+                return <span>{t("common:status.flag.normal")}</span>;
+              };
+              const renderRow = (res: ReportDetail["results"][number]) => (
+                <tr key={res.id} className={styles.tbodyRow}>
+                  <td className={styles.td}>
+                    <strong>{res.test_name}</strong>
+                    <div className={styles.demoSub}>
+                      <bdi dir="ltr">{res.test_code}</bdi>
+                    </div>
+                  </td>
+                  <td className={styles.td}>
+                    <strong>
+                      <bdi dir="ltr">{res.value}</bdi>
+                    </strong>
+                  </td>
+                  <td className={styles.td}>
+                    {res.unit ? (
+                      <bdi dir="ltr">{res.unit}</bdi>
+                    ) : (
+                      <span className={styles.mutedNotRecorded}>
+                        {t("reports:detail.not_recorded")}
+                      </span>
+                    )}
+                  </td>
+                  <td className={styles.td}>{renderFlag(res)}</td>
+                  <td className={styles.td}>
+                    {statusLabel("result", res.status, (key) =>
+                      t(`common:${key}`),
+                    )}
+                  </td>
+                </tr>
+              );
+              return (
+                <>
+                  <h3 className={styles.sectionHeading}>
+                    {t("reports:detail.results_title")}
+                  </h3>
+                  <div className={styles.tableBox}>
+                    <table className={styles.table}>
+                      <thead className={styles.thead}>
+                        <tr>
+                          <th className={styles.th} scope="col">
+                            {t("reports:detail.th_investigation")}
+                          </th>
+                          <th className={styles.th} scope="col">
+                            {t("reports:detail.th_result")}
+                          </th>
+                          <th className={styles.th} scope="col">
+                            {t("reports:detail.th_unit")}
+                          </th>
+                          <th className={styles.th} scope="col">
+                            {t("reports:detail.th_flag")}
+                          </th>
+                          <th className={styles.th} scope="col">
+                            {t("reports:detail.th_status")}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {primaryRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className={styles.td}>
+                              <span className={styles.mutedNotRecorded}>
+                                {t("reports:detail.no_results")}
+                              </span>
+                            </td>
+                          </tr>
+                        ) : (
+                          primaryRows.map(renderRow)
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  {secondaryRows.length > 0 && (
+                    <div className={styles.versionHistory}>
+                      <h4 className={styles.sectionHeading}>
+                        {t("reports:detail.version_history")}
+                      </h4>
+                      <div className={styles.tableBox}>
+                        <table className={styles.table}>
+                          <tbody>{secondaryRows.map(renderRow)}</tbody>
+                        </table>
+                      </div>
+                    </div>
                   )}
-                </tbody>
-              </table>
-            </div>
+                </>
+              );
+            })()}
           </div>
 
           <div className={styles.paperFooter}>
@@ -521,16 +565,21 @@ export function ReportDetailScreen(): JSX.Element | null {
               </p>
             </div>
 
-            {activeLink ? (
+            {patientAccessUrl ? (
               <div className={styles.linkBox}>
                 <div className="flex items-center gap-1.5 min-w-0">
                   <LinkIcon
                     className="w-3.5 h-3.5 shrink-0"
                     aria-hidden="true"
                   />
-                  <span className={styles.linkText}>
-                    <bdi dir="ltr">{activeLink}</bdi>
-                  </span>
+                  <a
+                    href={patientAccessUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={styles.linkText}
+                  >
+                    <bdi dir="ltr">{patientAccessUrl}</bdi>
+                  </a>
                 </div>
                 <button
                   type="button"

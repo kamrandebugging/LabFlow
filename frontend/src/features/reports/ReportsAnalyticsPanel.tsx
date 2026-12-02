@@ -173,12 +173,12 @@ export function ReportsAnalyticsPanel(): ReactElement {
         </div>
       )}
 
-      {loading && !data ? (
+      {loading && !data && !error ? (
         <div className={styles.analyticsGrid} aria-busy="true">
           <div className={styles.skeletonBox} />
           <div className={styles.skeletonBox} />
         </div>
-      ) : data ? (
+      ) : !error && data ? (
         <>
           <div className={styles.analyticsGrid}>
             <section className={styles.chartCard}>

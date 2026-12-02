@@ -240,6 +240,11 @@ export function PartnersListScreen(): ReactElement {
           <span className={styles.kpiValue}>
             <bdi dir="ltr">{counts.paused}</bdi>
           </span>
+          {counts.paused === 0 && (
+            <span className={styles.kpiHint}>
+              {t("partners:list.zero_hint")}
+            </span>
+          )}
         </div>
       </section>
 
@@ -812,6 +817,7 @@ function PartnerFormModal({
   const [organisation, setOrganisation] = useState(partner?.organisation ?? "");
   const [phone, setPhone] = useState(partner?.phone ?? "");
   const [email, setEmail] = useState(partner?.email ?? "");
+  const [sharePct, setSharePct] = useState(partner?.share_percent ?? "");
   const [isActive, setIsActive] = useState(partner?.is_active ?? true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -822,6 +828,14 @@ function PartnerFormModal({
     if (!name.trim()) {
       setError(t("common:errors.validation"));
       return;
+    }
+    const trimmedShare = sharePct.trim();
+    if (!isEdit && trimmedShare !== "") {
+      const pct = Number(trimmedShare);
+      if (Number.isNaN(pct) || pct <= 0 || pct > 100) {
+        setError(t("partners:list.share_pct_error"));
+        return;
+      }
     }
     setSaving(true);
     try {
@@ -842,6 +856,13 @@ function PartnerFormModal({
           email: email.trim() || null,
           is_active: isActive,
         });
+        if (trimmedShare !== "") {
+          await partnersService.createPartnerRule(created.id, {
+            percent: String(Number(trimmedShare)),
+            effective_from: new Date().toISOString().slice(0, 10),
+          });
+          created.share_percent = String(Number(trimmedShare));
+        }
         onSaved(created, true);
       }
     } catch (err) {
@@ -935,7 +956,26 @@ function PartnerFormModal({
               className={styles.fieldInput}
             />
           </div>
-          <label className={styles.checkLabel}>
+          {!isEdit && (
+            <div>
+              <label htmlFor="partner-share-pct" className={styles.fieldLabel}>
+                {t("partners:list.share_pct_label")}
+              </label>
+              <input
+                id="partner-share-pct"
+                type="number"
+                step="0.01"
+                min="0.01"
+                max="100"
+                dir="ltr"
+                placeholder="15"
+                value={sharePct}
+                onChange={(e) => setSharePct(e.target.value)}
+                className={styles.fieldInput}
+              />
+            </div>
+          )}
+          <label className={styles.checkLabel} style={{ width: "fit-content" }}>
             <input
               type="checkbox"
               checked={isActive}

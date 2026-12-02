@@ -74,27 +74,54 @@ export const ConnectedServicesScreen: React.FC = () => {
   const [rows, setRows] = useState<ConnectedService[] | null>(null);
   const [catalog, setCatalog] = useState<CatalogService[] | null>(null);
   const [health, setHealth] = useState<IntegrationHealth | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [connecting, setConnecting] = useState<CatalogService | null>(null);
 
+  const formatEndpointError = useCallback(
+    (endpoint: string, reason: unknown): string => {
+      const msg = messageForError(reason, (key, options) =>
+        t(`common:${key}`, options),
+      );
+      const status =
+        reason instanceof IntegrationsApiError ? ` (${reason.status})` : "";
+      return `${endpoint}${status}: ${msg}`;
+    },
+    [t],
+  );
+
   const refresh = useCallback(async (): Promise<void> => {
-    try {
-      const [list, cat, h] = await Promise.all([
-        integrationsService.list(),
-        integrationsService.catalog(),
-        integrationsService.health(),
-      ]);
-      setRows(list);
-      setCatalog(cat);
-      setHealth(h);
-      setLoadError(null);
-    } catch (err: unknown) {
-      setLoadError(
-        messageForError(err, (key, options) => t(`common:${key}`, options)),
+    const [listRes, catRes, healthRes] = await Promise.allSettled([
+      integrationsService.list(),
+      integrationsService.catalog(),
+      integrationsService.health(),
+    ]);
+
+    if (listRes.status === "fulfilled") {
+      setRows(listRes.value);
+      setListError(null);
+    } else {
+      setRows([]);
+      setListError(formatEndpointError("/api/v1/integrations", listRes.reason));
+    }
+
+    if (catRes.status === "fulfilled") {
+      setCatalog(catRes.value);
+      setCatalogError(null);
+    } else {
+      setCatalog([]);
+      setCatalogError(
+        formatEndpointError("/api/v1/integrations/catalog", catRes.reason),
       );
     }
-  }, [t]);
+
+    if (healthRes.status === "fulfilled") {
+      setHealth(healthRes.value);
+    } else {
+      setHealth(null);
+    }
+  }, [formatEndpointError]);
 
   useEffect(() => {
     void refresh();
@@ -276,7 +303,18 @@ export const ConnectedServicesScreen: React.FC = () => {
         </button>
       </nav>
 
-      {loadError ? <div className={styles.noticeBox}>{loadError}</div> : null}
+      {(tab === "connected" ? listError : catalogError) ? (
+        <div className={styles.errorBox} role="alert">
+          <span>{tab === "connected" ? listError : catalogError}</span>
+          <button
+            type="button"
+            className={styles.retryBtn}
+            onClick={() => void refresh()}
+          >
+            {t("common:actions.retry")}
+          </button>
+        </div>
+      ) : null}
 
       {tab === "connected" ? (
         <>
@@ -337,12 +375,12 @@ export const ConnectedServicesScreen: React.FC = () => {
             ))}
           </div>
 
-          {rows === null ? (
+          {rows === null && !listError ? (
             <div className={styles.skeleton} aria-hidden="true">
               <div className={styles.skeletonLine} />
               <div className={styles.skeletonLine} />
             </div>
-          ) : visibleRows.length === 0 ? (
+          ) : listError ? null : visibleRows.length === 0 ? (
             <div className={styles.rowsCard}>
               <div className={styles.emptyState}>
                 <p className={styles.emptyTitle}>

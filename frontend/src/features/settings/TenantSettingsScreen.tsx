@@ -14,7 +14,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, X } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { messageForError } from "../../lib/errors";
 import { ResultsToastHost } from "../results/ResultsToastHost";
@@ -124,6 +124,7 @@ export const TenantSettingsScreen: React.FC = () => {
       : "";
 
   const selectTab = (tab: SettingsTab): void => {
+    setErrorMsg(null);
     const next = new URLSearchParams(searchParams);
     next.set("tab", tab);
     setSearchParams(next, { replace: false });
@@ -165,10 +166,18 @@ export const TenantSettingsScreen: React.FC = () => {
       {errorMsg && (
         <div role="alert" className={styles.errorCard}>
           <AlertCircle size={20} aria-hidden="true" />
-          <div>
+          <div style={{ flex: 1 }}>
             <strong>{t("settings:tenant.error_title")}</strong>
             <div>{errorMsg}</div>
           </div>
+          <button
+            type="button"
+            className={styles.iconBtn}
+            aria-label={t("common:actions.close")}
+            onClick={() => setErrorMsg(null)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
         </div>
       )}
 

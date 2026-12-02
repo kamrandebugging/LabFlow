@@ -236,6 +236,7 @@ const ContactTab: React.FC<{ role: string | undefined }> = ({ role }) => {
   const { t } = useTranslation(["help", "common"]);
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState(topicsForRole(role)[0] ?? "other");
+  const [topicOpen, setTopicOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -305,8 +306,9 @@ const ContactTab: React.FC<{ role: string | undefined }> = ({ role }) => {
   return (
     <div className={styles.twoCol} data-testid="help-contact">
       <section className={styles.card}>
-        <h2 className={styles.cardHead}>{t("help:contact.title")}</h2>
-        <p className={styles.cardSub}>{t("help:contact.hours")}</p>
+        <h2 className={`${styles.cardHead} ${styles.cardHeadSpaced}`}>
+          {t("help:contact.title")}
+        </h2>
 
         <label className={styles.formLabel} htmlFor="ticket_subject">
           {t("help:contact.subject")}
@@ -322,18 +324,49 @@ const ContactTab: React.FC<{ role: string | undefined }> = ({ role }) => {
         <label className={styles.formLabel} htmlFor="ticket_topic">
           {t("help:contact.topic")}
         </label>
-        <select
-          id="ticket_topic"
-          className={styles.formSelect}
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-        >
-          {topics.map((code) => (
-            <option key={code} value={code}>
-              {t(`help:contact.topics.${code}`)}
-            </option>
-          ))}
-        </select>
+        <div className={styles.topicWrap}>
+          <button
+            id="ticket_topic"
+            type="button"
+            className={styles.topicTrigger}
+            aria-haspopup="listbox"
+            aria-expanded={topicOpen}
+            onClick={() => setTopicOpen((o) => !o)}
+          >
+            <span>{t(`help:contact.topics.${topic}`)}</span>
+            <ChevronDown
+              size={16}
+              aria-hidden="true"
+              className={topicOpen ? styles.chevronOpen : undefined}
+            />
+          </button>
+          {topicOpen ? (
+            <ul
+              role="listbox"
+              aria-label={t("help:contact.topic")}
+              className={styles.topicList}
+            >
+              {topics.map((code) => (
+                <li key={code}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={topic === code}
+                    className={`${styles.topicOption} ${
+                      topic === code ? styles.topicOptionActive : ""
+                    }`}
+                    onClick={() => {
+                      setTopic(code);
+                      setTopicOpen(false);
+                    }}
+                  >
+                    {t(`help:contact.topics.${code}`)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
 
         <label className={styles.formLabel} htmlFor="ticket_message">
           {t("help:contact.message")}
@@ -371,9 +404,16 @@ const ContactTab: React.FC<{ role: string | undefined }> = ({ role }) => {
         </p>
 
         {loadError ? (
-          <p className={styles.fieldError} role="alert">
-            {loadError}
-          </p>
+          <div className={styles.errorBox} role="alert">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              className={styles.btnNeutral}
+              onClick={() => void loadTickets()}
+            >
+              {t("common:actions.retry")}
+            </button>
+          </div>
         ) : null}
 
         {tickets === null && !loadError ? (
@@ -383,7 +423,7 @@ const ContactTab: React.FC<{ role: string | undefined }> = ({ role }) => {
           </div>
         ) : null}
 
-        {tickets && tickets.length === 0 ? (
+        {!loadError && tickets && tickets.length === 0 ? (
           <div className={styles.emptyState}>
             <span className={styles.emptyIcon}>
               <MessageSquare size={20} aria-hidden="true" />
@@ -451,30 +491,33 @@ const WhatsNewTab: React.FC<{ navigate: (to: string) => void }> = ({
   const [entries, setEntries] = useState<ChangelogItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const loadChangelog = useCallback(async (): Promise<void> => {
+    setError(null);
+    try {
+      setEntries(await supportService.changelog());
+    } catch (err: unknown) {
+      setError(
+        messageForError(err, (key, options) => t(`common:${key}`, options)),
+      );
+    }
+  }, [t]);
+
   useEffect(() => {
-    let alive = true;
-    supportService
-      .changelog()
-      .then((rows) => {
-        if (alive) setEntries(rows);
-      })
-      .catch((err: unknown) => {
-        if (alive)
-          setError(
-            messageForError(err, (key, options) => t(`common:${key}`, options)),
-          );
-      });
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void loadChangelog();
+  }, [loadChangelog]);
 
   if (error) {
     return (
-      <p className={styles.fieldError} role="alert">
-        {error}
-      </p>
+      <div className={styles.errorBox} role="alert">
+        <span>{error}</span>
+        <button
+          type="button"
+          className={styles.btnNeutral}
+          onClick={() => void loadChangelog()}
+        >
+          {t("common:actions.retry")}
+        </button>
+      </div>
     );
   }
 

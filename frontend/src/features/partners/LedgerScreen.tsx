@@ -330,6 +330,11 @@ export const LedgerScreen: React.FC = () => {
                 type="button"
                 onClick={handleExportCsv}
                 disabled={entries.length === 0}
+                title={
+                  entries.length === 0
+                    ? t("partners:ledger.export_disabled_hint")
+                    : undefined
+                }
                 className={styles.secondaryBtn}
               >
                 <ArrowDownToLine size={14} aria-hidden="true" />
@@ -435,7 +440,23 @@ export const LedgerScreen: React.FC = () => {
             </div>
           ) : filteredEntries.length === 0 ? (
             <div className={styles.emptyState}>
-              {t("partners:ledger.empty")}
+              <p>{t("partners:ledger.empty")}</p>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "0.75rem",
+                  justifyContent: "center",
+                  marginTop: "0.75rem",
+                  flexWrap: "wrap",
+                }}
+              >
+                <Link to="/partners" className={styles.secondaryBtn}>
+                  {t("partners:list.add_partner")}
+                </Link>
+                <Link to="/settlements" className={styles.secondaryBtn}>
+                  {t("partners:list.view_settlements")}
+                </Link>
+              </div>
             </div>
           ) : (
             <div className={styles.tableWrap}>

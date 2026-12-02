@@ -581,22 +581,31 @@ export function StaffScreen(): ReactElement {
   const loadAll = useCallback(async (): Promise<void> => {
     setLoading(true);
     setLoadError(null);
+    const withTimeout = <T,>(promise: Promise<T>, ms = 15000): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<T>((_, reject) =>
+          setTimeout(() => reject(new Error("Request timed out")), ms),
+        ),
+      ]);
     try {
-      const first = await staffService.list({ limit: 200 });
+      const first = await withTimeout(staffService.list({ limit: 200 }));
       let allRows = [...first.results];
       let cursor = first.next_cursor;
       let guard = 0;
       while (cursor && guard < 10) {
         guard += 1;
-        const page = await staffService.list({ cursor, limit: 200 });
+        const page = await withTimeout(
+          staffService.list({ cursor, limit: 200 }),
+        );
         allRows = allRows.concat(page.results);
         cursor = page.next_cursor;
       }
       setData({ ...first, results: allRows, next_cursor: null });
 
       const [statsRes, matrixRes] = await Promise.allSettled([
-        staffService.getStats(),
-        staffService.getRoleMatrix(),
+        withTimeout(staffService.getStats()),
+        withTimeout(staffService.getRoleMatrix()),
       ]);
       if (statsRes.status === "fulfilled") setStats(statsRes.value);
       if (matrixRes.status === "fulfilled") setMatrix(matrixRes.value);
@@ -604,7 +613,9 @@ export function StaffScreen(): ReactElement {
       setLoadError(
         err instanceof ApiError
           ? messageForError(err.code, t)
-          : t("settings:staff.error_load"),
+          : err instanceof Error
+            ? err.message
+            : t("settings:staff.error_load"),
       );
     } finally {
       setLoading(false);
@@ -748,7 +759,10 @@ export function StaffScreen(): ReactElement {
                 <div className={styles.seatsBarTrack} aria-hidden="true">
                   <div
                     className={styles.seatsBarFill}
-                    style={{ width: `${seatsPct}%` }}
+                    style={{
+                      width: `${seatsPct}%`,
+                      minWidth: seatsUsed > 0 ? "0.5rem" : undefined,
+                    }}
                   />
                 </div>
               )}
@@ -801,17 +815,24 @@ export function StaffScreen(): ReactElement {
 
       {loadError && (
         <div className={styles.errorBox} role="alert">
-          {loadError}
+          <span>{loadError}</span>
+          <button
+            type="button"
+            className={styles.neutralBtn}
+            onClick={() => void loadAll()}
+          >
+            {t("common:actions.retry")}
+          </button>
         </div>
       )}
 
-      {loading && !data ? (
+      {loading && !data && !loadError ? (
         <div className={styles.cardsGrid} aria-busy="true">
           <div className={styles.skeletonCard} />
           <div className={styles.skeletonCard} />
           <div className={styles.skeletonCard} />
         </div>
-      ) : tab === "staff" ? (
+      ) : loadError && !data ? null : tab === "staff" ? (
         <>
           <div className={styles.toolbar}>
             <div className={styles.searchWrap}>
@@ -859,7 +880,7 @@ export function StaffScreen(): ReactElement {
           </div>
 
           {data &&
-          data.results.length === 0 &&
+          allMembers.length === 0 &&
           !search.trim() &&
           roleFilter === "all" ? (
             <section className={styles.emptyCard}>
@@ -1069,9 +1090,14 @@ export function StaffScreen(): ReactElement {
                   }`}
                   onClick={() => setSelectedRoleCard(roleKey)}
                 >
-                  <h2 className={styles.roleCardTitle}>
-                    {t(`common:role.${roleKey}`)}
-                  </h2>
+                  <div className={styles.roleCardHead}>
+                    <h2 className={styles.roleCardTitle}>
+                      {t(`common:role.${roleKey}`)}
+                    </h2>
+                    <span className={styles.tabCount}>
+                      <bdi dir="ltr">{members.length}</bdi>
+                    </span>
+                  </div>
                   <p className={styles.roleCardDesc}>
                     {t(`settings:staff.role_desc_${roleKey}`)}
                   </p>
