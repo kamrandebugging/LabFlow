@@ -49,6 +49,7 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "auth-sessions-revoke-all": {"POST": ALL_STAFF},
     "auth-session-detail": {"DELETE": ALL_STAFF},
     "auth-password-change": {"POST": ALL_STAFF},
+    "auth-me": {"GET": ALL_STAFF, "PATCH": OWNER_ONLY},
     "auth-tenant": {"GET": ALL_STAFF},
     # --- Patients ------------------------------------------------------------
     # Decision (Doc 03 §6.6, recorded 2026-11-12): patient reads are all-staff
@@ -94,6 +95,7 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "invoice-reissue-pickup-code": {"POST": FRONT_DESK},
     "payment-create": {"POST": FRONT_DESK},
     "day-close": {"GET": FRONT_DESK, "POST": ADMIN},
+    "day-close-history": {"GET": FRONT_DESK},
     "day-close-reopen": {"POST": OWNER_ONLY},
     "day-close-approve": {"POST": ADMIN},
     # --- Samples -------------------------------------------------------------
@@ -162,6 +164,8 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "branch-reopen": {"POST": OWNER_ONLY},
     # --- Reports -------------------------------------------------------------
     "report-list": {"GET": ALL_STAFF},
+    "report-analytics": {"GET": ALL_STAFF},
+    "report-analytics-csv": {"GET": ALL_STAFF},
     "exceptions-list": {"GET": ALL_STAFF},
     "report-detail": {"GET": ALL_STAFF},
     "report-regenerate": {
@@ -172,6 +176,8 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "report-access-token-revoke": {"POST": ADMIN},
     # --- Settlements & partners ---------------------------------------------
     "settlement-list": {"GET": ADMIN},
+    "settlement-analytics": {"GET": ADMIN},
+    "settlement-draft": {"POST": OWNER_ONLY},
     "settlement-detail": {"GET": ADMIN},
     "settlement-approve": {"POST": OWNER_ONLY},
     "settlement-cancel": {"POST": OWNER_ONLY},
@@ -194,6 +200,19 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     # --- Exports -------------------------------------------------------------
     "export-request": {"POST": OWNER_ONLY},
     "export-detail": {"GET": OWNER_ONLY},
+    # --- Support (Admin Foundation, Screen 2) --------------------------------
+    # Visibility (own vs lab-wide) is enforced in the views; every authenticated
+    # staff member may file and read their own tickets.
+    "support-ticket-list": {"GET": ALL_STAFF, "POST": ALL_STAFF},
+    "support-ticket-detail": {"GET": ALL_STAFF},
+    "support-changelog": {"GET": ALL_STAFF},
+    # --- Connected Services (Admin Foundation, Screen 5) ----------------------
+    "integrations-list": {"GET": ALL_STAFF},
+    "integrations-catalog": {"GET": ALL_STAFF},
+    "integrations-health": {"GET": ALL_STAFF},
+    "integrations-connect": {"POST": OWNER_ONLY},
+    "integrations-status": {"PATCH": OWNER_ONLY},
+    "integrations-test": {"POST": OWNER_ONLY},
     # --- Staff management ----------------------------------------------------
     # GET is ADMIN: the Manager dashboard needs the (server-narrowed)
     # Receptionist/Technician list for the "Staff passwords" section.
@@ -206,6 +225,9 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "staff-password-requests": {"GET": ADMIN},
     "staff-password-request-resolve": {"POST": ADMIN},
     "staff-branches": {"GET": ADMIN, "PUT": OWNER_ONLY},
+    # --- Staff today stats + role matrix (Admin Foundation, Screen 3) --------
+    "staff-stats": {"GET": ADMIN},
+    "staff-role-matrix": {"GET": ADMIN},
 }
 
 #: Routes whose credential is a capability token or a shared callback key, not

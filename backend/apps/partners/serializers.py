@@ -159,7 +159,65 @@ def format_rule(rule: Any) -> dict[str, Any]:
     }
 
 
+def attach_partner_metrics(partners: list[Any]) -> None:
+    """Attach referrals_this_month, total_share_earned_pkr, and share_percent
+    via 3 grouped queries (zero N+1) for the locked Partners cards/drawer."""
+    if not partners:
+        return
+    from datetime import datetime, time
+    from django.db.models import Count, Sum
+    from django.utils import timezone
+    from apps.billing.models import Invoice
+    from apps.partners.models import RevenueShareRule, ShareLedgerEntry
+
+    partner_ids = [p.id for p in partners]
+    tz = timezone.get_current_timezone()
+    today = timezone.localdate()
+    month_start = timezone.make_aware(
+        datetime.combine(today.replace(day=1), time.min), tz
+    )
+
+    ref_rows = (
+        Invoice.objects.filter(
+            referral_partner_id__in=partner_ids,
+            created_at__gte=month_start,
+        )
+        .values("referral_partner_id")
+        .annotate(n=Count("id"))
+    )
+    refs_map = {r["referral_partner_id"]: int(r["n"] or 0) for r in ref_rows}
+
+    earned_rows = (
+        ShareLedgerEntry.objects.filter(referral_partner_id__in=partner_ids)
+        .values("referral_partner_id")
+        .annotate(total=Sum("amount"))
+    )
+    earned_map = {
+        r["referral_partner_id"]: (r["total"] or Decimal("0.00"))
+        for r in earned_rows
+    }
+
+    rule_rows = (
+        RevenueShareRule.objects.filter(
+            referral_partner_id__in=partner_ids,
+            effective_from__lte=today,
+        )
+        .filter(effective_to__isnull=True)
+        .order_by("referral_partner_id", "-effective_from")
+    )
+    rule_map: dict[Any, Decimal] = {}
+    for rule in rule_rows:
+        rule_map.setdefault(rule.referral_partner_id, rule.percent)
+
+    for p in partners:
+        p._referrals_this_month = refs_map.get(p.id, 0)
+        p._total_share_earned_pkr = earned_map.get(p.id, Decimal("0.00"))
+        p._share_percent = rule_map.get(p.id)
+
+
 def format_partner(partner: Any) -> dict[str, Any]:
+    earned = getattr(partner, "_total_share_earned_pkr", Decimal("0.00"))
+    pct = getattr(partner, "_share_percent", None)
     return {
         "id": str(partner.id),
         "name": partner.name,
@@ -167,6 +225,9 @@ def format_partner(partner: Any) -> dict[str, Any]:
         "phone": partner.phone,
         "email": partner.email,
         "is_active": partner.is_active,
+        "referrals_this_month": getattr(partner, "_referrals_this_month", 0),
+        "total_share_earned_pkr": f"{earned:.2f}",
+        "share_percent": f"{pct:.2f}" if pct is not None else None,
         "created_at": partner.created_at.isoformat(),
         "updated_at": partner.updated_at.isoformat(),
     }

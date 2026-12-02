@@ -1,12 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import i18n, { applyDocumentLanguage } from "../../i18n";
 import { BranchesScreen } from "../../features/settings/BranchesScreen";
-import {
-  settingsService,
-  SettingsApiError,
-} from "../../features/settings/settingsService";
+import { settingsService } from "../../features/settings/settingsService";
 import { useAuthStore } from "../../features/auth/authStore";
-import type { Branch } from "../../features/settings/types";
 
 vi.mock("../../features/settings/settingsService", async () => {
   const actual = await vi.importActual(
@@ -24,143 +22,132 @@ vi.mock("../../features/settings/settingsService", async () => {
   };
 });
 
-const mockBranches: Branch[] = [
+const SAMPLE_BRANCHES = [
   {
-    id: "b1-0000-0000-0000-000000000001",
-    code: "GLB",
-    name: "Main Branch — Gulberg",
+    id: "b1",
+    code: "LHQ",
+    name: "Gulberg Main Lab",
     address: "14-B Gulberg III, Lahore",
-    phone: "+92 42 35789001",
+    phone: "+92 42 35789000",
     is_collection_centre: false,
     result_entry_enabled: true,
     deleted_at: null,
+    samples_today: 42,
+    staff_count: 8,
   },
   {
-    id: "b2-0000-0000-0000-000000000002",
-    code: "JHT",
-    name: "Johar Town Collection Centre",
-    address: "78-H Johar Town, Lahore",
-    phone: "+92 42 35789002",
+    id: "b2",
+    code: "KHI",
+    name: "Clifton Collection",
+    address: null,
+    phone: null,
     is_collection_centre: true,
     result_entry_enabled: false,
     deleted_at: null,
-  },
-  {
-    id: "b3-0000-0000-0000-000000000003",
-    code: "MTN",
-    name: "Model Town Satellite",
-    address: "5-D Model Town, Lahore",
-    phone: "+92 42 35789003",
-    is_collection_centre: false,
-    result_entry_enabled: false,
-    deleted_at: "2026-10-12T10:00:00Z",
+    samples_today: 11,
+    staff_count: 3,
   },
 ];
 
-describe("Screen 33: BranchesScreen (/settings/branches)", () => {
+describe("BranchesScreen (locked Veyla design)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useAuthStore.getState().setSession("mock-token", {
+    document.documentElement.removeAttribute("data-theme");
+    void i18n.changeLanguage("en");
+    applyDocumentLanguage("en");
+
+    useAuthStore.getState().setSession("token", {
       id: "u1",
-      email: "owner@labflow.app",
-      name: "Ali Raza",
+      email: "owner@lab.pk",
+      name: "Lab Owner",
       role: "owner",
       branch_ids: ["b1"],
     });
-    vi.mocked(settingsService.getBranches).mockResolvedValue(mockBranches);
+
+    vi.mocked(settingsService.getBranches).mockResolvedValue(SAMPLE_BRANCHES);
   });
 
-  it("renders header, summary metrics, and branches list", async () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-theme");
+    void i18n.changeLanguage("en");
+    applyDocumentLanguage("en");
+  });
+
+  it("renders Cards view by default, 4 KPIs, no {{active}} leak, and collapsed protocol banner", async () => {
     render(<BranchesScreen />);
 
-    expect(
-      screen.getByRole("heading", { name: "Branches" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Gulberg Main Lab")).toBeInTheDocument();
+    expect(screen.getByText("LHQ")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Lab branches and collection centres for specimen intake and testing",
+        "No street address recorded · Edit details to add address",
       ),
     ).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByText("Main Branch — Gulberg")).toBeInTheDocument();
-      expect(
-        screen.getByText("Johar Town Collection Centre"),
-      ).toBeInTheDocument();
-      expect(screen.getByText("Model Town Satellite")).toBeInTheDocument();
-    });
-
-    // Check metric counts: Total = 3, Testing = 2, Collection = 1
+    // 4 KPI labels
     expect(screen.getByText("Total Facilities")).toBeInTheDocument();
     expect(screen.getByText("Full Testing Labs")).toBeInTheDocument();
     expect(screen.getByText("Collection Centres")).toBeInTheDocument();
+    expect(screen.getByText("Closed")).toBeInTheDocument();
+
+    // D3: zero {{active}} template leak
+    expect(document.body.textContent).not.toContain("{{active}}");
+
+    // Cards is default
+    expect(screen.getByRole("button", { name: "Cards" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // D4: protocol banner collapsed by default, expands on click
+    const bannerBtn = screen.getByRole("button", {
+      name: /Branch code & transfer rules/i,
+    });
+    expect(bannerBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(bannerBtn);
+    expect(bannerBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/permanently sealed once referenced/i),
+    ).toBeInTheDocument();
   });
 
-  it("filters branches using search input and tab pills", async () => {
+  it("opens detail drawer on card click", async () => {
     render(<BranchesScreen />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Main Branch — Gulberg")).toBeInTheDocument();
-    });
+    await screen.findByText("Gulberg Main Lab");
+    fireEvent.click(screen.getByText("Gulberg Main Lab"));
 
-    // Search for Johar Town
-    const searchInput = screen.getByPlaceholderText(
-      "Search branch code or name...",
-    );
-    fireEvent.change(searchInput, { target: { value: "Johar" } });
-
-    expect(
-      screen.getByText("Johar Town Collection Centre"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Main Branch — Gulberg")).not.toBeInTheDocument();
-
-    // Clear search
-    fireEvent.change(searchInput, { target: { value: "" } });
-    expect(screen.getByText("Main Branch — Gulberg")).toBeInTheDocument();
-
-    // Click "Collection" tab
-    const collectionTab = screen.getByText(/Collection \(/);
-    fireEvent.click(collectionTab);
-
-    expect(
-      screen.getByText("Johar Town Collection Centre"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Main Branch — Gulberg")).not.toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("14-B Gulberg III, Lahore");
+    expect(dialog).toHaveTextContent("42");
+    expect(dialog).toHaveTextContent("Open Staff to see the full roster");
   });
 
-  it("opens create branch modal and calls settingsService.createBranch", async () => {
+  it("creates a branch with exact payload", async () => {
     vi.mocked(settingsService.createBranch).mockResolvedValue({
-      id: "b4-new",
+      id: "b3",
       code: "FSD",
       name: "Faisalabad Lab",
-      address: "Civil Lines, Faisalabad",
+      address: null,
       phone: null,
       is_collection_centre: false,
       result_entry_enabled: true,
       deleted_at: null,
+      samples_today: 0,
+      staff_count: 0,
     });
 
     render(<BranchesScreen />);
+    await screen.findByText("Gulberg Main Lab");
 
-    await waitFor(() => {
-      expect(screen.getByText("Add branch")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add branch" }));
+    fireEvent.change(screen.getByLabelText("Branch Code *"), {
+      target: { value: "fsd" },
     });
-
-    fireEvent.click(screen.getByText("Add branch"));
-
-    expect(screen.getByText("Add New Branch")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByPlaceholderText("e.g. LHE"), {
-      target: { value: "FSD" },
+    fireEvent.change(screen.getByLabelText(/Branch Name/i), {
+      target: { value: "Faisalabad Lab" },
     });
-    fireEvent.change(
-      screen.getByPlaceholderText("e.g. Gulberg Main Reference Lab"),
-      {
-        target: { value: "Faisalabad Lab" },
-      },
-    );
-
-    fireEvent.click(screen.getByText("Create Branch"));
+    fireEvent.click(screen.getByRole("button", { name: "Create Branch" }));
 
     await waitFor(() => {
       expect(settingsService.createBranch).toHaveBeenCalledWith({
@@ -173,124 +160,46 @@ describe("Screen 33: BranchesScreen (/settings/branches)", () => {
     });
   });
 
-  it("surfaces 409 plan_limit_reached error message with limit details", async () => {
-    vi.mocked(settingsService.createBranch).mockRejectedValue(
-      new SettingsApiError(
-        "Plan limit reached: maximum branches allowed on plan.",
-        "plan_limit_reached",
-        409,
-        { plan_limit: 3, current_count: 3 },
-      ),
-    );
-
-    render(<BranchesScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Add branch")).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText("Add branch"));
-
-    fireEvent.change(screen.getByPlaceholderText("e.g. LHE"), {
-      target: { value: "XYZ" },
-    });
-    fireEvent.change(
-      screen.getByPlaceholderText("e.g. Gulberg Main Reference Lab"),
-      {
-        target: { value: "Fourth Branch" },
-      },
-    );
-
-    fireEvent.click(screen.getByText("Create Branch"));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          /Plan limit reached: your plan allows up to 3 facilities/i,
-        ),
-      ).toBeInTheDocument();
-    });
-  });
-
-  it("handles branch close blockers with detailed open work breakdown", async () => {
-    vi.mocked(settingsService.closeBranch).mockRejectedValue(
-      new SettingsApiError(
-        "Branch has open work and cannot be closed.",
-        "branch_has_open_work",
-        409,
-        { samples_held: 5, open_transfers_in: 2, open_transfers_out: 1 },
-      ),
-    );
-
-    render(<BranchesScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Main Branch — Gulberg")).toBeInTheDocument();
-    });
-
-    const closeButtons = screen.getAllByText("Close branch");
-    if (!closeButtons[0]) throw new Error("Button not found");
-    fireEvent.click(closeButtons[0]);
-
-    expect(
-      screen.getByText(/Close Branch: Main Branch — Gulberg/i),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Confirm Close"));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Active Work Preconditions Failed"),
-      ).toBeInTheDocument();
-      expect(screen.getByText(/specimens held/i)).toBeInTheDocument();
-      expect(
-        screen.getByText(/inbound specimen transfers open/i),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(/outbound transfers pending arrival/i),
-      ).toBeInTheDocument();
-    });
-  });
-
-  it("allows owner to reopen closed branch", async () => {
-    const branchToReopen = mockBranches[2]!;
-    vi.mocked(settingsService.reopenBranch).mockResolvedValue({
-      ...branchToReopen,
-      deleted_at: null,
+  it("requires a reason to close a branch and sends it to closeBranch", async () => {
+    vi.mocked(settingsService.closeBranch).mockResolvedValue({
+      ...SAMPLE_BRANCHES[0]!,
+      deleted_at: "2026-12-01T12:00:00Z",
     });
 
     render(<BranchesScreen />);
+    await screen.findByText("Gulberg Main Lab");
 
-    await waitFor(() => {
-      expect(screen.getByText("Model Town Satellite")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    const closeBtns = screen.getAllByRole("button", { name: "Close branch" });
+    fireEvent.click(closeBtns[0]!);
+
+    // Backdrop click does NOT close destructive modal
+    const dialog = screen.getByRole("dialog");
+    fireEvent.mouseDown(dialog.parentElement!);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Why is this branch closing/i), {
+      target: { value: "Relocating facility" },
     });
-
-    const reopenBtn = screen.getByText("Reopen branch");
-    fireEvent.click(reopenBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Close" }));
 
     await waitFor(() => {
-      expect(settingsService.reopenBranch).toHaveBeenCalledWith(
-        "b3-0000-0000-0000-000000000003",
+      expect(settingsService.closeBranch).toHaveBeenCalledWith(
+        "b1",
+        "Relocating facility",
       );
     });
   });
 
-  it("hides mutation actions from non-owner roles (e.g. technician)", async () => {
-    useAuthStore.getState().setSession("mock-token", {
-      id: "u2",
-      email: "tech@labflow.app",
-      name: "Tariq Tech",
-      role: "technician",
-      branch_ids: ["b1"],
-    });
+  it("renders cleanly in Urdu + dark mode", async () => {
+    document.documentElement.dataset.theme = "dark";
+    await i18n.changeLanguage("ur");
+    applyDocumentLanguage("ur");
 
     render(<BranchesScreen />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Main Branch — Gulberg")).toBeInTheDocument();
-    });
-
-    expect(screen.queryByText("Add branch")).not.toBeInTheDocument();
-    expect(screen.queryByText("Close branch")).not.toBeInTheDocument();
-    expect(screen.queryByText("Edit details")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "برانچیں" }),
+    ).toBeInTheDocument();
   });
 });

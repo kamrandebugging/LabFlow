@@ -59,6 +59,24 @@
   --color-veyla-worst-bg: #121011;
   --color-veyla-worst-text: #ffffff;
 
+  /* VeylaToggle contrast tokens */
+  --color-toggle-off-bg: #cdd3d3;
+  --color-toggle-off-border: #8d9696;
+  --color-toggle-knob-on: #ffffff;
+  --color-toggle-knob-off: #feffff;
+
+  /* Static theme-preview swatches (Settings > Appearance mini previews).
+     These are deliberately NOT re-declared under the dark theme: each
+     preview is a picture of a specific theme and must look the same no
+     matter which theme is currently active. */
+  --preview-light-page: #eaecec;
+  --preview-light-card: #feffff;
+  --preview-light-teal: #cae2e0;
+  --preview-dark-page: #111213;
+  --preview-dark-card: #191b1c;
+  --preview-dark-teal: #233b39;
+  --preview-bar-black: #121011;
+
   /* Status Colors (Semantic, paired with icon + label) */
   --color-error: #ba1a1a;
   --color-error-tint: #fee2e2;
@@ -167,6 +185,12 @@
   /* Semantic Worst-State Flip: White in Dark Mode! */
   --color-veyla-worst-bg: #ffffff;
   --color-veyla-worst-text: #121011;
+
+  /* VeylaToggle contrast tokens (dark mode) */
+  --color-toggle-off-bg: #363b3d;
+  --color-toggle-off-border: #636b6e;
+  --color-toggle-knob-on: #121011;
+  --color-toggle-knob-off: #c8cece;
 
   /* Status Colors */
   --color-error: #fca5a5;

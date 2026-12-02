@@ -277,6 +277,98 @@
 }
 
 /* ---------------------------------------------------------------- */
+/* Risk strip — triage order above the queue table                  */
+/* ---------------------------------------------------------------- */
+
+.riskStrip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 639px) {
+  .riskStrip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.riskItem {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  text-align: start;
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-card);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+}
+
+.riskItem:hover {
+  background-color: var(--color-well);
+}
+
+.riskItem:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.riskIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+.riskBody {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.0625rem;
+}
+
+.riskCount {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--color-text);
+}
+
+.riskLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* Critical is the only red member of the strip. */
+.riskCritical {
+  background-color: var(--color-danger-tint);
+  border-color: var(--color-danger-border);
+}
+
+.riskCritical:hover {
+  background-color: var(--color-danger-tint);
+}
+
+.riskCritical .riskIcon,
+.riskCritical .riskCount,
+.riskCritical .riskLabel {
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.riskTat .riskIcon {
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.riskStandard .riskIcon {
+  color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------- */
 /* Filter card                                                      */
 /* ---------------------------------------------------------------- */
 
@@ -1131,4 +1223,9 @@
   50% {
     opacity: 0.35;
   }
+}
+
+:global(html[data-density="compact"]) .td,
+:global(html[data-density="compact"]) .tdRight {
+  padding-block: 0.5rem;
 }

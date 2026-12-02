@@ -1,9 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
-  Building2,
   Clock,
   Layers,
   MapPin,
@@ -13,12 +18,25 @@ import {
   Power,
   ShieldAlert,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { settingsService } from "../settings/settingsService";
 import type { Branch } from "../settings/types";
 import { messageForError } from "../../lib/errors";
 import { formatPercent } from "../../lib/format";
+import {
+  ControlsConfirmModal,
+  ControlsHeaderBand,
+  ControlsKpiStrip,
+  type KpiItem,
+} from "../controls/ControlsPrimitives";
+import { useModalContract } from "../controls/modalContract";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import {
+  pushErrorToast,
+  pushSuccessToast,
+} from "../results/resultsNotifications";
 import { PartnerApiError, partnersService } from "./partnersService";
 import type {
   CreateRulePayload,
@@ -26,6 +44,7 @@ import type {
   RevenueShareRule,
   UpdateRulePayload,
 } from "./types";
+import styles from "./RulesScreen.module.css";
 
 export const RulesScreen: React.FC = () => {
   const { t } = useTranslation(["partners", "common"]);
@@ -33,20 +52,25 @@ export const RulesScreen: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const isOwner = user?.role === "owner";
 
-  // Data state
   const [partner, setPartner] = useState<ReferralPartner | null>(null);
   const [rules, setRules] = useState<RevenueShareRule[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
   const [editingRule, setEditingRule] = useState<RevenueShareRule | null>(null);
+  const [retireTarget, setRetireTarget] = useState<RevenueShareRule | null>(
+    null,
+  );
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Create form state
+  const createModalRef = useRef<HTMLDivElement>(null);
+  const editModalRef = useRef<HTMLDivElement>(null);
+  const modalTriggerRef = useRef<HTMLElement | null>(null);
+  const retireTriggerRef = useRef<HTMLElement | null>(null);
+
   const [createBranchId, setCreateBranchId] = useState<string>("");
   const [createCategory, setCreateCategory] = useState<string>("");
   const [createPercent, setCreatePercent] = useState<string>("10.00");
@@ -54,10 +78,23 @@ export const RulesScreen: React.FC = () => {
     new Date().toISOString().split("T")[0] || "",
   );
 
-  // Edit form state
   const [editPercent, setEditPercent] = useState<string>("");
   const [editEffectiveFrom, setEditEffectiveFrom] = useState<string>(
     new Date().toISOString().split("T")[0] || "",
+  );
+
+  useModalContract(
+    isCreateModalOpen,
+    () => setIsCreateModalOpen(false),
+    createModalRef,
+    modalTriggerRef,
+  );
+
+  useModalContract(
+    editingRule !== null,
+    () => setEditingRule(null),
+    editModalRef,
+    modalTriggerRef,
   );
 
   const branchMap = useMemo(() => {
@@ -94,7 +131,6 @@ export const RulesScreen: React.FC = () => {
     fetchData();
   }, [fetchData]);
 
-  // Specificity grouping
   const group1Rules = useMemo(
     () => rules.filter((r) => r.branch_id && r.test_category),
     [rules],
@@ -117,7 +153,10 @@ export const RulesScreen: React.FC = () => {
     [rules],
   );
 
-  const openCreateModal = () => {
+  const closedRulesCount = rules.length - activeRulesCount;
+
+  const openCreateModal = (trigger: HTMLElement) => {
+    modalTriggerRef.current = trigger;
     setActionError(null);
     setCreateBranchId("");
     setCreateCategory("");
@@ -142,6 +181,7 @@ export const RulesScreen: React.FC = () => {
 
       await partnersService.createPartnerRule(id, payload);
       setIsCreateModalOpen(false);
+      pushSuccessToast(t("partners:rules.toast_created"));
       await fetchData();
     } catch (err: unknown) {
       if (err instanceof PartnerApiError) {
@@ -167,11 +207,11 @@ export const RulesScreen: React.FC = () => {
     }
   };
 
-  const openEditModal = (rule: RevenueShareRule) => {
+  const openEditModal = (rule: RevenueShareRule, trigger: HTMLElement) => {
+    modalTriggerRef.current = trigger;
     setActionError(null);
     setEditingRule(rule);
     setEditPercent(rule.percent);
-    // Suggest tomorrow or today for effective_from
     const today = new Date().toISOString().split("T")[0] || "";
     setEditEffectiveFrom(
       today > rule.effective_from ? today : rule.effective_from,
@@ -192,6 +232,7 @@ export const RulesScreen: React.FC = () => {
 
       await partnersService.updatePartnerRule(editingRule.id, payload);
       setEditingRule(null);
+      pushSuccessToast(t("partners:rules.toast_updated"));
       await fetchData();
     } catch (err: unknown) {
       if (err instanceof PartnerApiError) {
@@ -212,33 +253,47 @@ export const RulesScreen: React.FC = () => {
     }
   };
 
-  const handleCloseRule = async (rule: RevenueShareRule): Promise<void> => {
-    if (
-      !confirm(
-        t("partners:rules.retire_confirm", {
-          percent: rule.percent,
-        }),
-      )
-    ) {
-      return;
-    }
+  const handleConfirmCloseRule = async (): Promise<void> => {
+    if (!retireTarget) return;
     setActionError(null);
     setIsSubmitting(true);
     try {
-      // Per RR-3, update rule with effective_from closes old rule
       const today = new Date().toISOString().split("T")[0] || "";
-      await partnersService.updatePartnerRule(rule.id, {
+      await partnersService.updatePartnerRule(retireTarget.id, {
         effective_from:
-          today > rule.effective_from ? today : rule.effective_from,
-        percent: rule.percent,
+          today > retireTarget.effective_from
+            ? today
+            : retireTarget.effective_from,
+        percent: retireTarget.percent,
       });
+      setRetireTarget(null);
+      pushSuccessToast(t("partners:rules.toast_closed"));
       await fetchData();
     } catch {
-      alert(t("partners:errors.close_rule"));
+      pushErrorToast(t("partners:errors.close_rule"));
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const kpis: KpiItem[] = [
+    {
+      key: "total",
+      label: t("partners:rules.kpi_total"),
+      value: <bdi dir="ltr">{rules.length}</bdi>,
+    },
+    {
+      key: "active",
+      label: t("partners:rules.kpi_active"),
+      value: <bdi dir="ltr">{activeRulesCount}</bdi>,
+      tone: activeRulesCount > 0 ? "success" : "warning",
+    },
+    {
+      key: "closed",
+      label: t("partners:rules.kpi_closed"),
+      value: <bdi dir="ltr">{closedRulesCount}</bdi>,
+    },
+  ];
 
   const renderRuleRows = (
     groupRules: RevenueShareRule[],
@@ -249,95 +304,89 @@ export const RulesScreen: React.FC = () => {
     return groupRules.map((rule) => {
       const isClosed = Boolean(rule.effective_to);
       const branchName = rule.branch_id
-        ? branchMap.get(rule.branch_id) ||
-          t("partners:rules.branch_fallback", {
-            id: rule.branch_id.slice(0, 8),
-          })
+        ? branchMap.get(rule.branch_id) || t("partners:rules.unknown_branch")
         : "—";
       const categoryName = rule.test_category || "—";
 
       return (
         <tr
           key={rule.id}
-          className={`hover:bg-slate-50/70 transition-colors ${
-            isClosed ? "opacity-60 bg-slate-50/40" : ""
-          }`}
+          className={`${styles.row} ${isClosed ? styles.rowClosed : ""}`}
           data-testid={`rule-row-${rule.id}`}
         >
-          <td className="py-3.5 px-4 font-medium text-slate-900">
-            <div className="flex items-center gap-2">
+          <td className={`${styles.td} ${styles.tdPrimary}`}>
+            <div className={styles.branchCell}>
               {rule.branch_id && (
-                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <MapPin className={styles.pinIcon} aria-hidden="true" />
               )}
               <span>{branchName}</span>
             </div>
           </td>
-          <td className="py-3.5 px-4">
+          <td className={styles.td}>
             {rule.test_category ? (
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-800 border border-slate-200">
-                {categoryName}
-              </span>
+              <span className={styles.categoryChip}>{categoryName}</span>
             ) : (
-              <span className="text-slate-400 font-mono">—</span>
+              <span className={styles.mutedDash}>—</span>
             )}
           </td>
-          <td className="py-3.5 px-4 font-mono font-semibold text-slate-900 text-[13px]">
-            {formatPercent(rule.percent)}
+          <td className={`${styles.td} ${styles.percentText}`}>
+            <bdi dir="ltr">{formatPercent(rule.percent)}</bdi>
           </td>
-          <td className="py-3.5 px-4">
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-teal-50 text-teal-700 border border-teal-200">
-              {groupLabel}
-            </span>
+          <td className={styles.td}>
+            <span className={styles.specBadge}>{groupLabel}</span>
           </td>
-          <td className="py-3.5 px-4">
+          <td className={styles.td}>
             {isClosed ? (
-              <span className="inline-flex items-center gap-1.5 text-slate-500 font-semibold text-[11px]">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              <span className={styles.statusClosed}>
+                <span className={styles.statusDot} />
                 {t("partners:rules.closed")}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-emerald-600 font-semibold text-[11px]">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+              <span className={styles.statusActive}>
+                <span className={styles.statusDot} />
                 {t("common:status.active")}
               </span>
             )}
           </td>
-          <td className="py-3.5 px-4 text-slate-500 font-mono text-[11px]">
+          <td className={`${styles.td} ${styles.validityCol}`}>
             <div>
               {t("partners:rules.from_prefix")}{" "}
               <bdi dir="ltr">{rule.effective_from}</bdi>
             </div>
             {rule.effective_to && (
-              <div className="text-slate-400">
+              <div className={styles.validityTo}>
                 {t("partners:rules.to_prefix")}{" "}
                 <bdi dir="ltr">{rule.effective_to}</bdi>
               </div>
             )}
           </td>
-          <td className="py-3.5 px-4 text-end">
+          <td className={`${styles.td} ${styles.tdEnd}`}>
             {isOwner && !isClosed && (
-              <div className="flex items-center justify-end gap-1.5">
+              <div className={styles.rowActions}>
                 <button
                   type="button"
-                  onClick={() => openEditModal(rule)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors"
+                  onClick={(e) => openEditModal(rule, e.currentTarget)}
+                  className={styles.iconBtn}
                   title={t("partners:rules.edit_rule_title")}
                   aria-label={t("partners:rules.edit_rule_aria", {
                     id: rule.id,
                   })}
                 >
-                  <Pencil className="w-3.5 h-3.5" />
+                  <Pencil size={14} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleCloseRule(rule)}
-                  className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors"
+                  onClick={(e) => {
+                    retireTriggerRef.current = e.currentTarget;
+                    setRetireTarget(rule);
+                  }}
+                  className={styles.dangerIconBtn}
                   title={t("partners:rules.close_rule_title")}
                   aria-label={t("partners:rules.close_rule_aria", {
                     id: rule.id,
                   })}
                 >
-                  <Power className="w-3.5 h-3.5" />
+                  <Power size={14} aria-hidden="true" />
                 </button>
               </div>
             )}
@@ -347,341 +396,277 @@ export const RulesScreen: React.FC = () => {
     });
   };
 
+  const renderGroupSection = (
+    num: number,
+    title: string,
+    note: string,
+    badge: string,
+    groupRules: RevenueShareRule[],
+  ) => {
+    if (groupRules.length === 0) return null;
+    return (
+      <>
+        <tr className={styles.groupRow}>
+          <td colSpan={7} className={styles.groupCell}>
+            <div className={styles.groupHeader}>
+              <span className={styles.groupNum}>{num}</span>
+              <span className={styles.groupTitle}>{title}</span>
+              <span className={styles.groupNote}>{note}</span>
+            </div>
+          </td>
+        </tr>
+        {renderRuleRows(groupRules, badge)}
+      </>
+    );
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col selection:bg-teal-100 selection:text-teal-900">
-      <main className="flex-1 p-6 md:p-8 max-w-6xl mx-auto w-full space-y-6">
-        {/* BREADCRUMBS */}
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <div className="flex items-center gap-x-2">
+    <div className={styles.page}>
+      <ResultsToastHost />
+      <main className={styles.main}>
+        <div className={styles.topBar}>
+          <div className={styles.breadcrumbs}>
             <Link
               to={partner ? `/partners/${partner.id}` : "/partners"}
-              className="hover:text-slate-800 transition-colors flex items-center gap-1 font-medium"
+              className={styles.backLink}
             >
-              <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
+              <ArrowLeft
+                size={14}
+                className={styles.backIcon}
+                aria-hidden="true"
+              />
               <span>{t("partners:nav.partner")}</span>
             </Link>
-            <span className="text-slate-300">/</span>
-            <span className="font-medium text-slate-700">
-              {partner?.name || "..."}
-            </span>
-            <span className="text-slate-300">/</span>
-            <span className="text-slate-900 font-semibold">
+            <span className={styles.crumbSep}>/</span>
+            <span className={styles.crumbName}>{partner?.name || "..."}</span>
+            <span className={styles.crumbSep}>/</span>
+            <span className={styles.crumbCurrent}>
               {t("partners:nav.rules")}
             </span>
           </div>
-          <div className="text-slate-400 text-[11px] font-mono" dir="ltr">
-            {partner ? t("partners:nav.record_id", { id: partner.id }) : ""}
-          </div>
         </div>
 
-        {/* ERROR BANNER */}
+        <ControlsHeaderBand
+          title={partner?.name || t("partners:rules.partner_loading")}
+          subtitle={t("partners:rules.section_title")}
+          summary={`${rules.length} · ${activeRulesCount} ${t("common:status.active")}`}
+          actions={
+            isOwner ? (
+              <button
+                type="button"
+                onClick={(e) => openCreateModal(e.currentTarget)}
+                className={styles.primaryBtn}
+              >
+                <Plus size={16} aria-hidden="true" />
+                <span>{t("partners:rules.new_rule")}</span>
+              </button>
+            ) : null
+          }
+        />
+
         {errorMsg && (
-          <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs flex items-center gap-3">
-            <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
-            <span>{errorMsg}</span>
+          <div className={styles.errorBanner} role="alert">
+            <div className={styles.errorLeft}>
+              <ShieldAlert size={16} aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={fetchData}
+              className={styles.retryBtn}
+            >
+              {t("common:actions.retry")}
+            </button>
           </div>
         )}
 
-        {/* PARTNER CONTEXT BANNER */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-lg bg-teal-50 border border-teal-100 text-teal-700 flex items-center justify-center font-bold text-lg shrink-0">
-              <Building2 className="w-6 h-6 text-teal-600" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-                  {partner?.name || t("partners:rules.partner_loading")}
-                </h1>
-                {partner && (
-                  <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                      partner.is_active
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                        : "bg-slate-100 text-slate-600 border border-slate-200"
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full me-1.5 ${
-                        partner.is_active ? "bg-emerald-600" : "bg-slate-400"
-                      }`}
-                    ></span>
-                    {partner.is_active
-                      ? t("partners:rules.active_partner")
-                      : t("partners:rules.inactive_partner")}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-1.5 text-xs text-slate-600">
-                {partner?.organisation && (
-                  <span>
-                    <span className="text-slate-500">
-                      {t("partners:rules.org_label")}
-                    </span>{" "}
-                    <span className="font-medium text-slate-800">
-                      {partner.organisation}
-                    </span>
-                  </span>
-                )}
-                {partner?.phone && (
-                  <span>
-                    <span className="text-slate-500">
-                      {t("partners:rules.phone_label")}
-                    </span>{" "}
-                    <span className="font-mono font-medium text-slate-800">
-                      <bdi dir="ltr">{partner.phone}</bdi>
-                    </span>
-                  </span>
-                )}
-                <span className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="text-slate-500">
-                    {t("partners:rules.evaluation_label")}
-                  </span>
-                  <span className="font-medium text-slate-800">
-                    {t("partners:rules.evaluation_value")}
+        {partner && (
+          <div className={styles.contextCard}>
+            <div className={styles.contextMeta}>
+              <span
+                className={`${styles.contextBadge} ${
+                  partner.is_active ? styles.badgeActive : styles.badgeInactive
+                }`}
+              >
+                <span className={styles.statusDot} />
+                {partner.is_active
+                  ? t("partners:rules.active_partner")
+                  : t("partners:rules.inactive_partner")}
+              </span>
+
+              {partner.organisation && (
+                <span>
+                  <span className={styles.metaLabel}>
+                    {t("partners:rules.org_label")}
+                  </span>{" "}
+                  <span className={styles.metaValue}>
+                    {partner.organisation}
                   </span>
                 </span>
-              </div>
-            </div>
-          </div>
+              )}
 
-          {/* Quick links */}
-          {partner && (
-            <div className="flex items-center gap-2">
+              {partner.phone && (
+                <span>
+                  <span className={styles.metaLabel}>
+                    {t("partners:rules.phone_label")}
+                  </span>{" "}
+                  <span className={`${styles.metaValue} ${styles.metaMono}`}>
+                    <bdi dir="ltr">{partner.phone}</bdi>
+                  </span>
+                </span>
+              )}
+
+              <span className={styles.metaItem}>
+                <Clock size={14} aria-hidden="true" />
+                <span className={styles.metaLabel}>
+                  {t("partners:rules.evaluation_label")}
+                </span>
+                <span className={styles.metaValue}>
+                  {t("partners:rules.evaluation_value")}
+                </span>
+              </span>
+            </div>
+
+            <div className={styles.quickLinks}>
               <Link
                 to={`/partners/ledger?partner_id=${partner.id}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                className={styles.secondaryBtn}
               >
-                <span>{t("partners:rules.share_ledger")}</span>
+                {t("partners:rules.share_ledger")}
               </Link>
               <Link
                 to={`/partners/${partner.id}/dashboard`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                className={styles.secondaryBtn}
               >
-                <span>{t("partners:rules.dashboard")}</span>
+                {t("partners:rules.dashboard")}
               </Link>
             </div>
-          )}
-        </div>
-
-        {/* SECTION HEADER */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-          <div>
-            <div className="flex items-baseline gap-3">
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                {t("partners:rules.section_title")}
-              </h2>
-            </div>
-            <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
-              {t("partners:rules.specificity_note_before")}{" "}
-              <code className="font-mono text-[11px] bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded border border-slate-200">
-                422 rule_overlap
-              </code>
-              {t("partners:rules.specificity_note_after")}
-            </p>
           </div>
+        )}
 
-          {isOwner && (
-            <div className="shrink-0">
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow-xs transition-colors focus:ring-2 focus:ring-teal-500 focus:ring-offset-1"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{t("partners:rules.new_rule")}</span>
-              </button>
-            </div>
-          )}
-        </div>
+        <ControlsKpiStrip items={kpis} />
 
-        {/* SPECIFICITY SPECIFICATION STRIP */}
-        <div className="bg-teal-50/60 border border-teal-200/80 rounded-lg p-3 text-xs flex items-center justify-between text-teal-900">
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-teal-700 shrink-0" />
+        <p className={styles.noteText}>
+          {t("partners:rules.specificity_note_before")}{" "}
+          <code className={styles.codeChip}>422 rule_overlap</code>
+          {t("partners:rules.specificity_note_after")}
+        </p>
+
+        <div className={styles.cascadeStrip}>
+          <div className={styles.cascadeLeft}>
+            <Layers className={styles.cascadeIcon} aria-hidden="true" />
             <span>
-              <strong className="font-semibold text-teal-950">
-                {t("partners:rules.cascade_title")}
-              </strong>
-              <span className="text-teal-800 ms-1">
-                {t("partners:rules.cascade_body")}
-              </span>
+              <strong>{t("partners:rules.cascade_title")}</strong>{" "}
+              {t("partners:rules.cascade_body")}
             </span>
           </div>
-          <span className="text-[11px] font-mono text-teal-700 bg-white/70 px-2 py-0.5 rounded border border-teal-200 font-medium hidden md:inline">
+          <span className={styles.cascadeOrder}>
             {t("partners:rules.strict_order")}
           </span>
         </div>
 
-        {/* RULES TABLE CARD */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className={styles.tableCard}>
           {isLoading ? (
-            <div className="p-8 text-center text-xs text-slate-500">
-              {t("partners:rules.loading")}
+            <div
+              className={styles.skeletonList}
+              aria-label={t("partners:rules.loading")}
+            >
+              <div className={styles.skeletonRow} />
+              <div className={styles.skeletonRow} />
+              <span className={styles.loadingState}>
+                {t("partners:rules.loading")}
+              </span>
             </div>
           ) : rules.length === 0 ? (
-            <div className="p-12 text-center text-xs text-slate-500">
-              {t("partners:rules.empty")}
-            </div>
+            <div className={styles.emptyState}>{t("partners:rules.empty")}</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start border-collapse text-xs">
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
                 <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-48">
-                      {t("partners:rules.branch")}
-                    </th>
-                    <th className="py-3 px-4 w-44">
+                  <tr className={styles.theadRow}>
+                    <th className={styles.th}>{t("partners:rules.branch")}</th>
+                    <th className={styles.th}>
                       {t("partners:rules.category")}
                     </th>
-                    <th className="py-3 px-4 w-32 font-mono">
-                      {t("partners:rules.percent")}
-                    </th>
-                    <th className="py-3 px-4 w-44">
+                    <th className={styles.th}>{t("partners:rules.percent")}</th>
+                    <th className={styles.th}>
                       {t("partners:rules.specificity")}
                     </th>
-                    <th className="py-3 px-4 w-28">
-                      {t("common:labels.status")}
-                    </th>
-                    <th className="py-3 px-4 w-44">
+                    <th className={styles.th}>{t("common:labels.status")}</th>
+                    <th className={styles.th}>
                       {t("partners:rules.validity")}
                     </th>
-                    <th className="py-3 px-4 text-end w-20">
+                    <th className={`${styles.th} ${styles.thEnd}`}>
                       {t("common:labels.actions")}
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {/* GROUP 1: BRANCH + CATEGORY */}
-                  {group1Rules.length > 0 && (
-                    <>
-                      <tr className="bg-slate-100/70 border-t border-b border-slate-200/80 font-semibold text-slate-800">
-                        <td colSpan={7} className="py-2 px-4">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-600 text-white text-[11px] font-bold">
-                              1
-                            </span>
-                            <span className="text-slate-900 text-xs font-semibold">
-                              {t("partners:rules.group1_title")}
-                            </span>
-                            <span className="text-[11px] font-normal text-slate-500 ms-2">
-                              {t("partners:rules.group1_note")}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                      {renderRuleRows(
-                        group1Rules,
-                        t("partners:rules.group1_badge"),
-                      )}
-                    </>
+                <tbody>
+                  {renderGroupSection(
+                    1,
+                    t("partners:rules.group1_title"),
+                    t("partners:rules.group1_note"),
+                    t("partners:rules.group1_badge"),
+                    group1Rules,
                   )}
-
-                  {/* GROUP 2: BRANCH ONLY */}
-                  {group2Rules.length > 0 && (
-                    <>
-                      <tr className="bg-slate-100/70 border-t border-b border-slate-200/80 font-semibold text-slate-800">
-                        <td colSpan={7} className="py-2 px-4">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-600 text-white text-[11px] font-bold">
-                              2
-                            </span>
-                            <span className="text-slate-900 text-xs font-semibold">
-                              {t("partners:rules.group2_title")}
-                            </span>
-                            <span className="text-[11px] font-normal text-slate-500 ms-2">
-                              {t("partners:rules.group2_note")}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                      {renderRuleRows(
-                        group2Rules,
-                        t("partners:rules.group2_badge"),
-                      )}
-                    </>
+                  {renderGroupSection(
+                    2,
+                    t("partners:rules.group2_title"),
+                    t("partners:rules.group2_note"),
+                    t("partners:rules.group2_badge"),
+                    group2Rules,
                   )}
-
-                  {/* GROUP 3: CATEGORY ONLY */}
-                  {group3Rules.length > 0 && (
-                    <>
-                      <tr className="bg-slate-100/70 border-t border-b border-slate-200/80 font-semibold text-slate-800">
-                        <td colSpan={7} className="py-2 px-4">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-600 text-white text-[11px] font-bold">
-                              3
-                            </span>
-                            <span className="text-slate-900 text-xs font-semibold">
-                              {t("partners:rules.group3_title")}
-                            </span>
-                            <span className="text-[11px] font-normal text-slate-500 ms-2">
-                              {t("partners:rules.group3_note")}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                      {renderRuleRows(
-                        group3Rules,
-                        t("partners:rules.group3_badge"),
-                      )}
-                    </>
+                  {renderGroupSection(
+                    3,
+                    t("partners:rules.group3_title"),
+                    t("partners:rules.group3_note"),
+                    t("partners:rules.group3_badge"),
+                    group3Rules,
                   )}
-
-                  {/* GROUP 4: PARTNER-WIDE FALLBACK */}
-                  {group4Rules.length > 0 && (
-                    <>
-                      <tr className="bg-slate-100/70 border-t border-b border-slate-200/80 font-semibold text-slate-800">
-                        <td colSpan={7} className="py-2 px-4">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-600 text-white text-[11px] font-bold">
-                              4
-                            </span>
-                            <span className="text-slate-900 text-xs font-semibold">
-                              {t("partners:rules.group4_title")}
-                            </span>
-                            <span className="text-[11px] font-normal text-slate-500 ms-2">
-                              {t("partners:rules.group4_note")}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                      {renderRuleRows(
-                        group4Rules,
-                        t("partners:rules.group4_badge"),
-                      )}
-                    </>
+                  {renderGroupSection(
+                    4,
+                    t("partners:rules.group4_title"),
+                    t("partners:rules.group4_note"),
+                    t("partners:rules.group4_badge"),
+                    group4Rules,
                   )}
                 </tbody>
               </table>
             </div>
           )}
 
-          {/* TABLE FOOTER */}
-          <div className="p-4 bg-slate-50/90 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="text-slate-600 flex items-center gap-2">
-              <Percent className="w-4 h-4 text-slate-400 shrink-0" />
+          <div className={styles.tableFooter}>
+            <div className={styles.footerNote}>
+              <Percent size={15} aria-hidden="true" />
               <span>{t("partners:rules.percent_note")}</span>
             </div>
-            <div className="text-[11px] font-mono text-slate-500 flex items-center gap-2">
-              <span>
-                {t("partners:rules.total_active", { n: activeRulesCount })}
-              </span>
+            <div className={styles.footerCount}>
+              {t("partners:rules.total_active", { n: activeRulesCount })}
             </div>
           </div>
         </div>
       </main>
 
-      {/* CREATE RULE MODAL */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden">
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between">
+        <div
+          className={styles.modalBackdrop}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCreateModalOpen(false);
+          }}
+        >
+          <div
+            ref={createModalRef}
+            className={styles.modalPanel}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-rule-title"
+          >
+            <div className={styles.modalHeader}>
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 id="create-rule-title" className={styles.modalTitle}>
                   {t("partners:rules.create_title")}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className={styles.modalSubtitle}>
                   {t("partners:rules.create_subtitle_before")}{" "}
                   <bdi dir="ltr">{partner?.name}</bdi>
                   {t("partners:rules.create_subtitle_after")}
@@ -690,29 +675,29 @@ export const RulesScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg p-1"
+                className={styles.modalCloseBtn}
                 aria-label={t("common:actions.close")}
               >
-                ✕
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateRule} className="p-5 space-y-4 text-xs">
+            <form onSubmit={handleCreateRule} className={styles.modalBody}>
               {actionError && (
-                <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg flex items-start gap-2">
-                  <ShieldAlert className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div className={styles.formError} role="alert">
+                  <ShieldAlert size={16} aria-hidden="true" />
                   <span>{actionError}</span>
                 </div>
               )}
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className={styles.fieldLabel}>
                   {t("partners:rules.branch_optional")}
                 </label>
                 <select
                   value={createBranchId}
                   onChange={(e) => setCreateBranchId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-900 focus:bg-white focus:ring-1 focus:ring-teal-600 focus:border-teal-600"
+                  className={styles.fieldSelect}
                 >
                   <option value="">
                     {t("partners:rules.all_branches_option")}
@@ -723,13 +708,13 @@ export const RulesScreen: React.FC = () => {
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className={styles.fieldHint}>
                   {t("partners:rules.branch_hint")}
                 </p>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className={styles.fieldLabel}>
                   {t("partners:rules.category_optional")}
                 </label>
                 <input
@@ -737,16 +722,16 @@ export const RulesScreen: React.FC = () => {
                   value={createCategory}
                   onChange={(e) => setCreateCategory(e.target.value)}
                   placeholder={t("partners:rules.category_placeholder")}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-900 focus:bg-white focus:ring-1 focus:ring-teal-600 focus:border-teal-600"
+                  className={styles.fieldInput}
                 />
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className={styles.fieldHint}>
                   {t("partners:rules.category_hint")}
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className={styles.twoCol}>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className={styles.fieldLabel}>
                     {t("partners:rules.share_percent")}
                   </label>
                   <input
@@ -757,11 +742,11 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={createPercent}
                     onChange={(e) => setCreatePercent(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-900 focus:bg-white focus:ring-1 focus:ring-teal-600 focus:border-teal-600 font-mono"
+                    className={`${styles.fieldInput} ${styles.metaMono}`}
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className={styles.fieldLabel}>
                     {t("partners:rules.effective_from")}
                   </label>
                   <input
@@ -769,28 +754,28 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={createEffectiveFrom}
                     onChange={(e) => setCreateEffectiveFrom(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-900 focus:bg-white focus:ring-1 focus:ring-teal-600 focus:border-teal-600 font-mono"
+                    className={`${styles.fieldInput} ${styles.metaMono}`}
                   />
                 </div>
               </div>
 
-              <div className="p-3 bg-teal-50/50 rounded-lg border border-teal-100 text-[11px] text-teal-900 flex items-start gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
+              <div className={styles.infoBox}>
+                <Sparkles size={14} aria-hidden="true" />
                 <span>{t("partners:rules.specificity_auto")}</span>
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2.5">
+              <div className={styles.modalFooter}>
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                  className={styles.secondaryBtn}
                 >
                   {t("common:actions.cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50"
+                  className={styles.primaryBtn}
                 >
                   {isSubmitting
                     ? t("partners:rules.creating")
@@ -802,63 +787,69 @@ export const RulesScreen: React.FC = () => {
         </div>
       )}
 
-      {/* EDIT RULE MODAL (RR-3 CLOSE OLD + INSERT NEW) */}
       {editingRule && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden">
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between">
+        <div
+          className={styles.modalBackdrop}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingRule(null);
+          }}
+        >
+          <div
+            ref={editModalRef}
+            className={styles.modalPanel}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-rule-title"
+          >
+            <div className={styles.modalHeader}>
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 id="edit-rule-title" className={styles.modalTitle}>
                   {t("partners:rules.update_title")}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className={styles.modalSubtitle}>
                   {t("partners:rules.update_subtitle")}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingRule(null)}
-                className="text-slate-400 hover:text-slate-600 text-lg p-1"
+                className={styles.modalCloseBtn}
                 aria-label={t("common:actions.close")}
               >
-                ✕
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleUpdateRule} className="p-5 space-y-4 text-xs">
+            <form onSubmit={handleUpdateRule} className={styles.modalBody}>
               {actionError && (
-                <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg flex items-start gap-2">
-                  <ShieldAlert className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div className={styles.formError} role="alert">
+                  <ShieldAlert size={16} aria-hidden="true" />
                   <span>{actionError}</span>
                 </div>
               )}
 
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-1 text-[11px] text-slate-600">
+              <div className={styles.scopeSummary}>
                 <div>
-                  <span className="font-semibold text-slate-700">
-                    {t("partners:rules.scope")}
-                  </span>{" "}
+                  <strong>{t("partners:rules.scope")}</strong>{" "}
                   {editingRule.branch_id
                     ? branchMap.get(editingRule.branch_id) ||
-                      editingRule.branch_id
+                      t("partners:rules.unknown_branch")
                     : t("partners:rules.all_branches")}{" "}
                   ·{" "}
                   {editingRule.test_category ||
                     t("partners:rules.all_categories")}
                 </div>
                 <div>
-                  <span className="font-semibold text-slate-700">
-                    {t("partners:rules.current_rate")}
-                  </span>{" "}
-                  {formatPercent(editingRule.percent)} (
+                  <strong>{t("partners:rules.current_rate")}</strong>{" "}
+                  <bdi dir="ltr">{formatPercent(editingRule.percent)}</bdi> (
                   {t("partners:rules.active_since")}{" "}
                   <bdi dir="ltr">{editingRule.effective_from}</bdi>)
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className={styles.twoCol}>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className={styles.fieldLabel}>
                     {t("partners:rules.new_share_percent")}
                   </label>
                   <input
@@ -869,11 +860,11 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={editPercent}
                     onChange={(e) => setEditPercent(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-900 focus:bg-white focus:ring-1 focus:ring-teal-600 focus:border-teal-600 font-mono"
+                    className={`${styles.fieldInput} ${styles.metaMono}`}
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className={styles.fieldLabel}>
                     {t("partners:rules.new_effective_from")}
                   </label>
                   <input
@@ -881,30 +872,28 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={editEffectiveFrom}
                     onChange={(e) => setEditEffectiveFrom(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-900 focus:bg-white focus:ring-1 focus:ring-teal-600 focus:border-teal-600 font-mono"
+                    className={`${styles.fieldInput} ${styles.metaMono}`}
                   />
                 </div>
               </div>
 
-              <div className="p-3 bg-amber-50 rounded-lg border border-amber-200 text-[11px] text-amber-900">
-                <span className="font-semibold">
-                  {t("partners:rules.immutable_title")}
-                </span>{" "}
+              <div className={styles.warningBox}>
+                <strong>{t("partners:rules.immutable_title")}</strong>{" "}
                 {t("partners:rules.immutable_body")}
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2.5">
+              <div className={styles.modalFooter}>
                 <button
                   type="button"
                   onClick={() => setEditingRule(null)}
-                  className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                  className={styles.secondaryBtn}
                 >
                   {t("common:actions.cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50"
+                  className={styles.primaryBtn}
                 >
                   {isSubmitting
                     ? t("partners:rules.updating")
@@ -915,6 +904,25 @@ export const RulesScreen: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ControlsConfirmModal
+        isOpen={retireTarget !== null}
+        title={t("partners:rules.close_rule_title")}
+        body={
+          retireTarget
+            ? t("partners:rules.retire_confirm", {
+                percent: retireTarget.percent,
+              })
+            : ""
+        }
+        confirmLabel={t("partners:rules.close_rule_title")}
+        cancelLabel={t("common:actions.cancel")}
+        closeAriaLabel={t("common:actions.close")}
+        busy={isSubmitting}
+        onConfirm={handleConfirmCloseRule}
+        onCancel={() => setRetireTarget(null)}
+        triggerRef={retireTriggerRef}
+      />
     </div>
   );
 };

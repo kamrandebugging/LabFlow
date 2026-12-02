@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
   AlertCircle,
@@ -16,12 +22,46 @@ import {
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
 import { formatMoney } from "../../lib/format";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import { pushSuccessToast } from "../results/resultsNotifications";
 import { catalogService } from "./catalogService";
 import type {
   DiagnosticPanel,
   DiagnosticTest,
   PanelCreateInput,
 } from "./types";
+import styles from "./TestPanelsScreen.module.css";
+
+const SEARCH_DEBOUNCE_MS = 300;
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+}
+
+interface PanelKpiCardProps {
+  label: string;
+  value: string | number;
+  toneClass?: string;
+}
+
+function PanelKpiCard({
+  label,
+  value,
+  toneClass = "",
+}: PanelKpiCardProps): JSX.Element {
+  return (
+    <div className={styles.kpiCard}>
+      <p className={styles.kpiLabel}>{label}</p>
+      <p className={`${styles.kpiValue} ${toneClass}`.trim()}>
+        <bdi dir="ltr">{value}</bdi>
+      </p>
+    </div>
+  );
+}
 
 interface TestPanelsScreenProps {
   onSwitchToTests?: () => void;
@@ -36,7 +76,8 @@ export function TestPanelsScreen({
   const lang = i18n.resolvedLanguage === "ur" ? "ur" : "en";
   const [panels, setPanels] = useState<DiagnosticPanel[]>([]);
   const [availableTests, setAvailableTests] = useState<DiagnosticTest[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "ALL" | "ACTIVE" | "INACTIVE"
   >("ALL");
@@ -46,6 +87,9 @@ export function TestPanelsScreen({
 
   // Create Panel Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [confirmDeactivatePanel, setConfirmDeactivatePanel] =
+    useState<DiagnosticPanel | null>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [newCode, setNewCode] = useState("");
   const [newName, setNewName] = useState("");
   const [selectedTestIds, setSelectedTestIds] = useState<string[]>([]);
@@ -54,12 +98,46 @@ export function TestPanelsScreen({
   const [isSaving, setIsSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const createModalRef = useRef<HTMLDivElement>(null);
+  const confirmModalRef = useRef<HTMLDivElement>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+
+  // Debounce search query (300 ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  // '/' focuses search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const fetchPanelsAndTests = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
       const [panelsData, testsData] = await Promise.all([
-        service.listPanels({ q: searchQuery || undefined }),
+        service.listPanels({ q: debouncedSearch || undefined }),
         service.listTests({ isActive: true }),
       ]);
       setPanels(panelsData);
@@ -73,19 +151,84 @@ export function TestPanelsScreen({
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery, service, t]);
+  }, [debouncedSearch, service, t]);
 
   useEffect(() => {
-    fetchPanelsAndTests();
+    void fetchPanelsAndTests();
   }, [fetchPanelsAndTests]);
 
+  const activeModal = isModalOpen
+    ? "create"
+    : confirmDeactivatePanel
+      ? "confirm"
+      : null;
+
+  const closeActiveModal = useCallback(() => {
+    if (isModalOpen) {
+      setIsModalOpen(false);
+    } else if (confirmDeactivatePanel) {
+      setConfirmDeactivatePanel(null);
+    }
+  }, [confirmDeactivatePanel, isModalOpen]);
+
+  useEffect(() => {
+    if (!activeModal) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const container =
+      activeModal === "create"
+        ? createModalRef.current
+        : confirmModalRef.current;
+    if (container) {
+      const focusables = getFocusableElements(container);
+      focusables[0]?.focus();
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeActiveModal();
+        return;
+      }
+      if (e.key === "Tab" && container) {
+        const focusables = getFocusableElements(container);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+      lastTriggerRef.current?.focus();
+    };
+  }, [activeModal, closeActiveModal]);
+
   const filteredPanels = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
     return panels.filter((panel) => {
-      if (statusFilter === "ACTIVE") return panel.is_active;
-      if (statusFilter === "INACTIVE") return !panel.is_active;
+      if (statusFilter === "ACTIVE" && !panel.is_active) return false;
+      if (statusFilter === "INACTIVE" && panel.is_active) return false;
+      if (q) {
+        return (
+          panel.code.toLowerCase().includes(q) ||
+          panel.name.toLowerCase().includes(q)
+        );
+      }
       return true;
     });
-  }, [panels, statusFilter]);
+  }, [panels, searchInput, statusFilter]);
 
   const stats = useMemo(() => {
     const total = panels.length;
@@ -107,7 +250,8 @@ export function TestPanelsScreen({
     );
   };
 
-  const handleTogglePanelStatus = async (panel: DiagnosticPanel) => {
+  const applyPanelStatusChange = async (panel: DiagnosticPanel) => {
+    setIsUpdatingStatus(true);
     try {
       const updated = await service.updatePanel(panel.id, {
         is_active: !panel.is_active,
@@ -117,12 +261,32 @@ export function TestPanelsScreen({
           p.id === panel.id ? { ...p, is_active: updated.is_active } : p,
         ),
       );
+      setConfirmDeactivatePanel(null);
+      pushSuccessToast(
+        updated.is_active
+          ? t("settings:panels.toast_activated")
+          : t("settings:panels.toast_deactivated"),
+      );
     } catch (err: unknown) {
       setError(
         err && typeof err === "object" && "code" in err
           ? messageForError(err, (key, options) => t(`common:${key}`, options))
           : t("settings:panels.status_failed"),
       );
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
+  const handleToggleButtonClick = (
+    panel: DiagnosticPanel,
+    trigger: HTMLElement,
+  ) => {
+    if (panel.is_active) {
+      lastTriggerRef.current = trigger;
+      setConfirmDeactivatePanel(panel);
+    } else {
+      void applyPanelStatusChange(panel);
     }
   };
 
@@ -163,12 +327,20 @@ export function TestPanelsScreen({
       setSelectedTestIds([]);
       setNewPrice("");
       setTestSearchInModal("");
-      fetchPanelsAndTests();
+      pushSuccessToast(t("settings:panels.toast_created"));
+      void fetchPanelsAndTests();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "";
-      if (msg.includes("empty_panel")) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: unknown }).code ?? "")
+          : "";
+      if (msg.includes("empty_panel") || code === "empty_panel") {
         setModalError(t("settings:panels.error_empty"));
-      } else if (msg.includes("inactive_component")) {
+      } else if (
+        msg.includes("inactive_component") ||
+        code === "inactive_component"
+      ) {
         setModalError(t("settings:panels.error_inactive"));
       } else if (err && typeof err === "object" && "code" in err) {
         setModalError(
@@ -186,46 +358,46 @@ export function TestPanelsScreen({
     const q = testSearchInModal.toLowerCase().trim();
     if (!q) return availableTests;
     return availableTests.filter(
-      (t) =>
-        t.name.toLowerCase().includes(q) ||
-        t.code.toLowerCase().includes(q) ||
-        (t.category && t.category.toLowerCase().includes(q)),
+      (test) =>
+        test.name.toLowerCase().includes(q) ||
+        test.code.toLowerCase().includes(q) ||
+        (test.category && test.category.toLowerCase().includes(q)),
     );
   }, [availableTests, testSearchInModal]);
 
+  const selectAllVisible = () => {
+    const visibleIds = modalFilteredTests.map((tItem) => tItem.id);
+    setSelectedTestIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+  };
+
   return (
-    <div className="flex flex-col w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className={styles.page}>
+      <ResultsToastHost />
+
       {/* 1. Header & Navigation Switcher */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
-              <Layers className="w-6 h-6" />
-            </span>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                {t("settings:panels.title")}
-              </h1>
-              <p className="text-sm text-slate-500">
-                {t("settings:panels.subtitle")}
-              </p>
-            </div>
+      <header className={styles.header}>
+        <div className={styles.headerTitleGroup}>
+          <span className={styles.headerIconBox}>
+            <Layers className="w-6 h-6" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className={styles.title}>{t("settings:panels.title")}</h1>
+            <p className={styles.subtitle}>{t("settings:panels.subtitle")}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Switcher Tab Pills */}
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1">
+        <div className={styles.headerActions}>
+          <div className={styles.switcher}>
             <button
               type="button"
               onClick={onSwitchToTests}
-              className="px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition-colors"
+              className={styles.switcherTab}
             >
               {t("settings:panels.tab_individual")}
             </button>
             <button
               type="button"
-              className="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm"
+              className={`${styles.switcherTab} ${styles.switcherTabActive}`}
             >
               {t("settings:panels.tab_panels")}
             </button>
@@ -233,76 +405,69 @@ export function TestPanelsScreen({
 
           <button
             type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm transition-all"
+            onClick={(e) => {
+              lastTriggerRef.current = e.currentTarget;
+              setModalError(null);
+              setIsModalOpen(true);
+            }}
+            className={styles.primaryBtn}
           >
-            <Plus className="w-4 h-4" />
-            {t("settings:panels.create")}
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>{t("settings:panels.create")}</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* 2. Metric KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-            {t("settings:panels.kpi_total")}
-          </p>
-          <p className="text-2xl font-bold text-slate-800 mt-1">
-            {stats.total}
-          </p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-            {t("settings:panels.kpi_active")}
-          </p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
-            {stats.active}
-          </p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-            {t("settings:panels.kpi_components")}
-          </p>
-          <p className="text-2xl font-bold text-indigo-600 mt-1">
-            {stats.totalComponents}
-          </p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-            {t("settings:panels.kpi_avg")}
-          </p>
-          <p className="text-2xl font-bold text-slate-800 mt-1">
-            {stats.avgComponents}
-          </p>
-        </div>
+      {/* 2. Metric KPI Cards (shared component) */}
+      <div className={styles.kpiGrid}>
+        <PanelKpiCard
+          label={t("settings:panels.kpi_total")}
+          value={stats.total}
+        />
+        <PanelKpiCard
+          label={t("settings:panels.kpi_active")}
+          value={stats.active}
+          toneClass={styles.kpiValueSuccess}
+        />
+        <PanelKpiCard
+          label={t("settings:panels.kpi_components")}
+          value={stats.totalComponents}
+          toneClass={styles.kpiValueAccent}
+        />
+        <PanelKpiCard
+          label={t("settings:panels.kpi_avg")}
+          value={stats.avgComponents}
+        />
       </div>
 
       {/* 3. Search and Status Filters */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="relative w-full md:w-96">
-          <Search className="absolute start-3 top-2.5 h-4 w-4 text-slate-400" />
+      <div className={styles.toolbar}>
+        <div className={styles.searchWrap}>
+          <Search className={styles.searchIcon} aria-hidden="true" />
           <input
-            type="text"
+            ref={searchInputRef}
+            type="search"
             placeholder={t("settings:panels.search_placeholder")}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full ps-9 pe-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+            aria-label={t("settings:panels.search_placeholder")}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className={styles.searchInput}
           />
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto justify-end">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-medium text-slate-600">
+        <div className={styles.toolbarRight}>
+          <div className={styles.filterGroup}>
             {(["ALL", "ACTIVE", "INACTIVE"] as const).map((filter) => (
               <button
                 key={filter}
                 type="button"
                 onClick={() => setStatusFilter(filter)}
-                className={`px-3 py-1 rounded-md transition-colors ${
-                  statusFilter === filter
-                    ? "bg-white text-indigo-600 shadow-xs font-semibold"
-                    : "hover:text-slate-900"
-                }`}
+                className={[
+                  styles.filterBtn,
+                  statusFilter === filter ? styles.filterBtnActive : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
               >
                 {t(`settings:panels.filter_${filter.toLowerCase()}`)}
               </button>
@@ -311,13 +476,15 @@ export function TestPanelsScreen({
 
           <button
             type="button"
-            onClick={fetchPanelsAndTests}
+            onClick={() => void fetchPanelsAndTests()}
             disabled={isLoading}
-            className="p-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 focus:outline-none transition"
+            className={styles.iconBtn}
             title={t("settings:panels.refresh_title")}
+            aria-label={t("settings:panels.refresh_title")}
           >
             <RefreshCw
-              className={`w-4 h-4 ${isLoading ? "animate-spin text-indigo-600" : ""}`}
+              className={`w-4 h-4 ${isLoading ? styles.spinIcon : ""}`}
+              aria-hidden="true"
             />
           </button>
         </div>
@@ -325,52 +492,62 @@ export function TestPanelsScreen({
 
       {/* Error Banner */}
       {error && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-xl flex items-center justify-between text-sm">
+        <div role="alert" className={styles.errorCard}>
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+            <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="text-rose-500 hover:text-rose-700"
+            aria-label={t("common:actions.close")}
+            className={styles.modalCloseBtn}
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
 
       {/* 4. Panels Data Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-start text-sm text-slate-600">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+      <div className={styles.tableCard}>
+        <div className={styles.tableScroll}>
+          <table className={styles.table}>
+            <thead className={styles.thead}>
               <tr>
-                <th className="py-3 px-4 w-28">
+                <th scope="col" className={styles.th}>
                   {t("settings:panels.col_code")}
                 </th>
-                <th className="py-3 px-4">{t("settings:panels.col_name")}</th>
-                <th className="py-3 px-4">
+                <th scope="col" className={styles.th}>
+                  {t("settings:panels.col_name")}
+                </th>
+                <th scope="col" className={styles.th}>
                   {t("settings:panels.col_components")}
                 </th>
-                <th className="py-3 px-4">{t("settings:panels.col_price")}</th>
-                <th className="py-3 px-4">{t("settings:panels.col_status")}</th>
-                <th className="py-3 px-4 text-end">
+                <th scope="col" className={styles.th}>
+                  {t("settings:panels.col_price")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("settings:panels.col_status")}
+                </th>
+                <th scope="col" className={`${styles.th} ${styles.thEnd}`}>
                   {t("settings:panels.col_actions")}
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto text-indigo-500 mb-2" />
+                  <td colSpan={6} className={styles.emptyTd}>
+                    <RefreshCw
+                      className={`w-6 h-6 mx-auto mb-2 ${styles.spinIcon}`}
+                      aria-hidden="true"
+                    />
                     {t("settings:panels.loading")}
                   </td>
                 </tr>
               ) : filteredPanels.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={6} className={styles.emptyTd}>
                     {t("settings:panels.empty")}
                   </td>
                 </tr>
@@ -383,25 +560,23 @@ export function TestPanelsScreen({
 
                   return (
                     <React.Fragment key={panel.id}>
-                      <tr className="hover:bg-slate-50/75 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-indigo-600">
-                          <bdi dir="ltr">{panel.code}</bdi>
+                      <tr className={styles.tbodyRow}>
+                        <td className={styles.td}>
+                          <span className={styles.codeChip}>
+                            <bdi dir="ltr">{panel.code}</bdi>
+                          </span>
                         </td>
-                        <td className="py-3.5 px-4 font-medium text-slate-900">
-                          <div>
+                        <td className={styles.td}>
+                          <strong>
                             <bdi dir="ltr">{panel.name}</bdi>
-                          </div>
-                          <div className="text-xs text-slate-400 font-mono mt-0.5">
-                            {t("settings:panels.id_prefix")}{" "}
-                            <bdi dir="ltr">{panel.id.slice(0, 8)}</bdi>...
-                          </div>
+                          </strong>
                         </td>
-                        <td className="py-3.5 px-4">
-                          <div className="flex flex-wrap items-center gap-1.5 max-w-md">
+                        <td className={styles.td}>
+                          <div className={styles.componentsWrap}>
                             {displayTests.slice(0, 3).map((test) => (
                               <span
                                 key={test.id}
-                                className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200"
+                                className={styles.componentChip}
                               >
                                 <bdi dir="ltr">{test.name}</bdi>
                               </span>
@@ -414,43 +589,64 @@ export function TestPanelsScreen({
                                     isExpanded ? null : panel.id,
                                   )
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition"
+                                className={styles.moreBtn}
                               >
                                 {t("settings:panels.more", {
                                   n: testsCount - 3,
                                 })}
                                 {isExpanded ? (
-                                  <ChevronUp className="w-3 h-3" />
+                                  <ChevronUp
+                                    className="w-3 h-3"
+                                    aria-hidden="true"
+                                  />
                                 ) : (
-                                  <ChevronDown className="w-3 h-3" />
+                                  <ChevronDown
+                                    className="w-3 h-3"
+                                    aria-hidden="true"
+                                  />
                                 )}
                               </button>
                             )}
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-semibold text-slate-900">
-                          {panel.price
-                            ? formatMoney(panel.price, lang)
-                            : t("settings:panels.standard")}
+                        <td className={`${styles.td} ${styles.priceMono}`}>
+                          <bdi dir="ltr">
+                            {panel.price
+                              ? formatMoney(panel.price, lang)
+                              : t("settings:panels.standard")}
+                          </bdi>
                         </td>
-                        <td className="py-3.5 px-4">
+                        <td className={styles.td}>
                           <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                            className={[
+                              styles.statusPill,
                               panel.is_active
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-slate-100 text-slate-600 border border-slate-200"
-                            }`}
+                                ? styles.statusActive
+                                : styles.statusInactive,
+                            ].join(" ")}
                           >
-                            {panel.is_active
-                              ? t("common:status.active")
-                              : t("common:status.inactive")}
+                            <span
+                              className={styles.statusDot}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {panel.is_active
+                                ? t("common:status.active")
+                                : t("common:status.inactive")}
+                            </span>
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-end">
+                        <td className={`${styles.td} ${styles.tdEnd}`}>
                           <button
                             type="button"
-                            onClick={() => handleTogglePanelStatus(panel)}
-                            className="text-xs font-medium text-slate-500 hover:text-indigo-600 underline transition"
+                            onClick={(e) =>
+                              handleToggleButtonClick(panel, e.currentTarget)
+                            }
+                            className={
+                              panel.is_active
+                                ? styles.dangerOutlineBtn
+                                : styles.neutralActionBtn
+                            }
                           >
                             {panel.is_active
                               ? t("settings:panels.deactivate")
@@ -461,14 +657,14 @@ export function TestPanelsScreen({
 
                       {/* Expanded View for All Component Tests */}
                       {isExpanded && (
-                        <tr className="bg-slate-50/50">
-                          <td
-                            colSpan={6}
-                            className="p-4 border-t border-slate-100"
-                          >
-                            <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-xs">
-                              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-                                <Tag className="w-3.5 h-3.5 text-indigo-500" />
+                        <tr className={styles.expandedRow}>
+                          <td colSpan={6} className={styles.expandedTd}>
+                            <div className={styles.expandedCard}>
+                              <h4 className={styles.expandedTitle}>
+                                <Tag
+                                  className="w-3.5 h-3.5"
+                                  aria-hidden="true"
+                                />
                                 <Trans
                                   i18nKey="settings:panels.expanded_title"
                                   values={{
@@ -478,22 +674,22 @@ export function TestPanelsScreen({
                                   components={{ bdi: <bdi dir="ltr" /> }}
                                 />
                               </h4>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                              <div className={styles.expandedGrid}>
                                 {displayTests.map((test) => (
                                   <div
                                     key={test.id}
-                                    className="p-2.5 rounded-lg border border-slate-100 bg-slate-50/50 flex flex-col justify-between"
+                                    className={styles.expandedItem}
                                   >
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-mono text-xs font-bold text-slate-700">
+                                    <div className={styles.expandedItemTop}>
+                                      <span className={styles.expandedItemCode}>
                                         <bdi dir="ltr">{test.code}</bdi>
                                       </span>
-                                      <span className="text-[10px] uppercase font-semibold text-slate-400 bg-white px-1.5 py-0.5 rounded border border-slate-100">
+                                      <span className={styles.expandedItemCat}>
                                         {test.category ||
                                           t("settings:panels.general")}
                                       </span>
                                     </div>
-                                    <div className="text-xs font-medium text-slate-900 mt-1">
+                                    <div className={styles.expandedItemName}>
                                       <bdi dir="ltr">{test.name}</bdi>
                                     </div>
                                   </div>
@@ -512,69 +708,64 @@ export function TestPanelsScreen({
         </div>
       </div>
 
-      {/* 5. Create Panel Modal / Dialog */}
+      {/* 5. Create Panel Modal */}
       {isModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-panel-heading"
-          className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          className={styles.modalBackdrop}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeActiveModal();
+          }}
         >
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in duration-150">
-            <div className="flex justify-between items-center pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <span className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
-                  <Layers className="w-5 h-5" />
+          <div ref={createModalRef} className={styles.modalPanel}>
+            <div className={styles.modalHeader}>
+              <div className={styles.modalTitleGroup}>
+                <span className={styles.headerIconBox}>
+                  <Layers className="w-5 h-5" aria-hidden="true" />
                 </span>
-                <h3
-                  id="create-panel-heading"
-                  className="text-lg font-bold text-slate-900"
-                >
+                <h3 id="create-panel-heading" className={styles.modalTitle}>
                   {t("settings:panels.modal_title")}
                 </h3>
               </div>
               <button
                 type="button"
                 aria-label={t("settings:panels.modal_close_aria")}
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 transition"
+                onClick={closeActiveModal}
+                className={styles.modalCloseBtn}
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
             {modalError && (
-              <div className="mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-2 text-rose-700 text-sm">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+              <div role="alert" className={styles.modalError}>
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{modalError}</span>
               </div>
             )}
 
-            <form onSubmit={handleCreatePanel} className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <form onSubmit={handleCreatePanel} className={styles.modalForm}>
+              <div className={styles.formGrid2}>
                 <div>
-                  <label
-                    htmlFor="panelCodeInput"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
+                  <label htmlFor="panelCodeInput" className={styles.fieldLabel}>
                     {t("settings:panels.code_label")}
                   </label>
                   <input
                     id="panelCodeInput"
                     type="text"
                     required
+                    dir="ltr"
                     placeholder={t("settings:panels.code_placeholder")}
                     value={newCode}
                     onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono uppercase focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className={`${styles.formInput} ${styles.formInputMono} ${styles.formInputUpper}`}
                   />
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="panelNameInput"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
+                  <label htmlFor="panelNameInput" className={styles.fieldLabel}>
                     {t("settings:panels.name_label")}
                   </label>
                   <input
@@ -584,61 +775,70 @@ export function TestPanelsScreen({
                     placeholder={t("settings:panels.name_placeholder")}
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className={styles.formInput}
                   />
                 </div>
               </div>
 
               <div>
-                <label
-                  htmlFor="panelPriceInput"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
+                <label htmlFor="panelPriceInput" className={styles.fieldLabel}>
                   {t("settings:panels.price_label")}
                 </label>
                 <input
                   id="panelPriceInput"
                   type="text"
+                  dir="ltr"
                   placeholder={t("settings:panels.price_placeholder")}
                   value={newPrice}
                   onChange={(e) => setNewPrice(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={`${styles.formInput} ${styles.formInputMono}`}
                 />
               </div>
 
               {/* Component Test Selection */}
               <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="text-xs font-semibold text-slate-700">
+                <div className={styles.pickerHeader}>
+                  <label className={styles.fieldLabel}>
                     {t("settings:panels.select_tests", {
                       n: selectedTestIds.length,
                     })}
                   </label>
-                  {selectedTestIds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTestIds([])}
-                      className="text-xs text-indigo-600 hover:text-indigo-800"
-                    >
-                      {t("settings:panels.clear_selection")}
-                    </button>
-                  )}
+                  <div className={styles.pickerActions}>
+                    {modalFilteredTests.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={selectAllVisible}
+                        className={styles.pickerActionBtn}
+                      >
+                        {t("settings:panels.select_all_visible")}
+                      </button>
+                    )}
+                    {selectedTestIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTestIds([])}
+                        className={styles.pickerActionBtn}
+                      >
+                        {t("settings:panels.clear_selection")}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="relative mb-2">
-                  <Search className="absolute start-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <div className={styles.searchWrap}>
+                  <Search className={styles.searchIcon} aria-hidden="true" />
                   <input
                     type="text"
                     placeholder={t("settings:panels.filter_tests_placeholder")}
                     value={testSearchInModal}
                     onChange={(e) => setTestSearchInModal(e.target.value)}
-                    className="w-full ps-8 pe-3 py-1.5 border border-slate-200 rounded-md text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className={styles.searchInput}
                   />
                 </div>
 
-                <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100 p-1">
+                <div className={styles.pickerList}>
                   {modalFilteredTests.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-400">
+                    <div className={styles.emptyTd}>
                       {t("settings:panels.no_tests")}
                     </div>
                   ) : (
@@ -657,26 +857,32 @@ export function TestPanelsScreen({
                               toggleTestSelection(test.id);
                             }
                           }}
-                          className={`flex items-center justify-between p-2 rounded cursor-pointer transition-colors ${
-                            isSelected ? "bg-indigo-50/70" : "hover:bg-slate-50"
-                          }`}
+                          className={[
+                            styles.pickerItem,
+                            isSelected ? styles.pickerItemSelected : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
                         >
-                          <div className="flex items-center gap-2.5">
+                          <div className={styles.pickerItemLeft}>
                             {isSelected ? (
-                              <CheckSquare className="w-4 h-4 text-indigo-600" />
+                              <CheckSquare
+                                className="w-4 h-4"
+                                aria-hidden="true"
+                              />
                             ) : (
-                              <Square className="w-4 h-4 text-slate-300" />
+                              <Square className="w-4 h-4" aria-hidden="true" />
                             )}
                             <div>
-                              <span className="font-mono text-xs font-bold text-slate-800 me-2">
+                              <span className={styles.pickerItemCode}>
                                 <bdi dir="ltr">{test.code}</bdi>
                               </span>
-                              <span className="text-xs text-slate-700">
+                              <span>
                                 <bdi dir="ltr">{test.name}</bdi>
                               </span>
                             </div>
                           </div>
-                          <span className="text-[10px] font-medium text-slate-400 uppercase">
+                          <span className={styles.expandedItemCat}>
                             {test.category || t("settings:panels.general")}
                           </span>
                         </div>
@@ -686,28 +892,31 @@ export function TestPanelsScreen({
                 </div>
               </div>
 
-              <div className="pt-4 flex justify-end gap-3 border-t border-slate-100">
+              <div className={styles.modalFooter}>
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm hover:bg-slate-50 transition"
+                  onClick={closeActiveModal}
+                  className={styles.neutralBtn}
                 >
                   {t("common:actions.cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition flex items-center gap-2"
+                  className={styles.primaryBtn}
                 >
                   {isSaving ? (
                     <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      {t("settings:panels.creating")}
+                      <RefreshCw
+                        className={`w-4 h-4 ${styles.spinIcon}`}
+                        aria-hidden="true"
+                      />
+                      <span>{t("settings:panels.creating")}</span>
                     </>
                   ) : (
                     <>
-                      <Check className="w-4 h-4" />
-                      {t("settings:panels.modal_title")}
+                      <Check className="w-4 h-4" aria-hidden="true" />
+                      <span>{t("settings:panels.modal_title")}</span>
                     </>
                   )}
                 </button>
@@ -716,6 +925,65 @@ export function TestPanelsScreen({
           </div>
         </div>
       )}
+
+      {/* 6. Destructive Deactivate Confirm Modal (never closes on backdrop click) */}
+      {confirmDeactivatePanel && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="deactivate-panel-heading"
+          className={styles.modalBackdrop}
+        >
+          <div
+            ref={confirmModalRef}
+            className={`${styles.modalPanel} ${styles.modalPanelSm}`}
+          >
+            <div className={styles.modalHeader}>
+              <h3 id="deactivate-panel-heading" className={styles.modalTitle}>
+                {t("settings:panels.deactivate_confirm_title")}
+              </h3>
+              <button
+                type="button"
+                aria-label={t("settings:panels.modal_close_aria")}
+                onClick={closeActiveModal}
+                className={styles.modalCloseBtn}
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+            <p className={styles.confirmBody}>
+              <Trans
+                i18nKey="settings:panels.deactivate_confirm_body"
+                values={{
+                  code: confirmDeactivatePanel.code,
+                  name: confirmDeactivatePanel.name,
+                }}
+                components={{ bdi: <bdi dir="ltr" /> }}
+              />
+            </p>
+            <div className={styles.modalFooter}>
+              <button
+                type="button"
+                onClick={closeActiveModal}
+                className={styles.neutralBtn}
+              >
+                {t("common:actions.cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={isUpdatingStatus}
+                onClick={() =>
+                  void applyPanelStatusChange(confirmDeactivatePanel)
+                }
+                className={styles.dangerBtn}
+              >
+                {t("settings:panels.deactivate")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+export default TestPanelsScreen;

@@ -40,8 +40,27 @@ def cleanup_expired_tokens_task() -> dict[str, Any]:
 def send_password_reset_email_task(
     email: str, display_name: str, link: str
 ) -> dict[str, Any]:
-    """Deliver one password-reset link; retry transient SMTP failures."""
-    from apps.accounts.emails import send_password_reset_email_to
+    """Deliver one password-reset link; retry transient SMTP failures.
 
+    Connected Services gate (Admin Foundation, Screen 5): password-reset mail
+    is ESSENTIAL mail, so Limited still sends and only Off blocks. When Off,
+    the task returns an honest skip — it never pretends to have sent.
+    """
+    from apps.accounts.emails import send_password_reset_email_to
+    from apps.integrations.services import email_allows, get_row, log_usage
+
+    if not email_allows(essential=True):
+        logger.warning(
+            "password-reset mail skipped: Connected Services email is off"
+        )
+        return {"sent": False, "skipped": "email_service_off"}
+
+    import time as _time
+
+    started = _time.monotonic()
     sent = send_password_reset_email_to(email, display_name, link)
+    latency = int((_time.monotonic() - started) * 1000)
+    row = get_row("email")
+    if row is not None:
+        log_usage(row, kind="email", latency_ms=latency, success=bool(sent))
     return {"sent": sent}

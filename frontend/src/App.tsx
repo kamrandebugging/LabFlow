@@ -46,12 +46,9 @@ import {
   LinkExpiredScreen,
   ExceptionsScreen,
 } from "./features/reports";
-import {
-  BranchesScreen,
-  TenantSettingsScreen,
-  AccountSecurityScreen,
-  DataExportScreen,
-} from "./features/settings";
+import { BranchesScreen, TenantSettingsScreen } from "./features/settings";
+import { HelpScreen } from "./features/help/HelpScreen";
+import { ConnectedServicesScreen } from "./features/integrations/ConnectedServicesScreen";
 import {
   PartnersListScreen,
   PartnerDetailScreen,
@@ -547,7 +544,7 @@ function AmendResultWrapper(): JSX.Element {
 
 function ReportsListWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <main className="min-h-screen py-6">
       <ReportsListScreen />
     </main>
   );
@@ -577,9 +574,14 @@ function ExceptionsWrapper(): JSX.Element {
   );
 }
 
+/* Admin Foundation screens: no wrapper background — the shell's
+   --color-bg page shows through (locked #EAECEC / dark page token).
+   The old bg-slate-50 wrappers broke the locked palette in light and
+   relied on the legacy dark safety net in dark mode. */
+
 function BranchesWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <main className="min-h-screen py-6">
       <BranchesScreen />
     </main>
   );
@@ -587,31 +589,31 @@ function BranchesWrapper(): JSX.Element {
 
 function TenantSettingsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <main className="min-h-screen py-6">
       <TenantSettingsScreen />
     </main>
   );
 }
 
-function AccountSecurityWrapper(): JSX.Element {
+function HelpWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
-      <AccountSecurityScreen />
+    <main className="min-h-screen py-6">
+      <HelpScreen />
     </main>
   );
 }
 
-function DataExportWrapper(): JSX.Element {
+function ConnectedServicesWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
-      <DataExportScreen />
+    <main className="min-h-screen py-6">
+      <ConnectedServicesScreen />
     </main>
   );
 }
 
 function PartnersListWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <main className="min-h-screen py-6">
       <PartnersListScreen />
     </main>
   );
@@ -651,7 +653,7 @@ function PartnerDashboardWrapper(): JSX.Element {
 
 function SettlementsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <main className="min-h-screen py-6">
       <SettlementsScreen />
     </main>
   );
@@ -849,12 +851,23 @@ function App(): JSX.Element {
           {/* Settings & Referral Partners Suite (Screens 33–37) */}
           <Route path="/settings/branches" element={<BranchesWrapper />} />
           <Route path="/settings/tenant" element={<TenantSettingsWrapper />} />
+          {/* Account & Security merged into Settings > Security (locked
+              2026-12-01): the old deep link keeps working via redirect. */}
           <Route
             path="/settings/account"
-            element={<AccountSecurityWrapper />}
+            element={<Navigate to="/settings/tenant?tab=security" replace />}
           />
-          <Route path="/settings/exports" element={<DataExportWrapper />} />
+          {/* Data Export became the Settings > Data tab. */}
+          <Route
+            path="/settings/exports"
+            element={<Navigate to="/settings/tenant?tab=data" replace />}
+          />
+          <Route
+            path="/settings/integrations"
+            element={<ConnectedServicesWrapper />}
+          />
           <Route path="/settings/staff" element={<StaffScreen />} />
+          <Route path="/help" element={<HelpWrapper />} />
           <Route path="/partners" element={<PartnersListWrapper />} />
           <Route path="/partners/ledger" element={<LedgerWrapper />} />
           <Route path="/partners/:id/rules" element={<RulesWrapper />} />

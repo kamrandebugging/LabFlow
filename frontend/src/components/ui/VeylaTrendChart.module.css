@@ -1,0 +1,48 @@
+/* Shared Veyla trend chart (Reports & Settlements analytics). Tokens only. */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.svg {
+  inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+}
+
+.gridLine {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.axisText {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+
+.prevLine {
+  fill: none;
+  stroke: var(--color-text-subtle);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+}
+
+.curArea {
+  fill: var(--color-accent);
+  fill-opacity: 0.35;
+}
+
+.curLine {
+  fill: none;
+  stroke: var(--color-brand);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.curDot {
+  fill: var(--color-brand);
+}

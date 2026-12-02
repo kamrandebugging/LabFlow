@@ -28,12 +28,14 @@ export function systemTheme(): ResolvedTheme {
 }
 
 export function storedPreference(): ThemePreference {
-  // LabFlow defaults to Light on every screen. Only an explicit Dark choice
-  // is honoured; "system" from older builds resolves to Light.
+  // LabFlow defaults to Light on every screen. An explicit "dark" OR an
+  // explicit "system" choice (Settings > Appearance) is honoured; anything
+  // else — including stale values from older builds — resolves to Light.
   if (typeof window === "undefined") return "light";
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === "dark") return "dark";
+    if (stored === "system") return "system";
   } catch {
     // Private mode / storage disabled: fall through to the Light default.
   }

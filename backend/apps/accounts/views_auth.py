@@ -1099,3 +1099,87 @@ class PasswordResetConfirmView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class ProfileSelfView(APIView):
+    """GET / PATCH /api/v1/auth/me — Owner self-service profile update."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        user = cast(StaffUser, request.user)
+        return Response(
+            {
+                "id": str(user.id),
+                "email": user.email,
+                "display_name": user.display_name,
+                "role": user.role,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request: Request) -> Response:
+        user = cast(StaffUser, request.user)
+        if user.role != Role.OWNER:
+            return Response(
+                {
+                    "error": {
+                        "code": "forbidden",
+                        "message": "Only the Lab Owner can edit their own profile here.",
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data = request.data if isinstance(request.data, dict) else {}
+        display_name = str(data.get("display_name", user.display_name)).strip()
+        email = str(data.get("email", user.email)).strip().lower()
+
+        if not display_name or len(display_name) > 255:
+            return Response(
+                {
+                    "error": {
+                        "code": "validation_error",
+                        "message": "Full name is required (1–255 characters).",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not email or "@" not in email or len(email) > 255:
+            return Response(
+                {
+                    "error": {
+                        "code": "validation_error",
+                        "message": "A valid email address is required.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if (
+            StaffUser.objects.filter(email__iexact=email)
+            .exclude(id=user.id)
+            .exists()
+        ):
+            return Response(
+                {
+                    "error": {
+                        "code": "email_exists",
+                        "message": "That email address is already in use.",
+                    }
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        user.display_name = display_name
+        user.email = email
+        user.save(update_fields=["display_name", "email"])
+
+        return Response(
+            {
+                "id": str(user.id),
+                "email": user.email,
+                "display_name": user.display_name,
+                "role": user.role,
+            },
+            status=status.HTTP_200_OK,
+        )

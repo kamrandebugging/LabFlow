@@ -1,0 +1,554 @@
+/* ============================================================
+   ReportsListScreen — Veyla Controls Desk
+   Uses only design tokens from theme/tokens.css and logical
+   CSS properties for RTL/LTR mirroring. Zero hex/rgb/hsl.
+   ============================================================ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding: 1.75rem 1.25rem 2.5rem;
+  font-family: var(--font-body);
+  color: var(--color-text);
+}
+
+@media (min-width: 640px) {
+  .page {
+    padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page {
+    padding-inline: 2rem;
+  }
+}
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.125rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.875rem;
+  font-weight: 600;
+  background-color: var(--color-brand-fill);
+  color: var(--color-on-brand-fill);
+  border: 1px solid var(--color-brand-fill);
+  box-shadow: var(--shadow-veyla-pill);
+  cursor: pointer;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.primaryBtn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.primaryBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.neutralBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  background-color: var(--veyla-card);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-pill);
+  cursor: pointer;
+}
+
+.neutralBtn:hover:not(:disabled) {
+  background-color: var(--veyla-well);
+}
+
+.spinIcon {
+  animation: veyla-spin 0.9s linear infinite;
+}
+
+@keyframes veyla-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.errorCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.125rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-danger-tint);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.retryBtn {
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background-color: var(--veyla-card);
+  color: var(--color-danger);
+  border: 1px solid var(--color-danger-border);
+  cursor: pointer;
+}
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+@media (min-width: 768px) {
+  .toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.toolbarLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1;
+}
+
+.searchWrap {
+  position: relative;
+  width: 100%;
+  max-width: 22rem;
+}
+
+.searchIcon {
+  position: absolute;
+  inset-inline-start: 0.875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-text-subtle);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  padding-block: 0.5rem;
+  padding-inline-start: 2.375rem;
+  padding-inline-end: 0.875rem;
+  font-size: 0.875rem;
+  color: var(--color-text);
+  background-color: var(--veyla-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+}
+
+.searchInput:focus {
+  outline: none;
+  border-color: var(--ring-color);
+  box-shadow: var(--shadow-focus);
+}
+
+.selectInput {
+  padding: 0.48rem 0.9rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text);
+  background-color: var(--veyla-well);
+  border: 1px solid var(--color-border);
+}
+
+.channelsHint {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.tableCard {
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  overflow: hidden;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.thead {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background-color: var(--veyla-well);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.th {
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  text-align: start;
+}
+
+.thEnd {
+  text-align: end;
+}
+
+.tbodyRow {
+  border-top: 1px solid var(--color-border);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.tbodyRow:first-child {
+  border-top: none;
+}
+
+.tbodyRow:hover {
+  background-color: var(--veyla-well);
+}
+
+.td {
+  padding: 0.85rem 1rem;
+  vertical-align: middle;
+  font-size: 0.875rem;
+  color: var(--color-text);
+}
+
+.tdEnd {
+  text-align: end;
+}
+
+.codeChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  background-color: var(--veyla-well);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+
+.versionTag {
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+  margin-top: 0.15rem;
+}
+
+.patientName {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+:global(html[data-density="compact"]) .td {
+  padding-block: 0.5rem;
+}
+
+/* Veyla Reports Analytics (Prompt 2, Phase 1) */
+
+.compactHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: clamp(1.75rem, 2.5vw, 2.25rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
+.pageSubtitle {
+  margin: 0.375rem 0 0;
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.viewSeg {
+  display: inline-flex;
+  padding: 0.2rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-well);
+}
+
+.viewBtn {
+  padding: 0.35rem 0.85rem;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.viewBtnActive {
+  background-color: var(--color-brand-fill);
+  color: var(--color-on-brand-fill);
+}
+
+.controlsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chartHeaderRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pillGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-well);
+}
+
+.metricPill {
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.metricPillActive {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 650;
+  box-shadow: var(--shadow-veyla-pill);
+}
+
+.analyticsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1.125rem;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .analyticsGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chartCard {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.chartTitle {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.chartSub {
+  margin: 0.2rem 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.compareRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  padding-block-start: 0.25rem;
+}
+
+.compareLabel {
+  font-size: 0.875rem;
+  color: var(--color-body);
+}
+
+.emptyHint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.sideCol {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.tealKpiCard {
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+  border-radius: var(--radius-card);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.tealKpiLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.tealKpiValue {
+  font-size: clamp(2rem, 3vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.tealKpiDelta {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.extremesCard {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.extremeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.extremeLabel {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.extremeVal {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-text);
+  text-align: end;
+}
+
+.extremeDate {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.dayTableCard {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  padding: 1.25rem 1.5rem;
+  overflow-x: auto;
+}
+
+.skeletonBox {
+  block-size: 18rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-well);
+}
+
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.actionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.actionBtn:hover:not(:disabled) {
+  background-color: var(--color-well);
+}
+
+.actionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

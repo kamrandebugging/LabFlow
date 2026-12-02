@@ -1,0 +1,69 @@
+from django.urls import path
+
+from apps.integrations.views import (
+    IntegrationCatalogView,
+    IntegrationConnectView,
+    IntegrationHealthView,
+    IntegrationListView,
+    IntegrationStatusView,
+    IntegrationTestView,
+)
+
+urlpatterns = [
+    path("integrations", IntegrationListView.as_view(), name="integrations-list"),
+    path(
+        "integrations/",
+        IntegrationListView.as_view(),
+        name="integrations-list-slash",
+    ),
+    path(
+        "integrations/catalog",
+        IntegrationCatalogView.as_view(),
+        name="integrations-catalog",
+    ),
+    path(
+        "integrations/catalog/",
+        IntegrationCatalogView.as_view(),
+        name="integrations-catalog-slash",
+    ),
+    path(
+        "integrations/health",
+        IntegrationHealthView.as_view(),
+        name="integrations-health",
+    ),
+    path(
+        "integrations/health/",
+        IntegrationHealthView.as_view(),
+        name="integrations-health-slash",
+    ),
+    path(
+        "integrations/<str:service_key>/connect",
+        IntegrationConnectView.as_view(),
+        name="integrations-connect",
+    ),
+    path(
+        "integrations/<str:service_key>/connect/",
+        IntegrationConnectView.as_view(),
+        name="integrations-connect-slash",
+    ),
+    path(
+        "integrations/<str:service_key>/test",
+        IntegrationTestView.as_view(),
+        name="integrations-test",
+    ),
+    path(
+        "integrations/<str:service_key>/test/",
+        IntegrationTestView.as_view(),
+        name="integrations-test-slash",
+    ),
+    path(
+        "integrations/<str:service_key>",
+        IntegrationStatusView.as_view(),
+        name="integrations-status",
+    ),
+    path(
+        "integrations/<str:service_key>/",
+        IntegrationStatusView.as_view(),
+        name="integrations-status-slash",
+    ),
+]

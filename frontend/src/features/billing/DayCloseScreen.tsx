@@ -1,3 +1,11 @@
+/**
+ * Day Close (locked Veyla design, Prompt 2 Phase 4).
+ *
+ * Fixes D3 (removes duplicated KPI strip and duplicated Totals table) and D4
+ * (Counted cash label above input, short "0.00" placeholder, PKR prefix).
+ * Money, midnight-PKT, close, approve, and reopen logic are unchanged.
+ */
+
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertCircle, Lock, RotateCcw } from "lucide-react";
@@ -5,9 +13,15 @@ import { billingService } from "./billingService";
 import { useAuthStore } from "../auth/authStore";
 import { settingsService } from "../settings/settingsService";
 import type { Branch } from "../settings/types";
-import { formatMoney } from "../../lib/format";
+import { formatDate, formatMoney } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
-import type { DayCloseResponse, DayCloseTotals } from "./types";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import { pushSuccessToast } from "../results/resultsNotifications";
+import type {
+  DayCloseHistoryRow,
+  DayCloseResponse,
+  DayCloseTotals,
+} from "./types";
 import styles from "./DayCloseScreen.module.css";
 
 const METHOD_ORDER = [
@@ -26,7 +40,7 @@ function todayIso(): string {
 }
 
 export function DayCloseScreen(): JSX.Element {
-  const { t } = useTranslation();
+  const { t } = useTranslation(["billing", "common"]);
   const role = useAuthStore((state) => state.user?.role);
   const isOwner = role === "owner";
 
@@ -34,6 +48,8 @@ export function DayCloseScreen(): JSX.Element {
   const [branchId, setBranchId] = useState("");
   const [date, setDate] = useState(todayIso());
   const [data, setData] = useState<DayCloseResponse | null>(null);
+  const [history, setHistory] = useState<DayCloseHistoryRow[]>([]);
+
   const [countedByMethod, setCountedByMethod] = useState<
     Record<string, string>
   >({});
@@ -69,12 +85,12 @@ export function DayCloseScreen(): JSX.Element {
       setIsLoading(true);
       setError(null);
       try {
-        const response = await billingService.getDayClose(
-          branchId,
-          date,
-          signal,
-        );
+        const [response, histRows] = await Promise.all([
+          billingService.getDayClose(branchId, date, signal),
+          billingService.getDayCloseHistory(branchId, 7).catch(() => []),
+        ]);
         setData(response);
+        setHistory(histRows);
       } catch (err: unknown) {
         setData(null);
         setError(messageForError(err, t));
@@ -132,10 +148,21 @@ export function DayCloseScreen(): JSX.Element {
 
   const noteRequired = hasAnyDiscrepancy;
   const approverRequired = hasAnyDiscrepancy;
-  const reopens = data?.reopens ?? [];
 
-  const closeDay = async () => {
-    if (!data || !allActiveEntered || isTodayOrFuture) return;
+  const disabledReason: string | null = closed
+    ? t("billing:day_close.reason_already_closed")
+    : isTodayOrFuture
+      ? t("billing:day_close.reason_midnight_pkt")
+      : !allActiveEntered
+        ? t("billing:day_close.reason_enter_cash")
+        : noteRequired && !note.trim()
+          ? t("billing:day_close.reason_note_required")
+          : approverRequired && (!approverEmail.trim() || !approverPassword)
+            ? t("billing:day_close.reason_approver_required")
+            : null;
+
+  const closeDay = async (): Promise<void> => {
+    if (!data || disabledReason) return;
     setBusy(true);
     setError(null);
     try {
@@ -165,6 +192,8 @@ export function DayCloseScreen(): JSX.Element {
       setApproverEmail("");
       setApproverPassword("");
       setApproverTotp("");
+      pushSuccessToast(t("billing:day_close.toast_closed"));
+      void load();
     } catch (err: unknown) {
       setError(messageForError(err, t));
     } finally {
@@ -172,7 +201,7 @@ export function DayCloseScreen(): JSX.Element {
     }
   };
 
-  const handleReopen = async () => {
+  const handleReopen = async (): Promise<void> => {
     if (!data || !reopenReason.trim()) return;
     setBusy(true);
     setError(null);
@@ -184,6 +213,8 @@ export function DayCloseScreen(): JSX.Element {
       });
       setData(response);
       setReopenReason("");
+      pushSuccessToast(t("billing:day_close.toast_reopened"));
+      void load();
     } catch (err: unknown) {
       setError(messageForError(err, t));
     } finally {
@@ -191,429 +222,523 @@ export function DayCloseScreen(): JSX.Element {
     }
   };
 
-  return (
-    <main className={styles.page}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>{t("billing:day_close.title")}</h1>
-        <p className={styles.subtitle}>{t("billing:day_close.subtitle")}</p>
-      </div>
+  const totalNetNumeric = Number(totals?.net_total ?? 0);
+  const timelineSteps = [
+    {
+      key: "opened",
+      label: t("billing:day_close.step_opened"),
+      detail: data?.active_business_date ?? date,
+      done: Boolean(data),
+    },
+    {
+      key: "invoices",
+      label: t("billing:day_close.step_invoices"),
+      detail: String(
+        data?.close?.total_invoices ?? totals?.total_invoices ?? 0,
+      ),
+      done: (data?.close?.total_invoices ?? totals?.total_invoices ?? 0) > 0,
+    },
+    {
+      key: "payments",
+      label: t("billing:day_close.step_payments"),
+      detail: formatMoney(totals?.total_in ?? "0.00"),
+      done: Number(totals?.total_in ?? 0) > 0,
+    },
+    {
+      key: "reconciliation",
+      label: t("billing:day_close.step_reconciliation"),
+      detail:
+        closed || allActiveEntered
+          ? t("billing:day_close.step_counted")
+          : t("billing:day_close.not_yet"),
+      done: closed || allActiveEntered,
+    },
+    {
+      key: "closed",
+      label: t("billing:day_close.step_closed"),
+      detail: data?.close?.closed_at
+        ? `${formatDate(data.close.closed_at)} · ${data.close.closed_by_name ?? ""}`
+        : t("billing:day_close.not_yet"),
+      done: closed,
+    },
+  ];
 
-      <div className={styles.controls}>
-        <label className={styles.field}>
-          <span className={styles.label}>{t("billing:day_close.date")}</span>
-          <input
-            type="date"
-            className={styles.input}
-            value={date}
-            max={todayIso()}
-            onChange={(event) => setDate(event.target.value)}
-          />
-        </label>
-        <label className={styles.field}>
-          <span className={styles.label}>{t("billing:day_close.branch")}</span>
+  return (
+    <div className={styles.page}>
+      <ResultsToastHost />
+
+      <header className={styles.compactHeader}>
+        <div>
+          <h1 className={styles.pageTitle}>{t("billing:day_close.title")}</h1>
+          <p className={styles.pageSubtitle}>
+            {t("billing:day_close.subtitle")}
+          </p>
+        </div>
+
+        <span
+          className={`${styles.statusPill} ${
+            closed ? styles.pillClosed : styles.pillOpen
+          }`}
+        >
+          <bdi dir="ltr">{data?.active_business_date ?? date}</bdi>
+          {" · "}
+          {closed
+            ? t("billing:day_close.status_closed")
+            : t("billing:day_close.status_open")}
+        </span>
+      </header>
+
+      <div className={styles.controlsBar}>
+        <div className={styles.fieldGroup}>
+          <label htmlFor="dc-branch" className={styles.fieldLabel}>
+            {t("billing:day_close.branch_label")}
+          </label>
           <select
-            className={styles.input}
+            id="dc-branch"
             value={branchId}
-            onChange={(event) => setBranchId(event.target.value)}
+            onChange={(e) => setBranchId(e.target.value)}
+            className={styles.fieldSelect}
           >
-            {branches.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.name}
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.code} — {b.name}
               </option>
             ))}
           </select>
-        </label>
-        {data?.active_business_date ? (
-          <span className={styles.lockedBadge}>
-            {t("billing:day_close.active_date_label")}:{" "}
-            {data.active_business_date}
+        </div>
+
+        <div className={styles.fieldGroup}>
+          <label htmlFor="dc-date" className={styles.fieldLabel}>
+            {t("billing:day_close.date_label")}
+          </label>
+          <input
+            id="dc-date"
+            type="date"
+            lang="en-GB"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className={styles.fieldInput}
+          />
+          <span className={styles.fieldHint}>
+            <bdi dir="ltr">{date.split("-").reverse().join("/")}</bdi>
           </span>
-        ) : null}
-        {closed ? (
-          <span className={styles.lockedBadge}>
-            <Lock size={14} aria-hidden="true" />
-            {t("billing:day_close.closed_badge")}
-          </span>
-        ) : null}
-        {data?.is_corrected ? (
-          <span className={styles.lockedBadge}>
-            <RotateCcw size={14} aria-hidden="true" />
-            {t("billing:day_close.corrected_badge")}
-          </span>
-        ) : null}
+        </div>
       </div>
 
-      {error ? (
-        <div role="alert" className={styles.alert}>
-          <AlertCircle size={16} aria-hidden="true" />
+      {error && (
+        <div className={styles.errorBox} role="alert">
+          <AlertCircle size={18} aria-hidden="true" />
           <span>{error}</span>
         </div>
-      ) : null}
+      )}
 
-      {isLoading && !data ? (
-        <p className={styles.muted}>{t("billing:day_close.loading")}</p>
-      ) : null}
-
-      {data ? (
+      {data && (
         <>
-          <section className={styles.card}>
-            <div className={styles.cardHead}>
+          <section className={styles.heroCard}>
+            <div>
+              <div className={styles.heroLabel}>
+                {t("billing:day_close.net_total")}
+              </div>
+              <div className={styles.heroNet}>
+                <bdi dir="ltr">{formatMoney(totals?.net_total ?? "0.00")}</bdi>
+              </div>
+              <div className={styles.heroMetaRow}>
+                <div className={styles.heroMetaItem}>
+                  <span className={styles.heroMetaLabel}>
+                    {t("billing:day_close.total_invoices")}
+                  </span>
+                  <span className={styles.heroMetaVal}>
+                    <bdi dir="ltr">
+                      {data.close?.total_invoices ??
+                        totals?.total_invoices ??
+                        0}
+                    </bdi>
+                  </span>
+                </div>
+                <div className={styles.heroMetaItem}>
+                  <span className={styles.heroMetaLabel}>
+                    {t("billing:day_close.expected_cash")}
+                  </span>
+                  <span className={styles.heroMetaVal}>
+                    <bdi dir="ltr">{formatMoney(expectedCash.toFixed(2))}</bdi>
+                  </span>
+                </div>
+                <div className={styles.heroMetaItem}>
+                  <span className={styles.heroMetaLabel}>
+                    {t("billing:day_close.total_discount")}
+                  </span>
+                  <span className={styles.heroMetaVal}>
+                    <bdi dir="ltr">
+                      {formatMoney(
+                        data.close?.total_discount ??
+                          totals?.total_discount ??
+                          "0.00",
+                      )}
+                    </bdi>
+                  </span>
+                </div>
+                <div className={styles.heroMetaItem}>
+                  <span className={styles.heroMetaLabel}>
+                    {t("billing:day_close.total_credit_notes")}
+                  </span>
+                  <span className={styles.heroMetaVal}>
+                    <bdi dir="ltr">
+                      {formatMoney(
+                        data.close?.total_credit_notes ??
+                          totals?.total_credit_notes ??
+                          "0.00",
+                      )}
+                    </bdi>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <span
+              className={`${styles.statusPill} ${
+                closed ? styles.pillClosed : styles.pillOpen
+              }`}
+            >
+              {closed
+                ? t("billing:day_close.status_closed")
+                : t("billing:day_close.status_open")}
+            </span>
+          </section>
+
+          <div className={styles.twoCol}>
+            <section className={styles.card}>
               <h2 className={styles.cardTitle}>
-                {t("billing:day_close.methods_title")}
+                {t("billing:day_close.timeline_title")}
               </h2>
-            </div>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>{t("billing:day_close.method")}</th>
-                  <th className={styles.num}>{t("billing:day_close.in")}</th>
-                  <th className={styles.num}>{t("billing:day_close.out")}</th>
-                  <th className={styles.num}>{t("billing:day_close.net")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {methodRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className={styles.muted}>
-                      {t("billing:day_close.no_payments")}
-                    </td>
-                  </tr>
-                ) : (
-                  methodRows.map((method) => (
-                    <tr key={method}>
-                      <td>{t(`billing:detail.method.${method}`)}</td>
-                      <td className={styles.num} dir="ltr">
-                        {formatMoney(methodTotals[method]?.in ?? "0.00", "en")}
-                      </td>
-                      <td className={styles.num} dir="ltr">
-                        {formatMoney(methodTotals[method]?.out ?? "0.00", "en")}
-                      </td>
-                      <td className={styles.num} dir="ltr">
-                        {formatMoney(methodTotals[method]?.net ?? "0.00", "en")}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </section>
+              <ul className={styles.timeline}>
+                {timelineSteps.map((st) => (
+                  <li key={st.key} className={styles.timelineItem}>
+                    <span
+                      className={`${styles.timelineDot} ${
+                        !st.done ? styles.timelineDotPending : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <div>{st.label}</div>
+                      <div className={styles.muted}>
+                        <bdi dir="ltr">{st.detail}</bdi>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className={styles.card}>
+              <h2 className={styles.cardTitle}>
+                {t("billing:day_close.totals_by_method")}
+              </h2>
+              <div className={styles.methodList}>
+                {methodRows.map((m) => {
+                  const bucket = methodTotals[m]!;
+                  const netVal = Number(bucket.net ?? 0);
+                  const pct =
+                    totalNetNumeric > 0
+                      ? Math.max(
+                          0,
+                          Math.min(
+                            100,
+                            Math.round((netVal / totalNetNumeric) * 100),
+                          ),
+                        )
+                      : 0;
+                  return (
+                    <div key={m} className={styles.methodRow}>
+                      <div className={styles.methodTop}>
+                        <span className={styles.methodName}>
+                          {t(`billing:methods.${m}`, { defaultValue: m })}
+                        </span>
+                        <div className={styles.methodAmounts}>
+                          <span>
+                            IN: <bdi dir="ltr">{formatMoney(bucket.in)}</bdi>
+                          </span>
+                          <span>
+                            OUT: <bdi dir="ltr">{formatMoney(bucket.out)}</bdi>
+                          </span>
+                          <strong>
+                            NET: <bdi dir="ltr">{formatMoney(bucket.net)}</bdi>
+                          </strong>
+                        </div>
+                      </div>
+                      <div className={styles.barTrack} aria-hidden="true">
+                        <div
+                          className={styles.barFill}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className={styles.totalsSummaryLine}>
+                <span>
+                  IN:{" "}
+                  <bdi dir="ltr">{formatMoney(totals?.total_in ?? "0.00")}</bdi>
+                </span>
+                <span>
+                  OUT:{" "}
+                  <bdi dir="ltr">
+                    {formatMoney(totals?.total_out ?? "0.00")}
+                  </bdi>
+                </span>
+                <span>
+                  NET:{" "}
+                  <bdi dir="ltr">
+                    {formatMoney(totals?.net_total ?? "0.00")}
+                  </bdi>
+                </span>
+              </div>
+            </section>
+          </div>
 
           <section className={styles.card}>
-            <div className={styles.summary}>
-              <div className={styles.summaryItem}>
-                <span className={styles.summaryLabel}>
-                  {t("billing:day_close.total_invoices")}
-                </span>
-                <span className={styles.summaryValue}>
-                  {data.close?.total_invoices ?? totals?.total_invoices ?? 0}
-                </span>
+            <div>
+              <h2 className={styles.cardTitle}>
+                {t("billing:day_close.recon_title")}
+              </h2>
+              <p className={styles.cardSub}>
+                {t("billing:day_close.midnight_help")}
+              </p>
+            </div>
+
+            <div className={styles.reconGrid}>
+              <div className={styles.expectedBox}>
+                <div className={styles.fieldLabel}>
+                  {t("billing:day_close.expected_cash")}
+                </div>
+                <p className={styles.expectedValue}>
+                  <bdi dir="ltr">{formatMoney(expectedCash.toFixed(2))}</bdi>
+                </p>
               </div>
-              <div className={styles.summaryItem}>
-                <span className={styles.summaryLabel}>
-                  {t("billing:day_close.total_discount")}
-                </span>
-                <span className={styles.summaryValue} dir="ltr">
-                  {formatMoney(
-                    data.close?.total_discount ??
-                      totals?.total_discount ??
-                      "0.00",
-                    "en",
-                  )}
-                </span>
-              </div>
-              <div className={styles.summaryItem}>
-                <span className={styles.summaryLabel}>
-                  {t("billing:day_close.total_credit_notes")}
-                </span>
-                <span className={styles.summaryValue} dir="ltr">
-                  {formatMoney(
-                    data.close?.total_credit_notes ??
-                      totals?.total_credit_notes ??
-                      "0.00",
-                    "en",
-                  )}
-                </span>
-              </div>
-              <div className={styles.summaryItem}>
-                <span className={styles.summaryLabel}>
-                  {t("billing:day_close.net_total")}
-                </span>
-                <span className={styles.summaryValue} dir="ltr">
-                  {formatMoney(totals?.net_total ?? "0.00", "en")}
-                </span>
+
+              <div className={styles.fieldGroup}>
+                <label htmlFor="dc-counted-cash" className={styles.fieldLabel}>
+                  {t("billing:day_close.counted_cash_label")}
+                </label>
+                <div className={styles.pkrInputWrap}>
+                  <span className={styles.pkrPrefix} dir="ltr">
+                    PKR
+                  </span>
+                  <input
+                    id="dc-counted-cash"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    disabled={closed}
+                    placeholder="0.00"
+                    value={
+                      closed
+                        ? (data.close?.counted_cash ?? "")
+                        : (countedByMethod.cash ?? "")
+                    }
+                    onChange={(e) =>
+                      setCountedByMethod((prev) => ({
+                        ...prev,
+                        cash: e.target.value,
+                      }))
+                    }
+                    className={styles.countedInput}
+                  />
+                </div>
               </div>
             </div>
-          </section>
 
-          {closed && data.close ? (
-            <section className={styles.card}>
-              <div className={styles.cardHead}>
-                <h2 className={styles.cardTitle}>
-                  {t("billing:day_close.closed_title")}
-                </h2>
+            {difference !== null && !closed && (
+              <div className={styles.diffPillRow}>
+                <span>{t("billing:day_close.difference")}:</span>
+                <span
+                  className={`${styles.statusPill} ${
+                    Math.abs(difference) < 0.005
+                      ? styles.diffMatched
+                      : difference < 0
+                        ? styles.diffShort
+                        : styles.diffOver
+                  }`}
+                >
+                  {Math.abs(difference) < 0.005 ? (
+                    t("billing:day_close.matched")
+                  ) : (
+                    <bdi dir="ltr">
+                      {difference > 0 ? "+" : ""}
+                      {formatMoney(difference.toFixed(2))}
+                    </bdi>
+                  )}
+                </span>
               </div>
-              <div className={styles.summary}>
-                <div className={styles.summaryItem}>
-                  <span className={styles.summaryLabel}>
-                    {t("billing:day_close.expected_cash")}
-                  </span>
-                  <span className={styles.summaryValue} dir="ltr">
-                    {formatMoney(data.close.expected_cash, "en")}
-                  </span>
-                </div>
-                <div className={styles.summaryItem}>
-                  <span className={styles.summaryLabel}>
-                    {t("billing:day_close.counted_cash")}
-                  </span>
-                  <span className={styles.summaryValue} dir="ltr">
-                    {formatMoney(data.close.counted_cash, "en")}
-                  </span>
-                </div>
-                <div className={styles.summaryItem}>
-                  <span className={styles.summaryLabel}>
-                    {t("billing:day_close.difference")}
-                  </span>
-                  <span className={styles.summaryValue} dir="ltr">
-                    {formatMoney(data.close.difference, "en")}
-                  </span>
-                </div>
-              </div>
-              {data.close.difference_note ? (
-                <p className={styles.muted}>
-                  {t("billing:day_close.note")}: {data.close.difference_note}
-                </p>
-              ) : null}
-              {data.close.approved_by_name ? (
-                <p className={styles.muted}>
-                  {t("billing:day_close.approved_by", {
-                    name: data.close.approved_by_name,
-                  })}
-                </p>
-              ) : null}
-              <p className={styles.muted}>
-                {t("billing:day_close.closed_by", {
-                  name:
-                    data.close.closed_by_name ||
-                    t("billing:day_close.unknown_user"),
-                  time: new Date(data.close.closed_at).toLocaleString(),
-                })}
-              </p>
+            )}
 
-              {isOwner ? (
-                <div style={{ marginTop: 16 }}>
-                  <h3 className={styles.cardTitle}>
-                    {t("billing:day_close.reopen_title")}
-                  </h3>
-                  <div className={styles.controls} style={{ marginTop: 8 }}>
-                    <label className={styles.field}>
-                      <span className={styles.label}>
-                        {t("billing:day_close.reopen_reason")}
-                      </span>
-                      <input
-                        type="text"
-                        className={styles.input}
-                        value={reopenReason}
-                        onChange={(event) =>
-                          setReopenReason(event.target.value)
-                        }
-                        placeholder={t("billing:day_close.reopen_reason_hint")}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className={styles.primaryButton}
-                      disabled={busy || !reopenReason.trim()}
-                      onClick={() => void handleReopen()}
-                    >
-                      {busy
-                        ? t("billing:day_close.reopening")
-                        : t("billing:day_close.reopen_button")}
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </section>
-          ) : (
-            <section className={styles.card}>
-              <div className={styles.cardHead}>
-                <h2 className={styles.cardTitle}>
-                  {t("billing:day_close.reconcile_title")}
-                </h2>
-              </div>
-              {isTodayOrFuture ? (
-                <p className={styles.muted}>
-                  {t("billing:day_close.today_blocked_hint")}
-                </p>
-              ) : null}
-              <div className={styles.controls}>
-                {activeMethods.map((method) => (
-                  <label key={method} className={styles.field}>
-                    <span className={styles.label}>
-                      {method === "cash"
-                        ? t("billing:day_close.counted_cash")
-                        : t("billing:day_close.counted_for_method", {
-                            method: t(`billing:detail.method.${method}`),
-                          })}
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      className={styles.input}
-                      value={countedByMethod[method] ?? ""}
-                      onChange={(event) =>
-                        setCountedByMethod((prev) => ({
-                          ...prev,
-                          [method]: event.target.value,
-                        }))
-                      }
-                      placeholder={
-                        method === "cash"
-                          ? t("billing:day_close.counted_placeholder")
-                          : formatMoney(
-                              methodTotals[method]?.net ?? "0.00",
-                              "en",
-                            )
-                      }
-                    />
+            {!closed && hasAnyDiscrepancy && (
+              <>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="dc-diff-note" className={styles.fieldLabel}>
+                    {t("billing:day_close.difference_note")} (
+                    {t("billing:day_close.required_when_diff")})
                   </label>
-                ))}
-                <div className={styles.summaryItem}>
-                  <span className={styles.summaryLabel}>
-                    {t("billing:day_close.expected_cash")}
-                  </span>
-                  <span className={styles.summaryValue} dir="ltr">
-                    {formatMoney(expectedCash.toFixed(2), "en")}
-                  </span>
+                  <input
+                    id="dc-diff-note"
+                    type="text"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder={t("billing:day_close.difference_placeholder")}
+                    className={styles.fieldInput}
+                  />
                 </div>
-              </div>
 
-              <div
-                className={`${styles.difference} ${
-                  noteRequired ? styles.differenceBad : ""
-                }`}
-              >
-                <span>{t("billing:day_close.difference")}</span>
-                <span dir="ltr">
-                  {difference === null
-                    ? "—"
-                    : formatMoney(difference.toFixed(2), "en")}
-                </span>
-              </div>
-
-              <label className={styles.field} style={{ marginTop: 12 }}>
-                <span className={styles.label}>
-                  {t("billing:day_close.note")}
-                  {noteRequired ? " *" : ""}
-                </span>
-                <input
-                  type="text"
-                  className={styles.input}
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                  placeholder={t("billing:day_close.note_hint")}
-                />
-              </label>
-
-              {approverRequired ? (
-                <div style={{ marginTop: 12 }}>
-                  <p className={styles.muted}>
-                    {t("billing:day_close.approver_hint")}
-                  </p>
-                  <div className={styles.controls} style={{ marginTop: 8 }}>
-                    <label className={styles.field}>
-                      <span className={styles.label}>
-                        {t("billing:day_close.approver_email")} *
-                      </span>
-                      <input
-                        type="email"
-                        className={styles.input}
-                        value={approverEmail}
-                        onChange={(event) =>
-                          setApproverEmail(event.target.value)
-                        }
-                      />
+                <div className={styles.controlsBar}>
+                  <div className={styles.fieldGroup}>
+                    <label
+                      htmlFor="dc-approver-email"
+                      className={styles.fieldLabel}
+                    >
+                      {t("billing:day_close.approver_email")}
                     </label>
-                    <label className={styles.field}>
-                      <span className={styles.label}>
-                        {t("billing:day_close.approver_password")} *
-                      </span>
-                      <input
-                        type="password"
-                        className={styles.input}
-                        value={approverPassword}
-                        onChange={(event) =>
-                          setApproverPassword(event.target.value)
-                        }
-                      />
+                    <input
+                      id="dc-approver-email"
+                      type="email"
+                      value={approverEmail}
+                      onChange={(e) => setApproverEmail(e.target.value)}
+                      className={styles.fieldInput}
+                    />
+                  </div>
+                  <div className={styles.fieldGroup}>
+                    <label
+                      htmlFor="dc-approver-pw"
+                      className={styles.fieldLabel}
+                    >
+                      {t("billing:day_close.approver_password")}
                     </label>
-                    <label className={styles.field}>
-                      <span className={styles.label}>
-                        {t("billing:day_close.approver_totp")}
-                      </span>
-                      <input
-                        type="text"
-                        className={styles.input}
-                        value={approverTotp}
-                        onChange={(event) =>
-                          setApproverTotp(event.target.value)
-                        }
-                      />
+                    <input
+                      id="dc-approver-pw"
+                      type="password"
+                      value={approverPassword}
+                      onChange={(e) => setApproverPassword(e.target.value)}
+                      className={styles.fieldInput}
+                    />
+                  </div>
+                  <div className={styles.fieldGroup}>
+                    <label
+                      htmlFor="dc-approver-totp"
+                      className={styles.fieldLabel}
+                    >
+                      {t("billing:day_close.approver_totp")}
                     </label>
+                    <input
+                      id="dc-approver-totp"
+                      type="text"
+                      value={approverTotp}
+                      onChange={(e) => setApproverTotp(e.target.value)}
+                      className={styles.fieldInput}
+                    />
                   </div>
                 </div>
-              ) : null}
+              </>
+            )}
 
-              <div className={styles.actions}>
+            {closed && isOwner && (
+              <div className={styles.controlsBar}>
+                <div className={styles.fieldGroup}>
+                  <label
+                    htmlFor="dc-reopen-reason"
+                    className={styles.fieldLabel}
+                  >
+                    {t("billing:day_close.reopen_reason")}
+                  </label>
+                  <input
+                    id="dc-reopen-reason"
+                    type="text"
+                    value={reopenReason}
+                    onChange={(e) => setReopenReason(e.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
                 <button
                   type="button"
-                  className={styles.primaryButton}
-                  disabled={
-                    busy ||
-                    isTodayOrFuture ||
-                    !allActiveEntered ||
-                    (noteRequired && !note.trim()) ||
-                    (approverRequired &&
-                      (!approverEmail.trim() || !approverPassword))
-                  }
-                  onClick={() => void closeDay()}
+                  disabled={busy || !reopenReason.trim()}
+                  onClick={() => void handleReopen()}
+                  className={styles.neutralBtn}
                 >
-                  {busy
-                    ? t("billing:day_close.closing")
-                    : t("billing:day_close.close_button")}
+                  <RotateCcw size={15} aria-hidden="true" />
+                  <span>{t("billing:day_close.reopen_btn")}</span>
                 </button>
-                <span className={styles.muted}>
-                  {t("billing:day_close.lock_hint")}
-                </span>
               </div>
-            </section>
-          )}
+            )}
+          </section>
 
-          {reopens.length > 0 ? (
-            <section className={styles.card}>
-              <div className={styles.cardHead}>
-                <h2 className={styles.cardTitle}>
-                  {t("billing:day_close.reopens_title")}
-                </h2>
-              </div>
-              {reopens.map((entry) => (
-                <p key={entry.id} className={styles.muted}>
-                  {t("billing:day_close.reopened_by", {
-                    name:
-                      entry.reopened_by_name ||
-                      t("billing:day_close.unknown_user"),
-                    time: new Date(entry.reopened_at).toLocaleString(),
-                  })}{" "}
-                  — {entry.reason}
+          <section className={styles.card}>
+            <h2 className={styles.cardTitle}>
+              {t("billing:day_close.previous_closes")}
+            </h2>
+            {history.length === 0 ? (
+              <p className={styles.muted}>{t("common:empty.no_data")}</p>
+            ) : (
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("common:labels.date")}</th>
+                    <th scope="col">{t("billing:day_close.net_total")}</th>
+                    <th scope="col">{t("billing:day_close.col_closed_by")}</th>
+                    <th scope="col">{t("common:labels.status")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map((row) => (
+                    <tr
+                      key={row.id}
+                      className={styles.historyRow}
+                      onClick={() => setDate(row.business_date)}
+                    >
+                      <td>
+                        <bdi dir="ltr">{row.business_date}</bdi>
+                      </td>
+                      <td>
+                        <bdi dir="ltr">{formatMoney(row.net_total)}</bdi>
+                      </td>
+                      <td>{row.closed_by_name ?? "—"}</td>
+                      <td>
+                        {row.status === "closed"
+                          ? t("billing:day_close.status_closed")
+                          : t("billing:day_close.status_reopened")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          {!closed && (
+            <div className={styles.stickyBar}>
+              <div>
+                <p className={styles.cardSub}>
+                  {t("billing:day_close.lock_note")}
                 </p>
-              ))}
-            </section>
-          ) : null}
+                {disabledReason && (
+                  <span className={styles.disabledReason}>
+                    {disabledReason}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={busy || isLoading || Boolean(disabledReason)}
+                onClick={() => void closeDay()}
+                className={styles.primaryBtn}
+              >
+                <Lock size={15} aria-hidden="true" />
+                <span>{t("billing:day_close.close_day_btn")}</span>
+              </button>
+            </div>
+          )}
         </>
-      ) : null}
-    </main>
+      )}
+    </div>
   );
 }
-
 export default DayCloseScreen;

@@ -96,9 +96,15 @@ const MANAGEMENT_NAV: NavItem[] = [
   { to: "/billing/day-close", labelKey: "day_close", icon: "point_of_sale" },
   { to: "/catalog", labelKey: "catalog", icon: "medical_services" },
   { to: "/settings/staff", labelKey: "staff", icon: "groups" },
-  { to: "/settings/account", labelKey: "account", icon: "shield" },
   { to: "/settings/tenant", labelKey: "settings", icon: "settings" },
   { to: "/settings/branches", labelKey: "branches", icon: "domain" },
+  {
+    // Connected Services (Admin Foundation, Screen 5): Owner-only nav;
+    // reads are permitted to all staff by the backend, writes are not.
+    to: "/settings/integrations",
+    labelKey: "integrations",
+    icon: "link",
+  },
 ];
 
 const pick = (paths: string[]): NavItem[] =>
@@ -115,7 +121,6 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     "/exceptions",
     "/settlements",
     "/billing",
-    "/settings/account",
     "/settings/tenant",
   ]),
   reception: pick([
@@ -125,7 +130,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     "/samples",
     "/reports",
     "/exceptions",
-    "/settings/account",
+    "/settings/tenant",
   ]),
   technician: pick([
     "/",
@@ -134,7 +139,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     "/worklist",
     "/reports",
     "/exceptions",
-    "/settings/account",
+    "/settings/tenant",
   ]),
   pathologist: pick([
     "/",
@@ -144,7 +149,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     "/results/approvals",
     "/reports",
     "/exceptions",
-    "/settings/account",
+    "/settings/tenant",
   ]),
 };
 
@@ -181,8 +186,8 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
     "/reports",
     "/exceptions",
     "/settlements",
-    "/settings/account",
     "/settings/tenant",
+    "/help",
   ],
   reception: [
     "/patients",
@@ -191,7 +196,8 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
     "/results",
     "/reports",
     "/exceptions",
-    "/settings/account",
+    "/settings/tenant",
+    "/help",
   ],
   technician: [
     "/patients",
@@ -200,7 +206,8 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
     "/results",
     "/reports",
     "/exceptions",
-    "/settings/account",
+    "/settings/tenant",
+    "/help",
   ],
   pathologist: [
     "/patients",
@@ -209,7 +216,8 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
     "/results",
     "/reports",
     "/exceptions",
-    "/settings/account",
+    "/settings/tenant",
+    "/help",
   ],
 };
 

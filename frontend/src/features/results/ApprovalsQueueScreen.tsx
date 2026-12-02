@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import {
   AlertCircle,
@@ -30,6 +30,15 @@ import type { ApprovalQueueItem, ResultFlag } from "./types";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
 import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
+import { ResultsToastHost } from "./ResultsToastHost";
+import { ResultsAlertModal } from "./ResultsAlertModal";
+import {
+  claimModal,
+  pushErrorToast,
+  pushSuccessToast,
+  syncNotifications,
+  type NotifyItem,
+} from "./resultsNotifications";
 import styles from "./ApprovalsQueueScreen.module.css";
 
 const BDI = { bdi: <bdi dir="ltr" /> };
@@ -38,26 +47,17 @@ const BDI_AND_STRONG = { bdi: <bdi dir="ltr" />, strong: <strong /> };
 type PriorityFilter = "all" | "critical" | "standard";
 type FlagTone = "high" | "low" | "critical" | "normal" | "abnormal";
 
-interface RejectedNotice {
-  patient: string;
-  test: string;
-}
+/** Which blocking pop-up the desk is showing, if any. */
+type DeskAlert =
+  | { kind: "critical"; item: ApprovalQueueItem }
+  | { kind: "tat"; count: number }
+  | null;
 
 /** Parses "3h 20m" / "45m" into total minutes for TAT breach detection. */
 function waitingMinutes(waiting: string): number {
   const hours = Number(/(\d+)\s*h/i.exec(waiting)?.[1] ?? 0);
   const minutes = Number(/(\d+)\s*m/i.exec(waiting)?.[1] ?? 0);
   return hours * 60 + minutes;
-}
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }
 
 function flagTone(flag: ResultFlag | null): FlagTone | null {
@@ -108,6 +108,7 @@ const TONE_CLASS: Record<FlagTone, string> = {
 
 export function ApprovalsQueueScreen(): JSX.Element {
   const { t } = useTranslation(["results", "common"]);
+  const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const isAuthorized = user?.role === "pathologist" || user?.role === "owner";
 
@@ -118,10 +119,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
 
   const [queue, setQueue] = useState<ApprovalQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<RejectedNotice | null>(
-    null,
-  );
+  const [deskAlert, setDeskAlert] = useState<DeskAlert>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -137,7 +135,8 @@ export function ApprovalsQueueScreen(): JSX.Element {
   const [processingAction, setProcessingAction] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Ids already alerted this session, so a refresh never re-pops old items. */
+  const seenIdsRef = useRef<Set<string> | null>(null);
 
   /** API errors map through the catalogue; anything else uses screen text. */
   const describeError = (err: unknown, fallbackKey: string): string =>
@@ -148,11 +147,10 @@ export function ApprovalsQueueScreen(): JSX.Element {
   const loadData = async () => {
     try {
       setLoading(true);
-      setErrorMessage(null);
       const data = await resultsService.getApprovalsQueue();
       setQueue(Array.isArray(data) ? data : []);
     } catch (err) {
-      setErrorMessage(describeError(err, "results:approvals.load_error"));
+      pushErrorToast(describeError(err, "results:approvals.load_error"));
     } finally {
       setLoading(false);
     }
@@ -163,13 +161,71 @@ export function ApprovalsQueueScreen(): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * Publish the bell list and raise blocking pop-ups.
+   *
+   * The first load only seeds the bell: items that were already waiting when the
+   * pathologist arrived are not "new". Every later load (Refresh) pops for
+   * criticals and turnaround breaches it has not seen before, which is exactly
+   * the "a new item entered the queue" trigger. No polling and no extra call —
+   * this runs off data that was just loaded.
+   */
   useEffect(() => {
-    return () => {
-      if (successTimerRef.current) {
-        clearTimeout(successTimerRef.current);
+    if (loading) return;
+
+    const breached = queue.filter(
+      (item) => waitingMinutes(item.waiting_time) > 120,
+    );
+    const criticals = queue.filter((item) => item.is_critical);
+
+    const items: NotifyItem[] = [
+      ...criticals.map((item) => ({
+        id: `critical:${item.result_id}`,
+        kind: "critical" as const,
+        title: item.test_name,
+        detail: `${item.patient_name} · ${item.value}${item.unit ? ` ${item.unit}` : ""}`,
+        href: `/results/${item.result_id}`,
+        at: new Date(item.entered_at).getTime() || Date.now(),
+      })),
+      ...breached.map((item) => ({
+        id: `tat:${item.result_id}`,
+        kind: "tat_breach" as const,
+        title: item.test_name,
+        detail: `${item.patient_name} · ${item.waiting_time}`,
+        href: `/results/${item.result_id}`,
+        at: new Date(item.entered_at).getTime() || Date.now(),
+      })),
+    ];
+    syncNotifications(items);
+
+    const seen = seenIdsRef.current;
+    if (seen === null) {
+      seenIdsRef.current = new Set(items.map((item) => item.id));
+      return;
+    }
+
+    const freshCriticals = criticals.filter(
+      (item) => !seen.has(`critical:${item.result_id}`),
+    );
+    const freshBreaches = breached.filter(
+      (item) => !seen.has(`tat:${item.result_id}`),
+    );
+    for (const item of items) seen.add(item.id);
+
+    if (freshCriticals.length > 0) {
+      const newest = freshCriticals[0] as ApprovalQueueItem;
+      if (claimModal(`approvals:critical:${newest.result_id}`)) {
+        setDeskAlert({ kind: "critical", item: newest });
       }
-    };
-  }, []);
+      return;
+    }
+    if (freshBreaches.length > 0) {
+      const key = `approvals:tat:${freshBreaches.length}`;
+      if (claimModal(key)) {
+        setDeskAlert({ kind: "tat", count: freshBreaches.length });
+      }
+    }
+  }, [queue, loading]);
 
   // "/" focuses the approvals search field.
   useEffect(() => {
@@ -306,7 +362,6 @@ export function ApprovalsQueueScreen(): JSX.Element {
     setPriorityFilter(tabId as PriorityFilter);
     setSearchQuery("");
     setSpecimenFilter("all");
-    setErrorMessage(null);
   };
 
   const handleRefresh = () => {
@@ -341,19 +396,33 @@ export function ApprovalsQueueScreen(): JSX.Element {
       });
 
       // Update UI state only after a 2xx response.
+      const rejected = rejectingItem;
       setQueue((prev) =>
-        prev.filter((q) => q.result_id !== rejectingItem.result_id),
+        prev.filter((q) => q.result_id !== rejected.result_id),
       );
-      setActionSuccess({
-        patient: rejectingItem.patient_name,
-        test: rejectingItem.test_name,
-      });
+      pushSuccessToast(
+        t("results:approvals.reject_success", {
+          patient: rejected.patient_name,
+          test: rejected.test_name,
+        }),
+      );
+      /* The bell keeps the rejection after the toast is gone. */
+      syncNotifications([
+        {
+          id: `rejection:${rejected.result_id}`,
+          kind: "rejection",
+          title: rejected.test_name,
+          detail: `${rejected.patient_name} · ${t("results:approvals.recollect_requested")}`,
+          href: `/results/${rejected.result_id}`,
+          at: Date.now(),
+        },
+      ]);
       setRejectingItem(null);
       setRejectionNote("");
-      if (successTimerRef.current) clearTimeout(successTimerRef.current);
-      successTimerRef.current = setTimeout(() => setActionSuccess(null), 4000);
     } catch (err) {
-      setRejectError(describeError(err, "results:approvals.reject_error"));
+      const message = describeError(err, "results:approvals.reject_error");
+      setRejectError(message);
+      pushErrorToast(message);
     } finally {
       setProcessingAction(false);
     }
@@ -427,44 +496,8 @@ export function ApprovalsQueueScreen(): JSX.Element {
         </div>
       )}
 
-      {/* 4. Action feedback banners */}
-      {actionSuccess && (
-        <div
-          role="status"
-          className={[styles.banner, styles.successBanner].join(" ")}
-        >
-          <CheckCircle2 className={styles.bannerIcon} aria-hidden="true" />
-          <span className={styles.bannerText}>
-            <Trans
-              i18nKey="results:approvals.reject_success"
-              values={{
-                patient: actionSuccess.patient,
-                test: actionSuccess.test,
-              }}
-              components={BDI}
-            />
-          </span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div
-          role="alert"
-          className={[styles.banner, styles.errorBanner].join(" ")}
-        >
-          <div className={styles.bannerMain}>
-            <AlertCircle className={styles.bannerIcon} aria-hidden="true" />
-            <span className={styles.bannerText}>{errorMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className={styles.retryButton}
-          >
-            {t("results:retry")}
-          </button>
-        </div>
-      )}
+      {/* 4. Action feedback — the shared toast stack replaces the old banners */}
+      <ResultsToastHost />
 
       {/* 5. Queue tabs */}
       <SampleQueueTabs
@@ -472,6 +505,70 @@ export function ApprovalsQueueScreen(): JSX.Element {
         activeTab={priorityFilter}
         onSelectTab={handleTabSelect}
       />
+
+      {/* 5b. Risk strip — triage order, never workload order */}
+      <div
+        role="group"
+        className={styles.riskStrip}
+        aria-label={t("results:approvals.risk_strip_aria")}
+      >
+        <button
+          type="button"
+          onClick={() => setPriorityFilter("critical")}
+          className={[styles.riskItem, styles.riskCritical].join(" ")}
+          data-testid="risk-critical"
+        >
+          <AlertTriangle className={styles.riskIcon} aria-hidden="true" />
+          <span className={styles.riskBody}>
+            <span className={styles.riskCount}>
+              <bdi dir="ltr">{criticalCount}</bdi>
+            </span>
+            <span className={styles.riskLabel}>
+              {t("results:approvals.risk_critical")}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setPriorityFilter("standard")}
+          className={[styles.riskItem, styles.riskStandard].join(" ")}
+          data-testid="risk-standard"
+        >
+          <FileCheck className={styles.riskIcon} aria-hidden="true" />
+          <span className={styles.riskBody}>
+            <span className={styles.riskCount}>
+              <bdi dir="ltr">{standardCount}</bdi>
+            </span>
+            <span className={styles.riskLabel}>
+              {t("results:approvals.risk_standard")}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setDeskAlert(
+              tatBreachCount > 0
+                ? { kind: "tat", count: tatBreachCount }
+                : null,
+            )
+          }
+          className={[styles.riskItem, styles.riskTat].join(" ")}
+          data-testid="risk-tat"
+        >
+          <Clock className={styles.riskIcon} aria-hidden="true" />
+          <span className={styles.riskBody}>
+            <span className={styles.riskCount}>
+              <bdi dir="ltr">{tatBreachCount}</bdi>
+            </span>
+            <span className={styles.riskLabel}>
+              {t("results:approvals.risk_tat")}
+            </span>
+          </span>
+        </button>
+      </div>
 
       {/* 6. Filter card */}
       <div className={styles.filterCard}>
@@ -607,9 +704,6 @@ export function ApprovalsQueueScreen(): JSX.Element {
                     {t("results:columns.value_flag")}
                   </th>
                   <th className={styles.th} scope="col">
-                    {t("results:columns.entered_by")}
-                  </th>
-                  <th className={styles.th} scope="col">
                     {t("results:columns.waiting")}
                   </th>
                   <th className={styles.thRight} scope="col">
@@ -713,20 +807,6 @@ export function ApprovalsQueueScreen(): JSX.Element {
                               {t(labelKey)}
                             </span>
                           )}
-                          {item.delta_alert && (
-                            <span className={styles.deltaAlert}>
-                              <bdi dir="ltr">{item.delta_alert}</bdi>
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td className={styles.td}>
-                        <div className={styles.enteredBy}>
-                          <bdi dir="ltr">{item.entered_by_name || "—"}</bdi>
-                        </div>
-                        <div className={styles.enteredAt}>
-                          <bdi dir="ltr">{formatTime(item.entered_at)}</bdi>
                         </div>
                       </td>
 
@@ -887,6 +967,77 @@ export function ApprovalsQueueScreen(): JSX.Element {
           </div>
         </div>
       )}
+
+      {/* 9. Blocking desk alert: a critical that just entered, or a breach. */}
+      {deskAlert ? (
+        <ResultsAlertModal
+          variant={deskAlert.kind}
+          eyebrow={
+            deskAlert.kind === "critical"
+              ? t("results:notify.critical_eyebrow")
+              : t("results:notify.tat_eyebrow")
+          }
+          title={
+            deskAlert.kind === "critical"
+              ? t("results:notify.critical_title")
+              : t("results:notify.tat_title")
+          }
+          value={
+            deskAlert.kind === "critical" ? deskAlert.item.value : undefined
+          }
+          unit={deskAlert.kind === "critical" ? deskAlert.item.unit : undefined}
+          flag={
+            deskAlert.kind === "critical"
+              ? (() => {
+                  const key = flagLabelKey(deskAlert.item.flag);
+                  return key ? t(key) : t("results:critical_badge");
+                })()
+              : undefined
+          }
+          count={deskAlert.kind === "tat" ? deskAlert.count : undefined}
+          lines={
+            deskAlert.kind === "critical"
+              ? [
+                  <>
+                    {t("results:columns.patient")}{" "}
+                    <bdi dir="ltr">{deskAlert.item.patient_name}</bdi>
+                  </>,
+                  <>
+                    <bdi dir="ltr">{deskAlert.item.patient_mrn}</bdi> ·{" "}
+                    <bdi dir="ltr">{deskAlert.item.waiting_time}</bdi>
+                  </>,
+                ]
+              : [
+                  <span key="tat-help">
+                    {t("results:approvals.risk_tat_help")}
+                  </span>,
+                ]
+          }
+          protocol={
+            deskAlert.kind === "critical" ? (
+              <Trans
+                i18nKey="results:approvals.critical_protocol"
+                components={BDI}
+              />
+            ) : undefined
+          }
+          actionLabel={
+            deskAlert.kind === "critical"
+              ? t("results:notify.review_result")
+              : t("results:notify.view_queue")
+          }
+          onAction={() => {
+            const target = deskAlert;
+            setDeskAlert(null);
+            if (target?.kind === "critical") {
+              navigate(`/results/${target.item.result_id}`);
+            } else {
+              setPriorityFilter("all");
+            }
+          }}
+          onDismiss={() => setDeskAlert(null)}
+        />
+      ) : null}
     </div>
   );
 }

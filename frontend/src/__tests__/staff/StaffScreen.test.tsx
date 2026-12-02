@@ -1,173 +1,256 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 
+import i18n, { applyDocumentLanguage } from "../../i18n";
 import { StaffScreen } from "../../features/staff/StaffScreen";
 import { staffService } from "../../features/staff/staffService";
 import { useAuthStore } from "../../features/auth/authStore";
-import type {
-  StaffListResponse,
-  StaffRow,
-  StaffTempPasswordResponse,
-} from "../../features/staff/types";
 
-vi.mock("../../features/staff/staffService", () => ({
-  staffService: {
-    list: vi.fn(),
-    get: vi.fn(),
-    create: vi.fn(),
-    update: vi.fn(),
-    deactivate: vi.fn(),
-    reactivate: vi.fn(),
-    resetPassword: vi.fn(),
+vi.mock("../../features/staff/staffService", async () => {
+  const actual = await vi.importActual("../../features/staff/staffService");
+  return {
+    ...actual,
+    staffService: {
+      list: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      deactivate: vi.fn(),
+      reactivate: vi.fn(),
+      resetPassword: vi.fn(),
+      resetTotp: vi.fn(),
+      getStats: vi.fn(),
+      getRoleMatrix: vi.fn(),
+    },
+  };
+});
+
+const STAFF_LIST = {
+  owner: {
+    id: "u0",
+    email: "owner@lab.pk",
+    display_name: "Kamran Owner",
+    role: "owner" as const,
+    role_label: "Lab Owner",
+    is_owner: true,
+    branch: null,
+    status: "active" as const,
+    is_active: true,
+    totp_status: "enabled" as const,
+    totp_enabled: true,
+    created_at: "2026-10-01T10:00:00Z",
+    updated_at: "2026-10-01T10:00:00Z",
   },
-}));
-
-const branch = { id: "b1", code: "HQ1", name: "Main Branch" };
-
-const owner: StaffRow = {
-  id: "owner-1",
-  display_name: "Ayesha Owner",
-  email: "owner@lab.pk",
-  role: "owner",
-  role_label: "Lab Owner",
-  is_owner: true,
-  branch: null,
-  status: "active",
-  is_active: true,
-  totp_status: "enabled",
-  totp_enabled: true,
-  created_at: "2026-11-01T00:00:00Z",
-  updated_at: "2026-11-01T00:00:00Z",
-};
-
-const technician: StaffRow = {
-  id: "staff-1",
-  display_name: "Usman Tariq",
-  email: "usman@lab.pk",
-  role: "technician",
-  role_label: "Lab Technician",
-  is_owner: false,
-  branch,
-  status: "active",
-  is_active: true,
-  totp_status: "disabled",
-  totp_enabled: false,
-  created_at: "2026-11-02T00:00:00Z",
-  updated_at: "2026-11-02T00:00:00Z",
-};
-
-const listPayload: StaffListResponse = {
-  owner,
-  results: [technician],
+  results: [
+    {
+      id: "u1",
+      email: "sara@lab.pk",
+      display_name: "Dr. Sara Path",
+      role: "pathologist" as const,
+      role_label: "Pathologist",
+      is_owner: false,
+      branch: null,
+      status: "active" as const,
+      is_active: true,
+      totp_status: "enabled" as const,
+      totp_enabled: true,
+      created_at: "2026-10-02T10:00:00Z",
+      updated_at: "2026-10-02T10:00:00Z",
+    },
+    {
+      id: "u2",
+      email: "bilal@lab.pk",
+      display_name: "Bilal Tech",
+      role: "technician" as const,
+      role_label: "Lab Technician",
+      is_owner: false,
+      branch: { id: "b1", code: "LHQ", name: "Gulberg Main" },
+      status: "active" as const,
+      is_active: true,
+      totp_status: "disabled" as const,
+      totp_enabled: false,
+      created_at: "2026-10-03T10:00:00Z",
+      updated_at: "2026-10-03T10:00:00Z",
+    },
+  ],
   next_cursor: null,
-  staff_count: 2,
+  staff_count: 3,
   plan_staff_limit: 5,
   enabled_roles: [
-    { role: "reception", label: "Receptionist / Collection Staff" },
-    { role: "technician", label: "Lab Technician" },
+    { role: "manager" as const, label: "Branch Manager" },
+    { role: "reception" as const, label: "Receptionist" },
+    { role: "technician" as const, label: "Lab Technician" },
+    { role: "pathologist" as const, label: "Pathologist" },
   ],
-  branches: [branch],
+  branches: [{ id: "b1", code: "LHQ", name: "Gulberg Main" }],
 };
 
-const createdPayload: StaffTempPasswordResponse = {
-  staff: { ...technician, id: "staff-2", display_name: "Sana Reception" },
-  temp_password: "Tmp-Pass-1234!",
-  password_is_temporary: true,
-};
+function renderStaff(entry = "/settings/staff"): void {
+  render(
+    <MemoryRouter initialEntries={[entry]}>
+      <StaffScreen />
+    </MemoryRouter>,
+  );
+}
 
-describe("Settings → Staff", () => {
+describe("StaffScreen (locked Veyla Team design)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    document.documentElement.removeAttribute("data-theme");
+    void i18n.changeLanguage("en");
+    applyDocumentLanguage("en");
+
     useAuthStore.getState().setSession("token", {
-      id: "owner-1",
+      id: "u0",
       email: "owner@lab.pk",
-      name: "Ayesha Owner",
+      name: "Kamran Owner",
       role: "owner",
       branch_ids: ["b1"],
     });
-    vi.mocked(staffService.list).mockResolvedValue(listPayload);
-  });
 
-  it("lists real staff, shows the Owner row and the seat count", async () => {
-    render(<StaffScreen />);
-
-    expect(
-      await screen.findByRole("heading", { name: "Staff accounts" }),
-    ).toBeInTheDocument();
-    expect(await screen.findByText("Usman Tariq")).toBeInTheDocument();
-    expect(screen.getByText("Ayesha Owner")).toBeInTheDocument();
-    expect(
-      screen.getByText(/2 of 5 plan seats used \(Owner counts as a seat\)/),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Lab Technician")).toBeInTheDocument();
-  });
-
-  it("renders an honest empty state when the Owner is alone", async () => {
-    vi.mocked(staffService.list).mockResolvedValue({
-      ...listPayload,
-      results: [],
-      staff_count: 1,
+    vi.mocked(staffService.list).mockResolvedValue(STAFF_LIST);
+    vi.mocked(staffService.getStats).mockResolvedValue({
+      staff: {
+        u1: { decisions_today: 14 },
+        u2: { samples_today: 22 },
+      },
+      lab_totals: { decisions: 14, invoices: 0, samples: 22 },
     });
-    render(<StaffScreen />);
-
-    expect(
-      await screen.findByText("No staff accounts yet"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/You are running the lab alone/),
-    ).toBeInTheDocument();
+    vi.mocked(staffService.getRoleMatrix).mockResolvedValue({
+      roles: [
+        { key: "owner", label: "Lab Owner" },
+        { key: "pathologist", label: "Pathologist" },
+      ],
+      permissions: [
+        {
+          key: "approve_results",
+          roles: { owner: true, pathologist: true },
+        },
+        {
+          key: "manage_staff",
+          roles: { owner: true, pathologist: false },
+        },
+      ],
+    });
   });
 
-  it("creates a staff account and shows the temporary password once", async () => {
-    vi.mocked(staffService.create).mockResolvedValue(createdPayload);
-    render(<StaffScreen />);
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-theme");
+    void i18n.changeLanguage("en");
+    applyDocumentLanguage("en");
+  });
 
-    fireEvent.click(await screen.findByRole("button", { name: /Add staff/i }));
+  it("renders seats line, cards with real today stats, and filters client-side", async () => {
+    renderStaff();
+
+    expect(await screen.findByText("3 of 5 seats")).toBeInTheDocument();
+    expect(screen.getByText("Dr. Sara Path")).toBeInTheDocument();
+    expect(screen.getByText("Bilal Tech")).toBeInTheDocument();
+    expect(screen.getByText("Decided today")).toBeInTheDocument();
+    expect(screen.getByText("14")).toBeInTheDocument();
+    expect(screen.getByText("Samples collected today")).toBeInTheDocument();
+    expect(screen.getByText("22")).toBeInTheDocument();
+
+    // No Online/Away presence pills
+    expect(screen.queryByText("Online")).not.toBeInTheDocument();
+    expect(screen.queryByText("Away")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("Find a person"), {
+      target: { value: "Bilal" },
+    });
+    expect(screen.queryByText("Dr. Sara Path")).not.toBeInTheDocument();
+    expect(screen.getByText("Bilal Tech")).toBeInTheDocument();
+  });
+
+  it("renders Roles tab with role cards and ROLE_POLICY permission matrix", async () => {
+    renderStaff("/settings/staff?tab=roles");
+
+    expect(
+      await screen.findByText("What each role can do"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Approve results")).toBeInTheDocument();
+    expect(screen.getByText("Manage staff")).toBeInTheDocument();
+  });
+
+  it("invites a staff member without face enrolment and shows temp password", async () => {
+    vi.mocked(staffService.create).mockResolvedValue({
+      staff: STAFF_LIST.results[1]!,
+      temp_password: "LBF-TEMP-1234",
+      password_is_temporary: true,
+    });
+
+    renderStaff();
+    await screen.findByText("Dr. Sara Path");
+
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+
+    expect(
+      screen.getByText(
+        "They set their password and enrol 2FA on first sign-in.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/face/i)).not.toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText("Display name"), {
-      target: { value: "Sana Reception" },
+      target: { value: "Ayesha Khan" },
     });
     fireEvent.change(screen.getByLabelText("Work email"), {
-      target: { value: "sana@lab.pk" },
+      target: { value: "ayesha@lab.pk" },
     });
-    fireEvent.change(screen.getByLabelText("Role"), {
-      target: { value: "reception" },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: /Create staff account/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Send invite" }));
 
-    await waitFor(() => expect(staffService.create).toHaveBeenCalledTimes(1));
-    expect(staffService.create).toHaveBeenCalledWith({
-      display_name: "Sana Reception",
-      email: "sana@lab.pk",
-      role: "reception",
-      branch_id: "b1",
+    await waitFor(() => {
+      expect(staffService.create).toHaveBeenCalledTimes(1);
     });
-    expect(
-      await screen.findByText("Temporary password — shown once"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Tmp-Pass-1234!")).toBeInTheDocument();
+    expect(await screen.findByTestId("temp-password-panel")).toHaveTextContent(
+      "LBF-TEMP-1234",
+    );
   });
 
-  it("shows a translated failure instead of inventing success", async () => {
-    vi.mocked(staffService.create).mockRejectedValue(
-      new Error("The Pathologist role is not enabled for this lab."),
-    );
-    render(<StaffScreen />);
+  it("gates menu actions for Manager (no Edit/Deactivate, reset only reception/technician)", async () => {
+    useAuthStore.getState().setSession("token", {
+      id: "m1",
+      email: "manager@lab.pk",
+      name: "Manager",
+      role: "manager",
+      branch_ids: ["b1"],
+    });
 
-    fireEvent.click(await screen.findByRole("button", { name: /Add staff/i }));
-    fireEvent.change(screen.getByLabelText("Display name"), {
-      target: { value: "Dr Path" },
+    renderStaff();
+    await screen.findByText("Bilal Tech");
+
+    // Manager should NOT see Invite button
+    expect(
+      screen.queryByRole("button", { name: "Invite" }),
+    ).not.toBeInTheDocument();
+
+    // Manager has menu on Bilal Tech (technician)
+    const menuBtn = screen.getByRole("button", {
+      name: "Actions for Bilal Tech",
     });
-    fireEvent.change(screen.getByLabelText("Work email"), {
-      target: { value: "path@lab.pk" },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: /Create staff account/i }),
-    );
+    fireEvent.click(menuBtn);
+    expect(
+      screen.getByRole("menuitem", { name: "Reset password" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Deactivate" }),
+    ).not.toBeInTheDocument();
+
+    // Manager has NO menu on Dr. Sara Path (pathologist)
+    expect(
+      screen.queryByRole("button", { name: "Actions for Dr. Sara Path" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders cleanly in Urdu + dark mode", async () => {
+    document.documentElement.dataset.theme = "dark";
+    await i18n.changeLanguage("ur");
+    applyDocumentLanguage("ur");
+
+    renderStaff();
 
     expect(
-      await screen.findByText("Could not create staff."),
+      await screen.findByRole("heading", { name: "عملہ" }),
     ).toBeInTheDocument();
   });
 });

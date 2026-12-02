@@ -1,64 +1,93 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+/**
+ * Branches (locked Veyla design, Admin Foundation Screen 4).
+ *
+ * Fixes D3 (removes leaked {{active}} / "1 branches" summary line) and D4
+ * (replaces broken bottom protocol card with a 1-line collapsible banner).
+ * Cards view is default; detail drawer opens on card/row click; close modal
+ * enforces destructive contract (backdrop click never closes) + required reason.
+ */
+
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Trans, useTranslation } from "react-i18next";
+import {
+  Building2,
+  ChevronDown,
+  Info,
+  LayoutGrid,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Table2,
+  X,
+} from "lucide-react";
+
 import { useAuthStore } from "../auth/authStore";
-import { messageForError } from "../../lib/errors";
-import { formatDate } from "../../lib/format";
-import { settingsService, SettingsApiError } from "./settingsService";
-import type {
-  Branch,
-  BranchOpenWorkDetails,
-  CreateBranchPayload,
-  PlanLimitDetails,
-  UpdateBranchPayload,
-} from "./types";
+import { useModalContract } from "../controls/modalContract";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import {
+  pushErrorToast,
+  pushSuccessToast,
+} from "../results/resultsNotifications";
+import { SettingsApiError, settingsService } from "./settingsService";
+import type { Branch, BranchOpenWorkDetails, PlanLimitDetails } from "./types";
+import styles from "./BranchesScreen.module.css";
+
+const BRANCH_CODE_RE = /^[A-Z0-9]{3}$/;
+const TABLE_COL_COUNT = 6;
+
+type FilterTab = "all" | "open" | "closed" | "collection";
+type ViewMode = "cards" | "table";
+
+function renderStat(val: number | null | undefined): string {
+  return val === null || val === undefined ? "—" : String(val);
+}
 
 export const BranchesScreen: React.FC = () => {
   const { t } = useTranslation(["settings", "common"]);
   const user = useAuthStore((s) => s.user);
   const isOwner = user?.role === "owner";
 
-  // Data state
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [includeClosed, setIncludeClosed] = useState(false);
 
-  // Filters state
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<
-    "all" | "open" | "closed" | "collection"
-  >("all");
-  const [includeClosed, setIncludeClosed] = useState<boolean>(true);
+  const [filterTab, setFilterTab] = useState<FilterTab>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [protocolOpen, setProtocolOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
-  // Modal states
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+  const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
+  const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [closingBranch, setClosingBranch] = useState<Branch | null>(null);
-  const [closeBlockerDetails, setCloseBlockerDetails] =
-    useState<BranchOpenWorkDetails | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Form states for Add / Edit
-  const [formCode, setFormCode] = useState<string>("");
-  const [formName, setFormName] = useState<string>("");
-  const [formAddress, setFormAddress] = useState<string>("");
-  const [formPhone, setFormPhone] = useState<string>("");
-  const [formIsCollection, setFormIsCollection] = useState<boolean>(false);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const addBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const fetchBranches = useCallback(async (): Promise<void> => {
-    setIsLoading(true);
-    setErrorMsg(null);
+  const fetchBranches = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const data = await settingsService.getBranches(
         isOwner ? includeClosed : false,
       );
       setBranches(data);
-    } catch (err: unknown) {
-      setErrorMsg(
-        messageForError(err, (key, options) => t(`common:${key}`, options)),
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : t("settings:branches.load_error_title"),
       );
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   }, [includeClosed, isOwner, t]);
 
@@ -66,1054 +95,1142 @@ export const BranchesScreen: React.FC = () => {
     void fetchBranches();
   }, [fetchBranches]);
 
-  // Metric computations
-  const metrics = useMemo(() => {
-    const total = branches.length;
-    const testingLabs = branches.filter((b) => !b.is_collection_centre).length;
-    const collectionCentres = branches.filter(
-      (b) => b.is_collection_centre,
-    ).length;
-    const openCount = branches.filter((b) => !b.deleted_at).length;
-    const closedCount = branches.filter((b) => !!b.deleted_at).length;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "/") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-    return { total, testingLabs, collectionCentres, openCount, closedCount };
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onDown = (e: MouseEvent): void => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-branch-menu]")) setOpenMenuId(null);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [openMenuId]);
+
+  const counts = useMemo(() => {
+    const open = branches.filter((b) => b.deleted_at === null);
+    const closed = branches.filter((b) => b.deleted_at !== null);
+    const testing = open.filter((b) => !b.is_collection_centre);
+    const collection = open.filter((b) => b.is_collection_centre);
+    return {
+      total: branches.length,
+      open: open.length,
+      closed: closed.length,
+      testing: testing.length,
+      collection: collection.length,
+    };
   }, [branches]);
 
-  // Filtered branches
-  const filteredBranches = useMemo(() => {
-    return branches.filter((branch) => {
-      // Tab filter
-      if (activeTab === "open" && branch.deleted_at) return false;
-      if (activeTab === "closed" && !branch.deleted_at) return false;
-      if (activeTab === "collection" && !branch.is_collection_centre)
-        return false;
-
-      // Text search
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesName = branch.name.toLowerCase().includes(q);
-        const matchesCode = branch.code.toLowerCase().includes(q);
-        const matchesAddress =
-          branch.address?.toLowerCase().includes(q) ?? false;
-        const matchesPhone = branch.phone?.toLowerCase().includes(q) ?? false;
-        if (!matchesName && !matchesCode && !matchesAddress && !matchesPhone) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [branches, activeTab, searchQuery]);
-
-  // Open Add modal
-  const handleOpenAdd = (): void => {
-    setFormCode("");
-    setFormName("");
-    setFormAddress("");
-    setFormPhone("");
-    setFormIsCollection(false);
-    setActionError(null);
-    setIsCreateModalOpen(true);
-  };
-
-  // Open Edit modal
-  const handleOpenEdit = (branch: Branch): void => {
-    setEditingBranch(branch);
-    setFormCode(branch.code);
-    setFormName(branch.name);
-    setFormAddress(branch.address || "");
-    setFormPhone(branch.phone || "");
-    setFormIsCollection(branch.is_collection_centre);
-    setActionError(null);
-  };
-
-  // Submit Add
-  const handleSubmitAdd = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (!formCode.trim() || !formName.trim()) {
-      setActionError(t("settings:branches.error_required"));
-      return;
-    }
-
-    setIsSubmitting(true);
-    setActionError(null);
-
-    const payload: CreateBranchPayload = {
-      code: formCode.trim().toUpperCase(),
-      name: formName.trim(),
-      address: formAddress.trim() || null,
-      phone: formPhone.trim() || null,
-      is_collection_centre: formIsCollection,
-    };
-
-    try {
-      await settingsService.createBranch(payload);
-      setIsCreateModalOpen(false);
-      await fetchBranches();
-    } catch (err: unknown) {
-      const isSettingsErr =
-        err instanceof SettingsApiError ||
-        (typeof err === "object" && err !== null && "code" in err);
-      const code = isSettingsErr ? (err as { code: string }).code : undefined;
-      const details = isSettingsErr
-        ? (err as { details?: unknown }).details
-        : undefined;
-
-      if (code === "plan_limit_reached") {
-        const limitDetails = details as PlanLimitDetails | undefined;
-        if (limitDetails?.plan_limit) {
-          setActionError(
-            t("settings:branches.error_plan_limit", {
-              limit: limitDetails.plan_limit,
-              current: limitDetails.current_count,
-            }),
-          );
-        } else {
-          setActionError(t("settings:branches.error_plan_limit_short"));
-        }
-      } else if (code === "duplicate_branch_code") {
-        setActionError(
-          t("settings:branches.error_duplicate_code", {
-            code: formCode.toUpperCase(),
-          }),
-        );
-      } else if (code === "invalid_branch_code") {
-        setActionError(t("settings:branches.error_invalid_code_add"));
-      } else {
-        setActionError(
-          messageForError(err, (key, options) => t(`common:${key}`, options)),
-        );
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Submit Edit
-  const handleSubmitEdit = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (!editingBranch) return;
-
-    setIsSubmitting(true);
-    setActionError(null);
-
-    const payload: UpdateBranchPayload = {
-      name: formName.trim(),
-      address: formAddress.trim() || null,
-      phone: formPhone.trim() || null,
-      is_collection_centre: formIsCollection,
-    };
-
-    // If code was changed and differs from original
-    if (formCode.trim().toUpperCase() !== editingBranch.code) {
-      payload.code = formCode.trim().toUpperCase();
-    }
-
-    try {
-      await settingsService.updateBranch(editingBranch.id, payload);
-      setEditingBranch(null);
-      await fetchBranches();
-    } catch (err: unknown) {
-      const isSettingsErr =
-        err instanceof SettingsApiError ||
-        (typeof err === "object" && err !== null && "code" in err);
-      const code = isSettingsErr ? (err as { code: string }).code : undefined;
-
-      if (code === "branch_code_immutable") {
-        setActionError(t("settings:branches.error_code_immutable"));
-      } else if (code === "duplicate_branch_code") {
-        setActionError(
-          t("settings:branches.error_duplicate_code", {
-            code: formCode.toUpperCase(),
-          }),
-        );
-      } else if (code === "invalid_branch_code") {
-        setActionError(t("settings:branches.error_invalid_code_edit"));
-      } else {
-        setActionError(
-          messageForError(err, (key, options) => t(`common:${key}`, options)),
-        );
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Confirm close
-  const handleExecuteClose = async (): Promise<void> => {
-    if (!closingBranch) return;
-
-    setIsSubmitting(true);
-    setCloseBlockerDetails(null);
-    setActionError(null);
-
-    try {
-      await settingsService.closeBranch(closingBranch.id);
-      setClosingBranch(null);
-      await fetchBranches();
-    } catch (err: unknown) {
-      const isSettingsErr =
-        err instanceof SettingsApiError ||
-        (typeof err === "object" && err !== null && "code" in err);
-      const code = isSettingsErr ? (err as { code: string }).code : undefined;
-      const details = isSettingsErr
-        ? (err as { details?: unknown }).details
-        : undefined;
-
-      if (code === "branch_has_open_work") {
-        const workDetails = details as BranchOpenWorkDetails | undefined;
-        setCloseBlockerDetails(workDetails || {});
-        setActionError(t("settings:branches.error_open_work"));
-      } else {
-        setActionError(
-          messageForError(err, (key, options) => t(`common:${key}`, options)),
-        );
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Reopen branch
-  const handleExecuteReopen = async (branchId: string): Promise<void> => {
-    setIsSubmitting(true);
-    setErrorMsg(null);
-    try {
-      await settingsService.reopenBranch(branchId);
-      await fetchBranches();
-    } catch (err: unknown) {
-      setErrorMsg(
-        messageForError(err, (key, options) => t(`common:${key}`, options)),
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return branches.filter((b) => {
+      if (filterTab === "open" && b.deleted_at !== null) return false;
+      if (filterTab === "closed" && b.deleted_at === null) return false;
+      if (filterTab === "collection" && !b.is_collection_centre) return false;
+      if (!q) return true;
+      return (
+        b.code.toLowerCase().includes(q) ||
+        b.name.toLowerCase().includes(q) ||
+        (b.address ?? "").toLowerCase().includes(q)
       );
-    } finally {
-      setIsSubmitting(false);
+    });
+  }, [branches, filterTab, searchQuery]);
+
+  const handleReopen = async (branch: Branch): Promise<void> => {
+    try {
+      const updated = await settingsService.reopenBranch(branch.id);
+      setBranches((prev) =>
+        prev.map((b) => (b.id === updated.id ? updated : b)),
+      );
+      if (selectedBranch?.id === updated.id) setSelectedBranch(updated);
+      pushSuccessToast(t("settings:branches.toast_reopened"));
+    } catch (err) {
+      pushErrorToast(
+        err instanceof Error ? err.message : t("common:errors.generic"),
+      );
     }
   };
 
   return (
-    <div className="flex-1 bg-slate-50 min-h-screen px-4 sm:px-8 py-6 max-w-[1280px] mx-auto space-y-6">
-      {/* Header & Breadcrumb */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-3 border-b border-slate-200">
+    <div className={styles.page}>
+      <ResultsToastHost />
+
+      <header className={styles.headerRow}>
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-            <span>{t("common:nav.settings")}</span>
-            <span className="material-symbols-outlined text-[14px] rtl:rotate-180">
-              chevron_right
-            </span>
-            <span className="text-teal-700 font-medium">
-              {t("settings:branches.title")}
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {t("settings:branches.title")}
-          </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <h1 className={styles.pageTitle}>{t("settings:branches.title")}</h1>
+          <p className={styles.pageSubtitle}>
             {t("settings:branches.subtitle")}
           </p>
         </div>
 
         {isOwner && (
           <button
+            ref={addBtnRef}
             type="button"
-            onClick={handleOpenAdd}
-            className="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm transition-all"
+            className={styles.primaryBtn}
+            onClick={() => setIsAddOpen(true)}
           >
-            <span className="material-symbols-outlined text-[19px]">add</span>
+            <Plus size={16} aria-hidden="true" />
             <span>{t("settings:branches.add")}</span>
           </button>
         )}
-      </div>
+      </header>
 
-      {/* Global Error Banner */}
-      {errorMsg && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-start gap-3 text-red-800">
-          <span className="material-symbols-outlined text-[20px] text-red-600 shrink-0">
-            error
+      <section
+        className={styles.kpiGrid}
+        aria-label={t("settings:branches.title")}
+      >
+        <div className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>
+            {t("settings:branches.metric_total")}
           </span>
-          <div className="text-sm">
-            <p className="font-semibold">
-              {t("settings:branches.load_error_title")}
-            </p>
-            <p className="text-red-700 mt-0.5">{errorMsg}</p>
-          </div>
+          <span className={styles.kpiValue}>
+            <bdi dir="ltr">{counts.total}</bdi>
+          </span>
         </div>
-      )}
-
-      {/* Summary Metrics Pills */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {/* Total Facilities */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              {t("settings:branches.metric_total")}
-            </p>
-            <p className="text-xl font-bold text-slate-900 mt-0.5">
-              {metrics.total}
-            </p>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
-            <span className="material-symbols-outlined text-[20px]">
-              domain
-            </span>
-          </div>
+        <div className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>
+            {t("settings:branches.metric_testing")}
+          </span>
+          <span className={styles.kpiValue}>
+            <bdi dir="ltr">{counts.testing}</bdi>
+          </span>
         </div>
-
-        {/* Full Testing Labs */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              {t("settings:branches.metric_testing")}
-            </p>
-            <p className="text-xl font-bold text-slate-900 mt-0.5">
-              {metrics.testingLabs}
-            </p>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-700">
-            <span className="material-symbols-outlined text-[20px]">
-              science
-            </span>
-          </div>
+        <div className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>
+            {t("settings:branches.metric_collection")}
+          </span>
+          <span className={styles.kpiValue}>
+            <bdi dir="ltr">{counts.collection}</bdi>
+          </span>
         </div>
-
-        {/* Collection Centres */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              {t("settings:branches.metric_collection")}
-            </p>
-            <p className="text-xl font-bold text-slate-900 mt-0.5">
-              {metrics.collectionCentres}
-            </p>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700">
-            <span className="material-symbols-outlined text-[20px]">
-              point_of_sale
-            </span>
-          </div>
+        <div className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>
+            {t("settings:branches.metric_closed")}
+          </span>
+          <span className={styles.kpiValue}>
+            <bdi dir="ltr">{counts.closed}</bdi>
+          </span>
         </div>
+      </section>
 
-        {/* Operations */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              {t("settings:branches.metric_operations")}
-            </p>
-            <p className="text-base font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
-              <span className="text-teal-700">
-                {t("settings:branches.open_count", { n: metrics.openCount })}
-              </span>
-              <span className="text-slate-300 font-normal">·</span>
-              <span className="text-slate-500 font-medium text-xs">
-                {t("settings:branches.closed_count", {
-                  n: metrics.closedCount,
-                })}
-              </span>
-            </p>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
-            <span className="material-symbols-outlined text-[20px]">
-              schedule
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        {/* Filter Tabs */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-          <button
-            type="button"
-            onClick={() => setActiveTab("all")}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              activeTab === "all"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            {t("settings:branches.tab_all", { n: metrics.total })}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("open")}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              activeTab === "open"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            {t("settings:branches.tab_open", { n: metrics.openCount })}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("closed")}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              activeTab === "closed"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            {t("settings:branches.tab_closed", { n: metrics.closedCount })}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("collection")}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              activeTab === "collection"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            {t("settings:branches.tab_collection", {
-              n: metrics.collectionCentres,
-            })}
-          </button>
+      <div className={styles.toolbar}>
+        <div className={styles.filterPills} role="tablist">
+          {(
+            [
+              {
+                id: "all",
+                label: t("settings:branches.tab_all", { n: counts.total }),
+              },
+              {
+                id: "open",
+                label: t("settings:branches.tab_open", { n: counts.open }),
+              },
+              {
+                id: "closed",
+                label: t("settings:branches.tab_closed", { n: counts.closed }),
+              },
+              {
+                id: "collection",
+                label: t("settings:branches.tab_collection", {
+                  n: counts.collection,
+                }),
+              },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={filterTab === item.id}
+              className={`${styles.filterPill} ${
+                filterTab === item.id ? styles.filterPillActive : ""
+              }`}
+              onClick={() => setFilterTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
-        {/* Search input + Include closed toggle */}
-        <div className="flex items-center gap-3">
-          <div className="relative flex-1 sm:w-64">
-            <span className="material-symbols-outlined absolute start-2.5 top-2.5 text-[18px] text-slate-400">
-              search
+        <div className={styles.toolbarRight}>
+          <div className={styles.searchWrap}>
+            <span className={styles.searchIcon}>
+              <Search size={15} aria-hidden="true" />
             </span>
             <input
-              type="text"
+              ref={searchRef}
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("settings:branches.search_placeholder")}
-              className="w-full ps-8 pe-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-600 text-slate-900"
+              aria-label={t("settings:branches.search_placeholder")}
+              className={styles.searchInput}
             />
           </div>
 
           {isOwner && (
-            <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-slate-600 shrink-0">
+            <label className={styles.checkLabel}>
               <input
                 type="checkbox"
                 checked={includeClosed}
                 onChange={(e) => setIncludeClosed(e.target.checked)}
-                className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5"
               />
               <span>{t("settings:branches.include_closed")}</span>
             </label>
           )}
+
+          <div
+            className={styles.viewSeg}
+            role="group"
+            aria-label={t("settings:branches.view_switcher_aria")}
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === "cards"}
+              className={`${styles.viewBtn} ${
+                viewMode === "cards" ? styles.viewBtnActive : ""
+              }`}
+              onClick={() => setViewMode("cards")}
+            >
+              <LayoutGrid size={14} aria-hidden="true" />
+              <span>{t("settings:branches.view_cards")}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "table"}
+              className={`${styles.viewBtn} ${
+                viewMode === "table" ? styles.viewBtnActive : ""
+              }`}
+              onClick={() => setViewMode("table")}
+            >
+              <Table2 size={14} aria-hidden="true" />
+              <span>{t("settings:branches.view_table")}</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Loading Skeleton */}
-      {isLoading && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 animate-pulse shadow-sm"
-            >
-              <div className="h-6 bg-slate-200 rounded w-1/2"></div>
-              <div className="h-4 bg-slate-100 rounded w-1/3"></div>
-              <div className="h-16 bg-slate-50 rounded"></div>
-            </div>
-          ))}
+      <div className={styles.protocolBanner}>
+        <button
+          type="button"
+          className={styles.protocolTrigger}
+          aria-expanded={protocolOpen}
+          onClick={() => setProtocolOpen((v) => !v)}
+        >
+          <span className={styles.protocolTriggerLeft}>
+            <Info size={15} aria-hidden="true" />
+            <span>{t("settings:branches.protocol_toggle")}</span>
+          </span>
+          <ChevronDown
+            size={15}
+            aria-hidden="true"
+            style={{
+              transform: protocolOpen ? "rotate(180deg)" : undefined,
+            }}
+          />
+        </button>
+        {protocolOpen && (
+          <p className={styles.protocolText}>
+            {t("settings:branches.protocol_short")}
+          </p>
+        )}
+      </div>
+
+      {loadError && (
+        <div className={styles.errorBox} role="alert">
+          {loadError}
         </div>
       )}
 
-      {/* Honest Empty State */}
-      {!isLoading && filteredBranches.length === 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-3 shadow-sm">
-          <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-500 mx-auto flex items-center justify-center">
-            <span className="material-symbols-outlined text-[24px]">store</span>
+      {loading && branches.length === 0 ? (
+        viewMode === "table" ? (
+          <div className={styles.tableCard}>
+            <table className={styles.table}>
+              <tbody>
+                <tr>
+                  <td colSpan={TABLE_COL_COUNT}>{t("common:empty.loading")}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <h3 className="text-base font-semibold text-slate-900">
+        ) : (
+          <div className={styles.cardsGrid} aria-busy="true">
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
+          </div>
+        )
+      ) : filtered.length === 0 ? (
+        <section className={styles.emptyCard}>
+          <Building2 size={28} aria-hidden="true" />
+          <h2 className={styles.emptyTitle}>
             {t("settings:branches.empty_title")}
-          </h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            {searchQuery ? (
-              <Trans
-                i18nKey="settings:branches.empty_search"
-                values={{ query: searchQuery }}
-                components={{ bdi: <bdi dir="ltr" /> }}
-              />
-            ) : (
-              t("settings:branches.empty_none")
-            )}
+          </h2>
+          <p className={styles.emptyBody}>
+            {searchQuery.trim()
+              ? t("settings:branches.empty_search", { query: searchQuery })
+              : t("settings:branches.empty_none")}
           </p>
-          {isOwner && !searchQuery && (
+          {isOwner && branches.length === 0 && (
             <button
               type="button"
-              onClick={handleOpenAdd}
-              className="mt-2 inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium px-3.5 py-2 rounded-lg"
+              className={styles.primaryBtn}
+              onClick={() => setIsAddOpen(true)}
             >
-              <span className="material-symbols-outlined text-[16px]">add</span>
+              <Plus size={16} aria-hidden="true" />
               <span>{t("settings:branches.add_first")}</span>
             </button>
           )}
-        </div>
-      )}
-
-      {/* Branch Cards Grid */}
-      {!isLoading && filteredBranches.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {filteredBranches.map((branch) => {
-            const isClosed = !!branch.deleted_at;
-
+        </section>
+      ) : viewMode === "cards" ? (
+        <div className={styles.cardsGrid}>
+          {filtered.map((branch) => {
+            const isClosed = branch.deleted_at !== null;
             return (
-              <div
+              <article
                 key={branch.id}
-                className={`bg-white border border-slate-200 rounded-xl p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between ${
-                  isClosed ? "opacity-90 bg-slate-50/50" : ""
-                }`}
+                className={styles.branchCard}
+                onClick={() => setSelectedBranch(branch)}
               >
-                <div className="space-y-4">
-                  {/* Card Header Strip */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center flex-wrap gap-2">
-                        <h3 className="text-base font-bold text-slate-900">
-                          <bdi dir="ltr">{branch.name}</bdi>
-                        </h3>
-                        {branch.is_collection_centre ? (
-                          <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 font-semibold px-2 py-0.5 rounded text-[11px]">
-                            <span className="material-symbols-outlined text-[13px]">
-                              point_of_sale
-                            </span>
-                            {t("settings:branches.badge_collection")}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">
-                            {t("settings:branches.badge_testing")}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 pt-0.5">
-                        <span
-                          className="inline-flex items-center gap-1 font-mono text-[12px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200 font-medium"
-                          title={t("settings:branches.code_title")}
-                        >
-                          <span className="material-symbols-outlined text-[13px] text-slate-500">
-                            lock
-                          </span>
-                          <bdi dir="ltr">{branch.code}</bdi>
-                        </span>
-                        <span className="text-[11px] text-slate-400">
-                          {t("settings:branches.code_locked")}
-                        </span>
-                      </div>
+                <div className={styles.cardTop}>
+                  <div>
+                    <div className={styles.branchCode}>
+                      <bdi dir="ltr">{branch.code}</bdi>
                     </div>
-
-                    {/* Status Pill */}
-                    {isClosed ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-slate-100 text-slate-600 border border-slate-200 font-medium shrink-0">
-                        <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-                        {t("settings:branches.status_closed")}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-green-50 text-green-700 border border-green-200 font-medium shrink-0">
-                        <span className="w-2 h-2 rounded-full bg-green-600"></span>
-                        {t("settings:branches.status_open")}
-                      </span>
-                    )}
+                    <h2 className={styles.branchName}>{branch.name}</h2>
                   </div>
 
-                  {/* Address & Phone */}
-                  <div className="space-y-1 text-xs text-slate-600">
-                    <div className="flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-[16px] text-slate-400">
-                        pin_drop
-                      </span>
-                      <span>
-                        {branch.address ? (
-                          <bdi dir="ltr">{branch.address}</bdi>
-                        ) : (
-                          t("settings:branches.no_address")
-                        )}
-                      </span>
-                    </div>
-                    {branch.phone && (
-                      <div className="flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[16px] text-slate-400">
-                          call
-                        </span>
-                        <span dir="ltr">{branch.phone}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="h-px bg-slate-100"></div>
-
-                  {/* Capabilities & Operational Details */}
-                  <div className="space-y-2 text-xs">
-                    <div className="flex items-center gap-2 text-slate-700">
-                      {branch.result_entry_enabled ? (
-                        <>
-                          <span className="material-symbols-outlined text-[16px] text-green-600">
-                            check_circle
-                          </span>
-                          <span>{t("settings:branches.result_entry_on")}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="material-symbols-outlined text-[16px] text-slate-400">
-                            block
-                          </span>
-                          <span className="text-slate-500">
-                            {t("settings:branches.result_entry_off")}
-                          </span>
-                        </>
+                  {isOwner && (
+                    <div
+                      className={styles.menuWrap}
+                      data-branch-menu
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className={styles.menuBtn}
+                        aria-label={`${branch.code} ${t("common:labels.actions")}`}
+                        aria-expanded={openMenuId === branch.id}
+                        onClick={() =>
+                          setOpenMenuId((cur) =>
+                            cur === branch.id ? null : branch.id,
+                          )
+                        }
+                      >
+                        <MoreHorizontal size={18} aria-hidden="true" />
+                      </button>
+                      {openMenuId === branch.id && (
+                        <div className={styles.menuDropdown} role="menu">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className={styles.menuItem}
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setEditingBranch(branch);
+                            }}
+                          >
+                            {t("settings:branches.edit")}
+                          </button>
+                          {isClosed ? (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={styles.menuItem}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                void handleReopen(branch);
+                              }}
+                            >
+                              {t("settings:branches.reopen")}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={`${styles.menuItem} ${styles.menuItemDanger}`}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setClosingBranch(branch);
+                              }}
+                            >
+                              {t("settings:branches.close")}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
-
-                    {branch.is_collection_centre ? (
-                      <div className="flex items-center gap-2 text-slate-600">
-                        <span className="material-symbols-outlined text-[16px] text-teal-600">
-                          sync_alt
-                        </span>
-                        <span>{t("settings:branches.routes_specimens")}</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-slate-600">
-                        <span className="material-symbols-outlined text-[16px] text-teal-600">
-                          biotech
-                        </span>
-                        <span>{t("settings:branches.full_bench")}</span>
-                      </div>
-                    )}
-
-                    {isClosed && branch.deleted_at && (
-                      <div className="flex items-center gap-2 text-slate-500 text-[11px] bg-slate-100/70 p-2 rounded-lg">
-                        <span className="material-symbols-outlined text-[15px] text-slate-400">
-                          history
-                        </span>
-                        <span>
-                          <Trans
-                            i18nKey="settings:branches.closed_on"
-                            values={{ date: formatDate(branch.deleted_at) }}
-                            components={{ bdi: <bdi dir="ltr" /> }}
-                          />
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
 
-                {/* Footer Action Strip */}
-                {isOwner && (
-                  <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-                    {isClosed ? (
-                      <button
-                        type="button"
-                        onClick={() => handleExecuteReopen(branch.id)}
-                        disabled={isSubmitting}
-                        className="px-3.5 py-1.5 bg-white border border-teal-600 hover:bg-teal-50 text-teal-700 text-xs font-semibold rounded-lg shadow-sm transition-colors"
-                      >
-                        {t("settings:branches.reopen")}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setClosingBranch(branch);
-                          setCloseBlockerDetails(null);
-                          setActionError(null);
-                        }}
-                        disabled={isSubmitting}
-                        className="px-3.5 py-1.5 bg-white border border-slate-300 hover:border-red-300 text-slate-700 hover:text-red-600 text-xs font-medium rounded-lg shadow-sm hover:bg-red-50/50 transition-colors"
-                      >
-                        {t("settings:branches.close")}
-                      </button>
-                    )}
+                <div className={styles.chipsRow}>
+                  <span className={styles.typeChip}>
+                    {branch.is_collection_centre
+                      ? t("settings:branches.badge_collection")
+                      : t("settings:branches.badge_testing")}
+                  </span>
+                  <span
+                    className={`${styles.statusPill} ${
+                      isClosed ? styles.statusClosed : styles.statusOpen
+                    }`}
+                  >
+                    <span className={styles.statusDot} aria-hidden="true" />
+                    <span>
+                      {isClosed
+                        ? t("settings:branches.status_closed")
+                        : t("settings:branches.status_open")}
+                    </span>
+                  </span>
+                </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(branch)}
-                      className="text-teal-700 hover:text-teal-800 text-xs font-semibold hover:underline"
-                    >
-                      {t("settings:branches.edit")}
-                    </button>
-                  </div>
+                {branch.address ? (
+                  <p className={styles.addressLine}>{branch.address}</p>
+                ) : (
+                  <p className={styles.addressMuted}>
+                    {t("settings:branches.no_address")}
+                    {isOwner
+                      ? ` · ${t("settings:branches.address_edit_hint")}`
+                      : ""}
+                  </p>
                 )}
-              </div>
+
+                <div className={styles.cardStats}>
+                  <div className={styles.statItem}>
+                    <span className={styles.statLabel}>
+                      {t("settings:branches.samples_today")}
+                    </span>
+                    <span className={styles.statValue}>
+                      <bdi dir="ltr">{renderStat(branch.samples_today)}</bdi>
+                    </span>
+                  </div>
+                  <div className={styles.statItem}>
+                    <span className={styles.statLabel}>
+                      {t("settings:branches.staff_count")}
+                    </span>
+                    <span className={styles.statValue}>
+                      <bdi dir="ltr">{renderStat(branch.staff_count)}</bdi>
+                    </span>
+                  </div>
+                </div>
+              </article>
             );
           })}
         </div>
-      )}
-
-      {/* Policy and Traceability Information Box */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex items-start gap-4">
-        <div className="w-10 h-10 rounded-lg bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center shrink-0">
-          <span className="material-symbols-outlined text-[22px]">policy</span>
-        </div>
-        <div className="space-y-1 text-xs">
-          <h4 className="font-bold text-slate-900">
-            {t("settings:branches.policy_title")}
-          </h4>
-          <p className="text-slate-600 leading-relaxed">
-            <Trans
-              i18nKey="settings:branches.policy_body"
-              components={{
-                code: (
-                  <code className="font-mono bg-slate-100 px-1 py-0.5 rounded text-slate-800" />
-                ),
-              }}
-            />
-          </p>
-        </div>
-      </div>
-
-      {/* Modal: Add Branch */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">
-                {t("settings:branches.modal_add_title")}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <span className="material-symbols-outlined text-[20px]">
-                  close
-                </span>
-              </button>
-            </div>
-
-            {actionError && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-700">
-                {actionError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitAdd} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t("settings:branches.code_label_add")}
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={3}
-                  value={formCode}
-                  onChange={(e) => setFormCode(e.target.value.toUpperCase())}
-                  placeholder={t("settings:branches.code_placeholder")}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-sm uppercase focus:ring-1 focus:ring-teal-500 focus:outline-none"
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {t("settings:branches.code_help")}
-                </p>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t("settings:branches.name_label")}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder={t("settings:branches.name_placeholder")}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t("settings:branches.address_label")}
-                </label>
-                <input
-                  type="text"
-                  value={formAddress}
-                  onChange={(e) => setFormAddress(e.target.value)}
-                  placeholder={t("settings:branches.address_placeholder")}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t("settings:branches.phone_label")}
-                </label>
-                <input
-                  type="text"
-                  value={formPhone}
-                  onChange={(e) => setFormPhone(e.target.value)}
-                  placeholder={t("settings:branches.phone_placeholder")}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="pt-2">
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formIsCollection}
-                    onChange={(e) => setFormIsCollection(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
-                  />
-                  <div>
-                    <span className="font-semibold text-slate-800 block">
-                      {t("settings:branches.is_collection")}
-                    </span>
-                    <span className="text-slate-500 block text-[11px]">
-                      {t("settings:branches.collection_help_add")}
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  disabled={isSubmitting}
-                  className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 text-xs font-medium"
-                >
-                  {t("common:actions.cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-sm"
-                >
-                  {isSubmitting
-                    ? t("common:actions.saving")
-                    : t("settings:branches.create")}
-                </button>
-              </div>
-            </form>
-          </div>
+      ) : (
+        <div className={styles.tableCard}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{t("settings:branches.col_code")}</th>
+                <th scope="col">{t("settings:branches.col_name")}</th>
+                <th scope="col">{t("settings:branches.col_type")}</th>
+                <th scope="col">{t("settings:branches.col_status")}</th>
+                <th scope="col">{t("settings:branches.col_samples_today")}</th>
+                <th scope="col">{t("settings:branches.col_actions")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={TABLE_COL_COUNT}>
+                    {t("settings:branches.empty_title")}
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((branch) => {
+                  const isClosed = branch.deleted_at !== null;
+                  return (
+                    <tr
+                      key={branch.id}
+                      className={styles.tableRow}
+                      onClick={() => setSelectedBranch(branch)}
+                    >
+                      <td className={styles.monoCode}>
+                        <bdi dir="ltr">{branch.code}</bdi>
+                      </td>
+                      <td>{branch.name}</td>
+                      <td>
+                        {branch.is_collection_centre
+                          ? t("settings:branches.badge_collection")
+                          : t("settings:branches.badge_testing")}
+                      </td>
+                      <td>
+                        <span
+                          className={`${styles.statusPill} ${
+                            isClosed ? styles.statusClosed : styles.statusOpen
+                          }`}
+                        >
+                          <span
+                            className={styles.statusDot}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {isClosed
+                              ? t("settings:branches.status_closed")
+                              : t("settings:branches.status_open")}
+                          </span>
+                        </span>
+                      </td>
+                      <td>
+                        <bdi dir="ltr">{renderStat(branch.samples_today)}</bdi>
+                      </td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {isOwner ? (
+                          <div className={styles.rowActions}>
+                            <button
+                              type="button"
+                              className={styles.neutralBtn}
+                              onClick={() => setEditingBranch(branch)}
+                            >
+                              {t("settings:branches.edit")}
+                            </button>
+                            {isClosed ? (
+                              <button
+                                type="button"
+                                className={styles.neutralBtn}
+                                onClick={() => void handleReopen(branch)}
+                              >
+                                {t("settings:branches.reopen")}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className={styles.dangerOutlineBtn}
+                                onClick={() => setClosingBranch(branch)}
+                              >
+                                {t("settings:branches.close")}
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* Modal: Edit Branch */}
-      {editingBranch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">
-                <Trans
-                  i18nKey="settings:branches.modal_edit_title"
-                  values={{ name: editingBranch.name }}
-                  components={{ bdi: <bdi dir="ltr" /> }}
-                />
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingBranch(null)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <span className="material-symbols-outlined text-[20px]">
-                  close
-                </span>
-              </button>
-            </div>
-
-            {actionError && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-700">
-                {actionError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitEdit} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t("settings:branches.code_label_edit")}
-                </label>
-                <input
-                  type="text"
-                  maxLength={3}
-                  value={formCode}
-                  onChange={(e) => setFormCode(e.target.value.toUpperCase())}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-sm uppercase focus:ring-1 focus:ring-teal-500 focus:outline-none"
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {t("settings:branches.code_note_edit")}
-                </p>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t("settings:branches.name_label")}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t("settings:branches.address_label")}
-                </label>
-                <input
-                  type="text"
-                  value={formAddress}
-                  onChange={(e) => setFormAddress(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t("settings:branches.phone_label")}
-                </label>
-                <input
-                  type="text"
-                  value={formPhone}
-                  onChange={(e) => setFormPhone(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-1 focus:ring-teal-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="pt-2">
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formIsCollection}
-                    onChange={(e) => setFormIsCollection(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
-                  />
-                  <div>
-                    <span className="font-semibold text-slate-800 block">
-                      {t("settings:branches.is_collection")}
-                    </span>
-                    <span className="text-slate-500 block text-[11px]">
-                      {t("settings:branches.collection_help_edit")}
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setEditingBranch(null)}
-                  disabled={isSubmitting}
-                  className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 text-xs font-medium"
-                >
-                  {t("common:actions.cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-sm"
-                >
-                  {isSubmitting
-                    ? t("common:actions.saving")
-                    : t("settings:branches.save_changes")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {selectedBranch && (
+        <BranchDetailDrawer
+          branch={selectedBranch}
+          isOwner={isOwner}
+          onClose={() => setSelectedBranch(null)}
+          onEdit={() => {
+            const b = selectedBranch;
+            setSelectedBranch(null);
+            setEditingBranch(b);
+          }}
+          onReopen={() => void handleReopen(selectedBranch)}
+        />
       )}
 
-      {/* Modal: Close Branch Confirmation */}
+      {(isAddOpen || editingBranch) && (
+        <BranchFormModal
+          branch={editingBranch}
+          onClose={() => {
+            setIsAddOpen(false);
+            setEditingBranch(null);
+          }}
+          triggerRef={editingBranch ? undefined : addBtnRef}
+          onSaved={(saved, created) => {
+            setIsAddOpen(false);
+            setEditingBranch(null);
+            setBranches((prev) =>
+              created
+                ? [...prev, saved]
+                : prev.map((b) => (b.id === saved.id ? saved : b)),
+            );
+            pushSuccessToast(
+              created
+                ? t("settings:branches.toast_created")
+                : t("settings:branches.toast_updated"),
+            );
+          }}
+        />
+      )}
+
       {closingBranch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center gap-3 text-red-600">
-              <span className="material-symbols-outlined text-[24px]">
-                warning
-              </span>
-              <h3 className="text-base font-bold text-slate-900">
-                <Trans
-                  i18nKey="settings:branches.modal_close_title"
-                  values={{
-                    name: closingBranch.name,
-                    code: closingBranch.code,
-                  }}
-                  components={{ bdi: <bdi dir="ltr" /> }}
-                />
-              </h3>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {t("settings:branches.close_help")}
-            </p>
-
-            {/* If blocked by open work */}
-            {closeBlockerDetails && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3.5 space-y-2 text-xs text-red-800">
-                <p className="font-bold flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[16px]">
-                    error
-                  </span>
-                  {t("settings:branches.blocker_title")}
-                </p>
-                <ul className="list-disc list-inside space-y-1 text-red-700 ps-1">
-                  {typeof closeBlockerDetails.samples_held === "number" &&
-                    closeBlockerDetails.samples_held > 0 && (
-                      <li>
-                        <strong>
-                          <bdi dir="ltr">
-                            {closeBlockerDetails.samples_held}
-                          </bdi>
-                        </strong>{" "}
-                        {t("settings:branches.blocker_samples")}
-                      </li>
-                    )}
-                  {typeof closeBlockerDetails.open_transfers_in === "number" &&
-                    closeBlockerDetails.open_transfers_in > 0 && (
-                      <li>
-                        <strong>
-                          <bdi dir="ltr">
-                            {closeBlockerDetails.open_transfers_in}
-                          </bdi>
-                        </strong>{" "}
-                        {t("settings:branches.blocker_in")}
-                      </li>
-                    )}
-                  {typeof closeBlockerDetails.open_transfers_out === "number" &&
-                    closeBlockerDetails.open_transfers_out > 0 && (
-                      <li>
-                        <strong>
-                          <bdi dir="ltr">
-                            {closeBlockerDetails.open_transfers_out}
-                          </bdi>
-                        </strong>{" "}
-                        {t("settings:branches.blocker_out")}
-                      </li>
-                    )}
-                </ul>
-                <p className="text-[11px] text-red-600 mt-1">
-                  {t("settings:branches.blocker_hint")}
-                </p>
-              </div>
-            )}
-
-            {actionError && !closeBlockerDetails && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-700">
-                {actionError}
-              </div>
-            )}
-
-            <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setClosingBranch(null)}
-                disabled={isSubmitting}
-                className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 text-xs font-medium"
-              >
-                {t("common:actions.cancel")}
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteClose}
-                disabled={isSubmitting}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold shadow-sm"
-              >
-                {isSubmitting
-                  ? t("settings:branches.closing")
-                  : t("settings:branches.confirm_close")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <CloseBranchModal
+          branch={closingBranch}
+          onClose={() => setClosingBranch(null)}
+          onClosed={(updated) => {
+            setClosingBranch(null);
+            setBranches((prev) =>
+              includeClosed
+                ? prev.map((b) => (b.id === updated.id ? updated : b))
+                : prev.filter((b) => b.id !== updated.id),
+            );
+            pushSuccessToast(t("settings:branches.toast_closed"));
+          }}
+        />
       )}
     </div>
   );
 };
+
+function BranchDetailDrawer({
+  branch,
+  isOwner,
+  onClose,
+  onEdit,
+  onReopen,
+}: {
+  branch: Branch;
+  isOwner: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onReopen: () => void;
+}): React.ReactElement {
+  const { t } = useTranslation(["settings", "common"]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalContract(true, onClose, panelRef);
+  const isClosed = branch.deleted_at !== null;
+
+  return (
+    <div
+      className={styles.drawerBackdrop}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${branch.code} ${branch.name}`}
+        className={styles.drawerPanel}
+      >
+        <div className={styles.drawerHeader}>
+          <div>
+            <div className={styles.branchCode}>
+              <bdi dir="ltr">{branch.code}</bdi>
+            </div>
+            <h2 className={styles.modalTitle}>{branch.name}</h2>
+          </div>
+          <button
+            type="button"
+            className={styles.modalCloseBtn}
+            onClick={onClose}
+            aria-label={t("common:actions.close")}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className={styles.chipsRow}>
+          <span className={styles.typeChip}>
+            {branch.is_collection_centre
+              ? t("settings:branches.badge_collection")
+              : t("settings:branches.badge_testing")}
+          </span>
+          <span
+            className={`${styles.statusPill} ${
+              isClosed ? styles.statusClosed : styles.statusOpen
+            }`}
+          >
+            <span className={styles.statusDot} aria-hidden="true" />
+            <span>
+              {isClosed
+                ? t("settings:branches.status_closed")
+                : t("settings:branches.status_open")}
+            </span>
+          </span>
+        </div>
+
+        <div className={styles.drawerFieldList}>
+          <div>
+            <div className={styles.drawerFieldLabel}>
+              {t("settings:branches.address_label")}
+            </div>
+            <p className={styles.drawerFieldVal}>
+              {branch.address || t("settings:branches.not_recorded")}
+            </p>
+          </div>
+          <div>
+            <div className={styles.drawerFieldLabel}>
+              {t("settings:branches.phone_label")}
+            </div>
+            <p className={styles.drawerFieldVal}>
+              {branch.phone ? (
+                <bdi dir="ltr">{branch.phone}</bdi>
+              ) : (
+                t("settings:branches.not_recorded")
+              )}
+            </p>
+          </div>
+          <div>
+            <div className={styles.drawerFieldLabel}>
+              {t("settings:branches.samples_today")}
+            </div>
+            <p className={styles.drawerFieldVal}>
+              <bdi dir="ltr">{renderStat(branch.samples_today)}</bdi>
+            </p>
+          </div>
+          <div>
+            <div className={styles.drawerFieldLabel}>
+              {t("settings:branches.staff_count")}
+            </div>
+            <p className={styles.drawerFieldVal}>
+              <bdi dir="ltr">{renderStat(branch.staff_count)}</bdi>
+            </p>
+            <p className={styles.helpText}>
+              {t("settings:branches.staff_roster_hint")}
+            </p>
+          </div>
+        </div>
+
+        <div className={styles.drawerSection}>
+          <div className={styles.drawerFieldLabel}>
+            {t("settings:branches.policy_title")}
+          </div>
+          <p className={styles.protocolText}>
+            <Trans
+              i18nKey="settings:branches.policy_body"
+              components={{
+                code: <code dir="ltr" className={styles.monoCode} />,
+              }}
+            />
+          </p>
+        </div>
+
+        {isOwner && (
+          <div className={styles.modalActions}>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              onClick={onEdit}
+            >
+              {t("settings:branches.edit")}
+            </button>
+            {isClosed && (
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                onClick={onReopen}
+              >
+                {t("settings:branches.reopen")}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BranchFormModal({
+  branch,
+  onClose,
+  onSaved,
+  triggerRef,
+}: {
+  branch: Branch | null;
+  onClose: () => void;
+  onSaved: (branch: Branch, created: boolean) => void;
+  triggerRef?: React.RefObject<HTMLButtonElement | null>;
+}): React.ReactElement {
+  const { t } = useTranslation(["settings", "common"]);
+  const isEdit = branch !== null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalContract(true, onClose, panelRef, triggerRef);
+
+  const [code, setCode] = useState(branch?.code ?? "");
+  const [name, setName] = useState(branch?.name ?? "");
+  const [address, setAddress] = useState(branch?.address ?? "");
+  const [phone, setPhone] = useState(branch?.phone ?? "");
+  const [isCollection, setIsCollection] = useState(
+    branch?.is_collection_centre ?? false,
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    const cleanCode = code.trim().toUpperCase();
+    const cleanName = name.trim();
+    if (!cleanCode || !cleanName) {
+      setError(t("settings:branches.error_required"));
+      return;
+    }
+    if (!BRANCH_CODE_RE.test(cleanCode)) {
+      setError(
+        isEdit
+          ? t("settings:branches.error_invalid_code_edit")
+          : t("settings:branches.error_invalid_code_add"),
+      );
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (isEdit && branch) {
+        const updated = await settingsService.updateBranch(branch.id, {
+          code: cleanCode,
+          name: cleanName,
+          address: address.trim() || null,
+          phone: phone.trim() || null,
+          is_collection_centre: isCollection,
+        });
+        onSaved(updated, false);
+      } else {
+        const created = await settingsService.createBranch({
+          code: cleanCode,
+          name: cleanName,
+          address: address.trim() || null,
+          phone: phone.trim() || null,
+          is_collection_centre: isCollection,
+        });
+        onSaved(created, true);
+      }
+    } catch (err) {
+      if (err instanceof SettingsApiError) {
+        if (err.code === "plan_limit_reached") {
+          const det = err.details as PlanLimitDetails | null;
+          setError(
+            det?.plan_limit !== undefined
+              ? t("settings:branches.error_plan_limit", {
+                  limit: det.plan_limit,
+                  current: det.current_count ?? "?",
+                })
+              : err.message,
+          );
+        } else if (err.code === "branch_code_immutable") {
+          setError(t("settings:branches.error_code_immutable"));
+        } else if (err.code === "duplicate_branch_code") {
+          setError(
+            t("settings:branches.error_duplicate_code", { code: cleanCode }),
+          );
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError(t("common:errors.generic"));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className={styles.modalBackdrop}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          isEdit && branch
+            ? t("settings:branches.modal_edit_title", { name: branch.name })
+            : t("settings:branches.modal_add_title")
+        }
+        className={styles.modalPanel}
+      >
+        <div className={styles.modalHeader}>
+          <h2 className={styles.modalTitle}>
+            {isEdit && branch
+              ? t("settings:branches.modal_edit_title", { name: branch.name })
+              : t("settings:branches.modal_add_title")}
+          </h2>
+          <button
+            type="button"
+            className={styles.modalCloseBtn}
+            onClick={onClose}
+            aria-label={t("common:actions.close")}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className={styles.formStack}>
+          <div>
+            <label htmlFor="branch-code" className={styles.fieldLabel}>
+              {isEdit
+                ? t("settings:branches.code_label_edit")
+                : t("settings:branches.code_label_add")}
+            </label>
+            <input
+              id="branch-code"
+              type="text"
+              maxLength={3}
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder={t("settings:branches.code_placeholder")}
+              className={`${styles.fieldInput} ${styles.fieldInputMono}`}
+            />
+            <p className={styles.helpText}>
+              {isEdit
+                ? t("settings:branches.code_note_edit")
+                : t("settings:branches.code_help")}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="branch-name" className={styles.fieldLabel}>
+              {t("settings:branches.name_label")}
+            </label>
+            <input
+              id="branch-name"
+              type="text"
+              required
+              maxLength={120}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t("settings:branches.name_placeholder")}
+              className={styles.fieldInput}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="branch-address" className={styles.fieldLabel}>
+              {t("settings:branches.address_label")}
+            </label>
+            <input
+              id="branch-address"
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder={t("settings:branches.address_placeholder")}
+              className={styles.fieldInput}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="branch-phone" className={styles.fieldLabel}>
+              {t("settings:branches.phone_label")}
+            </label>
+            <input
+              id="branch-phone"
+              type="text"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder={t("settings:branches.phone_placeholder")}
+              className={styles.fieldInput}
+            />
+          </div>
+
+          <label className={styles.checkLabel}>
+            <input
+              type="checkbox"
+              checked={isCollection}
+              onChange={(e) => setIsCollection(e.target.checked)}
+            />
+            <span>{t("settings:branches.is_collection")}</span>
+          </label>
+
+          {error && (
+            <div className={styles.errorBox} role="alert">
+              {error}
+            </div>
+          )}
+
+          <div className={styles.modalActions}>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              onClick={onClose}
+            >
+              {t("common:actions.cancel")}
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className={styles.primaryBtn}
+            >
+              {saving
+                ? t("common:actions.saving")
+                : isEdit
+                  ? t("settings:branches.save_changes")
+                  : t("settings:branches.create")}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function CloseBranchModal({
+  branch,
+  onClose,
+  onClosed,
+}: {
+  branch: Branch;
+  onClose: () => void;
+  onClosed: (branch: Branch) => void;
+}): React.ReactElement {
+  const { t } = useTranslation(["settings", "common"]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Destructive modal contract: Escape/X/Cancel close, backdrop NEVER closes.
+  useModalContract(true, onClose, panelRef);
+
+  const [reason, setReason] = useState("");
+  const [closing, setClosing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [blockers, setBlockers] = useState<BranchOpenWorkDetails | null>(null);
+
+  const handleConfirm = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setError(null);
+    setBlockers(null);
+    if (!reason.trim()) {
+      setError(t("settings:branches.close_reason_required"));
+      return;
+    }
+    setClosing(true);
+    try {
+      const updated = await settingsService.closeBranch(
+        branch.id,
+        reason.trim(),
+      );
+      onClosed(updated);
+    } catch (err) {
+      if (err instanceof SettingsApiError) {
+        if (err.code === "branch_has_open_work") {
+          setError(t("settings:branches.error_open_work"));
+          setBlockers((err.details as BranchOpenWorkDetails) ?? null);
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError(t("common:errors.generic"));
+      }
+    } finally {
+      setClosing(false);
+    }
+  };
+
+  return (
+    <div className={styles.modalBackdrop}>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("settings:branches.modal_close_title", {
+          name: branch.name,
+          code: branch.code,
+        })}
+        className={styles.modalPanel}
+      >
+        <div className={styles.modalHeader}>
+          <h2 className={styles.modalTitle}>
+            {t("settings:branches.modal_close_title", {
+              name: branch.name,
+              code: branch.code,
+            })}
+          </h2>
+          <button
+            type="button"
+            className={styles.modalCloseBtn}
+            onClick={onClose}
+            aria-label={t("common:actions.close")}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={handleConfirm} className={styles.formStack}>
+          <p className={styles.helpText}>{t("settings:branches.close_help")}</p>
+
+          <div>
+            <label htmlFor="close-branch-reason" className={styles.fieldLabel}>
+              {t("settings:branches.close_reason_label")}
+            </label>
+            <textarea
+              id="close-branch-reason"
+              rows={3}
+              required
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={t("settings:branches.close_reason_placeholder")}
+              className={styles.fieldTextarea}
+            />
+          </div>
+
+          {error && (
+            <div className={styles.errorBox} role="alert">
+              {error}
+            </div>
+          )}
+
+          {blockers && (
+            <div className={styles.blockerBox}>
+              <strong>{t("settings:branches.blocker_title")}</strong>
+              <ul>
+                {typeof blockers.samples_held === "number" && (
+                  <li>
+                    <bdi dir="ltr">{blockers.samples_held}</bdi>{" "}
+                    {t("settings:branches.blocker_samples")}
+                  </li>
+                )}
+                {typeof blockers.open_transfers_in === "number" && (
+                  <li>
+                    <bdi dir="ltr">{blockers.open_transfers_in}</bdi>{" "}
+                    {t("settings:branches.blocker_in")}
+                  </li>
+                )}
+                {typeof blockers.open_transfers_out === "number" && (
+                  <li>
+                    <bdi dir="ltr">{blockers.open_transfers_out}</bdi>{" "}
+                    {t("settings:branches.blocker_out")}
+                  </li>
+                )}
+              </ul>
+              <p className={styles.helpText}>
+                {t("settings:branches.blocker_hint")}
+              </p>
+            </div>
+          )}
+
+          <div className={styles.modalActions}>
+            <button
+              type="button"
+              className={styles.neutralBtn}
+              onClick={onClose}
+            >
+              {t("common:actions.cancel")}
+            </button>
+            <button
+              type="submit"
+              disabled={closing}
+              className={styles.dangerBtn}
+            >
+              {closing
+                ? t("settings:branches.closing")
+                : t("settings:branches.confirm_close")}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

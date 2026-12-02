@@ -8,6 +8,7 @@ from apps.accounts.views_auth import (
     PasswordChangeView,
     PasswordResetConfirmView,
     PasswordResetRequestView,
+    ProfileSelfView,
     RefreshView,
     RevokeAllSessionsView,
     SessionDetailView,
@@ -117,4 +118,6 @@ urlpatterns = [
         PasswordResetConfirmView.as_view(),
         name="auth-password-reset-confirm-slash",
     ),
+    path("me", ProfileSelfView.as_view(), name="auth-me"),
+    path("me/", ProfileSelfView.as_view(), name="auth-me-slash"),
 ]

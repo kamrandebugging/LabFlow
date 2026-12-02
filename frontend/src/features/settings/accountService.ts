@@ -56,6 +56,25 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export const accountService = {
+  async updateMe(payload: { display_name: string; email: string }): Promise<{
+    id: string;
+    email: string;
+    display_name: string;
+    role: string;
+  }> {
+    const res = await fetch("/api/v1/auth/me", {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<{
+      id: string;
+      email: string;
+      display_name: string;
+      role: string;
+    }>(res);
+  },
+
   async changePassword(
     currentPassword: string,
     newPassword: string,

@@ -1,0 +1,56 @@
+/* Veyla pill toggle — tokens only; flips correctly in dark mode. */
+
+.toggle {
+  position: relative;
+  inline-size: 2.75rem;
+  block-size: 1.5rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  padding: 0;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.toggleOn {
+  background-color: var(--color-veyla-worst-bg);
+  border-color: var(--color-veyla-worst-bg);
+}
+
+.toggleOff {
+  background-color: var(--color-toggle-off-bg);
+  border-color: var(--color-toggle-off-border);
+}
+
+.knob {
+  position: absolute;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-toggle-knob-on);
+  box-shadow: var(--shadow-veyla-pill);
+  transition: inset-inline-start var(--motion-fast) var(--ease-out);
+}
+
+.toggleOn .knob {
+  inset-inline-start: calc(100% - 1.25rem);
+  background-color: var(--color-toggle-knob-on);
+}
+
+.toggleOff .knob {
+  inset-inline-start: 0.125rem;
+  background-color: var(--color-toggle-knob-off);
+  border: 1px solid var(--color-toggle-off-border);
+}
+
+.toggleDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}

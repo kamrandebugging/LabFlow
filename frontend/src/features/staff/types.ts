@@ -76,3 +76,26 @@ export interface StaffTempPasswordResponse {
   /** 24-hour expiry of the one-time temporary password. */
   expires_at?: string;
 }
+
+export interface StaffTodayCounts {
+  decisions_today?: number;
+  invoices_today?: number;
+  samples_today?: number;
+}
+
+export interface StaffTodayStatsResponse {
+  staff: Record<string, StaffTodayCounts>;
+  lab_totals: {
+    decisions: number;
+    invoices: number;
+    samples: number;
+  };
+}
+
+export interface StaffRoleMatrixResponse {
+  roles: Array<{ key: StaffRole | "owner"; label: string }>;
+  permissions: Array<{
+    key: string;
+    roles: Record<string, boolean>;
+  }>;
+}

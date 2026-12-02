@@ -1,37 +1,49 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   ArrowDownToLine,
-  Calendar,
   ChevronRight,
   Lock,
-  Receipt,
   Search,
   ShieldCheck,
-  Wallet,
   X,
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
 import { formatMoney, formatPercent, statusLabel } from "../../lib/format";
+import {
+  ControlsDetailDrawer,
+  ControlsHeaderBand,
+  ControlsKpiStrip,
+  ControlsTimeline,
+  type KpiItem,
+  type TimelineStep,
+} from "../controls/ControlsPrimitives";
+import { ResultsToastHost } from "../results/ResultsToastHost";
 import { PartnerApiError, partnersService } from "./partnersService";
 import type {
   ReferralPartner,
   ShareLedgerEntry,
   ShareLedgerResponse,
 } from "./types";
+import styles from "./LedgerScreen.module.css";
 
 export const LedgerScreen: React.FC = () => {
   const { t, i18n } = useTranslation(["partners", "common"]);
   const lang = i18n.resolvedLanguage === "ur" ? "ur" : "en";
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // URL query params
   const initialPartnerId = searchParams.get("partner_id") || "";
   const initialPeriod = searchParams.get("period") || "";
   const initialRuleId = searchParams.get("rule_id") || "";
 
-  // Data state
   const [entries, setEntries] = useState<ShareLedgerEntry[]>([]);
   const [totals, setTotals] = useState<{ count: number; amount: string }>({
     count: 0,
@@ -43,13 +55,13 @@ export const LedgerScreen: React.FC = () => {
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Filter state
   const [selectedPartnerId, setSelectedPartnerId] =
     useState<string>(initialPartnerId);
   const [selectedPeriod, setSelectedPeriod] = useState<string>(initialPeriod);
   const [searchTerm, setSearchTerm] = useState<string>("");
+  const [drawerEntry, setDrawerEntry] = useState<ShareLedgerEntry | null>(null);
+  const drawerTriggerRef = useRef<HTMLElement | null>(null);
 
-  // Load partners list for dropdown
   useEffect(() => {
     let isMounted = true;
     partnersService
@@ -61,6 +73,25 @@ export const LedgerScreen: React.FC = () => {
     return () => {
       isMounted = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (
+        e.key === "/" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        document.activeElement?.tagName !== "SELECT"
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
   }, []);
 
   const fetchLedger = useCallback(
@@ -182,7 +213,6 @@ export const LedgerScreen: React.FC = () => {
     document.body.removeChild(link);
   };
 
-  // Client-side search filtering on loaded entries
   const filteredEntries = useMemo(() => {
     if (!searchTerm.trim()) return entries;
     const term = searchTerm.toLowerCase();
@@ -194,7 +224,6 @@ export const LedgerScreen: React.FC = () => {
     );
   }, [entries, searchTerm]);
 
-  // Derived settled vs pending
   const settledCount = useMemo(
     () => entries.filter((e) => e.settlement !== null).length,
     [entries],
@@ -204,226 +233,260 @@ export const LedgerScreen: React.FC = () => {
     [entries],
   );
 
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col selection:bg-teal-100 selection:text-teal-900">
-      <main className="flex-1 p-6 md:p-8 max-w-6xl mx-auto w-full space-y-6">
-        {/* BREADCRUMB & HEADER */}
-        <div>
-          <nav className="flex items-center gap-1.5 text-xs text-slate-500 mb-1.5">
-            <span>{t("common:nav.management")}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
-            <Link
-              to="/partners"
-              className="hover:text-slate-800 transition-colors"
-            >
-              {t("partners:nav.partners")}
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
-            <span className="text-slate-900 font-semibold">
-              {t("partners:nav.share_ledger")}
-            </span>
-          </nav>
+  const kpis: KpiItem[] = [
+    {
+      key: "recorded_shares",
+      label: t("partners:ledger.recorded_shares"),
+      value: <bdi dir="ltr">{formatMoney(totals.amount, lang)}</bdi>,
+      hint: t("partners:ledger.total_entries", { n: totals.count }),
+    },
+    {
+      key: "filtered_period",
+      label: t("partners:ledger.filtered_period"),
+      value: selectedPeriod ? (
+        <bdi dir="ltr">{selectedPeriod}</bdi>
+      ) : (
+        t("partners:ledger.all_periods")
+      ),
+      hint: selectedPartnerId
+        ? partners.find((p) => p.id === selectedPartnerId)?.name ||
+          t("partners:ledger.partner_filtered")
+        : t("partners:ledger.all_partners"),
+    },
+    {
+      key: "settlement_status",
+      label: t("partners:ledger.settlement_status"),
+      value: t("partners:ledger.unsettled_count", { n: unsettledCount }),
+      hint: t("partners:ledger.linked_settlements", { n: settledCount }),
+      tone: unsettledCount > 0 ? "warning" : "success",
+    },
+  ];
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-                {t("partners:ledger.title")}
-              </h1>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {t("partners:ledger.subtitle")}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="px-2.5 py-1 rounded-md bg-slate-200/70 border border-slate-300 text-slate-700 text-xs flex items-center gap-1.5 font-medium">
-                <Lock className="w-3.5 h-3.5" />
+  const drawerTimeline: TimelineStep[] = drawerEntry
+    ? [
+        {
+          key: "recorded",
+          label: t("partners:ledger.step_recorded"),
+          timestamp: new Date(drawerEntry.created_at)
+            .toLocaleString("en-GB", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+            .replace(",", ""),
+          done: true,
+        },
+        {
+          key: "linked",
+          label: t("partners:ledger.step_linked"),
+          timestamp: drawerEntry.settlement
+            ? drawerEntry.settlement.period
+            : undefined,
+          done: drawerEntry.settlement !== null,
+        },
+        {
+          key: "paid",
+          label: t("partners:ledger.step_paid"),
+          done: drawerEntry.settlement?.status === "PAID",
+        },
+      ]
+    : [];
+
+  return (
+    <div className={styles.page}>
+      <ResultsToastHost />
+      <main className={styles.main}>
+        <nav
+          className={styles.breadcrumb}
+          aria-label={t("common:nav.management")}
+        >
+          <span>{t("common:nav.management")}</span>
+          <ChevronRight className={styles.breadcrumbSep} aria-hidden="true" />
+          <Link to="/partners" className={styles.breadcrumbLink}>
+            {t("partners:nav.partners")}
+          </Link>
+          <ChevronRight className={styles.breadcrumbSep} aria-hidden="true" />
+          <span className={styles.breadcrumbCurrent}>
+            {t("partners:nav.share_ledger")}
+          </span>
+        </nav>
+
+        <ControlsHeaderBand
+          title={t("partners:ledger.title")}
+          subtitle={t("partners:ledger.subtitle")}
+          summary={t("partners:ledger.showing_entries", {
+            shown: filteredEntries.length,
+            total: totals.count,
+          })}
+          actions={
+            <div className={styles.headerActions}>
+              <div className={styles.lockChip}>
+                <Lock size={14} aria-hidden="true" />
                 <span>{t("partners:ledger.audit_lock")}</span>
               </div>
               <button
                 type="button"
                 onClick={handleExportCsv}
                 disabled={entries.length === 0}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50"
+                title={
+                  entries.length === 0
+                    ? t("partners:ledger.export_disabled_hint")
+                    : undefined
+                }
+                className={styles.secondaryBtn}
               >
-                <ArrowDownToLine className="w-3.5 h-3.5 text-slate-500" />
+                <ArrowDownToLine size={14} aria-hidden="true" />
                 <span>{t("partners:ledger.export_csv")}</span>
               </button>
             </div>
-          </div>
-        </div>
+          }
+        />
 
-        {/* IMMUTABLE LEDGER COMPLIANCE BANNER */}
-        <div className="p-3.5 bg-sky-50/80 border border-sky-200 rounded-xl flex items-start gap-3 text-sky-900 shadow-xs">
-          <ShieldCheck className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
-          <div className="text-xs space-y-0.5">
-            <p className="font-semibold text-slate-900">
+        <div className={styles.complianceBanner}>
+          <ShieldCheck className={styles.complianceIcon} aria-hidden="true" />
+          <div>
+            <p className={styles.complianceTitle}>
               {t("partners:ledger.compliance_title")}
             </p>
-            <p className="text-slate-600">
+            <p className={styles.complianceBody}>
               {t("partners:ledger.compliance_body")}
             </p>
           </div>
         </div>
 
-        {/* ERROR BANNER */}
         {errorMsg && (
-          <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs flex items-center gap-3">
+          <div className={styles.errorBanner} role="alert">
             <span>{errorMsg}</span>
+            <button
+              type="button"
+              onClick={() => fetchLedger()}
+              className={styles.retryBtn}
+            >
+              {t("common:actions.retry")}
+            </button>
           </div>
         )}
 
-        {/* STAT BENTO CARDS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium">
-                {t("partners:ledger.recorded_shares")}
-              </span>
-              <Receipt className="w-4 h-4 text-slate-400" />
-            </div>
-            <div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
-              <bdi dir="ltr">{formatMoney(totals.amount, lang)}</bdi>
-            </div>
-            <div className="text-xs text-slate-500 mt-1">
-              {t("partners:ledger.total_entries", { n: totals.count })}
-            </div>
+        <ControlsKpiStrip items={kpis} />
+
+        <div className={styles.toolbar}>
+          <div className={styles.searchWrap}>
+            <Search className={styles.searchIcon} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder={t("partners:ledger.search_placeholder")}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className={`${styles.input} ${styles.searchInput}`}
+            />
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium">
-                {t("partners:ledger.filtered_period")}
-              </span>
-              <Calendar className="w-4 h-4 text-slate-400" />
-            </div>
-            <div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
-              {selectedPeriod ? (
-                <bdi dir="ltr">{selectedPeriod}</bdi>
-              ) : (
-                t("partners:ledger.all_periods")
-              )}
-            </div>
-            <div className="text-xs text-slate-500 mt-1">
-              {selectedPartnerId
-                ? partners.find((p) => p.id === selectedPartnerId)?.name ||
-                  t("partners:ledger.partner_filtered")
-                : t("partners:ledger.all_partners")}
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-medium">
-                {t("partners:ledger.settlement_status")}
-              </span>
-              <Wallet className="w-4 h-4 text-slate-400" />
-            </div>
-            <div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
-              {t("partners:ledger.unsettled_count", { n: unsettledCount })}
-            </div>
-            <div className="text-xs text-slate-500 mt-1">
-              {t("partners:ledger.linked_settlements", { n: settledCount })}
-            </div>
-          </div>
-        </div>
-
-        {/* TOOLBAR: SEARCH & FILTERS */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
-            {/* Search */}
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="absolute start-2.5 top-2.5 text-slate-400 w-4 h-4 pointer-events-none" />
-              <input
-                type="text"
-                placeholder={t("partners:ledger.search_placeholder")}
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-lg ps-9 pe-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-teal-600 focus:border-teal-600 focus:bg-white transition-all"
-              />
-            </div>
-
-            {/* Partner dropdown */}
-            <div className="relative min-w-[180px]">
-              <select
-                aria-label={t("partners:ledger.filter_partner_aria")}
-                value={selectedPartnerId}
-                onChange={(e) => handlePartnerChange(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-600 focus:border-teal-600"
-              >
-                <option value="">
-                  {t("partners:ledger.all_partners_option")}
+          <div className={styles.partnerFilter}>
+            <select
+              aria-label={t("partners:ledger.filter_partner_aria")}
+              value={selectedPartnerId}
+              onChange={(e) => handlePartnerChange(e.target.value)}
+              className={styles.select}
+            >
+              <option value="">
+                {t("partners:ledger.all_partners_option")}
+              </option>
+              {partners.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
                 </option>
-                {partners.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Period input */}
-            <div className="relative w-36">
-              <input
-                type="text"
-                placeholder={t("partners:ledger.period_placeholder")}
-                value={selectedPeriod}
-                onChange={(e) => handlePeriodChange(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-700 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-600 focus:border-teal-600"
-              />
-            </div>
-
-            {/* Reset button */}
-            {(selectedPartnerId || selectedPeriod || searchTerm) && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
-                title={t("partners:ledger.reset_filters")}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+              ))}
+            </select>
           </div>
+
+          <div className={styles.periodFilter}>
+            <input
+              type="text"
+              placeholder={t("partners:ledger.period_placeholder")}
+              value={selectedPeriod}
+              onChange={(e) => handlePeriodChange(e.target.value)}
+              className={`${styles.input} ${styles.monoInput}`}
+            />
+          </div>
+
+          {(selectedPartnerId || selectedPeriod || searchTerm) && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className={styles.resetBtn}
+              title={t("partners:ledger.reset_filters")}
+              aria-label={t("partners:ledger.reset_filters")}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        {/* LEDGER TABLE */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className={styles.tableCard}>
           {isLoading ? (
-            <div className="p-12 text-center text-xs text-slate-500">
-              {t("partners:ledger.loading")}
+            <div
+              className={styles.skeletonList}
+              aria-label={t("partners:ledger.loading")}
+            >
+              <div className={styles.skeletonRow} />
+              <div className={styles.skeletonRow} />
+              <div className={styles.skeletonRow} />
+              <span className={styles.loadingState}>
+                {t("partners:ledger.loading")}
+              </span>
             </div>
           ) : filteredEntries.length === 0 ? (
-            <div className="p-12 text-center text-xs text-slate-500">
-              {t("partners:ledger.empty")}
+            <div className={styles.emptyState}>
+              <p>{t("partners:ledger.empty")}</p>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "0.75rem",
+                  justifyContent: "center",
+                  marginTop: "0.75rem",
+                  flexWrap: "wrap",
+                }}
+              >
+                <Link to="/partners" className={styles.secondaryBtn}>
+                  {t("partners:list.add_partner")}
+                </Link>
+                <Link to="/settlements" className={styles.secondaryBtn}>
+                  {t("partners:list.view_settlements")}
+                </Link>
+              </div>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start border-collapse text-xs">
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
                 <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-40">
+                  <tr className={styles.theadRow}>
+                    <th className={styles.th}>
                       {t("partners:ledger.date_time")}
                     </th>
-                    <th className="py-3 px-4 w-36 font-mono">
+                    <th className={styles.th}>
                       {t("partners:ledger.payment_ref")}
                     </th>
-                    <th className="py-3 px-4 w-48">
+                    <th className={styles.th}>
                       {t("partners:ledger.partner")}
                     </th>
-                    <th className="py-3 px-4 w-32 text-end font-mono">
+                    <th className={`${styles.th} ${styles.thEnd}`}>
                       {t("partners:ledger.basis_amount")}
                     </th>
-                    <th className="py-3 px-4 w-24 text-end font-mono">
+                    <th className={`${styles.th} ${styles.thEnd}`}>
                       {t("partners:ledger.rate")}
                     </th>
-                    <th className="py-3 px-4 w-36 text-end font-mono">
+                    <th className={`${styles.th} ${styles.thEnd}`}>
                       {t("partners:ledger.commission")}
                     </th>
-                    <th className="py-3 px-4 w-36 text-center">
+                    <th className={`${styles.th} ${styles.thCenter}`}>
                       {t("partners:ledger.settlement")}
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
+                <tbody>
                   {filteredEntries.map((entry) => {
                     const formattedDate = new Date(entry.created_at)
                       .toLocaleString("en-GB", {
@@ -438,43 +501,65 @@ export const LedgerScreen: React.FC = () => {
                     return (
                       <tr
                         key={entry.id}
-                        className="hover:bg-slate-50/70 transition-colors"
+                        className={styles.row}
                         data-testid={`ledger-row-${entry.id}`}
+                        tabIndex={0}
+                        onClick={(e) => {
+                          drawerTriggerRef.current = e.currentTarget;
+                          setDrawerEntry(entry);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            drawerTriggerRef.current = e.currentTarget;
+                            setDrawerEntry(entry);
+                          }
+                        }}
                       >
-                        <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap font-mono text-[11px]">
+                        <td className={`${styles.td} ${styles.tdMono}`}>
                           <bdi dir="ltr">{formattedDate}</bdi>
                         </td>
-                        <td className="py-3.5 px-4 font-mono font-medium text-slate-900 whitespace-nowrap">
+                        <td
+                          className={`${styles.td} ${styles.tdMono} ${styles.tdPrimary}`}
+                        >
                           <bdi dir="ltr">{entry.payment_id}</bdi>
                         </td>
-                        <td className="py-3.5 px-4 font-medium text-slate-900">
+                        <td className={styles.td}>
                           <Link
                             to={`/partners/${entry.referral_partner_id}`}
-                            className="hover:text-teal-700 transition-colors"
+                            className={styles.partnerLink}
+                            onClick={(e) => e.stopPropagation()}
                           >
                             {entry.referral_partner_name}
                           </Link>
                         </td>
-                        <td className="py-3.5 px-4 text-end font-mono text-slate-900 whitespace-nowrap">
+                        <td
+                          className={`${styles.td} ${styles.tdMono} ${styles.tdEnd} ${styles.tdPrimary}`}
+                        >
                           <bdi dir="ltr">
                             {formatMoney(entry.basis_amount, lang)}
                           </bdi>
                         </td>
-                        <td className="py-3.5 px-4 text-end font-mono text-slate-600 whitespace-nowrap">
+                        <td
+                          className={`${styles.td} ${styles.tdMono} ${styles.tdEnd}`}
+                        >
                           <bdi dir="ltr">
                             {formatPercent(entry.percent_applied)}
                           </bdi>
                         </td>
-                        <td className="py-3.5 px-4 text-end font-mono font-semibold text-slate-900 whitespace-nowrap">
+                        <td
+                          className={`${styles.td} ${styles.tdMono} ${styles.tdEnd} ${styles.tdPrimary}`}
+                        >
                           <bdi dir="ltr">{formatMoney(entry.amount, lang)}</bdi>
                         </td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                        <td className={`${styles.td} ${styles.tdCenter}`}>
                           {entry.settlement ? (
                             <Link
                               to={`/settlements/${entry.settlement.id}`}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition-colors"
+                              className={`${styles.pill} ${styles.pillSettled}`}
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <span className="w-1.5 h-1.5 rounded-full bg-teal-600"></span>
+                              <span className={styles.pillDot} />
                               <span>
                                 {statusLabel(
                                   "settlement",
@@ -484,8 +569,10 @@ export const LedgerScreen: React.FC = () => {
                               </span>
                             </Link>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+                            <span
+                              className={`${styles.pill} ${styles.pillUnsettled}`}
+                            >
+                              <span className={styles.pillDot} />
                               <span>{t("partners:ledger.unsettled")}</span>
                             </span>
                           )}
@@ -498,9 +585,8 @@ export const LedgerScreen: React.FC = () => {
             </div>
           )}
 
-          {/* TABLE FOOTER / CURSOR PAGINATION */}
-          <div className="p-4 bg-slate-50/90 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="text-slate-500 font-mono text-[11px]">
+          <div className={styles.tableFooter}>
+            <div className={styles.footerCount}>
               {t("partners:ledger.showing_entries", {
                 shown: filteredEntries.length,
                 total: totals.count,
@@ -512,7 +598,7 @@ export const LedgerScreen: React.FC = () => {
                 type="button"
                 disabled={isLoadingMore}
                 onClick={() => fetchLedger(nextCursor)}
-                className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-medium shadow-xs transition-colors disabled:opacity-50"
+                className={styles.secondaryBtn}
               >
                 {isLoadingMore
                   ? t("partners:ledger.loading_more")
@@ -522,6 +608,90 @@ export const LedgerScreen: React.FC = () => {
           </div>
         </div>
       </main>
+
+      <ControlsDetailDrawer
+        isOpen={drawerEntry !== null}
+        onClose={() => setDrawerEntry(null)}
+        title={drawerEntry ? drawerEntry.referral_partner_name : ""}
+        subtitle={
+          drawerEntry ? (
+            <bdi dir="ltr">{drawerEntry.payment_id}</bdi>
+          ) : undefined
+        }
+        closeAriaLabel={t("common:actions.close")}
+        triggerRef={drawerTriggerRef}
+        footer={
+          drawerEntry ? (
+            <div className={styles.drawerFooterActions}>
+              <Link
+                to={`/partners/${drawerEntry.referral_partner_id}`}
+                className={styles.secondaryBtn}
+              >
+                {t("partners:ledger.view_partner")}
+              </Link>
+              {drawerEntry.settlement && (
+                <Link
+                  to={`/settlements/${drawerEntry.settlement.id}`}
+                  className={styles.primaryLinkBtn}
+                >
+                  {t("partners:ledger.view_settlement")}
+                </Link>
+              )}
+            </div>
+          ) : null
+        }
+      >
+        {drawerEntry && (
+          <div className={styles.drawerSection}>
+            <div className={styles.drawerFactGrid}>
+              <div className={styles.drawerFact}>
+                <div className={styles.drawerFactLabel}>
+                  {t("partners:ledger.basis_amount")}
+                </div>
+                <div className={styles.drawerFactValue}>
+                  <bdi dir="ltr">
+                    {formatMoney(drawerEntry.basis_amount, lang)}
+                  </bdi>
+                </div>
+              </div>
+              <div className={styles.drawerFact}>
+                <div className={styles.drawerFactLabel}>
+                  {t("partners:ledger.rate")}
+                </div>
+                <div className={styles.drawerFactValue}>
+                  <bdi dir="ltr">
+                    {formatPercent(drawerEntry.percent_applied)}
+                  </bdi>
+                </div>
+              </div>
+              <div className={styles.drawerFact}>
+                <div className={styles.drawerFactLabel}>
+                  {t("partners:ledger.commission")}
+                </div>
+                <div className={styles.drawerFactValue}>
+                  <bdi dir="ltr">{formatMoney(drawerEntry.amount, lang)}</bdi>
+                </div>
+              </div>
+              <div className={styles.drawerFact}>
+                <div className={styles.drawerFactLabel}>
+                  {t("partners:ledger.filtered_period")}
+                </div>
+                <div className={styles.drawerFactValue}>
+                  <bdi dir="ltr">{drawerEntry.period}</bdi>
+                </div>
+              </div>
+            </div>
+
+            <h3 className={styles.drawerSectionTitle}>
+              {t("partners:ledger.timeline_title")}
+            </h3>
+            <ControlsTimeline
+              steps={drawerTimeline}
+              pendingLabel={t("partners:ledger.not_yet")}
+            />
+          </div>
+        )}
+      </ControlsDetailDrawer>
     </div>
   );
 };

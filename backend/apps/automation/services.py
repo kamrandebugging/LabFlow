@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -52,6 +53,40 @@ class WebhookConfigurationError(Exception):
 
 class WebhookTransportError(Exception):
     """Raised when the outbound POST cannot complete (timeout/DNS/etc.)."""
+
+
+def _n8n_gate(event: str) -> bool:
+    """Connected Services gate for n8n (Admin Foundation, Screen 5).
+
+    Returns True when the outbound call may go out NOW. A tenant that never
+    connected n8n in Settings has no Integration row and keeps the exact
+    pre-existing behaviour (env-driven send). When the Owner set the service
+    Limited, only delivery-critical events send; Off queues everything. The
+    WebhookDelivery row always exists either way, so nothing is lost — the
+    existing retry sweep drains the queue when the gate reopens.
+    """
+    try:
+        from apps.integrations.services import n8n_allows_event
+
+        return n8n_allows_event(event)
+    except Exception:  # pragma: no cover - gate failure must not block sends
+        logger.exception("n8n integration gate check failed; allowing send")
+        return True
+
+
+def _record_n8n_usage(latency_ms: int, success: bool) -> None:
+    """Measure one real outbound call into IntegrationUsage (only when the
+    tenant has connected n8n; never lets logging break delivery)."""
+    try:
+        from apps.integrations import services as integration_services
+
+        row = integration_services.get_row("n8n")
+        if row is not None:
+            integration_services.log_usage(
+                row, kind="n8n_webhook", latency_ms=latency_ms, success=success
+            )
+    except Exception:  # pragma: no cover - measurement is best-effort
+        logger.warning("n8n usage measurement skipped", exc_info=True)
 
 
 def get_webhook_secret() -> str:
@@ -135,9 +170,11 @@ def _send_row(
     raw_body = payloads.serialize_payload(wire_payload)
     signature = signing.sign_payload(raw_body, secret)
 
+    started = time.monotonic()
     try:
         status_code, _ = _post_signed(webhook_url, raw_body, signature)
     except WebhookTransportError as exc:
+        _record_n8n_usage(int((time.monotonic() - started) * 1000), False)
         row.attempts = row.attempts + 1
         if row.attempts >= WEBHOOK_MAX_ATTEMPTS:
             row.status = WebhookDelivery.Status.FAILED
@@ -161,6 +198,10 @@ def _send_row(
             row.attempts,
         )
         return
+
+    _record_n8n_usage(
+        int((time.monotonic() - started) * 1000), 200 <= status_code < 300
+    )
 
     if 200 <= status_code < 300:
         row.status = WebhookDelivery.Status.SENT
@@ -235,7 +276,14 @@ def emit_webhook(
         attempts=0,
         next_attempt_at=timezone.now() + retry_delay(1),
     )
-    _send_row(row, webhook_url, secret, restamp=False)
+    if _n8n_gate(event):
+        _send_row(row, webhook_url, secret, restamp=False)
+    else:
+        logger.info(
+            "webhook %s queued behind Connected Services gate (event=%s)",
+            key,
+            event,
+        )
     row.refresh_from_db()
     return row
 
@@ -262,6 +310,11 @@ def retry_due_deliveries(
     ).order_by("next_attempt_at")[:100]
     attempted = 0
     for row in due:
+        if not _n8n_gate(row.event):
+            # Connected Services Limited/Off: the row stays PENDING/FAILED
+            # untouched and the next sweep revisits it — the queue drains by
+            # itself when the Owner switches the service back on.
+            continue
         _send_row(row, webhook_url, secret, restamp=True)
         attempted += 1
     if attempted:

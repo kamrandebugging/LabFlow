@@ -246,3 +246,44 @@ export interface PublicReportAccessError {
     [key: string]: unknown;
   };
 }
+
+export type ReportsAnalyticsMetric =
+  "checks" | "pass_rate" | "median_time" | "declined";
+
+export type ReportsAnalyticsPeriod = "7d" | "14d";
+
+export interface ReportsAnalyticsPoint {
+  date: string;
+  label: string;
+  value: number | null;
+}
+
+export interface ReportsAnalyticsDaySummary {
+  date: string;
+  label: string;
+  value: number;
+}
+
+export interface ReportsAnalyticsByDayRow {
+  date: string;
+  label: string;
+  checks: number;
+  passed_pct: number | null;
+  review: number;
+  declined: number;
+  median_seconds: number | null;
+}
+
+export interface ReportsAnalyticsResponse {
+  metric: ReportsAnalyticsMetric;
+  period: ReportsAnalyticsPeriod;
+  series: ReportsAnalyticsPoint[];
+  previous_series: ReportsAnalyticsPoint[];
+  total: number | null;
+  average: number | null;
+  delta_pct: number | null;
+  previous_total: number | null;
+  best_day: ReportsAnalyticsDaySummary | null;
+  hardest_day: ReportsAnalyticsDaySummary | null;
+  by_day: ReportsAnalyticsByDayRow[];
+}

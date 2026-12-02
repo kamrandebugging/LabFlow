@@ -21,11 +21,15 @@
     "settlements": "تصفیے",
     "catalog": "کیٹلاگ",
     "staff": "عملہ",
-    "account": "اکاؤنٹ اور سیکیورٹی",
     "settings": "ترتیبات",
+    "integrations": "منسلک سروسز",
+    "help": "مدد",
     "branches": "برانچیں",
+    "day_close": "دن کا اختتام",
     "operations": "لیب کے کام",
-    "management": "انتظام"
+    "management": "انتظام",
+    "section_desk": "ڈیسک",
+    "section_controls": "کنٹرولز"
   },
   "role": {
     "owner": "لیب مالک",
@@ -125,7 +129,8 @@
       "high": "زیادہ",
       "low": "کم",
       "critical": "Critical",
-      "normal": "نارمل"
+      "normal": "نارمل",
+      "abnormal": "غیر معمولی"
     },
     "active": "فعال",
     "inactive": "غیر فعال",
@@ -215,7 +220,19 @@
     "all_branches": "تمام برانچیں",
     "branch_workspace": "برانچ ورک اسپیس",
     "logout": "لاگ آؤٹ",
-    "restoring_session": "سیشن بحال ہو رہا ہے…"
+    "restoring_session": "سیشن بحال ہو رہا ہے…",
+    "status_live": "لائیو",
+    "new": "نیا",
+    "toggle_nav": "نیویگیشن کھولیں یا بند کریں",
+    "theme_to_light": "لائٹ موڈ پر جائیں",
+    "theme_to_dark": "ڈارک موڈ پر جائیں",
+    "expand_sidebar": "سائیڈ بار پھیلائیں",
+    "collapse_sidebar": "سائیڈ بار سکیڑیں",
+    "notice_password_title": "آپ عارضی پاس ورڈ استعمال کر رہے ہیں",
+    "notice_password_action": "ابھی تبدیل کریں",
+    "notice_totp_title": "دو مرحلہ تصدیق (2FA) بند ہے",
+    "notice_totp_body": "اپنے اکاؤنٹ کو تصدیقی ایپ سے محفوظ بنائیں۔",
+    "notice_totp_action": "2FA فعال کریں"
   },
   "dashboard": {
     "pkt_label": "اوقات PKT میں ہیں",

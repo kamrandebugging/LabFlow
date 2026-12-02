@@ -1,26 +1,29 @@
 /**
  * Screen 37: Referral Partner Detail (/partners/:id)
- * Visual Spec: frontend/public/screens/37-partner-detail.html
- * Backend:
- * - GET /api/v1/referral-partners/:id
- * - PATCH /api/v1/referral-partners/:id
- * - GET /api/v1/referral-partners/:id/dashboard
- * - GET /api/v1/referral-partners/:id/rules
- *
- * Requirements:
- * - Displays partner profile, contact info, and status
- * - Displays live dashboard metrics directly from backend (ytd_earned, ytd_settled, pending_total, last 6 settlements)
- * - Displays read-only revenue share rules and links to upcoming Screen 38
- * - Links to upcoming Screen 41 (Settlement History)
- * - NO partner portal login or invite UI (v1 has no partner credentials)
  */
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { ArrowLeft, ArrowRight, Pencil, Sliders, X } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { messageForError } from "../../lib/errors";
 import { formatMoney, formatPercent, statusLabel } from "../../lib/format";
+import { ResultsToastHost } from "../results/ResultsToastHost";
+import { pushSuccessToast } from "../results/resultsNotifications";
+import {
+  ControlsConfirmModal,
+  ControlsHeaderBand,
+  ControlsKpiStrip,
+  type KpiItem,
+} from "../controls/ControlsPrimitives";
+import { useModalContract } from "../controls/modalContract";
 import { PartnerApiError, partnersService } from "./partnersService";
 import type {
   PartnerDashboardData,
@@ -28,6 +31,7 @@ import type {
   RevenueShareRule,
   UpdatePartnerPayload,
 } from "./types";
+import styles from "./PartnerDetailScreen.module.css";
 
 export const PartnerDetailScreen: React.FC = () => {
   const { t, i18n } = useTranslation(["partners", "common"]);
@@ -42,14 +46,16 @@ export const PartnerDetailScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Edit Partner Modal
   const [showEditModal, setShowEditModal] = useState(false);
   const [editForm, setEditForm] = useState<UpdatePartnerPayload>({});
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Status toggle
   const [togglingStatus, setTogglingStatus] = useState(false);
+  const [confirmDeactivateOpen, setConfirmDeactivateOpen] = useState(false);
+
+  const editModalRef = useRef<HTMLDivElement>(null);
+  useModalContract(showEditModal, () => setShowEditModal(false), editModalRef);
 
   const fetchPartnerData = useCallback(async () => {
     if (!id) return;
@@ -76,7 +82,7 @@ export const PartnerDetailScreen: React.FC = () => {
   }, [id, t]);
 
   useEffect(() => {
-    fetchPartnerData();
+    void fetchPartnerData();
   }, [fetchPartnerData]);
 
   const handleOpenEdit = () => {
@@ -112,6 +118,7 @@ export const PartnerDetailScreen: React.FC = () => {
       });
       setPartner(updated);
       setShowEditModal(false);
+      pushSuccessToast(t("partners:detail.toast_updated"));
     } catch (err: unknown) {
       if (err instanceof PartnerApiError) {
         setEditError(messageForError(err, t));
@@ -131,6 +138,12 @@ export const PartnerDetailScreen: React.FC = () => {
         is_active: !partner.is_active,
       });
       setPartner(updated);
+      setConfirmDeactivateOpen(false);
+      pushSuccessToast(
+        updated.is_active
+          ? t("partners:detail.toast_activated")
+          : t("partners:detail.toast_deactivated"),
+      );
     } catch (err: unknown) {
       if (err instanceof PartnerApiError) {
         setError(messageForError(err, t));
@@ -142,269 +155,177 @@ export const PartnerDetailScreen: React.FC = () => {
     }
   };
 
+  const kpiItems: KpiItem[] = useMemo(() => {
+    if (!dashboard) return [];
+    return [
+      {
+        key: "earned",
+        label: t("partners:detail.earned_ytd"),
+        value: formatMoney(dashboard.ytd_earned, lang),
+      },
+      {
+        key: "settled",
+        label: t("partners:detail.settled_ytd"),
+        value: formatMoney(dashboard.ytd_settled, lang),
+        tone: "success",
+      },
+      {
+        key: "pending",
+        label: t("partners:detail.pending"),
+        value: formatMoney(dashboard.pending_total, lang),
+        tone: "warning",
+      },
+    ];
+  }, [dashboard, lang, t]);
+
   if (loading) {
     return (
-      <div className="flex-1 p-8 text-center text-slate-500 text-sm">
-        {t("partners:detail.loading")}
-      </div>
+      <div className={styles.stateBox}>{t("partners:detail.loading")}</div>
     );
   }
 
   if (error || !partner) {
     return (
-      <div className="flex-1 p-8 flex flex-col items-center justify-center gap-4">
-        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl text-sm max-w-md w-full text-center">
+      <div className={styles.page}>
+        <div role="alert" className={styles.errorCard}>
           {error || t("partners:detail.not_found")}
         </div>
-        <Link
-          to="/partners"
-          className="text-teal-600 hover:text-teal-800 text-sm font-semibold flex items-center gap-1"
-        >
-          <span className="material-symbols-outlined text-base rtl:rotate-180">
-            arrow_back
-          </span>
-          <span>{t("partners:detail.back_to_list")}</span>
+        <Link to="/partners" className={styles.neutralBtn}>
+          <ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
+          <span>{t("partners:list.title")}</span>
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-50 p-6 flex flex-col gap-6">
-      {/* Navigation Breadcrumb */}
-      <nav className="flex items-center justify-between text-xs text-slate-500">
-        <div className="flex items-center gap-2">
-          <Link
-            to="/partners"
-            className="hover:text-slate-900 transition-colors"
-          >
-            {t("common:nav.management")}
-          </Link>
-          <span className="material-symbols-outlined text-[14px] rtl:rotate-180">
-            chevron_right
-          </span>
-          <Link
-            to="/partners"
-            className="hover:text-slate-900 transition-colors"
-          >
-            {t("partners:nav.referral_partners")}
-          </Link>
-          <span className="material-symbols-outlined text-[14px] rtl:rotate-180">
-            chevron_right
-          </span>
-          <span className="text-slate-900 font-semibold">{partner.name}</span>
-        </div>
-        <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-          {t("partners:detail.record_badge")}
-        </span>
-      </nav>
+    <div className={styles.page}>
+      <ResultsToastHost />
 
-      {/* Profile Header Card */}
-      <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-5">
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center flex-wrap gap-2.5">
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                {partner.name}
-              </h1>
+      <ControlsHeaderBand
+        backLink={
+          <Link to="/partners" className={styles.backLink}>
+            <ArrowLeft
+              className="w-3.5 h-3.5 rtl:rotate-180"
+              aria-hidden="true"
+            />
+            <span>{t("partners:list.title")}</span>
+          </Link>
+        }
+        title={partner.name}
+        subtitle={partner.organisation || undefined}
+        summary={
+          partner.is_active
+            ? t("common:status.active")
+            : t("common:status.inactive")
+        }
+        actions={
+          canEdit ? (
+            <>
+              <button
+                type="button"
+                onClick={handleOpenEdit}
+                className={styles.neutralBtn}
+              >
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t("common:actions.edit")}</span>
+              </button>
+              <button
+                type="button"
+                disabled={togglingStatus}
+                onClick={() => {
+                  if (partner.is_active) {
+                    setConfirmDeactivateOpen(true);
+                  } else {
+                    void handleToggleActive();
+                  }
+                }}
+                className={
+                  partner.is_active
+                    ? styles.dangerOutlineBtn
+                    : styles.primaryBtn
+                }
+              >
+                {partner.is_active
+                  ? t("partners:detail.deactivate")
+                  : t("partners:detail.activate")}
+              </button>
+            </>
+          ) : undefined
+        }
+      />
 
-              {partner.organisation && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
-                  {partner.organisation}
+      <section className={styles.card}>
+        <div className={styles.profileGrid}>
+          <div>
+            <p className={styles.factLabel}>
+              {t("partners:list.table_organisation")}
+            </p>
+            <p className={styles.factValue}>
+              {partner.organisation || (
+                <span className={styles.mutedNotRecorded}>
+                  {t("partners:list.not_recorded")}
                 </span>
               )}
-
-              <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-50 text-slate-600 border border-slate-200">
-                {partner.id.substring(0, 8)}
-              </span>
-
-              {partner.is_active ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                  <span>{t("common:status.active")}</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                  <span>{t("common:status.inactive")}</span>
-                </span>
-              )}
-            </div>
-
-            <p className="text-xs text-slate-500">
-              {t("partners:detail.registered_on")}{" "}
-              <bdi dir="ltr">
-                {new Date(partner.created_at).toLocaleDateString()}
-              </bdi>
             </p>
           </div>
-
-          {/* Action buttons */}
-          {canEdit && (
-            <div className="flex flex-col items-start md:items-end gap-1.5 shrink-0">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleOpenEdit}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm"
-                >
-                  <span className="material-symbols-outlined text-sm">
-                    edit
-                  </span>
-                  <span>{t("common:actions.edit")}</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={togglingStatus}
-                  onClick={handleToggleActive}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors shadow-sm ${
-                    partner.is_active
-                      ? "border-red-200 text-red-600 bg-white hover:bg-red-50"
-                      : "border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50"
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-sm">
-                    {partner.is_active ? "block" : "check_circle"}
-                  </span>
-                  <span>
-                    {partner.is_active
-                      ? t("partners:detail.deactivate")
-                      : t("partners:detail.activate")}
-                  </span>
-                </button>
-              </div>
-              <span className="text-[11px] text-slate-500 text-start md:text-end max-w-xs leading-tight">
-                {t("partners:detail.deactivate_hint")}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Contact Details Grid */}
-        <div className="border-t border-slate-100 pt-4 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 space-y-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-              {t("partners:detail.phone_contact")}
-            </span>
-            <div className="font-semibold text-slate-900 font-mono">
-              {partner.phone || "—"}
-            </div>
+          <div>
+            <p className={styles.factLabel}>{t("common:labels.phone")}</p>
+            <p className={styles.factValue} dir="ltr">
+              {partner.phone || (
+                <span className={styles.mutedNotRecorded}>
+                  {t("partners:list.not_recorded")}
+                </span>
+              )}
+            </p>
           </div>
-
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 space-y-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-              {t("partners:detail.email_contact")}
-            </span>
-            <div className="font-semibold text-slate-900 truncate">
-              {partner.email || "—"}
-            </div>
-          </div>
-
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 space-y-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-              {t("partners:detail.affiliated")}
-            </span>
-            <div className="font-semibold text-slate-900 truncate">
-              {partner.organisation || t("partners:detail.independent")}
-            </div>
+          <div>
+            <p className={styles.factLabel}>{t("common:labels.email")}</p>
+            <p className={styles.factValue} dir="ltr">
+              {partner.email || (
+                <span className={styles.mutedNotRecorded}>
+                  {t("partners:list.not_recorded")}
+                </span>
+              )}
+            </p>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Financial Position Dashboard */}
       {dashboard && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                {t("partners:detail.financial_title")}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {t("partners:detail.financial_subtitle")}
-              </p>
-            </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 text-xs font-medium border border-slate-200 self-start sm:self-auto">
-              <span className="material-symbols-outlined text-xs">
-                lock_clock
-              </span>
-              <span>{t("partners:detail.ledger_verified")}</span>
-            </div>
-          </div>
+        <>
+          <ControlsKpiStrip items={kpiItems} />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col justify-between">
-              <div className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
-                {t("partners:detail.total_accrued")}
-              </div>
-              <div className="text-2xl font-bold text-slate-900 font-mono my-2">
-                <bdi dir="ltr">{formatMoney(dashboard.ytd_earned, lang)}</bdi>
-              </div>
-              <div className="text-xs text-slate-500 font-medium">
-                {t("partners:detail.total_accrued_hint")}
-              </div>
-            </div>
-
-            <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col justify-between">
-              <div className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
-                {t("partners:detail.settled_ytd")}
-              </div>
-              <div className="text-2xl font-bold text-emerald-700 font-mono my-2">
-                <bdi dir="ltr">{formatMoney(dashboard.ytd_settled, lang)}</bdi>
-              </div>
-              <div className="text-xs text-slate-500 font-medium">
-                {t("partners:detail.settled_hint")}
-              </div>
-            </div>
-
-            <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col justify-between">
-              <div className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
-                {t("partners:detail.pending")}
-              </div>
-              <div className="text-2xl font-bold text-teal-700 font-mono my-2">
-                <bdi dir="ltr">
-                  {formatMoney(dashboard.pending_total, lang)}
-                </bdi>
-              </div>
-              <div className="text-xs text-slate-500 font-medium">
-                {t("partners:detail.pending_hint")}
-              </div>
-            </div>
-          </div>
-
-          {/* Recent Settlements List */}
-          <div className="pt-2">
-            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+          <section className={styles.card}>
+            <h2 className={styles.cardTitle}>
               {t("partners:shared.recent_settlements")}
-            </h3>
+            </h2>
             {dashboard.last_6_settlements.length === 0 ? (
-              <p className="text-xs text-slate-500 bg-slate-50 p-4 rounded-lg border border-slate-100">
+              <p className={styles.cardSubtitle}>
                 {t("partners:detail.no_settlements")}
               </p>
             ) : (
-              <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <table className="w-full text-start text-xs border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase">
+              <div className={styles.tableBox}>
+                <table className={styles.table}>
+                  <thead className={styles.thead}>
                     <tr>
-                      <th className="py-2.5 px-3">
+                      <th className={styles.th}>
                         {t("partners:shared.period")}
                       </th>
-                      <th className="py-2.5 px-3">
-                        {t("common:labels.status")}
-                      </th>
-                      <th className="py-2.5 px-3 text-end">
+                      <th className={styles.th}>{t("common:labels.status")}</th>
+                      <th className={`${styles.th} ${styles.thEnd}`}>
                         {t("partners:detail.settled_amount")}
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {dashboard.last_6_settlements.map((s) => (
-                      <tr key={s.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-3 font-medium text-slate-800">
+                      <tr key={s.id} className={styles.tbodyRow}>
+                        <td className={styles.td}>
                           <bdi dir="ltr">{s.period}</bdi>
                         </td>
-                        <td className="py-2.5 px-3">
-                          <span className="capitalize px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                        <td className={styles.td}>
+                          <span className={styles.statusPill}>
                             {statusLabel(
                               "settlement",
                               s.status.toLowerCase(),
@@ -412,7 +333,9 @@ export const PartnerDetailScreen: React.FC = () => {
                             )}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-end font-mono font-semibold text-slate-900">
+                        <td
+                          className={`${styles.td} ${styles.tdEnd} ${styles.moneyMono}`}
+                        >
                           <bdi dir="ltr">{formatMoney(s.total, lang)}</bdi>
                         </td>
                       </tr>
@@ -421,75 +344,68 @@ export const PartnerDetailScreen: React.FC = () => {
                 </table>
               </div>
             )}
-          </div>
-        </div>
+          </section>
+        </>
       )}
 
-      {/* Revenue Share Rules Card */}
-      <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <section className={styles.card}>
+        <div className={styles.cardHeader}>
           <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+            <h2 className={styles.cardTitle}>
               {t("partners:detail.rules_title")}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className={styles.cardSubtitle}>
               {t("partners:detail.rules_subtitle")}
             </p>
           </div>
-          <div className="text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md self-start sm:self-auto">
+          <span className={styles.chip}>
             {t("partners:detail.rules_active", { count: rules.length })}
-          </div>
+          </span>
         </div>
 
         {rules.length === 0 ? (
-          <div className="p-8 text-center text-slate-500 bg-slate-50 rounded-lg border border-slate-100 flex flex-col items-center gap-1.5">
-            <span className="material-symbols-outlined text-3xl text-slate-400">
-              tune
-            </span>
-            <p className="font-semibold text-slate-700 text-xs">
+          <div className={styles.stateBox}>
+            <Sliders className="w-6 h-6 mx-auto mb-1" aria-hidden="true" />
+            <p className="m-0 font-semibold">
               {t("partners:detail.no_rules_title")}
             </p>
-            <p className="text-[11px] text-slate-500">
-              {t("partners:detail.no_rules_hint")}
-            </p>
+            <p className="m-0 text-xs">{t("partners:detail.no_rules_hint")}</p>
           </div>
         ) : (
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <table className="w-full text-start text-xs border-collapse">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase">
+          <div className={styles.tableBox}>
+            <table className={styles.table}>
+              <thead className={styles.thead}>
                 <tr>
-                  <th className="py-2.5 px-3">
-                    {t("partners:detail.category")}
-                  </th>
-                  <th className="py-2.5 px-3">
+                  <th className={styles.th}>{t("partners:detail.category")}</th>
+                  <th className={styles.th}>
                     {t("partners:detail.commission")}
                   </th>
-                  <th className="py-2.5 px-3">
+                  <th className={styles.th}>
                     {t("partners:detail.effective_from")}
                   </th>
-                  <th className="py-2.5 px-3">
+                  <th className={styles.th}>
                     {t("partners:detail.effective_to")}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {rules.map((rule) => (
-                  <tr key={rule.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-3 font-medium text-slate-800">
+                  <tr key={rule.id} className={styles.tbodyRow}>
+                    <td className={styles.td}>
                       {rule.test_category ||
                         t("partners:detail.all_categories")}
                     </td>
-                    <td className="py-2.5 px-3 font-mono font-semibold text-teal-700">
-                      {formatPercent(rule.percent)}
+                    <td className={`${styles.td} ${styles.moneyMono}`}>
+                      <bdi dir="ltr">{formatPercent(rule.percent)}</bdi>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-600">
+                    <td className={styles.td}>
                       <bdi dir="ltr">{rule.effective_from}</bdi>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-600">
+                    <td className={styles.td}>
                       {rule.effective_to ? (
                         <bdi dir="ltr">{rule.effective_to}</bdi>
                       ) : (
-                        t("partners:detail.indefinite")
+                        t("partners:detail.ongoing")
                       )}
                     </td>
                   </tr>
@@ -498,172 +414,166 @@ export const PartnerDetailScreen: React.FC = () => {
             </table>
           </div>
         )}
+      </section>
 
-        <div className="bg-teal-50 border border-teal-200 p-3.5 rounded-lg flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs text-teal-800">
-            <span className="material-symbols-outlined text-teal-600">
-              info
-            </span>
-            <span>{t("partners:detail.rules_editor_note")}</span>
+      <div className={styles.linksGrid}>
+        <Link to={`/partners/${id}/rules`} className={styles.navCard}>
+          <div>
+            <strong>{t("partners:detail.configure_rules")}</strong>
+            <div className={styles.cardSubtitle}>
+              {t("partners:detail.configure_rules_desc")}
+            </div>
           </div>
-          <span className="text-xs font-semibold text-teal-700 bg-teal-100 px-2 py-0.5 rounded shrink-0">
+          <span className={styles.chip}>
             {t("partners:detail.upcoming_38")}
           </span>
-        </div>
+        </Link>
+
+        <Link to={`/settlements?partner_id=${id}`} className={styles.navCard}>
+          <div>
+            <strong>{t("partners:detail.settlement_history")}</strong>
+            <div className={styles.cardSubtitle}>
+              {t("partners:detail.settlement_history_desc")}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className={styles.chip}>
+              {t("partners:detail.upcoming_41")}
+            </span>
+            <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
+          </div>
+        </Link>
       </div>
 
-      {/* Settlement History Link Card */}
-      <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">
-            {t("partners:detail.settlement_history_title")}
-          </h2>
-          <p className="text-xs text-slate-500">
-            {t("partners:detail.settlement_history_subtitle")}
-          </p>
-        </div>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200 self-start sm:self-auto shrink-0">
-          <span className="material-symbols-outlined text-sm">history</span>
-          <span>{t("partners:detail.upcoming_41")}</span>
-        </div>
-      </div>
-
-      {/* Edit Partner Modal */}
       {showEditModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
-                {t("partners:detail.edit_title")}
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-partner-title"
+          className={styles.modalBackdrop}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowEditModal(false);
+          }}
+        >
+          <div ref={editModalRef} className={styles.modalPanel}>
+            <div className={styles.modalHeader}>
+              <h2 id="edit-partner-title" className={styles.modalTitle}>
+                {t("partners:modal.edit_title")}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowEditModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
                 aria-label={t("common:actions.close")}
+                className={styles.neutralBtn}
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             {editError && (
-              <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg text-xs">
+              <div role="alert" className={styles.errorCard}>
                 {editError}
               </div>
             )}
 
-            <form onSubmit={handleSaveEdit} className="space-y-4">
+            <form
+              onSubmit={(e) => void handleSaveEdit(e)}
+              className={styles.formStack}
+            >
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                  {t("partners:fields.partner_name")}
+                <label className={styles.fieldLabel}>
+                  {t("partners:modal.name_label")}
                 </label>
                 <input
                   type="text"
                   required
                   value={editForm.name || ""}
                   onChange={(e) =>
-                    setEditForm((prev) => ({ ...prev, name: e.target.value }))
+                    setEditForm({ ...editForm, name: e.target.value })
                   }
-                  className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-600"
+                  className={styles.formInput}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                  {t("partners:fields.organisation")}
+                <label className={styles.fieldLabel}>
+                  {t("partners:modal.org_label")}
                 </label>
                 <input
                   type="text"
                   value={editForm.organisation || ""}
                   onChange={(e) =>
-                    setEditForm((prev) => ({
-                      ...prev,
-                      organisation: e.target.value,
-                    }))
+                    setEditForm({ ...editForm, organisation: e.target.value })
                   }
-                  className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-600"
+                  className={styles.formInput}
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    {t("common:labels.phone")}
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.phone || ""}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({
-                        ...prev,
-                        phone: e.target.value,
-                      }))
-                    }
-                    className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-600"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">
-                    {t("common:labels.email")}
-                  </label>
-                  <input
-                    type="email"
-                    value={editForm.email || ""}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({
-                        ...prev,
-                        email: e.target.value,
-                      }))
-                    }
-                    className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-600"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="edit-partner-active"
-                  checked={editForm.is_active ?? true}
-                  onChange={(e) =>
-                    setEditForm((prev) => ({
-                      ...prev,
-                      is_active: e.target.checked,
-                    }))
-                  }
-                  className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 h-4 w-4"
-                />
-                <label
-                  htmlFor="edit-partner-active"
-                  className="text-xs text-slate-700 select-none"
-                >
-                  {t("partners:fields.active_accessions")}
+              <div>
+                <label className={styles.fieldLabel}>
+                  {t("partners:modal.phone_label")}
                 </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={editForm.phone || ""}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, phone: e.target.value })
+                  }
+                  className={styles.formInput}
+                />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+              <div>
+                <label className={styles.fieldLabel}>
+                  {t("partners:modal.email_label")}
+                </label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  value={editForm.email || ""}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, email: e.target.value })
+                  }
+                  className={styles.formInput}
+                />
+              </div>
+
+              <div className={styles.modalFooter}>
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                  className={styles.neutralBtn}
                 >
                   {t("common:actions.cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={editSubmitting}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors disabled:opacity-50"
+                  className={styles.primaryBtn}
                 >
                   {editSubmitting
-                    ? t("common:actions.saving")
-                    : t("partners:detail.save_changes")}
+                    ? t("partners:modal.saving")
+                    : t("partners:modal.save")}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <ControlsConfirmModal
+        isOpen={confirmDeactivateOpen}
+        title={t("partners:detail.deactivate")}
+        body={t("partners:detail.confirm_deactivate", { name: partner.name })}
+        confirmLabel={t("partners:detail.deactivate")}
+        cancelLabel={t("common:actions.cancel")}
+        closeAriaLabel={t("common:actions.close")}
+        busy={togglingStatus}
+        onConfirm={() => void handleToggleActive()}
+        onCancel={() => setConfirmDeactivateOpen(false)}
+      />
     </div>
   );
 };
+export default PartnerDetailScreen;

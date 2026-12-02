@@ -917,3 +917,74 @@ class StaffService:
             user_agent=user_agent or None,
         )
         return {"id": str(row.id), "status": row.status}
+
+
+def compute_today_stats() -> dict[str, Any]:
+    """Per-staff TODAY counts for the Team cards (Admin Foundation, Screen 3).
+
+    All numbers are real rows from the real tables, grouped in one query per
+    metric (no N+1):
+
+    - ``decisions_today``  : ResultApproval rows decided today by pathologist
+    - ``invoices_today``   : ``invoice.created`` audit rows acted today
+    - ``samples_today``    : Sample rows collected today by collected_by
+
+    ``lab_totals`` carries the same-day lab-wide totals so the frontend can
+    scale each card's bar against the lab's total (no invented target).
+    """
+    from datetime import datetime
+
+    from django.db.models import Count
+
+    from apps.results.models import ResultApproval
+    from apps.samples.models import Sample
+
+    today = timezone.localdate()
+    start = timezone.make_aware(datetime(today.year, today.month, today.day))
+    end = start + timedelta(days=1)
+
+    per_staff: dict[str, dict[str, int]] = {}
+
+    def _bump(staff_id: Any, key: str, n: int) -> None:
+        if staff_id is None:
+            return
+        per_staff.setdefault(str(staff_id), {})[key] = n
+
+    decisions = (
+        ResultApproval.objects.filter(created_at__range=(start, end))
+        .values("pathologist_id")
+        .annotate(n=Count("id"))
+    )
+    decisions_total = 0
+    for row in decisions:
+        _bump(row["pathologist_id"], "decisions_today", row["n"])
+        decisions_total += row["n"]
+
+    invoices = (
+        AuditLog.objects.filter(action="invoice.created", at__range=(start, end))
+        .values("actor_id")
+        .annotate(n=Count("id"))
+    )
+    invoices_total = 0
+    for row in invoices:
+        _bump(row["actor_id"], "invoices_today", row["n"])
+        invoices_total += row["n"]
+
+    samples = (
+        Sample.objects.filter(collected_at__range=(start, end))
+        .values("collected_by_id")
+        .annotate(n=Count("id"))
+    )
+    samples_total = 0
+    for row in samples:
+        _bump(row["collected_by_id"], "samples_today", row["n"])
+        samples_total += row["n"]
+
+    return {
+        "staff": per_staff,
+        "lab_totals": {
+            "decisions": decisions_total,
+            "invoices": invoices_total,
+            "samples": samples_total,
+        },
+    }

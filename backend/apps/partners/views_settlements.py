@@ -284,3 +284,78 @@ class SettlementSendView(APIView):
 
 # Re-export for the version_conflict detail branch above.
 _ = SettlementNotCancellableError
+
+
+class SettlementAnalyticsView(APIView):
+    """GET /api/v1/settlements/analytics — 6-month aggregates (O, M)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        from apps.partners.analytics import compute_settlements_analytics
+
+        user = cast(StaffUser, request.user)
+        denied = _require_roles(user, (Role.OWNER, Role.MANAGER))
+        if denied is not None:
+            return denied
+
+        metric = str(request.query_params.get("metric") or "loaded")
+        try:
+            months = int(request.query_params.get("months", 6))
+        except (TypeError, ValueError):
+            months = 6
+        compare = str(request.query_params.get("compare", "true")).lower() != "false"
+        payload = compute_settlements_analytics(
+            metric=metric, months=months, compare=compare
+        )
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class SettlementDraftView(APIView):
+    """POST /api/v1/settlements/draft — manual draft for current month (Owner only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        import re
+        from django.utils import timezone
+        from apps.partners.models import ReferralPartner
+        from apps.partners.settlement_service import draft_partner_settlement
+
+        user = cast(StaffUser, request.user)
+        denied = _require_roles(user, (Role.OWNER,))
+        if denied is not None:
+            return denied
+
+        raw_period = request.data.get("period") if isinstance(request.data, dict) else None
+        period = str(raw_period or timezone.localdate().strftime("%Y-%m"))
+        if not re.match(r"^\d{4}-\d{2}$", period):
+            return Response(
+                _format_error("validation_error", "period must be YYYY-MM."),
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        drafted = 0
+        already_drafted = 0
+        no_entries = 0
+        settlement_ids: list[str] = []
+        for partner_id in ReferralPartner.objects.all().values_list("id", flat=True):
+            res = draft_partner_settlement(partner_id, period)
+            if res["status"] == "drafted":
+                drafted += 1
+                settlement_ids.append(res["settlement_id"])
+            elif res["status"] == "already_drafted":
+                already_drafted += 1
+            else:
+                no_entries += 1
+
+        return Response(
+            {
+                "period": period,
+                "drafted": drafted,
+                "already_drafted": already_drafted,
+                "no_entries": no_entries,
+                "settlement_ids": settlement_ids,
+            },
+            status=status.HTTP_201_CREATED if drafted > 0 else status.HTTP_200_OK,
+        )

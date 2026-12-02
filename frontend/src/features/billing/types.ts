@@ -233,3 +233,13 @@ export interface DayCloseReopenInput {
   date: string;
   reason: string;
 }
+
+export interface DayCloseHistoryRow {
+  id: string;
+  branch_id: string;
+  business_date: string;
+  net_total: string;
+  closed_by_name: string | null;
+  status: "closed" | "reopened";
+  closed_at: string | null;
+}

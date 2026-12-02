@@ -34,6 +34,8 @@ vi.mock("../../features/reports/reportsService", () => ({
     revokeAccessToken: vi.fn(),
     getExceptions: vi.fn(),
     checkPublicReportAccess: vi.fn(),
+    getAnalytics: vi.fn(),
+    analyticsCsvUrl: vi.fn().mockReturnValue("/api/v1/reports/analytics.csv"),
   },
 }));
 
@@ -89,7 +91,7 @@ describe("Screen 26: Reports List (/reports)", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/reports"]}>
+      <MemoryRouter initialEntries={["/reports?view=list"]}>
         <ReportsListScreen />
       </MemoryRouter>,
     );
@@ -112,7 +114,7 @@ describe("Screen 26: Reports List (/reports)", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/reports"]}>
+      <MemoryRouter initialEntries={["/reports?view=list"]}>
         <ReportsListScreen />
       </MemoryRouter>,
     );
@@ -205,7 +207,7 @@ describe("Screen 26: Reports List (/reports)", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/reports"]}>
+      <MemoryRouter initialEntries={["/reports?view=list"]}>
         <ReportsListScreen />
       </MemoryRouter>,
     );
@@ -377,7 +379,7 @@ describe("Screen 27: Report Detail (/reports/:id)", () => {
     await waitFor(() => {
       expect(reportsService.issueAccessToken).toHaveBeenCalledWith("rep-001");
       expect(
-        screen.getByText("/report-access/sample-new-token-123"),
+        screen.getByText(/\/report-access\/sample-new-token-123/),
       ).toBeInTheDocument();
     });
   });

@@ -3,39 +3,96 @@
  * Spec: Doc 03 §5.5 RS-9, §6.6, §5.6 RP-4, 25-amend-result.html.
  * Roles: Technician, Pathologist.
  * Icons: lucide-react exclusively.
+ *
+ * Amendment is a supersede, never an edit. The left card is the sealed baseline
+ * and carries no editable control; the right card writes a new version; the
+ * chain below is the chronological audit log. Presentation follows the same
+ * Veyla token system as Worklist and Approvals.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
-import { statusLabel } from "../../lib/format";
+import { isKnownStatus, statusLabel } from "../../lib/format";
 import {
-  Lock,
-  CheckCircle2,
-  Clock,
   AlertCircle,
+  ArrowRight,
+  Check,
+  Clock,
+  Info,
+  Lock,
   RefreshCw,
   ShieldCheck,
-  Info,
-  Check,
 } from "lucide-react";
 import { resultsService } from "./resultsService";
 import type { ResultDetailRecord } from "./types";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { ResultsToastHost, TOAST_REGION_ID } from "./ResultsToastHost";
+import {
+  pushErrorToast,
+  pushSuccessToast,
+  syncNotifications,
+} from "./resultsNotifications";
+import styles from "./AmendResultScreen.module.css";
 
 const BDI = { bdi: <bdi dir="ltr" /> };
+
+/** The configured range is rendered in mono so digits never reflow. */
+const RANGE_COMPONENTS = {
+  bdi: <bdi dir="ltr" className={styles.rangeMono} />,
+};
+
+/** Baseline timestamps: 20 Oct 2026, 10:12 — never a locale-dependent guess. */
+function formatStamp(iso: string): string {
+  return new Date(iso).toLocaleString([], {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+/**
+ * Turn a raw Doc 02 status into a word the desk recognises. A backend value
+ * such as `RESULTENTERED` or `status.result.entered` must never reach the
+ * screen as a code, so an unknown value is prettified instead of printed raw.
+ */
+function humanStatus(raw: string, t: (key: string) => string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/^status\.result\./i, "")
+    .toLowerCase();
+  if (isKnownStatus("result", cleaned)) {
+    return statusLabel("result", cleaned, t);
+  }
+  const unstripped = cleaned.replace(/^result(?=[a-z])/, "");
+  if (isKnownStatus("result", unstripped)) {
+    return statusLabel("result", unstripped, t);
+  }
+  const words = raw
+    .replace(/^status\.result\./i, "")
+    .replace(/[_\-.]+/g, " ")
+    .trim();
+  if (!words) return t("common:labels.unknown");
+  const lowered = words.toLowerCase();
+  return lowered.charAt(0).toUpperCase() + lowered.slice(1);
+}
 
 export function AmendResultScreen(): JSX.Element {
   const { t } = useTranslation(["results", "common"]);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
+  const rangeId = useId();
+
   const [detail, setDetail] = useState<ResultDetailRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  /** Kept only to mark the offending field; the message itself is a toast. */
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Form inputs
   const [correctedValue, setCorrectedValue] = useState("");
@@ -48,6 +105,11 @@ export function AmendResultScreen(): JSX.Element {
       ? messageForError(err, (key) => t(key))
       : t(fallbackKey);
 
+  const raiseError = (message: string): void => {
+    setErrorMessage(message);
+    pushErrorToast(message);
+  };
+
   useEffect(() => {
     if (!id) return;
     async function loadData() {
@@ -59,10 +121,10 @@ export function AmendResultScreen(): JSX.Element {
           setDetail(data);
           setCorrectedValue(data.value);
         } else {
-          setErrorMessage(t("results:amend.not_found"));
+          pushErrorToast(t("results:amend.not_found"));
         }
       } catch (err) {
-        setErrorMessage(describeError(err, "results:amend.load_error"));
+        pushErrorToast(describeError(err, "results:amend.load_error"));
       } finally {
         setLoading(false);
       }
@@ -76,11 +138,11 @@ export function AmendResultScreen(): JSX.Element {
     if (!id) return;
 
     if (!correctedValue.trim()) {
-      setErrorMessage(t("results:amend.correction_required"));
+      raiseError(t("results:amend.correction_required"));
       return;
     }
     if (!amendmentReason.trim()) {
-      setErrorMessage(t("results:amend.reason_required"));
+      raiseError(t("results:amend.reason_required"));
       return;
     }
 
@@ -93,12 +155,24 @@ export function AmendResultScreen(): JSX.Element {
         reason: amendmentReason.trim(),
       });
 
-      setSuccessMessage(t("results:amend.success"));
+      pushSuccessToast(t("results:amend.success"));
+      if (detail) {
+        syncNotifications([
+          {
+            id: `amendment:${detail.id}`,
+            kind: "amendment",
+            title: detail.test_name,
+            detail: `${detail.patient_name} · ${detail.value} → ${correctedValue.trim()}`,
+            href: `/results/${detail.id}`,
+            at: Date.now(),
+          },
+        ]);
+      }
       setTimeout(() => {
         navigate("/results/approvals");
       }, 1500);
     } catch (err) {
-      setErrorMessage(describeError(err, "results:amend.submit_error"));
+      raiseError(describeError(err, "results:amend.submit_error"));
     } finally {
       setSubmitting(false);
     }
@@ -106,402 +180,497 @@ export function AmendResultScreen(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="py-24 flex flex-col items-center justify-center text-slate-500">
-        <RefreshCw className="w-8 h-8 animate-spin text-teal-600 mb-2" />
-        <span className="text-sm font-medium">
-          {t("results:amend.loading")}
-        </span>
+      <div className={styles.pageContainer}>
+        <div className={styles.loadingPanel}>
+          <RefreshCw className={styles.loadingSpinner} aria-hidden="true" />
+          <span className={styles.loadingText}>
+            {t("results:amend.loading")}
+          </span>
+        </div>
       </div>
     );
   }
 
+  /** Which rule fired decides which field carries the invalid state. */
+  const valueInvalid = errorMessage === t("results:amend.correction_required");
+  const reasonInvalid = errorMessage === t("results:amend.reason_required");
+  const hasRange = Boolean(detail?.matched_range);
+
+  /**
+   * Old → new comparison, derived only from the loaded baseline and what the
+   * operator has typed. A non-numeric value (e.g. "Positive") still shows the
+   * textual change, just without a signed delta.
+   */
+  const diff = (() => {
+    const baselineRaw = (detail?.value ?? "").trim();
+    const nextRaw = correctedValue.trim();
+    if (!baselineRaw && !nextRaw) return { change: null as string | null };
+    if (baselineRaw === nextRaw) return { change: null as string | null };
+    const from = Number(baselineRaw.replace(",", "."));
+    const to = Number(nextRaw.replace(",", "."));
+    if (Number.isFinite(from) && Number.isFinite(to)) {
+      const delta = to - from;
+      const rounded = Number(delta.toFixed(6));
+      return {
+        change: `${rounded > 0 ? "+" : ""}${rounded}`,
+      };
+    }
+    return { change: t("results:amend.diff_modified") };
+  })();
+
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      {/* Top Breadcrumb & Header */}
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+    <div className={styles.pageContainer}>
+      {/* Header: breadcrumb, identity chip, title, ISO + session state */}
+      <header className={styles.headerArea}>
+        <div className={styles.breadcrumbRow}>
           <nav
             aria-label={t("results:breadcrumb_aria")}
-            className="flex items-center gap-2"
+            className={styles.breadcrumbNav}
           >
-            <Link
-              to="/results/approvals"
-              className="hover:text-slate-900 transition-colors"
-            >
+            <Link to="/results/approvals" className={styles.breadcrumbLink}>
               {t("common:nav.approvals")}
             </Link>
-            <span className="text-slate-400">/</span>
-            <span className="text-slate-700">
+            <span className={styles.breadcrumbSeparator} aria-hidden="true">
+              /
+            </span>
+            <span>
               {detail?.test_name ? (
                 <bdi dir="ltr">{detail.test_name}</bdi>
               ) : (
                 t("results:amend.test_fallback")
               )}
             </span>
-            <span className="text-slate-400">/</span>
-            <span className="text-slate-900 font-semibold">
+            <span className={styles.breadcrumbSeparator} aria-hidden="true">
+              /
+            </span>
+            <span className={styles.breadcrumbCurrent}>
               {t("results:amend.crumb")}
             </span>
           </nav>
-          <div className="flex items-center gap-2 bg-slate-100 px-3 py-1 rounded-full font-mono text-[11px] text-slate-700 border border-slate-200">
+          <div className={styles.accessionChip}>
             <span>
               <bdi dir="ltr">{detail?.accession_id}</bdi>
             </span>
-            <span>·</span>
+            <span aria-hidden="true">·</span>
             <span>
-              {t("results:columns.patient")}:{" "}
+              {t("results:columns.patient")}{" "}
               <bdi dir="ltr">{detail?.patient_name}</bdi>
             </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {t("results:amend_result")}
-            </h1>
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+        <div className={styles.titleRow}>
+          <div className={styles.titleGroup}>
+            <h1 className={styles.pageTitle}>{t("results:amend_result")}</h1>
+            <span className={styles.isoBadge}>
               {t("results:amend.iso_badge")}
             </span>
           </div>
-          <div className="text-xs text-slate-500 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-teal-700" />
+          <div className={styles.sessionActive}>
+            <Clock className={styles.sessionIcon} aria-hidden="true" />
             <span>{t("results:amend.session_active")}</span>
           </div>
         </div>
+      </header>
+
+      {/* Action feedback — the shared toast stack replaces the old banners */}
+      <ResultsToastHost />
+
+      {/* Diff strip: the operator compares instead of retyping blindly */}
+      <div className={styles.diffStrip} data-testid="amend-diff">
+        <div className={styles.diffCell}>
+          <span className={styles.diffLabel}>
+            {t("results:amend.diff_baseline")}
+          </span>
+          <span className={styles.diffOld}>
+            <bdi dir="ltr">{detail?.value || "—"}</bdi>
+            {detail?.unit ? (
+              <span className={styles.diffUnit}>
+                <bdi dir="ltr">{detail.unit}</bdi>
+              </span>
+            ) : null}
+          </span>
+        </div>
+
+        <ArrowRight className={styles.diffArrow} aria-hidden="true" />
+
+        <div className={styles.diffCell}>
+          <span className={styles.diffLabel}>
+            {t("results:amend.diff_corrected")}
+          </span>
+          <span
+            className={[
+              styles.diffNew,
+              diff.change === null ? "" : styles.diffChanged,
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <bdi dir="ltr">{correctedValue.trim() || "—"}</bdi>
+            {detail?.unit ? (
+              <span className={styles.diffUnit}>
+                <bdi dir="ltr">{detail.unit}</bdi>
+              </span>
+            ) : null}
+          </span>
+        </div>
+
+        <div className={styles.diffCell}>
+          <span className={styles.diffLabel}>
+            {t("results:amend.diff_change")}
+          </span>
+          <span className={styles.diffChange}>
+            <bdi dir="ltr">
+              {diff.change ?? t("results:amend.diff_unchanged")}
+            </bdi>
+          </span>
+        </div>
       </div>
 
-      {/* Success/Error Notifications */}
-      {successMessage && (
-        <div
-          role="status"
-          className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs flex items-center gap-2"
+      <div className={styles.workstationGrid}>
+        {/* Immutable baseline — read-only by construction */}
+        <section
+          className={[styles.panelCard, styles.baselineCard].join(" ")}
+          aria-label={t("results:amend.baseline_title")}
+          data-testid="baseline-card"
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span className="font-semibold">{successMessage}</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div
-          role="alert"
-          className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-900 text-xs flex items-center gap-2"
-        >
-          <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-          <span className="font-semibold">{errorMessage}</span>
-        </div>
-      )}
-
-      {/* Dual Workstation Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Immutable Baseline (Read-Only) */}
-        <div className="lg:col-span-6 bg-slate-50 border border-slate-200 rounded-xl p-6 flex flex-col justify-between shadow-xs">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-slate-500" />
-                <h2 className="text-sm font-bold text-slate-900">
-                  {t("results:amend.baseline_title")}
-                </h2>
-              </div>
-              <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700 px-2 py-0.5 rounded">
-                {t("results:amend.immutable_badge")}
-              </span>
+          <div className={styles.cardHeader}>
+            <div className={styles.cardTitleGroup}>
+              <Lock className={styles.cardIcon} aria-hidden="true" />
+              <h2 className={styles.cardTitle}>
+                {t("results:amend.baseline_title")}
+              </h2>
             </div>
+            <span className={styles.immutableBadge}>
+              {t("results:amend.immutable_badge")}
+            </span>
+          </div>
 
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                <Trans
-                  i18nKey="results:amend.assayed_analyte"
-                  values={{ test: detail?.test_name || "—" }}
-                  components={BDI}
-                />
+          <div className={styles.analyteBlock}>
+            <span className={styles.analyteLabel}>
+              <Trans
+                i18nKey="results:amend.assayed_analyte"
+                values={{
+                  test: detail?.test_name || t("results:amend.test_fallback"),
+                }}
+                components={BDI}
+              />
+            </span>
+            <div className={styles.valueRow}>
+              <span className={styles.baselineValue}>
+                <bdi dir="ltr">{detail?.value || "—"}</bdi>
               </span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-4xl font-extrabold font-mono text-slate-900">
-                  <bdi dir="ltr">{detail?.value || "—"}</bdi>
-                </span>
-                <span className="text-base font-semibold text-slate-600">
-                  <bdi dir="ltr">{detail?.unit}</bdi>
-                </span>
-                <span
-                  className={`ms-auto inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold ${
-                    detail?.is_critical
-                      ? "bg-red-100 text-red-800"
-                      : "bg-slate-100 text-slate-700"
-                  }`}
-                >
-                  {detail?.is_critical
-                    ? t("results:critical_badge")
-                    : (
-                        detail?.flag || t("results:amend.no_flag")
-                      ).toUpperCase()}
-                </span>
-              </div>
-            </div>
-
-            {/* Telemetry card */}
-            <div className="bg-white rounded-lg p-3.5 border border-slate-200 text-xs space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">
-                  {t("results:amend.signoff_authority")}
-                </span>
-                <span className="font-semibold text-slate-800">
-                  {detail?.approved_by_name ? (
-                    <bdi dir="ltr">{detail.approved_by_name}</bdi>
-                  ) : (
-                    t("results:amend.not_approved")
-                  )}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">
-                  {t("results:amend.approved_at")}
-                </span>
-                <span className="font-mono text-slate-800">
-                  {detail?.approved_at ? (
-                    <bdi dir="ltr">
-                      {new Date(detail.approved_at).toLocaleString([], {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        hour12: false,
-                      })}
-                    </bdi>
-                  ) : (
-                    "—"
-                  )}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">
-                  {t("results:amend.specimen_matrix")}
-                </span>
-                <span className="font-medium text-slate-800">
-                  {detail?.specimen_type ? (
-                    <bdi dir="ltr">{detail.specimen_type}</bdi>
-                  ) : (
-                    "—"
-                  )}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">
-                  {t("results:test_code")}:
-                </span>
-                <span className="font-medium text-slate-800">
-                  {detail?.test_code ? (
-                    <bdi dir="ltr">{detail.test_code}</bdi>
-                  ) : (
-                    "—"
-                  )}
-                </span>
-              </div>
+              <span className={styles.baselineUnit}>
+                <bdi dir="ltr">{detail?.unit}</bdi>
+              </span>
+              <span
+                className={[
+                  styles.baselineFlag,
+                  detail?.is_critical ? styles.baselineFlagCritical : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {detail?.is_critical
+                  ? t("results:critical_badge")
+                  : (detail?.flag || t("results:amend.no_flag")).toUpperCase()}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-start gap-2 pt-4 border-t border-slate-200 text-xs text-slate-500 mt-6">
-            <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong className="text-slate-800">
+          <div className={styles.metaCard}>
+            <div className={styles.metaRow}>
+              <span className={styles.metaLabel}>
+                {t("results:amend.signoff_authority")}
+              </span>
+              <span
+                className={
+                  detail?.approved_by_name
+                    ? styles.metaValue
+                    : styles.metaMissing
+                }
+              >
+                {detail?.approved_by_name ? (
+                  <bdi dir="ltr">{detail.approved_by_name}</bdi>
+                ) : (
+                  t("results:amend.not_approved")
+                )}
+              </span>
+            </div>
+            <div className={styles.metaRow}>
+              <span className={styles.metaLabel}>
+                {t("results:amend.approved_at")}
+              </span>
+              <span
+                className={
+                  detail?.approved_at
+                    ? styles.metaValueMono
+                    : styles.metaMissing
+                }
+              >
+                {detail?.approved_at ? (
+                  <bdi dir="ltr">{formatStamp(detail.approved_at)}</bdi>
+                ) : (
+                  t("common:labels.not_recorded")
+                )}
+              </span>
+            </div>
+            <div className={styles.metaRow}>
+              <span className={styles.metaLabel}>
+                {t("results:amend.specimen_matrix")}
+              </span>
+              <span
+                className={
+                  detail?.specimen_type ? styles.metaValue : styles.metaMissing
+                }
+              >
+                {detail?.specimen_type ? (
+                  <bdi dir="ltr">{detail.specimen_type}</bdi>
+                ) : (
+                  t("common:labels.not_recorded")
+                )}
+              </span>
+            </div>
+            <div className={styles.metaRow}>
+              <span className={styles.metaLabel}>{t("results:test_code")}</span>
+              <span
+                className={
+                  detail?.test_code ? styles.metaValueMono : styles.metaMissing
+                }
+              >
+                {detail?.test_code ? (
+                  <bdi dir="ltr">{detail.test_code}</bdi>
+                ) : (
+                  t("common:labels.not_recorded")
+                )}
+              </span>
+            </div>
+          </div>
+
+          <div className={styles.sealedNote}>
+            <ShieldCheck className={styles.sealedNoteIcon} aria-hidden="true" />
+            <p className={styles.sealedNoteText}>
+              <strong className={styles.sealedNoteStrong}>
                 {t("results:amend.original_never_edited")}
               </strong>{" "}
               <Trans i18nKey="results:amend.baseline_sealed" components={BDI} />
             </p>
           </div>
-        </div>
+        </section>
 
-        {/* Right Column: Correction Entry Form */}
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex flex-col justify-between">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="pb-3 border-b border-slate-100">
-              <h2 className="text-base font-bold text-slate-900">
+        {/* Correction form */}
+        <section
+          className={[styles.panelCard, styles.correctionCard].join(" ")}
+          aria-label={t("results:amend.correction")}
+          data-testid="correction-card"
+        >
+          <form onSubmit={handleSubmit} className={styles.form}>
+            <div className={styles.cardHeaderStack}>
+              <h2 className={styles.cardTitle}>
                 {t("results:amend.correction")}
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className={styles.cardHelp}>
                 {t("results:amend.correction_help")}
               </p>
             </div>
 
-            {/* Corrected Value Input */}
-            <div className="space-y-1">
+            <div className={styles.field}>
               <label
                 htmlFor="corrected-value-input"
-                className="text-xs font-semibold text-slate-700 flex items-center justify-between"
+                className={styles.fieldLabel}
               >
                 <span>
                   {t("results:amend.corrected_value")}{" "}
-                  <span className="text-red-600">*</span>
+                  <span className={styles.requiredMark} aria-hidden="true">
+                    *
+                  </span>
                 </span>
-                <span className="text-[10px] text-slate-400">
+                <span className={styles.fieldHint}>
                   {t("common:labels.required")}
                 </span>
               </label>
-              <div className="relative flex items-center">
+              <div className={styles.inputWrap}>
                 <input
                   id="corrected-value-input"
                   type="text"
                   aria-label={t("results:amend.corrected_value_aria")}
+                  aria-invalid={valueInvalid}
+                  aria-describedby={errorMessage ? TOAST_REGION_ID : undefined}
                   value={correctedValue}
                   onChange={(e) => setCorrectedValue(e.target.value)}
                   placeholder={t("results:amend.corrected_placeholder")}
-                  className="w-full text-base font-bold font-mono px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 pe-16"
+                  className={styles.valueInput}
                   required
                 />
-                <span className="absolute end-3 font-semibold text-xs text-slate-500">
+                <span className={styles.unitSuffix}>
                   <bdi dir="ltr">{detail?.unit || "mmol/L"}</bdi>
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500 pt-0.5 flex items-center gap-1">
-                <Info className="w-3.5 h-3.5 text-slate-400" />
-                <span>
+
+              {hasRange ? (
+                <p id={rangeId} className={styles.rangeNote}>
+                  <Info className={styles.rangeIcon} aria-hidden="true" />
                   <Trans
                     i18nKey="results:amend.range_label"
-                    values={{
-                      range:
-                        detail?.matched_range ||
-                        t("results:detail.not_configured"),
-                    }}
-                    components={BDI}
+                    values={{ range: detail?.matched_range }}
+                    components={RANGE_COMPONENTS}
                   />
-                </span>
-              </div>
+                </p>
+              ) : (
+                <div id={rangeId} className={styles.rangeMissing}>
+                  <AlertCircle
+                    className={styles.rangeIcon}
+                    aria-hidden="true"
+                  />
+                  <div className={styles.rangeMissingBody}>
+                    <p className={styles.rangeMissingTitle}>
+                      {t("results:amend.range_missing")}
+                    </p>
+                    <p className={styles.rangeMissingHelp}>
+                      {t("results:amend.range_missing_help")}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Reason Textarea */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+            <div className={styles.field}>
+              <div className={styles.fieldLabel}>
                 <label htmlFor="amendment-reason-input">
                   {t("results:amend.reason")}{" "}
-                  <span className="text-red-600">*</span>
+                  <span className={styles.requiredMark} aria-hidden="true">
+                    *
+                  </span>
                 </label>
-                <span className="text-[10px] font-mono text-slate-400">
-                  {amendmentReason.length} / 250
+                <span className={styles.charCount}>
+                  <bdi dir="ltr">{amendmentReason.length}</bdi>
+                  {" / "}
+                  <bdi dir="ltr">250</bdi>
                 </span>
               </div>
               <textarea
                 id="amendment-reason-input"
                 aria-label={t("results:amend.reason_aria")}
+                aria-invalid={reasonInvalid}
+                aria-describedby={errorMessage ? TOAST_REGION_ID : undefined}
                 value={amendmentReason}
                 onChange={(e) => setAmendmentReason(e.target.value)}
                 placeholder={t("results:amend.reason_placeholder")}
                 rows={3}
                 maxLength={250}
-                className="w-full text-xs p-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className={styles.reasonInput}
                 required
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className={styles.fieldHelp}>
                 {t("results:amend.reason_help")}
               </span>
             </div>
 
-            {/* Protocol Certification Checkbox */}
-            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-start gap-2.5">
+            <div className={styles.certifyBox}>
               <input
                 id="certify-checkbox"
                 type="checkbox"
                 checked={confirmedProtocol}
                 onChange={(e) => setConfirmedProtocol(e.target.checked)}
-                className="mt-0.5 accent-teal-700"
+                className={styles.certifyInput}
                 required
               />
-              <label
-                htmlFor="certify-checkbox"
-                className="text-xs text-slate-700 cursor-pointer select-none leading-relaxed"
-              >
+              <label htmlFor="certify-checkbox" className={styles.certifyLabel}>
                 {t("results:amend.certify")}
               </label>
             </div>
 
-            {/* Action buttons */}
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+            <div className={styles.formActions}>
               <button
                 type="button"
                 onClick={() => navigate("/results/approvals")}
-                className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                className={styles.outlineButton}
               >
                 {t("common:actions.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className={styles.primaryButton}
               >
                 {submitting ? (
                   <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <RefreshCw
+                      className={styles.buttonSpinner}
+                      aria-hidden="true"
+                    />
                     <span>{t("results:amend.submitting")}</span>
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <ShieldCheck
+                      className={styles.buttonIcon}
+                      aria-hidden="true"
+                    />
                     <span>{t("results:amend.submit")}</span>
                   </>
                 )}
               </button>
             </div>
           </form>
-        </div>
+        </section>
       </div>
 
-      {/* Amendment Chain Timeline Card */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">
+      {/* Amendment chain — chronological audit log */}
+      <section
+        className={styles.panelCard}
+        aria-label={t("results:amend.chain_title")}
+      >
+        <div className={styles.chainHeader}>
+          <div className={styles.cardHeaderStack}>
+            <h2 className={styles.cardTitle}>
               {t("results:amend.chain_title")}
             </h2>
-            <p className="text-xs text-slate-500">
-              {t("results:amend.chain_help")}
-            </p>
+            <p className={styles.cardHelp}>{t("results:amend.chain_help")}</p>
           </div>
-          <span className="font-mono text-xs text-slate-400">
+          <span className={styles.chainTime}>
             <bdi dir="ltr">{detail?.accession_id || "—"}</bdi>
           </span>
         </div>
 
         {detail?.audit_history && detail.audit_history.length > 0 ? (
-          <div className="space-y-4 relative ps-6 border-l-2 border-slate-200 ms-3">
+          <ol className={styles.chainList}>
             {detail.audit_history.map((entry) => (
-              <div
-                className="relative"
+              <li
+                className={styles.chainItem}
                 key={`${entry.version}-${entry.timestamp}`}
               >
-                <div className="absolute --start-[31px] top-1 w-5 h-5 rounded-full bg-teal-700 text-white flex items-center justify-center text-[10px] ring-4 ring-white">
-                  <Check className="w-3 h-3" />
+                <div className={styles.chainMarker} aria-hidden="true">
+                  <span className={styles.chainDot}>
+                    <Check className={styles.chainDotIcon} />
+                  </span>
                 </div>
-                <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 space-y-1 text-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-slate-900">
+                <div className={styles.chainEntry}>
+                  <div className={styles.chainEntryTop}>
+                    <div className={styles.chainEntryMeta}>
+                      <span className={styles.chainVersion}>
                         <bdi dir="ltr">{entry.version}</bdi>
                       </span>
-                      <span>·</span>
-                      <span className="font-semibold text-slate-900">
+                      <span
+                        className={styles.chainDotSeparator}
+                        aria-hidden="true"
+                      >
+                        ·
+                      </span>
+                      <span className={styles.chainValue}>
                         <bdi dir="ltr">
                           {entry.value || "—"} {entry.unit || ""}
                         </bdi>
                       </span>
-                      <span className="bg-slate-200 text-slate-700 px-2 py-0.5 rounded text-[10px] font-semibold uppercase">
-                        {statusLabel("result", entry.status.toLowerCase(), t)}
+                      <span className={styles.chainStatus}>
+                        {humanStatus(entry.status, t)}
                       </span>
                     </div>
-                    <span className="text-slate-400 text-[11px]">
-                      <bdi dir="ltr">
-                        {new Date(entry.timestamp).toLocaleString([], {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          hour12: false,
-                        })}
-                      </bdi>
+                    <span className={styles.chainTime}>
+                      <bdi dir="ltr">{formatStamp(entry.timestamp)}</bdi>
                     </span>
                   </div>
-                  <p className="text-slate-600 text-xs">
+                  <p className={styles.chainActor}>
                     {entry.actor_name ? (
                       <bdi dir="ltr">{entry.actor_name}</bdi>
                     ) : (
@@ -525,15 +694,15 @@ export function AmendResultScreen(): JSX.Element {
                     )}
                   </p>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
         ) : (
-          <p className="text-xs text-slate-500 bg-slate-50 p-4 rounded-lg border border-slate-100">
-            {t("results:amend.empty")}
-          </p>
+          <p className={styles.chainEmpty}>{t("results:amend.empty")}</p>
         )}
-      </div>
+      </section>
     </div>
   );
 }
+
+export default AmendResultScreen;

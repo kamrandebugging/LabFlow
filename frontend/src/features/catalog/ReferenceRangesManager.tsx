@@ -1,19 +1,33 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, RefreshCw, AlertCircle, X, Archive, Pencil } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Archive,
+  Pencil,
+  Plus,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { messageForError } from "../../lib/errors";
+import { pushSuccessToast } from "../results/resultsNotifications";
 import { catalogService } from "./catalogService";
-import type {
-  RangeSex,
-  ReferenceRange,
-  ReferenceRangeCreateInput,
-} from "./types";
+import type { RangeSex, ReferenceRange } from "./types";
+import styles from "./ReferenceRangesManager.module.css";
 
 interface ReferenceRangesManagerProps {
   testId: string;
   testCode?: string;
+  testUnit?: string | null;
+  onRangesChanged?: () => void;
   service?: typeof catalogService;
 }
+
+const SEX_OPTIONS: readonly { value: RangeSex; slug: string }[] = [
+  { value: "B", slug: "both" },
+  { value: "F", slug: "female" },
+  { value: "M", slug: "male" },
+] as const;
 
 const SEX_SLUGS: Record<RangeSex, string> = {
   M: "male",
@@ -21,9 +35,53 @@ const SEX_SLUGS: Record<RangeSex, string> = {
   B: "both",
 };
 
-function formatBand(range: ReferenceRange, daysLabel: string): string {
-  const max = range.age_max_days === null ? "∞" : String(range.age_max_days);
-  return `${range.age_min_days}–${max} ${daysLabel}`;
+const DAYS_PER_YEAR = 365;
+
+function formatAgeBandYears(
+  minDays: number,
+  maxDays: number | null,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  if (minDays === 0 && maxDays === null) {
+    return t("settings:ranges.age_all");
+  }
+  const minYears = Math.round(minDays / DAYS_PER_YEAR);
+  if (maxDays === null) {
+    if (minYears === 18) {
+      return t("settings:ranges.age_adults_18_plus");
+    }
+    return t("settings:ranges.age_plus_years", { min: minYears });
+  }
+  const maxYears = Math.round(maxDays / DAYS_PER_YEAR);
+  return t("settings:ranges.age_years_range", {
+    min: minYears,
+    max: maxYears,
+  });
+}
+
+function formatEffectiveHuman(
+  effectiveFrom: string,
+  effectiveTo: string | null,
+  locale: string,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  const fmtDate = (iso: string): string => {
+    const parsed = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(parsed.getTime())) return iso;
+    return parsed.toLocaleDateString(locale === "ur" ? "ur-PK" : "en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
+  const fromStr = fmtDate(effectiveFrom);
+  if (!effectiveTo) {
+    return t("settings:ranges.effective_since", { date: fromStr });
+  }
+  return t("settings:ranges.effective_window", {
+    from: fromStr,
+    to: fmtDate(effectiveTo),
+  });
 }
 
 function formatBounds(range: ReferenceRange): string {
@@ -32,36 +90,98 @@ function formatBounds(range: ReferenceRange): string {
   return `${low} – ${high} ${range.unit}`;
 }
 
-function emptyForm(): ReferenceRangeCreateInput {
+function computeBarGeometry(range: ReferenceRange): {
+  bandStart: number;
+  bandEnd: number;
+} | null {
+  const low = range.low !== null ? Number(range.low) : null;
+  const high = range.high !== null ? Number(range.high) : null;
+  if (
+    low === null ||
+    high === null ||
+    Number.isNaN(low) ||
+    Number.isNaN(high)
+  ) {
+    return null;
+  }
+  if (high <= low) {
+    return { bandStart: 20, bandEnd: 80 };
+  }
+  const critLow =
+    range.critical_low !== null && !Number.isNaN(Number(range.critical_low))
+      ? Number(range.critical_low)
+      : null;
+  const critHigh =
+    range.critical_high !== null && !Number.isNaN(Number(range.critical_high))
+      ? Number(range.critical_high)
+      : null;
+
+  const span = high - low;
+  const minDomain =
+    critLow !== null ? Math.min(critLow, low - span * 0.25) : low - span * 0.4;
+  const maxDomain =
+    critHigh !== null
+      ? Math.max(critHigh, high + span * 0.25)
+      : high + span * 0.4;
+  const total = maxDomain - minDomain || 1;
+  const bandStart = Math.max(
+    4,
+    Math.min(92, ((low - minDomain) / total) * 100),
+  );
+  const bandEnd = Math.max(
+    bandStart + 6,
+    Math.min(96, ((high - minDomain) / total) * 100),
+  );
+  return { bandStart, bandEnd };
+}
+
+interface RangeFormState {
+  sex: RangeSex;
+  ageMinYears: string;
+  ageMaxYears: string;
+  low: string;
+  high: string;
+  critical_low: string;
+  critical_high: string;
+  unit: string;
+  effective_from: string;
+  effective_to: string;
+}
+
+function createInitialForm(defaultUnit: string): RangeFormState {
   return {
     sex: "B",
-    age_min_days: 0,
-    age_max_days: null,
+    ageMinYears: "0",
+    ageMaxYears: "",
     low: "",
     high: "",
     critical_low: "",
     critical_high: "",
-    unit: "",
+    unit: defaultUnit,
     effective_from: new Date().toISOString().slice(0, 10),
-    effective_to: null,
+    effective_to: "",
   };
 }
 
 export function ReferenceRangesManager({
   testId,
-  testCode,
+  testUnit,
+  onRangesChanged,
   service = catalogService,
 }: ReferenceRangesManagerProps): JSX.Element {
-  const { t } = useTranslation(["settings", "common"]);
+  const { t, i18n } = useTranslation(["settings", "common"]);
+  const locale = i18n.resolvedLanguage === "ur" ? "ur" : "en";
+  const defaultUnit = testUnit ?? "";
+
   const [ranges, setRanges] = useState<ReferenceRange[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [form, setForm] = useState<ReferenceRangeCreateInput>(emptyForm());
+  const [form, setForm] = useState<RangeFormState>(() =>
+    createInitialForm(defaultUnit),
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [retiringId, setRetiringId] = useState<string | null>(null);
-  // D7: per-row critical threshold editing, using only the critical_low /
-  // critical_high values already stored on the range.
   const [editingCriticalId, setEditingCriticalId] = useState<string | null>(
     null,
   );
@@ -70,6 +190,12 @@ export function ReferenceRangesManager({
     high: string;
   }>({ low: "", high: "" });
   const [savingCriticalId, setSavingCriticalId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isFormOpen) {
+      setForm((prev) => (prev.unit ? prev : { ...prev, unit: defaultUnit }));
+    }
+  }, [defaultUnit, isFormOpen]);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -92,9 +218,9 @@ export function ReferenceRangesManager({
     void load();
   }, [load]);
 
-  function setField<K extends keyof ReferenceRangeCreateInput>(
+  function setField<K extends keyof RangeFormState>(
     key: K,
-    value: ReferenceRangeCreateInput[K],
+    value: RangeFormState[K],
   ): void {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
@@ -103,21 +229,37 @@ export function ReferenceRangesManager({
     e.preventDefault();
     setIsSaving(true);
     setError(null);
+
+    const minYearsNum = Number(form.ageMinYears || "0");
+    const ageMinDays = Math.max(0, Math.round(minYearsNum * DAYS_PER_YEAR));
+    const ageMaxDays = form.ageMaxYears.trim()
+      ? Math.max(0, Math.round(Number(form.ageMaxYears) * DAYS_PER_YEAR))
+      : null;
+
     try {
       const created = await service.createTestRange(testId, {
-        ...form,
-        low: form.low?.trim() ? form.low : null,
-        high: form.high?.trim() ? form.high : null,
-        critical_low: form.critical_low?.trim() ? form.critical_low : null,
-        critical_high: form.critical_high?.trim() ? form.critical_high : null,
-        effective_to:
-          form.effective_to && form.effective_to.trim()
-            ? form.effective_to
-            : null,
+        sex: form.sex,
+        age_min_days: ageMinDays,
+        age_max_days: ageMaxDays,
+        low: form.low.trim() ? form.low.trim() : null,
+        high: form.high.trim() ? form.high.trim() : null,
+        critical_low: form.critical_low.trim()
+          ? form.critical_low.trim()
+          : null,
+        critical_high: form.critical_high.trim()
+          ? form.critical_high.trim()
+          : null,
+        unit: form.unit.trim(),
+        effective_from: form.effective_from,
+        effective_to: form.effective_to.trim()
+          ? form.effective_to.trim()
+          : null,
       });
       setRanges((prev) => [created, ...prev]);
-      setForm(emptyForm());
+      setForm(createInitialForm(defaultUnit));
       setIsFormOpen(false);
+      onRangesChanged?.();
+      pushSuccessToast(t("settings:ranges.toast_created"));
     } catch (err) {
       const coded = err as Error & { code?: string };
       setError(
@@ -154,10 +296,10 @@ export function ReferenceRangesManager({
           ? criticalDraft.high.trim()
           : null,
       });
-      // PATCH supersedes the row: the backend closes the old range and returns
-      // its successor with a NEW id, so replace rather than map by old id.
       setRanges((prev) => [updated, ...prev.filter((r) => r.id !== rangeId)]);
       setEditingCriticalId(null);
+      onRangesChanged?.();
+      pushSuccessToast(t("settings:ranges.toast_critical_updated"));
     } catch (err) {
       const coded = err as Error & { code?: string };
       setError(
@@ -182,6 +324,8 @@ export function ReferenceRangesManager({
         effective_to: new Date().toISOString().slice(0, 10),
       });
       setRanges((prev) => prev.map((r) => (r.id === rangeId ? updated : r)));
+      onRangesChanged?.();
+      pushSuccessToast(t("settings:ranges.toast_retired"));
     } catch (err) {
       setError(
         err && typeof err === "object" && "code" in err
@@ -194,40 +338,46 @@ export function ReferenceRangesManager({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-900">
-          {testCode
-            ? t("settings:ranges.title_with_code", { code: testCode })
-            : t("settings:ranges.title")}
-        </h3>
-        <div className="flex items-center gap-2">
+    <div className={styles.root}>
+      {/* Single toolbar — no duplicated modal title */}
+      <div className={styles.toolbar}>
+        <span className={styles.summaryMeta}>
+          {t("settings:ranges.count_summary", { count: ranges.length })}
+        </span>
+        <div className={styles.toolbarActions}>
           <button
             type="button"
             onClick={() => void load()}
-            className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors"
+            className={styles.iconBtn}
             aria-label={t("settings:ranges.reload_aria")}
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
           </button>
           <button
             type="button"
-            onClick={() => setIsFormOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#005c55] hover:bg-[#0f766e] text-white text-sm font-medium rounded-lg shadow-sm transition-colors cursor-pointer"
+            onClick={() => {
+              setError(null);
+              setIsFormOpen((v) => !v);
+            }}
+            className={isFormOpen ? styles.neutralBtn : styles.primaryBtn}
           >
             {isFormOpen ? (
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" aria-hidden="true" />
             )}
-            {isFormOpen ? t("common:actions.cancel") : t("settings:ranges.add")}
+            <span>
+              {isFormOpen
+                ? t("common:actions.cancel")
+                : t("settings:ranges.add")}
+            </span>
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div role="alert" className={styles.errorAlert}>
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
@@ -235,129 +385,161 @@ export function ReferenceRangesManager({
       {isFormOpen && (
         <form
           onSubmit={(e) => void handleCreate(e)}
-          className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4 rounded-lg bg-slate-50 border border-slate-200"
+          className={styles.formCard}
         >
-          <label className="text-xs font-medium text-slate-600">
-            {t("common:labels.sex")}
-            <select
-              value={form.sex}
-              onChange={(e) => setField("sex", e.target.value as RangeSex)}
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
+          <div className={styles.formGrid}>
+            <div className={`${styles.fieldGroup} ${styles.fieldGroupSpan2}`}>
+              <span>{t("common:labels.sex")}</span>
+              <div
+                className={styles.segmented}
+                role="group"
+                aria-label={t("common:labels.sex")}
+              >
+                {SEX_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={form.sex === opt.value}
+                    onClick={() => setField("sex", opt.value)}
+                    className={[
+                      styles.segmentBtn,
+                      form.sex === opt.value ? styles.segmentBtnActive : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  >
+                    {t(`settings:ranges.sex_${opt.slug}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.age_min_years")}</span>
+              <input
+                type="number"
+                min={0}
+                step="1"
+                value={form.ageMinYears}
+                onChange={(e) => setField("ageMinYears", e.target.value)}
+                className={`${styles.input} ${styles.inputMono}`}
+                required
+              />
+            </label>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.age_max_years")}</span>
+              <input
+                type="number"
+                min={0}
+                step="1"
+                value={form.ageMaxYears}
+                onChange={(e) => setField("ageMaxYears", e.target.value)}
+                placeholder="∞"
+                className={`${styles.input} ${styles.inputMono}`}
+              />
+            </label>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.unit")}</span>
+              <input
+                type="text"
+                dir="ltr"
+                value={form.unit}
+                onChange={(e) => setField("unit", e.target.value)}
+                className={`${styles.input} ${styles.inputMono}`}
+                required
+              />
+            </label>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.low")}</span>
+              <input
+                type="text"
+                dir="ltr"
+                inputMode="decimal"
+                value={form.low}
+                onChange={(e) => setField("low", e.target.value)}
+                placeholder={t("settings:ranges.low_placeholder")}
+                className={`${styles.input} ${styles.inputMono}`}
+              />
+            </label>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.high")}</span>
+              <input
+                type="text"
+                dir="ltr"
+                inputMode="decimal"
+                value={form.high}
+                onChange={(e) => setField("high", e.target.value)}
+                placeholder={t("settings:ranges.high_placeholder")}
+                className={`${styles.input} ${styles.inputMono}`}
+              />
+            </label>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.critical_low")}</span>
+              <input
+                type="text"
+                dir="ltr"
+                inputMode="decimal"
+                value={form.critical_low}
+                onChange={(e) => setField("critical_low", e.target.value)}
+                className={`${styles.input} ${styles.inputMono}`}
+              />
+            </label>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.critical_high")}</span>
+              <input
+                type="text"
+                dir="ltr"
+                inputMode="decimal"
+                value={form.critical_high}
+                onChange={(e) => setField("critical_high", e.target.value)}
+                className={`${styles.input} ${styles.inputMono}`}
+              />
+            </label>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.effective_from")}</span>
+              <input
+                type="date"
+                value={form.effective_from}
+                onChange={(e) => setField("effective_from", e.target.value)}
+                className={styles.input}
+                required
+              />
+            </label>
+
+            <label className={styles.fieldGroup}>
+              <span>{t("settings:ranges.effective_to")}</span>
+              <input
+                type="date"
+                value={form.effective_to}
+                onChange={(e) => setField("effective_to", e.target.value)}
+                className={styles.input}
+              />
+            </label>
+          </div>
+
+          <p className={styles.helpText}>
+            {t("settings:ranges.age_years_help")}
+          </p>
+
+          <div className={styles.formFooter}>
+            <button
+              type="button"
+              onClick={() => setIsFormOpen(false)}
+              className={styles.neutralBtn}
             >
-              {(Object.keys(SEX_SLUGS) as RangeSex[]).map((s) => (
-                <option key={s} value={s}>
-                  {t(`settings:ranges.sex_${SEX_SLUGS[s]}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.age_min")}
-            <input
-              type="number"
-              min={0}
-              value={form.age_min_days}
-              onChange={(e) => setField("age_min_days", Number(e.target.value))}
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-              required
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.age_max")}
-            <input
-              type="number"
-              min={0}
-              value={form.age_max_days ?? ""}
-              onChange={(e) =>
-                setField(
-                  "age_max_days",
-                  e.target.value === "" ? null : Number(e.target.value),
-                )
-              }
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.unit")}
-            <input
-              type="text"
-              value={form.unit}
-              onChange={(e) => setField("unit", e.target.value)}
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-              required
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.low")}
-            <input
-              type="text"
-              inputMode="decimal"
-              value={form.low ?? ""}
-              onChange={(e) => setField("low", e.target.value)}
-              placeholder={t("settings:ranges.low_placeholder")}
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.high")}
-            <input
-              type="text"
-              inputMode="decimal"
-              value={form.high ?? ""}
-              onChange={(e) => setField("high", e.target.value)}
-              placeholder={t("settings:ranges.high_placeholder")}
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.critical_low")}
-            <input
-              type="text"
-              inputMode="decimal"
-              value={form.critical_low ?? ""}
-              onChange={(e) => setField("critical_low", e.target.value)}
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.critical_high")}
-            <input
-              type="text"
-              inputMode="decimal"
-              value={form.critical_high ?? ""}
-              onChange={(e) => setField("critical_high", e.target.value)}
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.effective_from")}
-            <input
-              type="date"
-              value={form.effective_from}
-              onChange={(e) => setField("effective_from", e.target.value)}
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-              required
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-600">
-            {t("settings:ranges.effective_to")}
-            <input
-              type="date"
-              value={form.effective_to ?? ""}
-              onChange={(e) =>
-                setField(
-                  "effective_to",
-                  e.target.value === "" ? null : e.target.value,
-                )
-              }
-              className="mt-1 w-full px-2 py-1.5 bg-white text-slate-900 text-sm rounded-lg border border-slate-200"
-            />
-          </label>
-          <div className="col-span-2 md:col-span-4 flex justify-end">
+              {t("common:actions.cancel")}
+            </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#005c55] hover:bg-[#0f766e] disabled:opacity-50 text-white text-sm font-medium rounded-lg shadow-sm transition-colors cursor-pointer"
+              className={styles.primaryBtn}
             >
               {isSaving
                 ? t("settings:ranges.saving")
@@ -368,55 +550,73 @@ export function ReferenceRangesManager({
       )}
 
       {isLoading ? (
-        <div className="h-24 rounded-lg bg-slate-100 border border-slate-200" />
+        <div className={styles.skeleton} />
       ) : ranges.length === 0 ? (
-        <p className="text-sm text-slate-500 py-6 text-center border border-dashed border-slate-200 rounded-lg">
-          {t("settings:ranges.empty")}
-        </p>
+        <p className={styles.emptyState}>{t("settings:ranges.empty")}</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-slate-50 text-start text-xs font-medium text-slate-500">
-                <th className="px-3 py-2">{t("settings:ranges.col_sex")}</th>
-                <th className="px-3 py-2">
-                  {t("settings:ranges.col_age_band")}
-                </th>
-                <th className="px-3 py-2">{t("settings:ranges.col_range")}</th>
-                <th className="px-3 py-2">
-                  {t("settings:ranges.col_critical")}
-                </th>
-                <th className="px-3 py-2">
-                  {t("settings:ranges.col_effective")}
-                </th>
-                <th className="px-3 py-2 text-end">
-                  {t("settings:ranges.col_actions")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {ranges.map((range) => (
-                <tr
-                  key={range.id}
-                  className="border-t border-slate-100 text-slate-800"
-                >
-                  <td className="px-3 py-2 font-medium">
-                    {t(`settings:ranges.sex_${SEX_SLUGS[range.sex]}`)}
-                  </td>
-                  <td className="px-3 py-2">
-                    {formatBand(range, t("settings:ranges.days"))}
-                  </td>
-                  <td className="px-3 py-2" dir="ltr">
-                    {formatBounds(range)}
-                  </td>
-                  <td className="px-3 py-2 text-slate-500">
+        <div className={styles.rangesList}>
+          {ranges.map((range) => {
+            const bar = computeBarGeometry(range);
+            const hasCritical =
+              range.critical_low !== null || range.critical_high !== null;
+            return (
+              <div
+                key={range.id}
+                className={styles.rangeCard}
+                data-testid={`range-row-${range.id}`}
+              >
+                <div className={styles.rangeCardTop}>
+                  <div className={styles.rangeBadges}>
+                    <span className={styles.sexBadge}>
+                      {t(`settings:ranges.sex_${SEX_SLUGS[range.sex]}`)}
+                    </span>
+                    <span className={styles.ageBadge}>
+                      {formatAgeBandYears(
+                        range.age_min_days,
+                        range.age_max_days,
+                        t,
+                      )}
+                    </span>
+                  </div>
+                  <span className={styles.effectiveLabel}>
+                    <bdi dir="ltr">
+                      {formatEffectiveHuman(
+                        range.effective_from,
+                        range.effective_to,
+                        locale,
+                        t,
+                      )}
+                    </bdi>
+                  </span>
+                </div>
+
+                <div className={styles.rangeBodyGrid}>
+                  <div className={styles.intervalBlock}>
+                    <span className={styles.intervalValues}>
+                      <bdi dir="ltr">{formatBounds(range)}</bdi>
+                    </span>
+                    {bar && (
+                      <div className={styles.rangeBar} aria-hidden="true">
+                        <span
+                          className={styles.rangeBand}
+                          style={{
+                            insetInlineStart: `${bar.bandStart}%`,
+                            insetInlineEnd: `${100 - bar.bandEnd}%`,
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className={styles.criticalCell}>
                     {editingCriticalId === range.id ? (
-                      <div className="flex items-center gap-1">
+                      <div className={styles.criticalEditRow}>
                         <input
                           aria-label={t("settings:ranges.critical_low_aria", {
                             id: range.id,
                           })}
                           inputMode="decimal"
+                          dir="ltr"
                           value={criticalDraft.low}
                           onChange={(e) =>
                             setCriticalDraft((prev) => ({
@@ -425,7 +625,7 @@ export function ReferenceRangesManager({
                             }))
                           }
                           placeholder={t("settings:ranges.placeholder_low")}
-                          className="w-16 px-1.5 py-1 bg-white text-slate-900 text-xs rounded border border-slate-300"
+                          className={styles.criticalInput}
                         />
                         <span>–</span>
                         <input
@@ -433,6 +633,7 @@ export function ReferenceRangesManager({
                             id: range.id,
                           })}
                           inputMode="decimal"
+                          dir="ltr"
                           value={criticalDraft.high}
                           onChange={(e) =>
                             setCriticalDraft((prev) => ({
@@ -441,73 +642,92 @@ export function ReferenceRangesManager({
                             }))
                           }
                           placeholder={t("settings:ranges.placeholder_high")}
-                          className="w-16 px-1.5 py-1 bg-white text-slate-900 text-xs rounded border border-slate-300"
+                          className={styles.criticalInput}
                         />
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveCritical(range.id)}
+                          disabled={savingCriticalId === range.id}
+                          className={styles.primaryBtn}
+                        >
+                          {savingCriticalId === range.id
+                            ? t("settings:ranges.saving")
+                            : t("common:actions.save")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCriticalId(null)}
+                          className={styles.neutralBtn}
+                        >
+                          {t("common:actions.cancel")}
+                        </button>
                       </div>
                     ) : (
-                      <span dir="ltr">
-                        {range.critical_low ?? "–"} –{" "}
-                        {range.critical_high ?? "–"}
-                      </span>
+                      <>
+                        {hasCritical ? (
+                          <span className={styles.criticalSetBadge}>
+                            <bdi dir="ltr">
+                              {range.critical_low ?? "–"} –{" "}
+                              {range.critical_high ?? "–"}
+                            </bdi>
+                          </span>
+                        ) : (
+                          <span className={styles.criticalMissingBadge}>
+                            <AlertTriangle
+                              className="w-3.5 h-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>{t("settings:ranges.no_critical_set")}</span>
+                          </span>
+                        )}
+
+                        <div className={styles.actionRow}>
+                          <button
+                            type="button"
+                            onClick={() => startCriticalEdit(range)}
+                            title={t("settings:ranges.edit_critical_title")}
+                            aria-label={t(
+                              "settings:ranges.edit_critical_title",
+                            )}
+                            className={styles.editCriticalBtn}
+                          >
+                            <Pencil
+                              className="w-3.5 h-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {hasCritical
+                                ? t("settings:ranges.edit_critical_btn")
+                                : t("settings:ranges.set_critical_btn")}
+                            </span>
+                          </button>
+                          {!range.effective_to && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRetire(range.id)}
+                              disabled={retiringId === range.id}
+                              title={t("settings:ranges.retire_title")}
+                              aria-label={t("settings:ranges.retire_title")}
+                              className={styles.retireBtn}
+                            >
+                              <Archive
+                                className="w-3.5 h-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>{t("settings:ranges.retire_btn")}</span>
+                            </button>
+                          )}
+                        </div>
+                      </>
                     )}
-                  </td>
-                  <td className="px-3 py-2 text-slate-500">
-                    <span dir="ltr">
-                      {range.effective_from} → {range.effective_to ?? "∞"}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-end">
-                    <div className="inline-flex items-center gap-1">
-                      {editingCriticalId === range.id ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => void handleSaveCritical(range.id)}
-                            disabled={savingCriticalId === range.id}
-                            className="px-2 py-1 text-xs font-semibold text-white bg-[#005c55] hover:bg-[#0f766e] rounded disabled:opacity-50"
-                          >
-                            {savingCriticalId === range.id
-                              ? t("settings:ranges.saving")
-                              : t("common:actions.save")}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingCriticalId(null)}
-                            className="px-2 py-1 text-xs font-semibold text-slate-600 border border-slate-200 rounded"
-                          >
-                            {t("common:actions.cancel")}
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => startCriticalEdit(range)}
-                          title={t("settings:ranges.edit_critical_title")}
-                          aria-label={t("settings:ranges.edit_critical_title")}
-                          className="p-1.5 text-slate-400 hover:text-[#005c55] hover:bg-teal-50 rounded-md transition-colors"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                      )}
-                      {!range.effective_to && (
-                        <button
-                          type="button"
-                          onClick={() => void handleRetire(range.id)}
-                          disabled={retiringId === range.id}
-                          title={t("settings:ranges.retire_title")}
-                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors disabled:opacity-50"
-                        >
-                          <Archive className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
+export default ReferenceRangesManager;

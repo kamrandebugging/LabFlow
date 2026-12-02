@@ -10,6 +10,9 @@ export interface ReferralPartner {
   phone: string | null;
   email: string | null;
   is_active: boolean;
+  referrals_this_month?: number;
+  total_share_earned_pkr?: string;
+  share_percent?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -135,4 +138,41 @@ export interface SettlementExceptionsData {
   drafts_awaiting_approval: number;
   drafts_older_than_7_days: number;
   failed_deliveries: number;
+}
+
+export type SettlementsAnalyticsMetric =
+  "loaded" | "pending" | "paid" | "outstanding";
+
+export interface SettlementMonthRow {
+  period: string;
+  label: string;
+  partners: number;
+  batches: number;
+  loaded: string;
+  pending: string;
+  approved: string;
+  paid: string;
+  outstanding: string;
+}
+
+export interface SettlementsAnalyticsResponse {
+  metric: SettlementsAnalyticsMetric;
+  months: number;
+  series: Array<{ period: string; label: string; value: number }>;
+  previous_series: Array<{ period: string; label: string; value: number }>;
+  total: string;
+  previous_total: string;
+  delta_pct: number | null;
+  best_month: { period: string; label: string; value: string } | null;
+  hardest_month: { period: string; label: string; value: string } | null;
+  by_month: SettlementMonthRow[];
+  next_draft_at: string;
+}
+
+export interface SettlementDraftResponse {
+  period: string;
+  drafted: number;
+  already_drafted: number;
+  no_entries: number;
+  settlement_ids: string[];
 }

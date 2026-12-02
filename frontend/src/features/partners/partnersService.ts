@@ -16,9 +16,12 @@ import type {
   ReferralPartner,
   RevenueShareRule,
   Settlement,
+  SettlementDraftResponse,
   SettlementExceptionsData,
   SettlementListResponse,
   SettlementStatus,
+  SettlementsAnalyticsMetric,
+  SettlementsAnalyticsResponse,
   ShareLedgerResponse,
   UpdatePartnerPayload,
   UpdateRulePayload,
@@ -363,5 +366,33 @@ export const partnersService = {
    */
   getStatementPdfUrl(id: string): string {
     return `/api/v1/settlements/${id}/statement.pdf`;
+  },
+
+  async getSettlementsAnalytics(
+    params: {
+      metric?: SettlementsAnalyticsMetric;
+      months?: number;
+      compare?: boolean;
+    } = {},
+  ): Promise<SettlementsAnalyticsResponse> {
+    const q = new URLSearchParams();
+    if (params.metric) q.set("metric", params.metric);
+    if (params.months) q.set("months", String(params.months));
+    if (params.compare !== undefined) q.set("compare", String(params.compare));
+    const qs = q.toString();
+    const res = await fetch(
+      `/api/v1/settlements/analytics${qs ? `?${qs}` : ""}`,
+      { method: "GET", headers: getAuthHeaders() },
+    );
+    return handleResponse<SettlementsAnalyticsResponse>(res);
+  },
+
+  async createManualDraft(period?: string): Promise<SettlementDraftResponse> {
+    const res = await fetch("/api/v1/settlements/draft", {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(period ? { period } : {}),
+    });
+    return handleResponse<SettlementDraftResponse>(res);
   },
 };

@@ -1,0 +1,1042 @@
+/* AmendResultScreen.module.css — correction workstation.
+   Every colour, radius, shadow and motion value resolves through the Veyla
+   tokens. Layout follows the Worklist / Approvals pattern. */
+
+.pageContainer {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .pageContainer {
+    padding: 2rem 1.5rem 4rem 1.5rem;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Header                                                           */
+/* ---------------------------------------------------------------- */
+
+.headerArea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.breadcrumbRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.breadcrumbNav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.breadcrumbLink {
+  color: var(--color-text-muted);
+  text-decoration: none;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+.breadcrumbLink:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.breadcrumbLink:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.breadcrumbSeparator {
+  color: var(--color-text-muted);
+  opacity: 0.6;
+}
+
+.breadcrumbCurrent {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.accessionChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--color-body);
+  white-space: nowrap;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+}
+
+.titleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--color-text);
+}
+
+.isoBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.sessionActive {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.sessionIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--color-brand);
+}
+
+/* ---------------------------------------------------------------- */
+/* Shared buttons                                                   */
+/* ---------------------------------------------------------------- */
+
+.outlineButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: var(--shadow-veyla-pill);
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.outlineButton:not(:disabled):hover {
+  background-color: var(--color-well);
+}
+
+.outlineButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+  border: 1px solid var(--color-accent-text);
+  cursor: pointer;
+  box-shadow: var(--shadow-veyla-pill);
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.primaryButton:not(:disabled):hover {
+  opacity: 0.88;
+}
+
+.primaryButton:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.primaryButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.outlineButton:focus-visible,
+.primaryButton:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- */
+/* Feedback banners — identical to Worklist / Approvals             */
+/* ---------------------------------------------------------------- */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-card);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.successBanner {
+  background-color: var(--color-success-tint);
+  border: 1px solid var(--color-success-border);
+  color: var(--color-success-text, var(--color-success));
+}
+
+.errorBanner {
+  background-color: var(--color-danger-tint);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.bannerIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+.bannerText {
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- */
+/* Diff strip — baseline vs correction, compared not retyped        */
+/* ---------------------------------------------------------------- */
+
+.diffStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.diffCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.diffLabel {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.diffOld {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-border-strong);
+}
+
+.diffNew {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.diffChanged {
+  color: var(--color-accent-text);
+}
+
+.diffUnit {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.diffArrow {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+/* The arrow is directional, so it must flip in Urdu. */
+:global([dir="rtl"]) .diffArrow {
+  transform: rotate(180deg);
+}
+
+.diffChange {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-accent);
+  border: 1px solid var(--color-accent-text);
+  color: var(--color-accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+@media (max-width: 639px) {
+  .diffStrip {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .diffArrow {
+    align-self: center;
+    transform: rotate(90deg);
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Two-card workstation                                             */
+/* ---------------------------------------------------------------- */
+
+.workstationGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  align-items: stretch;
+}
+
+@media (min-width: 1024px) {
+  .workstationGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Both top cards share surface, padding, radius and shadow. */
+.panelCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.5rem;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cardHeaderStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.cardTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.cardIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.cardHelp {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.immutableBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+/* The correction side is the live half: raised surface, accent edge. */
+.correctionCard {
+  background-color: var(--color-surface-raised);
+  border-inline-start: 3px solid var(--color-accent-text);
+}
+
+/* The baseline side is inert: well surface and a locked edge. */
+.baselineCard {
+  background-color: var(--color-well);
+  border-inline-start: 3px solid var(--color-border-strong);
+}
+
+/* ---------------------------------------------------------------- */
+/* Immutable baseline                                               */
+/* ---------------------------------------------------------------- */
+
+.analyteBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.analyteLabel {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.valueRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+/* The baseline value is always default ink: it is a sealed record, not an
+   abnormal finding. */
+.baselineValue {
+  font-family: var(--font-mono);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--color-text);
+}
+
+.baselineUnit {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.baselineFlag {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.baselineFlagCritical {
+  background-color: var(--color-danger-tint);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+.metaCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  font-size: 0.75rem;
+}
+
+.metaRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.metaLabel {
+  color: var(--color-text-muted);
+}
+
+.metaValue {
+  font-weight: 600;
+  color: var(--color-text);
+  text-align: end;
+}
+
+.metaValueMono {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--color-text);
+  text-align: end;
+}
+
+.metaMissing {
+  font-weight: 500;
+  font-style: italic;
+  color: var(--color-text-muted);
+  text-align: end;
+}
+
+.sealedNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.sealedNoteIcon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: var(--color-brand);
+}
+
+.sealedNoteText {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.sealedNoteStrong {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* ---------------------------------------------------------------- */
+/* Correction form                                                  */
+/* ---------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.requiredMark {
+  color: var(--color-danger);
+}
+
+.fieldHint {
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.charCount {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  color: var(--color-text-muted);
+}
+
+.inputWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.valueInput {
+  width: 100%;
+  padding: 0.625rem 4.5rem 0.625rem 0.875rem;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  color: var(--color-text);
+  outline: none;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.valueInput:focus {
+  border-color: var(--color-brand);
+  background-color: var(--color-surface);
+}
+
+.valueInput:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 1px;
+}
+
+.unitSuffix {
+  position: absolute;
+  inset-inline-end: 0.875rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.reasonInput {
+  width: 100%;
+  min-height: 5.5rem;
+  padding: 0.75rem 0.875rem;
+  font-family: var(--font-body, inherit);
+  font-size: 0.8125rem;
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  color: var(--color-text);
+  outline: none;
+  resize: vertical;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.reasonInput:focus {
+  border-color: var(--color-brand);
+  background-color: var(--color-surface);
+}
+
+.reasonInput:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 1px;
+}
+
+.reasonInput[aria-invalid="true"] {
+  border-color: var(--color-danger-border);
+}
+
+.fieldHelp {
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+}
+
+/* Reference range: a configured range is plain ink; a missing one is a
+   configuration gap, never a clinical danger. */
+.rangeNote {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+}
+
+.rangeIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.rangeMono {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.rangeMissing {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-warning-tint);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-text, var(--color-warning));
+}
+
+.rangeMissingBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.rangeMissingTitle {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rangeMissingHelp {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.certifyBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-accent);
+  border: 1px solid var(--color-border);
+}
+
+.certifyInput {
+  margin-top: 0.125rem;
+  flex-shrink: 0;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  accent-color: var(--color-accent-text);
+  cursor: pointer;
+}
+
+.certifyLabel {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-accent-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.certifyInput:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.formActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 639px) {
+  .breadcrumbRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .titleRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .formActions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .formActions > button {
+    width: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Amendment chain                                                  */
+/* ---------------------------------------------------------------- */
+
+.chainHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.chainList {
+  display: flex;
+  flex-direction: column;
+}
+
+.chainItem {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.chainItem:last-child {
+  padding-bottom: 0;
+}
+
+.chainMarker {
+  position: relative;
+}
+
+.chainMarker::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(0.75rem - 1px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background-color: var(--color-border);
+}
+
+.chainItem:first-child .chainMarker::before {
+  top: 0.75rem;
+}
+
+.chainItem:last-child .chainMarker::before {
+  bottom: auto;
+  height: 0.75rem;
+}
+
+.chainDot {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.75rem;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-accent-text);
+  color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-surface);
+}
+
+.chainDotIcon {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.chainEntry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  border: 1px solid var(--color-border);
+  font-size: 0.75rem;
+}
+
+.chainEntryTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.chainEntryMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.chainVersion {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.chainDotSeparator {
+  color: var(--color-text-muted);
+}
+
+.chainValue {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.chainStatus {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-body);
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.chainTime {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.chainActor {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.chainEmpty {
+  padding: 1rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  border: 1px dashed var(--color-border);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Loading state                                                    */
+/* ---------------------------------------------------------------- */
+
+.buttonSpinner {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  animation: spin 1s linear infinite;
+}
+
+.buttonIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+}
+
+.loadingPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 4rem 1.5rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.loadingSpinner {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--color-brand);
+  animation: spin 1s linear infinite;
+}
+
+.loadingText {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingSpinner,
+  .buttonSpinner {
+    animation: none;
+  }
+
+  .outlineButton,
+  .primaryButton,
+  .valueInput,
+  .reasonInput,
+  .breadcrumbLink {
+    transition: none;
+  }
+}

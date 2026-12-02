@@ -1,0 +1,762 @@
+/* ============================================================
+   Exceptions Triage Desk (/exceptions) — Veyla Design System
+   Uses only design tokens from theme/tokens.css and logical
+   CSS properties for RTL/LTR mirroring.
+   ============================================================ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding: 1.75rem 1.25rem 2.5rem;
+  font-family: var(--font-body);
+  color: var(--color-text);
+}
+
+@media (min-width: 640px) {
+  .page {
+    padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page {
+    padding-inline: 2rem;
+  }
+}
+
+/* Header */
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+@media (min-width: 768px) {
+  .header {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+  line-height: 1.2;
+}
+
+.subtitle {
+  margin: 0.35rem 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.statusBadgeActive {
+  background-color: var(--color-danger-tint);
+  color: var(--color-danger);
+  border: 1px solid var(--color-danger-border);
+}
+
+.statusBadgeClear {
+  background-color: var(--color-success-tint);
+  color: var(--color-success);
+  border: 1px solid var(--color-success-border);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.refreshBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-veyla-pill);
+  cursor: pointer;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.refreshBtn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.refreshBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.refreshBtn:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.spinIcon {
+  animation: veyla-spin 0.9s linear infinite;
+}
+
+@keyframes veyla-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* KPI Row */
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .kpiGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.kpiCard {
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  padding: 0.875rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kpiCardCritical {
+  background-color: var(--color-danger-tint);
+  border-color: var(--color-danger-border);
+}
+
+.kpiLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kpiValue {
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+}
+
+.kpiCardCritical .kpiValue,
+.kpiCardCritical .kpiLabel {
+  color: var(--color-danger);
+}
+
+/* Triage Strip (Approvals risk strip pattern) */
+.triageStrip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+@media (max-width: 1023px) {
+  .triageStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .triageStrip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.triageItem {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  text-align: start;
+  border-radius: var(--radius-card);
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  box-shadow: var(--shadow-veyla-card);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+
+.triageItem:hover {
+  background-color: var(--color-well);
+}
+
+.triageItem:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.triageItemActive {
+  box-shadow: var(--shadow-veyla-hover);
+  border-color: var(--color-border-strong);
+  border-width: 2px;
+}
+
+.triageIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+.triageBody {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.triageCount {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-family: var(--font-mono);
+  color: var(--color-text);
+}
+
+.triageLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Triage tones: Critical is the ONLY full red tone */
+.toneCritical {
+  background-color: var(--color-danger-tint);
+  border-color: var(--color-danger-border);
+}
+
+.toneCritical:hover {
+  background-color: var(--color-danger-tint);
+}
+
+.toneCritical .triageIcon,
+.toneCritical .triageCount,
+.toneCritical .triageLabel {
+  color: var(--color-danger);
+}
+
+.toneFailedGen {
+  background-color: var(--color-error-tint);
+  border-color: var(--color-error-border);
+}
+
+.toneFailedGen .triageIcon {
+  color: var(--color-error);
+}
+
+.toneAmber .triageIcon {
+  color: var(--color-warning);
+}
+
+.toneAmber {
+  background-color: var(--color-warning-tint);
+  border-color: var(--color-warning-border);
+}
+
+.toneNeutral .triageIcon {
+  color: var(--color-text-muted);
+}
+
+/* Search & Filter Toolbar */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  padding: 0.875rem 1rem;
+}
+
+@media (min-width: 640px) {
+  .toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.searchWrap {
+  position: relative;
+  flex: 1;
+  max-width: 28rem;
+}
+
+.searchIcon {
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-text-subtle);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  padding-block: 0.5rem;
+  padding-inline-start: 2.25rem;
+  padding-inline-end: 0.875rem;
+  font-size: 0.875rem;
+  color: var(--color-text);
+  background-color: var(--veyla-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.searchInput:focus {
+  outline: none;
+  border-color: var(--ring-color);
+  box-shadow: var(--shadow-focus);
+}
+
+.filterMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.clearFilterBtn {
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background-color: var(--veyla-well);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+.clearFilterBtn:hover {
+  background-color: var(--color-border);
+}
+
+/* Group Cards */
+.groupsList {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.groupCard {
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  overflow: hidden;
+}
+
+.groupCardCritical {
+  border-color: var(--color-danger-border);
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  background-color: var(--veyla-well);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.groupHeaderCritical {
+  background-color: var(--color-danger-tint);
+  border-bottom-color: var(--color-danger-border);
+}
+
+.groupHeaderLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.groupIconBox {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.groupIconCritical {
+  background-color: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-veyla-worst-text);
+}
+
+.groupIconFailedGen {
+  background-color: var(--color-error-tint);
+  border-color: var(--color-error-border);
+  color: var(--color-error);
+}
+
+.groupIconAmber {
+  background-color: var(--color-warning-tint);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning);
+}
+
+.groupTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.groupCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  background-color: var(--veyla-card);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+
+.groupCountCritical {
+  background-color: var(--color-danger);
+  color: var(--color-veyla-worst-text);
+  border-color: var(--color-danger);
+}
+
+.groupSubtitle {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+/* Rows */
+.rowsContainer {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.95rem 1.25rem;
+  border-top: 1px solid var(--color-border);
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.row:first-child {
+  border-top: none;
+}
+
+.row:hover {
+  background-color: var(--veyla-well);
+}
+
+@media (min-width: 640px) {
+  .row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.rowTopLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.refChip {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--veyla-well);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+
+.rowTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.rowTitleCritical {
+  color: var(--color-danger);
+}
+
+.rowIssue {
+  font-size: 0.8125rem;
+  color: var(--color-text-body, var(--color-body));
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.waitBadge {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-subtle);
+}
+
+.rowAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.45rem 0.875rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+  border: 1px solid var(--color-border);
+  white-space: nowrap;
+  flex-shrink: 0;
+  align-self: flex-start;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+@media (min-width: 640px) {
+  .rowAction {
+    align-self: center;
+  }
+}
+
+.rowAction:hover {
+  opacity: 0.88;
+}
+
+.rowAction:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.rowActionCritical {
+  background-color: var(--color-danger);
+  color: var(--color-veyla-worst-text);
+  border-color: var(--color-danger);
+}
+
+/* Empty & Error & Skeleton States */
+.stateCard {
+  background-color: var(--veyla-card);
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.emptyHeroIcon {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-success-tint);
+  color: var(--color-success);
+  border: 1px solid var(--color-success-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stateTitle {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.stateBody {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.lastCheckedText {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-subtle);
+}
+
+.emptyCountsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.625rem;
+  width: 100%;
+  max-width: 56rem;
+  margin-top: 0.75rem;
+}
+
+.emptyCountPill {
+  background-color: var(--veyla-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  padding: 0.625rem 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.emptyCountZero {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.errorCard {
+  background-color: var(--color-danger-tint);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-card);
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  color: var(--color-danger);
+}
+
+@media (min-width: 640px) {
+  .errorCard {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.errorCardLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.retryBtn {
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: var(--veyla-card);
+  color: var(--color-danger);
+  border: 1px solid var(--color-danger-border);
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+/* Flat gray skeletons — strictly no shimmer */
+.skeletonStack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.skeletonCard {
+  height: 5.5rem;
+  border-radius: var(--radius-card);
+  background-color: var(--veyla-well);
+  border: 1px solid var(--color-border);
+}
+
+.skeletonRow {
+  height: 9rem;
+  border-radius: var(--radius-card);
+  background-color: var(--veyla-well);
+  border: 1px solid var(--color-border);
+}

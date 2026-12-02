@@ -42,6 +42,7 @@ from tests.factories.core import (
     SubscriptionFactory,
     TenantFactory,
 )
+from tests.factories.integrations import IntegrationFactory, IntegrationUsageFactory
 from tests.factories.login_event import LoginEventFactory
 from tests.factories.notifications import (
     NotificationFactory,
@@ -81,6 +82,7 @@ from tests.factories.samples import (
 from tests.factories.staff_branch import StaffBranchFactory
 from tests.factories.staff_password_request import StaffPasswordResetRequestFactory
 from tests.factories.staff_user import StaffUserFactory
+from tests.factories.support import ChangelogEntryFactory, SupportTicketFactory
 from tests.factories.tenant_setting import TenantSettingFactory
 from tests.factories.tenants import TenantFixtureFactory
 
@@ -90,6 +92,7 @@ __all__ = [
     "BaseTenantFixtureFactory",
     "BranchDayFactory",
     "BranchFactory",
+    "ChangelogEntryFactory",
     "CreditNoteFactory",
     "CreditNoteVoidFactory",
     "CriticalNotificationFactory",
@@ -101,6 +104,8 @@ __all__ = [
     "InvoiceItemFactory",
     "InvoiceLineCancelledFactory",
     "InvoiceVoidFactory",
+    "IntegrationFactory",
+    "IntegrationUsageFactory",
     "LoginEventFactory",
     "NotificationFactory",
     "NotificationTemplateFactory",
@@ -135,6 +140,7 @@ __all__ = [
     "StaffPasswordResetRequestFactory",
     "StaffUserFactory",
     "SubscriptionFactory",
+    "SupportTicketFactory",
     "TenantFactory",
     "TenantFixtureFactory",
     "TenantModelFactory",

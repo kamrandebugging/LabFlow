@@ -297,3 +297,117 @@ def retry_pending_deliveries_task() -> dict[str, Any]:
         "tenants": per_tenant,
         "skipped_hard_bounce": skipped_hard_bounce,
     }
+
+
+@shared_task(name="notifications.send_morning_digest")
+def send_morning_digest_task() -> dict[str, Any]:
+    """Yesterday's numbers by email at 08:00 Asia/Karachi (Screen 1, Alerts).
+
+    Double-gated per tenant: the ``alert_morning_digest`` setting must be
+    True AND the Connected Services email status must allow non-essential
+    mail (Limited/Off both hold the digest; nothing is faked when mail
+    cannot go out). Every number is a real aggregate from yesterday's rows
+    in this tenant's schema. Recipients: active Owner/Manager accounts.
+    """
+    import time as monotonic_time
+    from datetime import timedelta
+
+    from django.conf import settings as django_settings
+    from django.core.mail import send_mail
+    from django.db.models import Sum
+
+    from apps.core.models import Tenant
+    from apps.platform.settings_accessor import get_setting
+
+    yesterday = timezone.localdate() - timedelta(days=1)
+    sent_for: list[str] = []
+    skipped_gate: list[str] = []
+    for tenant in Tenant.objects.exclude(schema_name="public").order_by(
+        "schema_name"
+    ):
+        try:
+            with schema_context(tenant.schema_name):
+                if get_setting("alert_morning_digest") is not True:
+                    continue
+                from apps.integrations.services import (
+                    email_allows,
+                    get_row,
+                    log_usage,
+                )
+
+                if not email_allows(essential=False):
+                    skipped_gate.append(tenant.schema_name)
+                    continue
+
+                from apps.accounts.models import StaffUser
+                from apps.billing.models import Invoice
+                from apps.results.models import Result, ResultApproval
+                from apps.samples.models import Sample
+
+                entered = Result.objects.filter(created_at__date=yesterday).count()
+                approved = ResultApproval.objects.filter(
+                    created_at__date=yesterday,
+                    decision=ResultApproval.Decision.APPROVED,
+                ).count()
+                rejected = ResultApproval.objects.filter(
+                    created_at__date=yesterday,
+                    decision=ResultApproval.Decision.REJECTED,
+                ).count()
+                critical = Result.objects.filter(
+                    created_at__date=yesterday, flag=Result.Flag.CRITICAL
+                ).count()
+                collected = Sample.objects.filter(collected_at__date=yesterday).count()
+                invoice_rows = Invoice.objects.filter(
+                    created_at__date=yesterday
+                ).exclude(status="cancelled")
+                invoices = invoice_rows.count()
+                revenue = invoice_rows.aggregate(s=Sum("total"))["s"] or 0
+
+                recipients = list(
+                    StaffUser.objects.filter(
+                        role__in=["owner", "manager"], is_active=True
+                    ).values_list("email", flat=True)
+                )
+                if not recipients:
+                    continue
+                subject = f"LabFlow morning digest - {yesterday.isoformat()}"
+                body = (
+                    f"Yesterday at {tenant.name}:\n"
+                    f"  Results entered: {entered}\n"
+                    f"  Approved: {approved}\n"
+                    f"  Rejected: {rejected}\n"
+                    f"  Critical values: {critical}\n"
+                    f"  Samples collected: {collected}\n"
+                    f"  Invoices: {invoices} (PKR {revenue})\n"
+                )
+                started = monotonic_time.monotonic()
+                ok = True
+                try:
+                    send_mail(
+                        subject=subject,
+                        message=body,
+                        from_email=django_settings.DEFAULT_FROM_EMAIL,
+                        recipient_list=recipients,
+                        fail_silently=False,
+                    )
+                except Exception:
+                    ok = False
+                    logger.exception(
+                        "morning digest failed for %s", tenant.schema_name
+                    )
+                latency = int((monotonic_time.monotonic() - started) * 1000)
+                row = get_row("email")
+                if row is not None:
+                    log_usage(row, kind="email_digest", latency_ms=latency, success=ok)
+                if ok:
+                    sent_for.append(tenant.schema_name)
+        except Exception:
+            logger.exception(
+                "notifications.send_morning_digest: failed for schema %s",
+                tenant.schema_name,
+            )
+    return {
+        "status": "ok",
+        "sent_for": sent_for,
+        "skipped_email_gate": skipped_gate,
+    }

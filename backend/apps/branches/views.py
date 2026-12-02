@@ -15,14 +15,18 @@ which that section itself permits ("unless an endpoint says otherwise").
 """
 
 import uuid
+from datetime import datetime, time, timedelta
 from typing import Any, cast
 
+from django.db.models import Count
+from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import StaffUser
+from apps.branches.models import Branch
 from apps.branches.serializers import (
     BranchCreateSerializer,
     BranchSerializer,
@@ -34,6 +38,48 @@ from apps.branches.services import (
     BranchError,
     BranchService,
 )
+
+
+def _today_start():
+    """Local midnight for the tenant timezone (Asia/Karachi)."""
+    return timezone.make_aware(datetime.combine(timezone.localdate(), time.min))
+
+
+def _attach_today_metrics(branches: list[Branch]) -> None:
+    """Additive card/drawer metrics (Admin Foundation, Screen 4).
+
+    ``list_branches`` returns a plain list (the response is a bare array by
+    Doc 04 §15), so the counts come from two grouped queries over the loaded
+    branch ids — never a per-branch query. Values are attached as attributes
+    and picked up by the serializer's method fields.
+    """
+    if not branches:
+        return
+    from apps.samples.models import Sample
+
+    branch_ids = [branch.id for branch in branches]
+    start = _today_start()
+    end = start + timedelta(days=1)
+
+    samples_map = {
+        row["branch_id"]: row["n"]
+        for row in Sample.objects.filter(
+            branch_id__in=branch_ids, collected_at__gte=start, collected_at__lt=end
+        )
+        .values("branch_id")
+        .annotate(n=Count("id"))
+    }
+    staff_map = {
+        row["branch_id"]: row["n"]
+        for row in StaffUser.objects.filter(
+            branch_id__in=branch_ids, is_active=True
+        )
+        .values("branch_id")
+        .annotate(n=Count("id"))
+    }
+    for branch in branches:
+        branch.samples_today = samples_map.get(branch.id, 0)
+        branch.staff_count = staff_map.get(branch.id, 0)
 
 
 def _get_client_ip(request: Request) -> str:
@@ -91,6 +137,7 @@ class BranchListCreateView(APIView):
         branches = BranchService.list_branches(
             actor=user, include_closed=include_closed
         )
+        _attach_today_metrics(branches)
         return Response(BranchSerializer(branches, many=True).data)
 
     def post(self, request: Request) -> Response:
@@ -162,12 +209,15 @@ class BranchCloseView(APIView):
         user = cast(StaffUser, request.user)
         if user.role not in BRANCH_WRITE_ROLES:
             return _write_forbidden()
+        body = request.data if isinstance(request.data, dict) else {}
+        reason = body.get("reason") if isinstance(body.get("reason"), str) else None
         try:
             branch = BranchService.close_branch(
                 actor=user,
                 branch_id=branch_id,
                 ip=_get_client_ip(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
+                reason=reason,
             )
         except BranchError as exc:
             return _branch_error_response(exc)

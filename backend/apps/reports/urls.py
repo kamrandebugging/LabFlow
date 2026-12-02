@@ -15,12 +15,34 @@ from apps.reports.views_query import (
     ExceptionsListView,
     ReportDetailView,
     ReportListView,
+    ReportsAnalyticsCsvView,
+    ReportsAnalyticsView,
 )
 
 urlpatterns = [
-    # Staff reports list
+    # Staff reports list + analytics
     path("reports", ReportListView.as_view(), name="report-list"),
     path("reports/", ReportListView.as_view(), name="report-list-slash"),
+    path(
+        "reports/analytics",
+        ReportsAnalyticsView.as_view(),
+        name="report-analytics",
+    ),
+    path(
+        "reports/analytics/",
+        ReportsAnalyticsView.as_view(),
+        name="report-analytics-slash",
+    ),
+    path(
+        "reports/analytics.csv",
+        ReportsAnalyticsCsvView.as_view(),
+        name="report-analytics-csv",
+    ),
+    path(
+        "reports/analytics.csv/",
+        ReportsAnalyticsCsvView.as_view(),
+        name="report-analytics-csv-slash",
+    ),
     # Exceptions triage list
     path("exceptions", ExceptionsListView.as_view(), name="exceptions-list"),
     path("exceptions/", ExceptionsListView.as_view(), name="exceptions-list-slash"),

@@ -23,6 +23,7 @@ import { partnersService } from "../partners/partnersService";
 import { reportsService } from "../reports/reportsService";
 import { resultsService } from "../results/resultsService";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
+import { ResultsNotificationBell } from "../results/ResultsNotificationBell";
 import { revealThemeChange } from "../../lib/motion";
 import { PatientsDrawerProvider } from "../patients/PatientDrawerHost";
 import { InvoiceDrawerProvider } from "../billing/InvoiceDrawerHost";
@@ -48,7 +49,7 @@ const CONTROL_PATHS = [
   "/billing/day-close",
   "/partners",
   "/settings/branches",
-  "/settings/account",
+  "/settings/integrations",
 ];
 
 export function TenantLayout(): ReactElement {
@@ -216,16 +217,32 @@ export function TenantLayout(): ReactElement {
       return { section: "Controls", page: t("nav.staff") };
     if (p.startsWith("/settings/branches"))
       return { section: "Controls", page: t("nav.branches") };
-    if (p.startsWith("/settings/account"))
-      return { section: "Controls", page: t("nav.account") };
-    if (p.startsWith("/settings"))
-      return { section: "Controls", page: t("nav.settings") };
+    if (p.startsWith("/settings/integrations"))
+      return { section: "Controls", page: t("nav.integrations") };
+    if (p.startsWith("/help")) {
+      const helpTab = new URLSearchParams(location.search).get("tab");
+      const base = t("nav.help");
+      return {
+        section: "Desk",
+        page: helpTab ? `${base} / ${helpTab}` : base,
+      };
+    }
+    if (p.startsWith("/settings")) {
+      // Desk / Settings / [Tab] per the locked breadcrumb (no invented
+      // "Trust & Safety desk" label). Tab names resolve through settings ns.
+      const tab = new URLSearchParams(location.search).get("tab");
+      const base = t("nav.settings");
+      return {
+        section: "Desk",
+        page: tab ? `${base} / ${t(`settings:screen.tab_${tab}`, base)}` : base,
+      };
+    }
     if (p.startsWith("/settlements"))
       return { section: "Controls", page: t("nav.settlements") };
     if (p.startsWith("/partners"))
       return { section: "Controls", page: t("nav.partners") };
     return { section: "Desk", page: "Overview" };
-  }, [location.pathname, t]);
+  }, [location.pathname, location.search, t]);
 
   if (!accessToken || !user) {
     return <Navigate to="/login" replace />;
@@ -399,7 +416,9 @@ export function TenantLayout(): ReactElement {
             type="button"
             onClick={() => setIsSidebarCollapsed((prev) => !prev)}
             aria-label={
-              isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+              isSidebarCollapsed
+                ? t("topbar.expand_sidebar")
+                : t("topbar.collapse_sidebar")
             }
             className="hidden lg:flex w-7 h-7 rounded-full items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--veyla-well)] transition-colors"
           >
@@ -414,38 +433,23 @@ export function TenantLayout(): ReactElement {
 
         {/* Grouped Nav Items: DESK & CONTROLS */}
         <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-          {renderNavSection("DESK", deskNav)}
-          {renderNavSection("CONTROLS", controlsNav)}
+          {renderNavSection(t("nav.section_desk"), deskNav)}
+          {renderNavSection(t("nav.section_controls"), controlsNav)}
         </div>
 
-        {/* Sidebar Footer: Settings, Help, Account card with queue-progress ring */}
+        {/* Sidebar Footer: Help, Account card with queue-progress ring */}
         <div className="p-3 border-t border-[var(--color-card-border)] space-y-2 bg-[var(--veyla-card)]">
           {!isSidebarCollapsed ? (
-            <div className="flex items-center justify-between px-2 text-xs text-[var(--color-text-muted)]">
+            <div className="flex items-center justify-end px-2 text-xs text-[var(--color-text-muted)]">
               <Link
-                to="/settings/tenant"
-                className="hover:text-[var(--color-text)] font-semibold transition-colors inline-flex items-center gap-1"
-              >
-                <span className="material-symbols-outlined text-[15px]">
-                  settings
-                </span>
-                <span>Settings</span>
-              </Link>
-              <a
-                href="#help"
-                onClick={(e) => {
-                  e.preventDefault();
-                  alert(
-                    "LabFlow Help & Documentation is active. For technical assistance, contact your lab administrator.",
-                  );
-                }}
+                to="/help"
                 className="hover:text-[var(--color-text)] font-semibold transition-colors inline-flex items-center gap-1"
               >
                 <span className="material-symbols-outlined text-[15px]">
                   help
                 </span>
-                <span>Help</span>
-              </a>
+                <span>{t("nav.help")}</span>
+              </Link>
             </div>
           ) : null}
 
@@ -505,7 +509,7 @@ export function TenantLayout(): ReactElement {
               type="button"
               onClick={() => setIsMobileMenuOpen((p) => !p)}
               className="lg:hidden w-8 h-8 rounded-full flex items-center justify-center text-[var(--color-text)] hover:bg-[var(--veyla-well)]"
-              aria-label="Toggle navigation"
+              aria-label={t("topbar.toggle_nav")}
             >
               <span className="material-symbols-outlined text-[20px]">
                 menu
@@ -534,7 +538,7 @@ export function TenantLayout(): ReactElement {
                 aria-hidden="true"
                 className="w-2 h-2 rounded-full bg-[var(--color-success)] animate-pulse"
               />
-              <span>Live • System normal</span>
+              <span>{t("topbar.status_live")}</span>
             </div>
 
             {/* Language Switcher */}
@@ -548,13 +552,13 @@ export function TenantLayout(): ReactElement {
               onClick={toggleTheme}
               aria-label={
                 resolved === "dark"
-                  ? "Switch to Light theme"
-                  : "Switch to Dark theme"
+                  ? t("topbar.theme_to_light")
+                  : t("topbar.theme_to_dark")
               }
               title={
                 resolved === "dark"
-                  ? "Switch to Light theme"
-                  : "Switch to Dark theme"
+                  ? t("topbar.theme_to_light")
+                  : t("topbar.theme_to_dark")
               }
               className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--veyla-well)] text-[var(--color-text)] hover:bg-[var(--veyla-teal)]/40 transition-colors border border-[var(--color-border)]"
             >
@@ -566,24 +570,8 @@ export function TenantLayout(): ReactElement {
               </span>
             </button>
 
-            {/* Notification Bell */}
-            <button
-              type="button"
-              title="Notifications"
-              aria-label="Notifications"
-              onClick={() => navigate("/exceptions")}
-              className="relative w-8 h-8 rounded-full flex items-center justify-center bg-[var(--veyla-well)] text-[var(--color-text)] hover:bg-[var(--veyla-teal)]/40 transition-colors border border-[var(--color-border)]"
-            >
-              <span
-                aria-hidden="true"
-                className="material-symbols-outlined text-[18px]"
-              >
-                notifications
-              </span>
-              {badges.exceptions > 0 ? (
-                <span className="absolute top-1 end-1 w-2 h-2 rounded-full bg-[var(--color-danger)] ring-2 ring-[var(--veyla-card)]" />
-              ) : null}
-            </button>
+            {/* Notification Bell — persistent record of the results desk alerts */}
+            <ResultsNotificationBell />
 
             {/* Tenant Chip */}
             <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--veyla-well)] text-[var(--color-text)] border border-[var(--color-border)]">
@@ -604,7 +592,7 @@ export function TenantLayout(): ReactElement {
               className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full font-bold text-xs bg-[var(--veyla-black)] text-[var(--color-surface)] dark:bg-[var(--color-surface)] dark:text-[var(--veyla-black)] shadow-[var(--shadow-veyla-pill)] hover:opacity-90 active:scale-95 transition-all"
             >
               <span className="text-base leading-none">+</span>
-              <span>New</span>
+              <span>{t("topbar.new")}</span>
             </button>
           </div>
         </header>
@@ -625,13 +613,14 @@ export function TenantLayout(): ReactElement {
       {/* Dismissible Post-Login Notices */}
       {showNotice && noticeKind === "password" && (
         <PostLoginNotice
-          title="Change Your Password"
+          title={t("topbar.notice_password_title")}
           body={t("auth:modal.body")}
-          primaryLabel="Change Now"
+          primaryLabel={t("topbar.notice_password_action")}
           onPrimary={() => {
             dismissNotice("password", user.id);
             setNoticeDismissedLocally(true);
-            navigate("/settings/account");
+            // Account & Security merged into Settings > Security (locked 1.7).
+            navigate("/settings/tenant?tab=security");
           }}
           onDismiss={() => {
             dismissNotice("password", user.id);
@@ -642,12 +631,13 @@ export function TenantLayout(): ReactElement {
 
       {showNotice && noticeKind === "totp" && (
         <PostLoginNotice
-          title="Enable 2FA on Your Account"
-          primaryLabel="Enable Now"
+          title={t("topbar.notice_totp_title")}
+          body={t("topbar.notice_totp_body")}
+          primaryLabel={t("topbar.notice_totp_action")}
           onPrimary={() => {
             dismissNotice("totp", user.id);
             setNoticeDismissedLocally(true);
-            navigate("/settings/account");
+            navigate("/settings/tenant?tab=security");
           }}
           onDismiss={() => {
             dismissNotice("totp", user.id);

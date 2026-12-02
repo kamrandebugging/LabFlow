@@ -154,3 +154,67 @@ class ExceptionsListView(APIView):
 
         payload = ReportExceptionsService.get_exceptions(actor=user)
         return Response(payload, status=status.HTTP_200_OK)
+
+
+class ReportsAnalyticsView(APIView):
+    """GET /api/v1/reports/analytics — daily analytics for locked Reports screen."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        from apps.reports.analytics import compute_reports_analytics
+
+        user = cast(StaffUser, request.user)
+        denied = _check_staff_role(user)
+        if denied is not None:
+            return denied
+
+        metric = str(request.query_params.get("metric") or "checks")
+        period = str(request.query_params.get("period") or "14d")
+        compare = str(request.query_params.get("compare", "true")).lower() != "false"
+        payload = compute_reports_analytics(
+            metric=metric, period=period, compare=compare
+        )
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class ReportsAnalyticsCsvView(APIView):
+    """GET /api/v1/reports/analytics.csv — CSV download of the day-by-day table."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Any:
+        import csv
+        import io
+        from django.http import HttpResponse
+        from apps.reports.analytics import compute_reports_analytics
+
+        user = cast(StaffUser, request.user)
+        denied = _check_staff_role(user)
+        if denied is not None:
+            return denied
+
+        metric = str(request.query_params.get("metric") or "checks")
+        period = str(request.query_params.get("period") or "14d")
+        data = compute_reports_analytics(metric=metric, period=period, compare=False)
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["Day", "Checks", "Passed", "Review", "Declined", "Median"])
+        for row in data["by_day"]:
+            passed = f"{row['passed_pct']}%" if row["passed_pct"] is not None else "—"
+            med = f"{row['median_seconds']}s" if row["median_seconds"] is not None else "—"
+            writer.writerow([
+                row["label"],
+                row["checks"],
+                passed,
+                row["review"],
+                row["declined"],
+                med,
+            ])
+
+        resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
+        resp["Content-Disposition"] = (
+            f'attachment; filename="labflow-reports-{data["metric"]}-{data["period"]}.csv"'
+        )
+        return resp

@@ -20,6 +20,9 @@ import type {
   ReportListResponse,
   ReportStatus,
   ReportSummaryItem,
+  ReportsAnalyticsMetric,
+  ReportsAnalyticsPeriod,
+  ReportsAnalyticsResponse,
   RevokeAccessTokenRequest,
   RevokeAccessTokenResponse,
 } from "./types";
@@ -318,5 +321,37 @@ export const reportsService = {
       status: res.status,
       redirectUrl: url,
     };
+  },
+
+  async getAnalytics(
+    params: {
+      metric?: ReportsAnalyticsMetric;
+      period?: ReportsAnalyticsPeriod;
+      compare?: boolean;
+    } = {},
+  ): Promise<ReportsAnalyticsResponse> {
+    const q = new URLSearchParams();
+    if (params.metric) q.set("metric", params.metric);
+    if (params.period) q.set("period", params.period);
+    if (params.compare !== undefined) q.set("compare", String(params.compare));
+    const qs = q.toString();
+    const res = await fetch(`/api/v1/reports/analytics${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+    });
+    return handleResponse<ReportsAnalyticsResponse>(res);
+  },
+
+  analyticsCsvUrl(
+    params: {
+      metric?: ReportsAnalyticsMetric;
+      period?: ReportsAnalyticsPeriod;
+    } = {},
+  ): string {
+    const q = new URLSearchParams();
+    if (params.metric) q.set("metric", params.metric);
+    if (params.period) q.set("period", params.period);
+    const qs = q.toString();
+    return `/api/v1/reports/analytics.csv${qs ? `?${qs}` : ""}`;
   },
 };

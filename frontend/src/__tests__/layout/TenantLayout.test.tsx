@@ -78,8 +78,15 @@ describe("TenantLayout role sidebar and Veyla shell", () => {
     renderShell();
 
     expect((await screen.findAllByText("Test Lab")).length).toBeGreaterThan(0);
-    expect(screen.getByText("DESK")).toBeInTheDocument();
-    expect(screen.getByText("CONTROLS")).toBeInTheDocument();
+    expect(screen.getAllByText("Desk").length).toBeGreaterThan(0);
+    expect(screen.getByText("Controls")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Help/i })).toHaveAttribute(
+      "href",
+      "/help",
+    );
+    expect(
+      screen.queryByRole("link", { name: /Account & Security/i }),
+    ).not.toBeInTheDocument();
 
     expect(
       screen.getByRole("link", { name: /Invoices & Payments/i }),
@@ -108,7 +115,7 @@ describe("TenantLayout role sidebar and Veyla shell", () => {
 
     // Veyla Topbar controls
     expect(screen.getByRole("button", { name: /\+ New/i })).toBeInTheDocument();
-    expect(screen.getByText("Live • System normal")).toBeInTheDocument();
+    expect(screen.getByText("Live")).toBeInTheDocument();
 
     // The manager badge loader must not probe the pathologist-only queue.
     expect(resultsService.getApprovalsQueue).not.toHaveBeenCalled();
