@@ -342,31 +342,44 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0.5rem;
+}
+
+.chartHeaderRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
 }
 
 .pillGroup {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-well);
 }
 
 .metricPill {
-  padding: 0.45rem 0.95rem;
+  padding: 0.35rem 0.75rem;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border-strong);
-  background-color: var(--color-surface);
+  border: none;
+  background: transparent;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .metricPillActive {
-  border-color: var(--color-brand-fill);
-  background-color: var(--color-brand-fill);
-  color: var(--color-on-brand-fill);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 650;
+  box-shadow: var(--shadow-veyla-pill);
 }
 
 .analyticsGrid {
@@ -409,10 +422,9 @@
 .compareRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-block-start: 0.75rem;
-  border-block-start: 1px solid var(--color-border);
+  justify-content: flex-start;
+  gap: 0.625rem;
+  padding-block-start: 0.25rem;
 }
 
 .compareLabel {

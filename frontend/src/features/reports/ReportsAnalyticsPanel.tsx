@@ -116,61 +116,66 @@ export function ReportsAnalyticsPanel(): ReactElement {
         ? "↑"
         : "↓";
 
-  return (
-    <div className={styles.page} data-testid="reports-analytics">
-      <div className={styles.controlsRow}>
-        <div
-          className={styles.pillGroup}
-          role="group"
-          aria-label={t("reports:analytics.metric_aria")}
-        >
-          {METRICS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={metric === m}
-              className={`${styles.metricPill} ${
-                metric === m ? styles.metricPillActive : ""
-              }`}
-              onClick={() => updateParams({ metric: m })}
-            >
-              {t(`reports:analytics.metric_${m}`)}
-            </button>
-          ))}
-        </div>
-
-        <div
-          className={styles.pillGroup}
-          role="group"
-          aria-label={t("reports:analytics.period_aria")}
-        >
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={period === p}
-              className={`${styles.metricPill} ${
-                period === p ? styles.metricPillActive : ""
-              }`}
-              onClick={() => updateParams({ period: p })}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
+  const controlsBar = (
+    <div className={styles.controlsRow}>
+      <div
+        className={styles.pillGroup}
+        role="group"
+        aria-label={t("reports:analytics.metric_aria")}
+      >
+        {METRICS.map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={metric === m}
+            className={`${styles.metricPill} ${
+              metric === m ? styles.metricPillActive : ""
+            }`}
+            onClick={() => updateParams({ metric: m })}
+          >
+            {t(`reports:analytics.metric_${m}`)}
+          </button>
+        ))}
       </div>
 
-      {error && (
-        <div role="alert" className={styles.errorCard}>
-          <span>{error}</span>
+      <div
+        className={styles.pillGroup}
+        role="group"
+        aria-label={t("reports:analytics.period_aria")}
+      >
+        {PERIODS.map((p) => (
           <button
+            key={p}
             type="button"
-            onClick={() => void load()}
-            className={styles.retryBtn}
+            aria-pressed={period === p}
+            className={`${styles.metricPill} ${
+              period === p ? styles.metricPillActive : ""
+            }`}
+            onClick={() => updateParams({ period: p })}
           >
-            {t("common:actions.retry")}
+            {p}
           </button>
-        </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className={styles.page} data-testid="reports-analytics">
+      {error && (
+        <>
+          {controlsBar}
+          <div role="alert" className={styles.errorCard}>
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className={styles.retryBtn}
+            >
+              {t("common:actions.retry")}
+            </button>
+          </div>
+        </>
       )}
 
       {loading && !data && !error ? (
@@ -182,13 +187,16 @@ export function ReportsAnalyticsPanel(): ReactElement {
         <>
           <div className={styles.analyticsGrid}>
             <section className={styles.chartCard}>
-              <div>
-                <h2 className={styles.chartTitle}>
-                  {t(`reports:analytics.metric_${metric}`)}
-                </h2>
-                <p className={styles.chartSub}>
-                  {t("reports:analytics.chart_sub", { days: daysNum })}
-                </p>
+              <div className={styles.chartHeaderRow}>
+                <div>
+                  <h2 className={styles.chartTitle}>
+                    {t(`reports:analytics.metric_${metric}`)}
+                  </h2>
+                  <p className={styles.chartSub}>
+                    {t("reports:analytics.chart_sub", { days: daysNum })}
+                  </p>
+                </div>
+                {controlsBar}
               </div>
 
               <VeylaTrendChart
@@ -212,14 +220,14 @@ export function ReportsAnalyticsPanel(): ReactElement {
               )}
 
               <div className={styles.compareRow}>
-                <span className={styles.compareLabel}>
-                  {t("reports:analytics.compare_label")}
-                </span>
                 <VeylaToggle
                   checked={compare}
                   label={t("reports:analytics.compare_label")}
                   onChange={(next) => updateParams({ compare: next })}
                 />
+                <span className={styles.compareLabel}>
+                  {t("reports:analytics.compare_label")}
+                </span>
               </div>
             </section>
 
