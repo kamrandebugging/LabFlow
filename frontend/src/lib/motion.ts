@@ -101,7 +101,7 @@ export function revealThemeChange(
           ],
         },
         {
-          duration: motionDurationMs("--motion-theme", 500),
+          duration: motionDurationMs("--motion-theme", 220),
           easing: motionEasing(
             "--ease-in-out",
             "cubic-bezier(0.65, 0, 0.35, 1)",

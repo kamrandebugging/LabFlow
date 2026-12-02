@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 from django_tenants.utils import schema_context
 
 from apps.accounts.models import Role, StaffUser
@@ -87,10 +88,11 @@ class Command(BaseCommand):
                     price_map[tp.test_id] = tp.price
 
             # 1. Referral Partners (3) + RevenueShareRule (3)
+            # G-91: never generate example.* placeholder emails; omit email when none is on file.
             partner_defs = [
-                ("Dr. Tariq Mahmood", "Tariq Diagnostics Clinic, Gulberg III, Lahore", "+923004112233", "tariq.clinic@example.pk", Decimal("15.00")),
-                ("Dr. Saima Farooq", "Al-Shifa Family Medical Centre, Model Town, Lahore", "+923214556677", "saima.farooq@example.pk", Decimal("12.50")),
-                ("Dr. Kamran Siddiqui", "Siddiqui Care Hospital, Johar Town, Lahore", "+923334889900", "kamran.siddiqui@example.pk", Decimal("10.00")),
+                ("Dr. Tariq Mahmood", "Tariq Diagnostics Clinic, Gulberg III, Lahore", "+923004112233", None, Decimal("15.00")),
+                ("Dr. Saima Farooq", "Al-Shifa Family Medical Centre, Model Town, Lahore", "+923214556677", None, Decimal("12.50")),
+                ("Dr. Kamran Siddiqui", "Siddiqui Care Hospital, Johar Town, Lahore", "+923334889900", None, Decimal("10.00")),
             ]
             partners: list[ReferralPartner] = []
             for p_name, org, phone, email, pct in partner_defs:
@@ -103,6 +105,9 @@ class Command(BaseCommand):
                         "is_active": True,
                     },
                 )
+                if not p_created and p_obj.email and p_obj.email.endswith("@example.pk"):
+                    p_obj.email = None
+                    p_obj.save(update_fields=["email", "updated_at"])
                 counts["partners"][0 if p_created else 1] += 1
                 partners.append(p_obj)
 
@@ -119,21 +124,23 @@ class Command(BaseCommand):
                 else:
                     counts["rules"][1] += 1
 
-            # 2. Patients (12)
+            # 2. Patients (12) — synthetic Pakistani test data (no example.* domains)
             patient_defs = [
-                ("MRN-AHD-001", "Hamza Raza", "+923001110001", Patient.Sex.MALE, date(1988, 4, 12), "hamza.raza@example.pk"),
-                ("MRN-AHD-002", "Ayesha Siddiqui", "+923001110002", Patient.Sex.FEMALE, date(1993, 9, 25), "ayesha.s@example.pk"),
-                ("MRN-AHD-003", "Bilal Ahmed", "+923001110003", Patient.Sex.MALE, date(1981, 1, 18), "bilal.ahmed@example.pk"),
+                ("MRN-AHD-001", "Hamza Raza", "+923001110001", Patient.Sex.MALE, date(1988, 4, 12), None),
+                ("MRN-AHD-002", "Ayesha Siddiqui", "+923001110002", Patient.Sex.FEMALE, date(1993, 9, 25), None),
+                ("MRN-AHD-003", "Bilal Ahmed", "+923001110003", Patient.Sex.MALE, date(1981, 1, 18), None),
                 ("MRN-AHD-004", "Fatima Noor", "+923001110004", Patient.Sex.FEMALE, date(1997, 6, 30), None),
-                ("MRN-AHD-005", "Usman Tariq", "+923001110005", Patient.Sex.MALE, date(1975, 11, 8), "usman.t@example.pk"),
+                ("MRN-AHD-005", "Usman Tariq", "+923001110005", Patient.Sex.MALE, date(1975, 11, 8), None),
                 ("MRN-AHD-006", "Zainab Malik", "+923001110006", Patient.Sex.FEMALE, date(2002, 3, 14), None),
-                ("MRN-AHD-007", "Saad Qureshi", "+923001110007", Patient.Sex.MALE, date(1990, 7, 21), "saad.q@example.pk"),
+                ("MRN-AHD-007", "Saad Qureshi", "+923001110007", Patient.Sex.MALE, date(1990, 7, 21), None),
                 ("MRN-AHD-008", "Hira Butt", "+923001110008", Patient.Sex.FEMALE, date(1985, 12, 3), None),
-                ("MRN-AHD-009", "Omar Farooq", "+923001110009", Patient.Sex.MALE, date(1969, 5, 19), "omar.f@example.pk"),
+                ("MRN-AHD-009", "Omar Farooq", "+923001110009", Patient.Sex.MALE, date(1969, 5, 19), None),
                 ("MRN-AHD-010", "Mariam Javed", "+923001110010", Patient.Sex.FEMALE, date(1999, 8, 9), None),
                 ("MRN-AHD-011", "Danish Iqbal", "+923001110011", Patient.Sex.MALE, date(1994, 2, 27), None),
-                ("MRN-AHD-012", "Sanaullah Khan", "+923001110012", Patient.Sex.MALE, date(1979, 10, 15), "sanaullah@example.pk"),
+                ("MRN-AHD-012", "Sanaullah Khan", "+923001110012", Patient.Sex.MALE, date(1979, 10, 15), None),
             ]
+            # Clean up any previously seeded @example.pk patient contacts
+            PatientContact.objects.filter(value__iendswith="@example.pk").delete()
             patients: list[Patient] = []
             for mrn, name, phone, sex, dob, email in patient_defs:
                 pat, pat_created = Patient.objects.get_or_create(
@@ -267,10 +274,30 @@ class Command(BaseCommand):
 
                 existing_sample = Sample.objects.filter(accession_id=acc_id).first()
                 if existing_sample:
+                    # G-61 / G-62: idempotently repair stale waiting times on pending samples
+                    # and implausible ANA unit/value if previously seeded.
+                    if s_idx >= 17 and existing_sample.status in (
+                        Sample.Status.IN_PROCESS,
+                        Sample.Status.RECEIVED,
+                        Sample.Status.COLLECTED,
+                    ):
+                        fresh_dt = timezone.now() - timedelta(minutes=30 + (s_idx - 17) * 20)
+                        if existing_sample.collected_at and existing_sample.collected_at < timezone.now() - timedelta(hours=24):
+                            Sample.objects.filter(pk=existing_sample.pk).update(collected_at=fresh_dt)
+                    Result.objects.filter(
+                        sample=existing_sample,
+                        test__code="ANA",
+                        value="14.5",
+                        unit="mg/dL",
+                    ).update(value="Negative", unit="")
                     counts["samples"][1] += 1
                     continue
 
-                collected_dt = inv_dt_utc + timedelta(minutes=15)
+                if s_idx >= 17:
+                    # Pending worklist / approvals samples must be same-day (G-61)
+                    collected_dt = timezone.now() - timedelta(minutes=30 + (s_idx - 17) * 20)
+                else:
+                    collected_dt = inv_dt_utc + timedelta(minutes=15)
                 if s_idx < 12:
                     s_status = Sample.Status.READY
                 elif s_idx < 15:
@@ -418,11 +445,17 @@ class Command(BaseCommand):
                     elif s_idx < 20:
                         # Entered (awaiting pathologist approval)
                         ent_dt = collected_dt + timedelta(minutes=35)
+                        if test_obj.code == "ANA" or not test_obj.unit:
+                            ent_val = "Negative"
+                            ent_unit = ""
+                        else:
+                            ent_val = "14.5"
+                            ent_unit = test_obj.unit
                         res = Result.objects.create(
                             sample=sample,
                             test=test_obj,
-                            value="14.5",
-                            unit=test_obj.unit or "mg/dL",
+                            value=ent_val,
+                            unit=ent_unit,
                             flag=Result.Flag.NORMAL,
                             status=Result.Status.ENTERED,
                             entered_by=owner,
@@ -432,7 +465,7 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"seed_ahad_tenant complete ({TARGET_SCHEMA}, {start_date} .. {today_pkt})"
+                f"seed_ahad_tenant complete [SYNTHETIC TEST DATA] ({TARGET_SCHEMA}, {start_date} .. {today_pkt})"
             )
         )
         for key, (created_n, skipped_n) in counts.items():

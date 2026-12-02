@@ -549,17 +549,35 @@ class PasswordChangeView(APIView):
 
 
 class TotpEnrollView(APIView):
-    """POST /api/v1/auth/totp/enroll (Doc 08 §4.4, §17 A-25)."""
+    """POST /api/v1/auth/totp/enroll (Doc 08 §4.4, §17 A-25).
+
+    Returns the pending secret plus a rendered QR PNG (G-41): the UI must
+    never print the otpauth URI — with a live secret — as readable text.
+    """
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request: Request) -> Response:
+        import base64
+        import io
+
+        import qrcode
+
         user = cast(StaffUser, request.user)
         secret, otpauth_uri = AuthService.enroll_totp(user)
+        buf = io.BytesIO()
+        qr = qrcode.QRCode(box_size=8, border=2)
+        qr.add_data(otpauth_uri)
+        qr.make(fit=True)
+        qr.make_image(fill_color="black", back_color="white").save(
+            buf, format="PNG"
+        )
         return Response(
             {
                 "secret": secret,
                 "otpauth_uri": otpauth_uri,
+                "qr_png_base64": "data:image/png;base64,"
+                + base64.b64encode(buf.getvalue()).decode("ascii"),
             },
             status=status.HTTP_200_OK,
         )

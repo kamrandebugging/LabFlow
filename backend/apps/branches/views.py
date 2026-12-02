@@ -69,17 +69,24 @@ def _attach_today_metrics(branches: list[Branch]) -> None:
         .values("branch_id")
         .annotate(n=Count("id"))
     }
-    staff_map = {
-        row["branch_id"]: row["n"]
-        for row in StaffUser.objects.filter(
-            branch_id__in=branch_ids, is_active=True
-        )
-        .values("branch_id")
-        .annotate(n=Count("id"))
-    }
+    staff_map: dict[Any, set[Any]] = {b.id: set() for b in branches}
+    for su in StaffUser.objects.filter(is_active=True).prefetch_related(
+        "staff_branches"
+    ):
+        assigned = {sb.branch_id for sb in su.staff_branches.all()}
+        if su.branch_id:
+            assigned.add(su.branch_id)
+        if assigned:
+            for bid in assigned:
+                if bid in staff_map:
+                    staff_map[bid].add(su.id)
+        elif branches:
+            # Tenant-wide staff (e.g. Owner with no home branch) count on the primary/first branch.
+            staff_map[branches[0].id].add(su.id)
+
     for branch in branches:
         branch.samples_today = samples_map.get(branch.id, 0)
-        branch.staff_count = staff_map.get(branch.id, 0)
+        branch.staff_count = len(staff_map.get(branch.id, ()))
 
 
 def _get_client_ip(request: Request) -> str:

@@ -464,16 +464,28 @@ class SettlementService:
         if include_lines:
             lines = (
                 SettlementLine.objects.filter(settlement=settlement)
-                .select_related("share_ledger_entry")
+                .select_related("share_ledger_entry__payment")
                 .order_by("created_at", "id")
             )
-            data["lines"] = [
-                {
-                    "id": str(line.id),
-                    "share_ledger_entry_id": str(line.share_ledger_entry_id),
-                    "amount": format(line.amount, ".2f"),
-                    "entry_period": line.share_ledger_entry.period,
-                }
-                for line in lines
-            ]
+            serialized_lines: list[dict[str, Any]] = []
+            for line in lines:
+                sle = line.share_ledger_entry
+                invoice_number = (
+                    f"INV-{str(sle.payment.invoice_id)[:8].upper()}"
+                    if sle.payment_id and sle.payment and sle.payment.invoice_id
+                    else None
+                )
+                serialized_lines.append(
+                    {
+                        "id": str(line.id),
+                        "share_ledger_entry_id": str(line.share_ledger_entry_id),
+                        "amount": format(line.amount, ".2f"),
+                        "entry_period": sle.period,
+                        "entry_date": sle.created_at.isoformat(),
+                        "invoice_number": invoice_number,
+                        "basis_amount": format(sle.basis_amount, ".2f"),
+                        "percent_applied": format(sle.percent_applied, ".2f"),
+                    }
+                )
+            data["lines"] = serialized_lines
         return data

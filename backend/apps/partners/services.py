@@ -487,8 +487,25 @@ class DashboardService:
         ).exclude(settlement__status=Settlement.Status.CANCELLED)
         settled_ids = set(live_lines.values_list("share_ledger_entry_id", flat=True))
 
+        # G-26 (display matches the status machine): a settlement only counts
+        # as PAID when its status is PAID. Entries covered by DRAFT/APPROVED/
+        # SENT settlements are shown as "in a settlement in progress", never
+        # as money already paid.
+        paid_ids = set(
+            SettlementLine.objects.filter(
+                share_ledger_entry__referral_partner_id=partner.id,
+                settlement__status=Settlement.Status.PAID,
+            ).values_list("share_ledger_entry_id", flat=True)
+        )
+
         ytd_settled = entries.filter(
             id__in=settled_ids, created_at__gte=year_start
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        ytd_paid = entries.filter(
+            id__in=paid_ids, created_at__gte=year_start
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        in_progress_total = entries.filter(
+            id__in=settled_ids - paid_ids
         ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
         pending_total = entries.exclude(id__in=settled_ids).aggregate(
             total=Sum("amount")
@@ -525,6 +542,8 @@ class DashboardService:
             "has_email": bool(partner.email),
             "ytd_earned": f"{ytd_earned:.2f}",
             "ytd_settled": f"{ytd_settled:.2f}",
+            "ytd_paid": f"{ytd_paid:.2f}",
+            "in_progress_total": f"{in_progress_total:.2f}",
             "pending_total": f"{pending_total:.2f}",
             "late_entries": late_entries,
             "last_6_settlements": last_6,

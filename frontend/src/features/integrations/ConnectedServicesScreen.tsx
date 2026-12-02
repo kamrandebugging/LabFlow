@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
 import { useModalContract } from "../controls/modalContract";
+import { withTimeout } from "../../lib/withTimeout";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import {
   pushErrorToast,
@@ -93,9 +94,9 @@ export const ConnectedServicesScreen: React.FC = () => {
 
   const refresh = useCallback(async (): Promise<void> => {
     const [listRes, catRes, healthRes] = await Promise.allSettled([
-      integrationsService.list(),
-      integrationsService.catalog(),
-      integrationsService.health(),
+      withTimeout(integrationsService.list()),
+      withTimeout(integrationsService.catalog()),
+      withTimeout(integrationsService.health()),
     ]);
 
     if (listRes.status === "fulfilled") {
@@ -150,7 +151,7 @@ export const ConnectedServicesScreen: React.FC = () => {
         pushToast(
           "success",
           t("settings:integrations.status_toast", {
-            service: t(`settings:integrations.name.${row.service_key}`),
+            name: t(`settings:integrations.name.${row.service_key}`),
             status: t(`settings:integrations.status_${next}`),
           }),
           isOwner
@@ -236,18 +237,16 @@ export const ConnectedServicesScreen: React.FC = () => {
   };
 
   const pill =
-    health === null
+    health === null || health.state === "none"
       ? null
       : health.state === "on"
-        ? { cls: styles.statusPillTeal, key: "pill_all_on" }
+        ? { cls: styles.statusPillTeal, key: "status_all_on" }
         : health.state === "limited"
           ? {
               cls: `${styles.statusPill} ${styles.statusPillAmber}`,
-              key: "pill_limited",
+              key: "status_some_limited",
             }
-          : health.state === "off"
-            ? { cls: styles.statusPill, key: "pill_off" }
-            : { cls: styles.statusPill, key: "pill_none" };
+          : { cls: styles.statusPill, key: "status_one_off" };
 
   return (
     <div className={styles.page}>
@@ -428,10 +427,12 @@ export const ConnectedServicesScreen: React.FC = () => {
                 </span>
                 <span className={styles.chip}>
                   {item.available && item.cost_per_unit_pkr === "0.00"
-                    ? t("settings:integrations.cost_free")
+                    ? t("settings:integrations.cost_free", {
+                        unit: t(`settings:integrations.unit_${item.cost_unit}`),
+                      })
                     : item.cost_per_unit_pkr
                       ? t("settings:integrations.cost_per", {
-                          price: item.cost_per_unit_pkr,
+                          amount: item.cost_per_unit_pkr,
                           unit: t(
                             `settings:integrations.unit_${item.cost_unit}`,
                           ),
@@ -444,15 +445,26 @@ export const ConnectedServicesScreen: React.FC = () => {
                   </span>
                 ) : null}
               </div>
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                disabled={!item.available || !isOwner}
-                onClick={() => setConnecting(item)}
-              >
-                <Plus size={15} aria-hidden="true" />
-                {t("settings:integrations.connect")}
-              </button>
+              {item.available ? (
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  onClick={() => setConnecting(item)}
+                  disabled={!isOwner}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  {t("settings:integrations.connect")}
+                </button>
+              ) : (
+                /* G-77: unavailable services render no button at all — just
+                   the honest "Coming soon" state label. */
+                <span
+                  className={styles.comingSoonStatic}
+                  data-testid={`coming-soon-${item.service_key}`}
+                >
+                  {t("settings:integrations.coming_soon")}
+                </span>
+              )}
             </article>
           ))}
           {catalog === null ? (
@@ -465,6 +477,7 @@ export const ConnectedServicesScreen: React.FC = () => {
 
       {connecting ? (
         <ConnectWizard
+          key={connecting.service_key}
           service={connecting}
           onDone={() => {
             setConnecting(null);
@@ -636,7 +649,7 @@ const ConnectWizard: React.FC<{
       await integrationsService.connect(service.service_key, values, false);
       pushSuccessToast(
         t("settings:integrations.connected_toast", {
-          service: t(`settings:integrations.name.${service.service_key}`),
+          name: t(`settings:integrations.name.${service.service_key}`),
         }),
       );
       onDone();
@@ -662,7 +675,7 @@ const ConnectWizard: React.FC<{
           <div>
             <h2 id="connect-wizard-title" className={styles.modalTitle}>
               {t("settings:integrations.wizard_title", {
-                service: t(`settings:integrations.name.${service.service_key}`),
+                name: t(`settings:integrations.name.${service.service_key}`),
               })}
             </h2>
             <p className={styles.modalSub}>
@@ -681,13 +694,25 @@ const ConnectWizard: React.FC<{
         </div>
 
         <div className={styles.noticeBox}>
-          {service.cost_per_unit_pkr
+          {service.cost_per_unit_pkr === "0.00"
             ? t("settings:integrations.wizard_cost", {
-                price: service.cost_per_unit_pkr,
+                cost: t("settings:integrations.cost_free", {
+                  unit: t(`settings:integrations.unit_${service.cost_unit}`),
+                }),
               })
-            : t("settings:integrations.cost_not_set")}{" "}
+            : service.cost_per_unit_pkr
+              ? t("settings:integrations.wizard_cost", {
+                  cost: t("settings:integrations.cost_per", {
+                    amount: service.cost_per_unit_pkr,
+                    unit: t(`settings:integrations.unit_${service.cost_unit}`),
+                  }),
+                })
+              : t("settings:integrations.wizard_cost_not_set")}{" "}
           {t("settings:integrations.wizard_no_charge")}
         </div>
+        {/* G-29c: fields start empty, and the modal says why nothing is
+            pre-filled — saved secrets are never re-shown by the API. */}
+        <p className={styles.modalSub}>{t("settings:integrations.wizard_prefill_note")}</p>
 
         {service.credential_fields.map((field) => (
           <div key={field.name}>
@@ -700,7 +725,7 @@ const ConnectWizard: React.FC<{
               className={styles.formInput}
               type={field.secret ? "password" : "text"}
               dir="ltr"
-              autoComplete="off"
+              autoComplete={field.secret ? "new-password" : "off"}
               value={values[field.name] ?? ""}
               onChange={(e) =>
                 setValues((v) => ({ ...v, [field.name]: e.target.value }))

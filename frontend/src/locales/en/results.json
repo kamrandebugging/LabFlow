@@ -229,7 +229,7 @@
     "risk_strip_aria": "Triage risk order",
     "risk_critical": "Critical — sign off first",
     "risk_standard": "Standard — routine verification",
-    "risk_tat": "Past 2 hour target",
+    "risk_tat": "TAT Breach · > 2h",
     "risk_tat_help": "Work these oldest first; the queue is already sorted by wait.",
     "recollect_requested": "Recollect requested",
     "loading": "Loading pending sign-offs...",

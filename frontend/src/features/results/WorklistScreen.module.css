@@ -333,6 +333,7 @@
 .accessionLink {
   font-family: var(--font-mono);
   font-weight: 700;
+  white-space: nowrap;
   color: var(--color-brand);
   background: none;
   border: none;
@@ -350,6 +351,7 @@
 .patientMrn {
   font-family: var(--font-mono);
   font-size: 0.6875rem;
+  white-space: nowrap;
   color: var(--color-text-muted);
 }
 

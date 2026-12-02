@@ -506,6 +506,7 @@ export function ReferenceRangesManager({
               <span>{t("settings:ranges.effective_from")}</span>
               <input
                 type="date"
+                lang="en-GB"
                 value={form.effective_from}
                 onChange={(e) => setField("effective_from", e.target.value)}
                 className={styles.input}
@@ -517,6 +518,7 @@ export function ReferenceRangesManager({
               <span>{t("settings:ranges.effective_to")}</span>
               <input
                 type="date"
+                lang="en-GB"
                 value={form.effective_to}
                 onChange={(e) => setField("effective_to", e.target.value)}
                 className={styles.input}

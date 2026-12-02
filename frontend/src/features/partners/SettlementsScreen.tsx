@@ -391,6 +391,7 @@ export function SettlementsScreen(): ReactElement {
                   value: p.value,
                 }))}
                 compare={compare}
+                unitSuffix=" PKR"
                 ariaLabel={t(`partners:settlements.metric_${metric}`)}
               />
 
@@ -520,6 +521,9 @@ export function SettlementsScreen(): ReactElement {
                 ))}
               </tbody>
             </table>
+            <p className={styles.tableNote}>
+              {t("partners:settlements.outstanding_note")}
+            </p>
           </section>
         </>
       ) : null}
@@ -601,13 +605,26 @@ export function SettlementsScreen(): ReactElement {
               ))}
             </select>
 
-            <input
-              type="month"
+            <select
               aria-label={t("partners:settlements.filter_month")}
               value={monthFilter}
               onChange={(e) => setMonthFilter(e.target.value)}
-              className={styles.monthInput}
-            />
+              className={styles.selectInput}
+            >
+              <option value="">{t("partners:settlements.all_months")}</option>
+              {Array.from(
+                new Set([
+                  ...(analytics?.by_month.map((m) => m.period) ?? []),
+                  ...settlements.map((s) => s.period),
+                ]),
+              )
+                .sort((a, b) => b.localeCompare(a))
+                .map((period) => (
+                  <option key={period} value={period}>
+                    {period}
+                  </option>
+                ))}
+            </select>
           </div>
 
           {filteredSettlements.length === 0 ? (

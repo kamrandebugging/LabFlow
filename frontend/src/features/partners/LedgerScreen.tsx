@@ -19,7 +19,6 @@ import { messageForError } from "../../lib/errors";
 import { formatMoney, formatPercent, statusLabel } from "../../lib/format";
 import {
   ControlsDetailDrawer,
-  ControlsHeaderBand,
   ControlsKpiStrip,
   ControlsTimeline,
   type KpiItem,
@@ -169,7 +168,6 @@ export const LedgerScreen: React.FC = () => {
   };
 
   const handleExportCsv = () => {
-    if (entries.length === 0) return;
     // CSV headers stay English (finance export, not screen copy).
     const headers = [
       "ID",
@@ -313,36 +311,34 @@ export const LedgerScreen: React.FC = () => {
           </span>
         </nav>
 
-        <ControlsHeaderBand
-          title={t("partners:ledger.title")}
-          subtitle={t("partners:ledger.subtitle")}
-          summary={t("partners:ledger.showing_entries", {
-            shown: filteredEntries.length,
-            total: totals.count,
-          })}
-          actions={
-            <div className={styles.headerActions}>
-              <div className={styles.lockChip}>
-                <Lock size={14} aria-hidden="true" />
-                <span>{t("partners:ledger.audit_lock")}</span>
-              </div>
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                disabled={entries.length === 0}
-                title={
-                  entries.length === 0
-                    ? t("partners:ledger.export_disabled_hint")
-                    : undefined
-                }
-                className={styles.secondaryBtn}
-              >
-                <ArrowDownToLine size={14} aria-hidden="true" />
-                <span>{t("partners:ledger.export_csv")}</span>
-              </button>
+        <header className={styles.flatHeader}>
+          <div className={styles.flatHeaderLeft}>
+            <h1 className={styles.flatTitle}>{t("partners:ledger.title")}</h1>
+            <p className={styles.flatSubtitle}>
+              {t("partners:ledger.subtitle")} ·{" "}
+              <span className={styles.flatSummary}>
+                {t("partners:ledger.showing_entries", {
+                  shown: filteredEntries.length,
+                  total: totals.count,
+                })}
+              </span>
+            </p>
+          </div>
+          <div className={styles.headerActions}>
+            <div className={styles.lockChip}>
+              <Lock size={14} aria-hidden="true" />
+              <span>{t("partners:ledger.audit_lock")}</span>
             </div>
-          }
-        />
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className={styles.secondaryBtn}
+            >
+              <ArrowDownToLine size={14} aria-hidden="true" />
+              <span>{t("partners:ledger.export_csv")}</span>
+            </button>
+          </div>
+        </header>
 
         <div className={styles.complianceBanner}>
           <ShieldCheck className={styles.complianceIcon} aria-hidden="true" />
@@ -440,21 +436,16 @@ export const LedgerScreen: React.FC = () => {
             </div>
           ) : filteredEntries.length === 0 ? (
             <div className={styles.emptyState}>
-              <p>{t("partners:ledger.empty")}</p>
-              <div
-                style={{
-                  display: "flex",
-                  gap: "0.75rem",
-                  justifyContent: "center",
-                  marginTop: "0.75rem",
-                  flexWrap: "wrap",
-                }}
-              >
+              <p className={styles.emptyTitle}>{t("partners:ledger.empty")}</p>
+              <p className={styles.emptyGuidance}>
+                {t("partners:ledger.empty_guidance")}
+              </p>
+              <div className={styles.emptyActions}>
                 <Link to="/partners" className={styles.secondaryBtn}>
-                  {t("partners:list.add_partner")}
+                  {t("partners:ledger.view_partners")}
                 </Link>
                 <Link to="/settlements" className={styles.secondaryBtn}>
-                  {t("partners:list.view_settlements")}
+                  {t("partners:ledger.view_settlements")}
                 </Link>
               </div>
             </div>

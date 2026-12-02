@@ -112,7 +112,11 @@ class ReportListView(APIView):
 
 
 class ReportDetailView(APIView):
-    """GET /api/v1/reports/<uuid:report_id> — staff detail (Doc 03 §6.7)."""
+    """GET /api/v1/reports/<report-uuid-or-accession> — staff detail.
+
+    G-25/G-34: the human-readable accession number (e.g. AHA20261201000001)
+    is accepted so the app URL never needs to carry the raw UUID.
+    """
 
     permission_classes = [permissions.IsAuthenticated]
 
@@ -122,14 +126,33 @@ class ReportDetailView(APIView):
         if denied is not None:
             return denied
 
+        r_uuid: Any = None
         try:
             r_uuid = uuid.UUID(str(report_id))
         except (ValueError, TypeError, AttributeError):
-            return _problem_response(
-                status.HTTP_404_NOT_FOUND,
-                "report_not_found",
-                "Report not found.",
+            # Not a UUID — try the accession number of a sample's report.
+            from apps.reports.models import Report
+            from apps.samples.models import Sample
+
+            sample = (
+                Sample.objects.filter(accession_id=str(report_id))
+                .order_by("-created_at")
+                .first()
             )
+            if sample is not None:
+                latest = (
+                    Report.objects.filter(sample=sample)
+                    .order_by("-current_version", "-created_at")
+                    .first()
+                )
+                if latest is not None:
+                    r_uuid = latest.id
+            if r_uuid is None:
+                return _problem_response(
+                    status.HTTP_404_NOT_FOUND,
+                    "report_not_found",
+                    "Report not found.",
+                )
 
         try:
             detail = ReportQueryService.get_report_detail(report_id=r_uuid, actor=user)
@@ -203,7 +226,7 @@ class ReportsAnalyticsCsvView(APIView):
         writer.writerow(["Day", "Checks", "Passed", "Review", "Declined", "Median"])
         for row in data["by_day"]:
             passed = f"{row['passed_pct']}%" if row["passed_pct"] is not None else "—"
-            med = f"{row['median_seconds']}s" if row["median_seconds"] is not None else "—"
+            med = row["median_label"] if row["median_seconds"] is not None else "—"
             writer.writerow([
                 row["label"],
                 row["checks"],

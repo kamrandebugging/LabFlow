@@ -79,6 +79,15 @@ export function formatDateTime(
   return `${date}, ${match[1]}:${match[2]}`;
 }
 
+/**
+ * ISO 8601 datetime → HH:mm (24h, PKT wall-clock from the wire string).
+ */
+export function formatClock(value: string | null | undefined): string {
+  if (!value) return "—";
+  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(value.trim());
+  return match ? `${match[1]}:${match[2]}` : "—";
+}
+
 export interface AgeBand {
   value: number;
   unit: "days" | "months" | "years";
@@ -161,4 +170,15 @@ export function isKnownStatus(domain: StatusDomain, raw: string): boolean {
 /** "times are PKT" stated once per screen, never per row. */
 export function pktNotice(t: (key: string) => string): string {
   return t("time.pkt");
+}
+
+/** Humanised duration in seconds: 40s, 12m 05s, 1h 55m, 23h 07m (G-05). */
+export function humanizeDuration(seconds: number): string {
+  const total = Math.round(seconds);
+  if (total < 60) return `${total}s`;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  return `${minutes}m ${String(secs).padStart(2, "0")}s`;
 }

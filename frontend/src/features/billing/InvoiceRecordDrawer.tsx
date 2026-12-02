@@ -9,7 +9,7 @@ import type {
   InvoiceHistoryEvent,
   InvoiceStatus,
 } from "./types";
-import { formatMoney, statusLabel } from "../../lib/format";
+import { formatDateTime, formatMoney, statusLabel } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { useAuthStore } from "../auth/authStore";
 import { VeylaDrawer } from "../patients/VeylaDrawer";
@@ -307,7 +307,7 @@ export function InvoiceRecordDrawer({
         <strong className={record.metaStrong}>
           <bdi dir="ltr">{invoice.patient_mrn || "—"}</bdi>
         </strong>{" "}
-        · <bdi dir="ltr">{new Date(invoice.created_at).toLocaleString()}</bdi>
+        · <bdi dir="ltr">{formatDateTime(invoice.created_at)}</bdi>
       </p>
     </div>
   ) : null;
@@ -792,7 +792,7 @@ export function InvoiceRecordDrawer({
                         <span className={record.fieldLabel}>
                           {t(`billing:detail.kind.${p.kind}`)}:{" "}
                           {t(`billing:detail.method.${p.method}`)} ·{" "}
-                          {new Date(p.created_at).toLocaleString()}
+                          {formatDateTime(p.created_at)}
                         </span>
                         <span className={record.fieldValue} dir="ltr">
                           {p.kind === "refund" ? "-" : "+"}
@@ -821,7 +821,7 @@ export function InvoiceRecordDrawer({
                         <div key={cn.id} className={record.field}>
                           <span className={record.fieldLabel}>
                             <bdi dir="ltr">{cn.number}</bdi> ·{" "}
-                            {new Date(cn.issued_at).toLocaleString()}
+                            {formatDateTime(cn.issued_at)}
                           </span>
                           <span className={record.fieldValue} dir="ltr">
                             -{formatMoney(cn.amount, "en")}
@@ -873,7 +873,7 @@ export function InvoiceRecordDrawer({
                             </div>
                             <span className={record.eventDate}>
                               <bdi dir="ltr">
-                                {new Date(ev.at).toLocaleString()}
+                                {formatDateTime(ev.at)}
                               </bdi>
                             </span>
                           </div>

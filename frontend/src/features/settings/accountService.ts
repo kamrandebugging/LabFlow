@@ -90,12 +90,20 @@ export const accountService = {
     return handleResponse<{ status: string; message: string }>(res);
   },
 
-  async startTotpEnroll(): Promise<{ secret: string; otpauth_uri: string }> {
+  async startTotpEnroll(): Promise<{
+    secret: string;
+    otpauth_uri: string;
+    qr_png_base64: string;
+  }> {
     const res = await fetch("/api/v1/auth/totp/enroll", {
       method: "POST",
       headers: getAuthHeaders(),
     });
-    return handleResponse<{ secret: string; otpauth_uri: string }>(res);
+    return handleResponse<{
+      secret: string;
+      otpauth_uri: string;
+      qr_png_base64: string;
+    }>(res);
   },
 
   async confirmTotpEnroll(code: string): Promise<{ backup_codes: string[] }> {

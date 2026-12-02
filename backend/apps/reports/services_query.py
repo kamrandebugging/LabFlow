@@ -326,10 +326,22 @@ class ReportQueryService:
             for t in report.access_tokens.all()
         ]
 
+        latest_pdf_url: str | None = None
+        if versions_list and report.status in (
+            Report.Status.FINAL,
+            Report.Status.AMENDED,
+        ):
+            from apps.reports.storage import ReportStorage
+
+            latest_key = versions_list[0]["pdf_key"]
+            if latest_key:
+                latest_pdf_url = ReportStorage().presigned_url(latest_key)
+
         return {
             "id": str(report.id),
             "status": report.status,
             "current_version": report.current_version,
+            "latest_pdf_url": latest_pdf_url,
             "finalised_at": report.finalised_at.isoformat()
             if report.finalised_at
             else None,

@@ -25,7 +25,10 @@ import { reportsService } from "./reportsService";
 import { formatDate, formatDateTime, statusLabel } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { ResultsToastHost } from "../results/ResultsToastHost";
-import { pushSuccessToast } from "../results/resultsNotifications";
+import {
+  pushErrorToast,
+  pushSuccessToast,
+} from "../results/resultsNotifications";
 import {
   ControlsConfirmModal,
   ControlsHeaderBand,
@@ -104,11 +107,12 @@ export function ReportDetailScreen(): JSX.Element | null {
   };
 
   const handleIssueToken = async () => {
-    if (!id || !canIssueToken) return;
+    const targetId = report?.id ?? id;
+    if (!targetId || !canIssueToken) return;
     try {
       setIssuingToken(true);
       setErrorMessage(null);
-      const res = await reportsService.issueAccessToken(id);
+      const res = await reportsService.issueAccessToken(targetId);
       setActiveLink(res.link);
       pushSuccessToast(t("reports:detail.tokens_issued"));
       void fetchDetail();
@@ -120,11 +124,12 @@ export function ReportDetailScreen(): JSX.Element | null {
   };
 
   const handleRevokeTokens = async () => {
-    if (!id || !canRevokeToken) return;
+    const targetId = report?.id ?? id;
+    if (!targetId || !canRevokeToken) return;
     try {
       setRevokingToken(true);
       setErrorMessage(null);
-      await reportsService.revokeAccessToken(id);
+      await reportsService.revokeAccessToken(targetId);
       setActiveLink(null);
       setConfirmRevoke(false);
       pushSuccessToast(t("reports:detail.tokens_revoked"));
@@ -137,11 +142,12 @@ export function ReportDetailScreen(): JSX.Element | null {
   };
 
   const handleRegenerate = async () => {
-    if (!id || !canRegenerate) return;
+    const targetId = report?.id ?? id;
+    if (!targetId || !canRegenerate) return;
     try {
       setIsRegenerating(true);
       setErrorMessage(null);
-      await reportsService.regenerateReport(id);
+      await reportsService.regenerateReport(targetId);
       pushSuccessToast(t("reports:detail.regenerate_success"));
       void fetchDetail();
     } catch (err) {
@@ -174,7 +180,7 @@ export function ReportDetailScreen(): JSX.Element | null {
       setIsDelivering(true);
       setDeliveryError(null);
 
-      const res = await reportsService.deliverReport(id, {
+      const res = await reportsService.deliverReport(report.id, {
         channel: deliveryChannel,
         contact_id: contact.id,
       });
@@ -195,11 +201,42 @@ export function ReportDetailScreen(): JSX.Element | null {
     }
   };
 
+  const handleDownloadPdf = async () => {
+    if (!report?.latest_pdf_url) {
+      pushErrorToast(t("reports:detail.pdf_not_ready"));
+      return;
+    }
+    try {
+      const res = await fetch(report.latest_pdf_url, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        pushErrorToast(t("reports:detail.pdf_not_ready"));
+        return;
+      }
+      const blob = await res.blob();
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = `${report.sample.accession_id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(href);
+    } catch {
+      pushErrorToast(t("reports:detail.pdf_not_ready"));
+    }
+  };
+
   if (loading) {
     return (
       <div className={styles.page} aria-busy="true">
         <div className={styles.skeletonPage}>
           <div className={styles.skeletonHeader} />
+          <div className={styles.skeletonMetaRow}>
+            <div className={styles.skeletonBlock} />
+            <div className={styles.skeletonBlock} />
+          </div>
           <div className={styles.skeletonCard} />
         </div>
       </div>
@@ -277,7 +314,7 @@ export function ReportDetailScreen(): JSX.Element | null {
             )}
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => void handleDownloadPdf()}
               className={styles.neutralBtn}
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -534,11 +571,61 @@ export function ReportDetailScreen(): JSX.Element | null {
                   {secondaryRows.length > 0 && (
                     <div className={styles.versionHistory}>
                       <h4 className={styles.sectionHeading}>
-                        {t("reports:detail.version_history")}
+                        {t("reports:detail.superseded_results")}
                       </h4>
                       <div className={styles.tableBox}>
                         <table className={styles.table}>
-                          <tbody>{secondaryRows.map(renderRow)}</tbody>
+                          <thead className={styles.thead}>
+                            <tr>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_investigation")}
+                              </th>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_result")}
+                              </th>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_unit")}
+                              </th>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_reason")}
+                              </th>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_status")}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {secondaryRows.map((res) => (
+                              <tr key={res.id} className={styles.tbodyRow}>
+                                <td className={styles.td}>
+                                  <strong>{res.test_name}</strong>
+                                  <div className={styles.demoSub}>
+                                    <bdi dir="ltr">{res.test_code}</bdi>
+                                  </div>
+                                </td>
+                                <td className={styles.td}>
+                                  <bdi dir="ltr">{res.value}</bdi>
+                                </td>
+                                <td className={styles.td}>
+                                  {res.unit ? (
+                                    <bdi dir="ltr">{res.unit}</bdi>
+                                  ) : (
+                                    <span className={styles.mutedNotRecorded}>
+                                      —
+                                    </span>
+                                  )}
+                                </td>
+                                <td className={styles.td}>
+                                  {res.amend_reason || "—"}
+                                </td>
+                                <td className={styles.td}>
+                                  {statusLabel("result", res.status, (key) =>
+                                    t(`common:${key}`),
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
                         </table>
                       </div>
                     </div>
@@ -566,38 +653,43 @@ export function ReportDetailScreen(): JSX.Element | null {
             </div>
 
             {patientAccessUrl ? (
-              <div className={styles.linkBox}>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <LinkIcon
-                    className="w-3.5 h-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <a
-                    href={patientAccessUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.linkText}
+              <>
+                <div className={styles.linkBox}>
+                  <div className="flex items-start gap-1.5 min-w-0">
+                    <LinkIcon
+                      className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <a
+                      href={patientAccessUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={styles.linkText}
+                    >
+                      <bdi dir="ltr">{patientAccessUrl}</bdi>
+                    </a>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className={styles.neutralBtn}
                   >
-                    <bdi dir="ltr">{patientAccessUrl}</bdi>
-                  </a>
+                    {copiedLink ? (
+                      <Check className="w-3 h-3" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-3 h-3" aria-hidden="true" />
+                    )}
+                    <span>
+                      {copiedLink
+                        ? t("common:toast.copied")
+                        : t("common:actions.copy")}
+                    </span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className={styles.neutralBtn}
-                >
-                  {copiedLink ? (
-                    <Check className="w-3 h-3" aria-hidden="true" />
-                  ) : (
-                    <Copy className="w-3 h-3" aria-hidden="true" />
-                  )}
-                  <span>
-                    {copiedLink
-                      ? t("common:toast.copied")
-                      : t("common:actions.copy")}
-                  </span>
-                </button>
-              </div>
+                <p className={styles.demoSub}>
+                  {t("reports:detail.reissue_still_active")}
+                </p>
+              </>
             ) : hasActiveToken ? (
               <div className={styles.successNote}>
                 {t("reports:detail.active_token_note")}

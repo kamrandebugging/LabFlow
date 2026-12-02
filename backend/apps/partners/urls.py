@@ -37,32 +37,32 @@ urlpatterns = [
         name="share-ledger-list-slash",
     ),
     path(
-        "referral-partners/<uuid:partner_id>/dashboard",
+        "referral-partners/<str:partner_ref>/dashboard",
         PartnerDashboardView.as_view(),
         name="partner-dashboard",
     ),
     path(
-        "referral-partners/<uuid:partner_id>/dashboard/",
+        "referral-partners/<str:partner_ref>/dashboard/",
         PartnerDashboardView.as_view(),
         name="partner-dashboard-slash",
     ),
     path(
-        "referral-partners/<uuid:partner_id>/rules",
+        "referral-partners/<str:partner_ref>/rules",
         RuleCollectionView.as_view(),
         name="rule-collection",
     ),
     path(
-        "referral-partners/<uuid:partner_id>/rules/",
+        "referral-partners/<str:partner_ref>/rules/",
         RuleCollectionView.as_view(),
         name="rule-collection-slash",
     ),
     path(
-        "referral-partners/<uuid:partner_id>",
+        "referral-partners/<str:partner_ref>",
         PartnerDetailView.as_view(),
         name="partner-detail",
     ),
     path(
-        "referral-partners/<uuid:partner_id>/",
+        "referral-partners/<str:partner_ref>/",
         PartnerDetailView.as_view(),
         name="partner-detail-slash",
     ),

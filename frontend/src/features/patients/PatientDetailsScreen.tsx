@@ -390,6 +390,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
                 <input
                   id="inlineDob"
                   type="date"
+                  lang="en-GB"
                   value={editDob}
                   onChange={(e) => setEditDob(e.target.value)}
                   className={`${formStyles.input} ${formStyles.inputDate}`}

@@ -289,7 +289,7 @@ class ReportFileDownloadView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         version = (
-            ReportVersion.objects.select_related("report")
+            ReportVersion.objects.select_related("report__sample")
             .filter(pdf_key=pdf_key)
             .first()
         )
@@ -309,7 +309,12 @@ class ReportFileDownloadView(APIView):
                 _format_error("file_not_found", "File not found."),
                 status=status.HTTP_404_NOT_FOUND,
             )
-        filename = pdf_key.rsplit("/", 1)[-1]
+        accession = (
+            version.report.sample.accession_id
+            if version.report and version.report.sample
+            else None
+        )
+        filename = f"{accession}.pdf" if accession else pdf_key.rsplit("/", 1)[-1]
         file_response = FileResponse(
             storage.open_pdf(pdf_key),
             content_type="application/pdf",

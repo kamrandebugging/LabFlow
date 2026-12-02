@@ -196,6 +196,10 @@ describe("RulesScreen (Screen 38)", () => {
 
     expect(screen.getByText("New revenue share rule")).toBeInTheDocument();
 
+    // G-28c: new rule starts blank, so enter a share % before saving
+    const pctInput = screen.getByPlaceholderText("e.g. 10.00");
+    fireEvent.change(pctInput, { target: { value: "10" } });
+
     // Submit rule
     const saveBtn = screen.getByRole("button", { name: /save rule/i });
     fireEvent.click(saveBtn);
@@ -221,11 +225,17 @@ describe("RulesScreen (Screen 38)", () => {
     await screen.findByRole("heading", { name: "Shifa Medical Centre" });
     fireEvent.click(screen.getByRole("button", { name: /new rule/i }));
 
+    fireEvent.change(screen.getByPlaceholderText("e.g. 10.00"), {
+      target: { value: "10" },
+    });
+
     const saveBtn = screen.getByRole("button", { name: /save rule/i });
     fireEvent.click(saveBtn);
 
     expect(
-      await screen.findByText(/Rule overlap collision: A rule already exists/i),
+      await screen.findByText(
+        /A rule already exists for this partner covering/i,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -251,7 +261,9 @@ describe("RulesScreen (Screen 38)", () => {
 
     expect(screen.getByText("Update revenue share rule")).toBeInTheDocument();
     expect(
-      screen.getByText(/Applies close-old \+ insert-new rule semantics/i),
+      screen.getByText(
+        /The current rule ends the day before the new one starts/i,
+      ),
     ).toBeInTheDocument();
 
     const updateBtn = screen.getByRole("button", { name: /update rule/i });

@@ -30,7 +30,7 @@
   block-size: 1.125rem;
   border-radius: var(--radius-pill);
   background-color: var(--color-toggle-knob-on);
-  box-shadow: var(--shadow-veyla-pill);
+  box-shadow: var(--shadow-toggle-knob);
   transition: inset-inline-start var(--motion-fast) var(--ease-out);
 }
 

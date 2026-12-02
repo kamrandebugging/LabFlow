@@ -54,6 +54,24 @@
   cursor: not-allowed;
 }
 
+.primaryBtnBusy:disabled {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.spinIcon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .neutralBtn {
   display: inline-flex;
   align-items: center;
