@@ -462,7 +462,7 @@ sequenceDiagram
     participant Pt as Patient
 
     T->>W: Enter value (verbatim text)
-    W->>W: Flag vs reference range<br/>(NULL = unparseable, never guessed)
+    W->>W: Flag vs reference range (NULL = unparseable, never guessed)
     W->>P: Result ENTERED → approvals queue
     P->>P: Oldest first, detail + timeline
     alt Approve
@@ -473,7 +473,7 @@ sequenceDiagram
     else Undo (before PDF / WhatsApp delivery)
         P->>P: Undo toast reverses decision
     end
-    Note over P,R: Amend = NEW result row<br/>supersedes old row; history kept
+    Note over P,R: Amend = NEW result row, supersedes old row; history kept
 ```
 
 ### 4. Money flow — invoice to settlement
