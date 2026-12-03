@@ -23,7 +23,7 @@ Planned domain: **labflow.pk** (locked 1 Dec 2026 — see [Domain](#domain--cost
 
 ---
 
-## ⚠️ Read this first — honest status (3 Dec 2026)
+## ⚠️ Read this first — honest status (Dec 2026)
 
 LabFlow is **in active development and pre-pilot**. It is not a live production
 system yet, and this README does not pretend otherwise.
