@@ -473,7 +473,7 @@ sequenceDiagram
     else Undo (before PDF / WhatsApp delivery)
         P->>P: Undo toast reverses decision
     end
-    Note over P,R: Amend = NEW result row, supersedes old row; history kept
+    Note over P,R: Amend = NEW result row — supersedes old row, history kept
 ```
 
 ### 4. Money flow — invoice to settlement
