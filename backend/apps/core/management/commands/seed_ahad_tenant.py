@@ -150,12 +150,20 @@ class Command(BaseCommand):
                 agy_pat.sex = agy_pat.sex or Patient.Sex.MALE
                 agy_pat.date_of_birth = agy_pat.date_of_birth or date(1986, 5, 14)
                 agy_pat.save(update_fields=["name", "phone", "sex", "date_of_birth"])
-                PatientContact.objects.get_or_create(
+                PatientContact.objects.filter(
+                    patient=agy_pat, value__regex=r"^0+$"
+                ).update(value=agy_pat.phone)
+                if not PatientContact.objects.filter(
                     patient=agy_pat,
                     kind=PatientContact.Kind.WHATSAPP,
                     value=agy_pat.phone,
-                    defaults={"is_primary": True},
-                )
+                ).exists():
+                    PatientContact.objects.create(
+                        patient=agy_pat,
+                        kind=PatientContact.Kind.WHATSAPP,
+                        value=agy_pat.phone,
+                        is_primary=True,
+                    )
             patients: list[Patient] = []
             for mrn, name, phone, sex, dob, email in patient_defs:
                 pat, pat_created = Patient.objects.get_or_create(
