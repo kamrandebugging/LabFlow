@@ -141,6 +141,19 @@ class Command(BaseCommand):
             ]
             # Clean up any previously seeded @example.pk patient contacts
             PatientContact.objects.filter(value__iendswith="@example.pk").delete()
+            # G-33: repair legacy "AGY" test patient in tenant_ahad without deleting rows
+            for agy_pat in Patient.objects.filter(name="AGY"):
+                agy_pat.name = "Asadullah Tariq"
+                agy_pat.phone = agy_pat.phone or "+923001110099"
+                agy_pat.sex = agy_pat.sex or Patient.Sex.MALE
+                agy_pat.date_of_birth = agy_pat.date_of_birth or date(1986, 5, 14)
+                agy_pat.save(update_fields=["name", "phone", "sex", "date_of_birth"])
+                PatientContact.objects.get_or_create(
+                    patient=agy_pat,
+                    kind=PatientContact.Kind.WHATSAPP,
+                    value=agy_pat.phone,
+                    defaults={"is_primary": True},
+                )
             patients: list[Patient] = []
             for mrn, name, phone, sex, dob, email in patient_defs:
                 pat, pat_created = Patient.objects.get_or_create(

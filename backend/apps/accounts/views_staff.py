@@ -360,6 +360,8 @@ class StaffTodayStatsView(APIView):
                     presence[staff_id] = (
                         "online" if best >= cutoff else "away"
                     )
+            if request.user and request.user.is_authenticated:
+                presence[str(request.user.id)] = "online"
         data["presence"] = presence
         return Response(data, status=status.HTTP_200_OK)
 

@@ -479,7 +479,11 @@ export function ReportDetailScreen(): JSX.Element | null {
                 currentResults.length > 0 ? historyResults : [];
               const renderFlag = (res: ReportDetail["results"][number]) => {
                 if (res.status === "withdrawn" || res.status === "rejected") {
-                  return <span className={styles.mutedNotRecorded}>—</span>;
+                  return (
+                    <span className={styles.mutedNotRecorded}>
+                      {t("reports:detail.not_recorded")}
+                    </span>
+                  );
                 }
                 if (res.flag === "critical") {
                   return (
@@ -611,12 +615,16 @@ export function ReportDetailScreen(): JSX.Element | null {
                                     <bdi dir="ltr">{res.unit}</bdi>
                                   ) : (
                                     <span className={styles.mutedNotRecorded}>
-                                      —
+                                      {t("reports:detail.not_recorded")}
                                     </span>
                                   )}
                                 </td>
                                 <td className={styles.td}>
-                                  {res.amend_reason || "—"}
+                                  {res.amend_reason || (
+                                    <span className={styles.mutedNotRecorded}>
+                                      {t("reports:detail.not_recorded")}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className={styles.td}>
                                   {statusLabel("result", res.status, (key) =>
@@ -625,6 +633,66 @@ export function ReportDetailScreen(): JSX.Element | null {
                                 </td>
                               </tr>
                             ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                  {report.versions.length > 0 && (
+                    <div className={styles.versionHistory}>
+                      <h4 className={styles.sectionHeading}>
+                        {t("reports:detail.version_history_title")}
+                      </h4>
+                      <div className={styles.tableBox}>
+                        <table className={styles.table}>
+                          <thead className={styles.thead}>
+                            <tr>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_version")}
+                              </th>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_date")}
+                              </th>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_actor")}
+                              </th>
+                              <th className={styles.th} scope="col">
+                                {t("reports:detail.th_reason")}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {report.versions.map((ver) => {
+                              const amendReason =
+                                ver.version > 1
+                                  ? (report.results.find(
+                                      (r) =>
+                                        r.status !== "withdrawn" &&
+                                        r.status !== "rejected" &&
+                                        r.amend_reason,
+                                    )?.amend_reason ??
+                                    t("reports:detail.amended_release"))
+                                  : t("reports:detail.initial_release");
+                              return (
+                                <tr key={ver.id} className={styles.tbodyRow}>
+                                  <td className={styles.td}>
+                                    <bdi dir="ltr">{`v${ver.version}`}</bdi>
+                                  </td>
+                                  <td className={styles.td}>
+                                    <bdi dir="ltr">
+                                      {formatDateTime(ver.created_at)}
+                                    </bdi>
+                                  </td>
+                                  <td className={styles.td}>
+                                    <bdi dir="ltr">
+                                      {ver.generated_by_email ||
+                                        t("reports:detail.not_recorded")}
+                                    </bdi>
+                                  </td>
+                                  <td className={styles.td}>{amendReason}</td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>

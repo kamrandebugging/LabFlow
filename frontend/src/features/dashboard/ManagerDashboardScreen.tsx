@@ -126,21 +126,24 @@ export function ManagerDashboardScreen(): ReactElement {
           <StatCard
             testId="stat-registrations-today"
             label={t("dashboard.stat.registrations_today")}
-            value={loading ? "—" : (data?.registrationsToday ?? "—")}
+            value={String(data?.registrationsToday ?? 0)}
+            loading={loading}
             hint={t("dashboard.hint.registrations_manager")}
             icon="personal_injury"
           />
           <StatCard
             testId="stat-revenue-today"
             label={t("dashboard.stat.revenue_today")}
-            value={loading ? "—" : formatPkr(data?.revenueToday, lang)}
+            value={formatPkr(data?.revenueToday, lang)}
+            loading={loading}
             hint={t("dashboard.hint.revenue_today")}
             icon="payments"
           />
           <StatCard
             testId="stat-pending-approvals"
             label={t("dashboard.stat.pending_approvals")}
-            value={loading ? "—" : formatCount(data?.pendingApprovals)}
+            value={formatCount(data?.pendingApprovals)}
+            loading={loading}
             hint={t("dashboard.hint.pending_approvals")}
             icon="verified"
             tone="warning"
@@ -148,7 +151,8 @@ export function ManagerDashboardScreen(): ReactElement {
           <StatCard
             testId="stat-exceptions"
             label={t("dashboard.exceptions")}
-            value={loading ? "—" : formatCount(data?.exceptions?.total)}
+            value={formatCount(data?.exceptions?.total)}
+            loading={loading}
             hint={t("dashboard.hint.exceptions")}
             icon="warning"
             tone="danger"

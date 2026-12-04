@@ -456,14 +456,16 @@ export const ConnectedServicesScreen: React.FC = () => {
                   {t("settings:integrations.connect")}
                 </button>
               ) : (
-                /* G-77: unavailable services render no button at all — just
-                   the honest "Coming soon" state label. */
-                <span
-                  className={styles.comingSoonStatic}
+                /* G-77: unavailable services render a clearly disabled button
+                   labelled "Coming soon". */
+                <button
+                  type="button"
+                  disabled
+                  className={styles.btnDisabled}
                   data-testid={`coming-soon-${item.service_key}`}
                 >
                   {t("settings:integrations.coming_soon")}
-                </span>
+                </button>
               )}
             </article>
           ))}

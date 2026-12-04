@@ -184,7 +184,9 @@ export const PartnerDashboardScreen: React.FC = () => {
               <bdi dir="ltr">{dashboard?.partner_name ?? "…"}</bdi>
             </h1>
             <p className={styles.sub}>
-              {partner?.organisation ?? t("partners:list.no_org")}
+              {partner
+                ? partner.organisation || t("partners:list.no_org")
+                : ""}
             </p>
             <div className={styles.pills}>
               {partner?.share_percent != null && (

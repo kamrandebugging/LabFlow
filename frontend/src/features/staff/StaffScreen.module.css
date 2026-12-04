@@ -37,7 +37,9 @@
 }
 
 .seatsBarTrack {
-  inline-size: min(14rem, 100%);
+  flex: 0 0 11rem;
+  min-inline-size: 8rem;
+  inline-size: 11rem;
   block-size: 0.5rem;
   border-radius: var(--radius-pill);
   background-color: var(--color-toggle-off-bg);
@@ -701,7 +703,7 @@
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 150;
   background-color: var(--color-overlay);
   display: flex;
   align-items: center;

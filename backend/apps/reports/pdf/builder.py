@@ -191,10 +191,10 @@ def build_report_context(
         .first()
     )
 
-    # Approved results for this sample (amended rows are superseded history;
-    # the live set is status=approved).
+    # Approved/amended results for this sample (withdrawn/rejected rows are
+    # excluded; the live set is status in {approved, amended}).
     results = (
-        Result.objects.filter(sample=sample, status="approved")
+        Result.objects.filter(sample=sample, status__in=["approved", "amended"])
         .select_related("test", "entered_by")
         .order_by("created_at")
     )
@@ -273,7 +273,7 @@ def build_report_context(
         # Changed tests: results whose supersedes chain was approved in
         # this version. We list amendments approved for this version.
         amended_results = Result.objects.filter(
-            sample=sample, status="approved"
+            sample=sample, status__in=["approved", "amended"]
         ).exclude(supersedes__isnull=True)
         for r in amended_results.select_related("test"):
             old = r.supersedes
@@ -324,7 +324,7 @@ def build_report_context(
         VersionHistoryEntry(
             version=v.version,
             status="Amended" if v.version > 1 else "Final",
-            finalised_at=_fmt_dt(report.finalised_at),
+            finalised_at=_fmt_dt(v.created_at),
         )
         for v in report.versions.order_by("version")
     ]
@@ -349,7 +349,7 @@ def build_report_context(
             branch_address=branch.address or "",
             phone=branch.phone or "",
         ),
-        report_id=str(report.id),
+        report_id=sample.accession_id,
         version=version,
         version_label=f"Version {version}"
         + (" — Amended report" if is_amended else ""),
@@ -367,7 +367,7 @@ def build_report_context(
             clinician=invoice.referral_partner.name
             if invoice.referral_partner is not None
             else "Walk-in",
-            invoice_number=str(invoice.id),
+            invoice_number=f"INV-{str(invoice.id)[:8].upper()}",
         ),
         sample=SampleInfo(
             accession_id=sample.accession_id,
