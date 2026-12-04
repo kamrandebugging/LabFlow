@@ -142,9 +142,11 @@ class Command(BaseCommand):
             # Clean up any previously seeded @example.pk patient contacts
             PatientContact.objects.filter(value__iendswith="@example.pk").delete()
             # G-33: repair legacy "AGY" test patient in tenant_ahad without deleting rows
-            for agy_pat in Patient.objects.filter(name="AGY"):
-                agy_pat.name = "Asadullah Tariq"
-                agy_pat.phone = agy_pat.phone or "+923001110099"
+            for agy_pat in Patient.objects.filter(mrn="MRN-HQ1-000006") | Patient.objects.filter(name="AGY"):
+                if agy_pat.name == "AGY":
+                    agy_pat.name = "Asadullah Tariq"
+                if not agy_pat.phone or not agy_pat.phone.strip("0"):
+                    agy_pat.phone = "+923001110099"
                 agy_pat.sex = agy_pat.sex or Patient.Sex.MALE
                 agy_pat.date_of_birth = agy_pat.date_of_birth or date(1986, 5, 14)
                 agy_pat.save(update_fields=["name", "phone", "sex", "date_of_birth"])

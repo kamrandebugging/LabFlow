@@ -225,7 +225,7 @@ export function VeylaTrendChart({
                 key={`prev-${idx}`}
                 cx={toX(idx, previousSeries.length)}
                 cy={toY(pt.value)}
-                r={2.5}
+                r={3.5}
                 className={styles.prevDot}
               />
             ) : null,

@@ -235,36 +235,58 @@ export function DayCloseScreen(): JSX.Element {
     }
   }, [isCashMatched, allActiveEntered]);
 
+  const totalInvoicesCount =
+    data?.close?.total_invoices ?? totals?.total_invoices ?? 0;
+  const totalInNumeric = Number(totals?.total_in ?? 0);
+  const tl = data?.timeline;
   const totalNetNumeric = Number(totals?.net_total ?? 0);
   const timelineSteps = [
     {
       key: "opened",
       label: t("billing:day_close.step_opened"),
-      detail: data?.active_business_date
-        ? `${formatDate(data.active_business_date)} · ${t("billing:day_close.status_open")}`
-        : t("billing:day_close.status_open"),
+      detail: tl?.opened_at
+        ? formatDateTime(tl.opened_at)
+        : data?.active_business_date
+          ? `${formatDate(data.active_business_date)} · ${t("billing:day_close.status_open")}`
+          : t("billing:day_close.not_yet"),
       done: Boolean(data),
     },
     {
       key: "invoices",
       label: t("billing:day_close.step_invoices"),
-      detail: String(
-        data?.close?.total_invoices ?? totals?.total_invoices ?? 0,
-      ),
-      done: (data?.close?.total_invoices ?? totals?.total_invoices ?? 0) > 0,
+      detail:
+        totalInvoicesCount > 0
+          ? `${totalInvoicesCount}${tl?.last_invoice_at ? ` · ${formatDateTime(tl.last_invoice_at)}` : ""}${tl?.last_invoice_by_name ? ` · ${tl.last_invoice_by_name}` : ""}`
+          : t("billing:day_close.not_yet"),
+      done: totalInvoicesCount > 0,
     },
     {
       key: "payments",
       label: t("billing:day_close.step_payments"),
-      detail: formatMoney(totals?.total_in ?? "0.00"),
-      done: Number(totals?.total_in ?? 0) > 0,
+      detail:
+        totalInNumeric > 0
+          ? `${formatMoney(totals?.total_in ?? "0.00")}${tl?.last_payment_at ? ` · ${formatDateTime(tl.last_payment_at)}` : ""}${tl?.last_payment_by_name ? ` · ${tl.last_payment_by_name}` : ""}`
+          : t("billing:day_close.not_yet"),
+      done: totalInNumeric > 0,
     },
     {
       key: "reconciliation",
       label: t("billing:day_close.step_reconciliation"),
       detail:
         closed || isCashMatched || allActiveEntered
-          ? `${t("billing:day_close.matched")}${matchedAt ? ` · ${formatDateTime(matchedAt)}` : ""}${user?.name ? ` · ${user.name}` : ""}`
+          ? `${t("billing:day_close.matched")}${
+              data?.close?.closed_at
+                ? ` · ${formatDateTime(data.close.closed_at)}`
+                : matchedAt
+                  ? ` · ${formatDateTime(matchedAt)}`
+                  : ""
+            }${
+              data?.close?.closed_by_name
+                ? ` · ${data.close.closed_by_name}`
+                : user?.name
+                  ? ` · ${user.name}`
+                  : ""
+            }`
           : t("billing:day_close.not_yet"),
       done: closed || isCashMatched || allActiveEntered,
     },

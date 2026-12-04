@@ -28,7 +28,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from django.db.models import Count, F, OuterRef, Q, Subquery
-from django.db.models.functions import Coalesce, TruncDate
+from django.db.models.functions import Coalesce, Least, TruncDate
 from django.utils import timezone
 
 from apps.reports.metrics import EXCLUDED_STATUSES, median_seconds, tat_seconds
@@ -134,7 +134,10 @@ def compute_reports_analytics(
         )
         .exclude(sample__status__in=EXCLUDED_STATUSES)
         .annotate(
-            first_published=Coalesce(_first_published_expr(), F("finalised_at"))
+            first_published=Least(
+                Coalesce(_first_published_expr(), F("finalised_at")),
+                F("finalised_at"),
+            )
         )
         .values_list("finalised_at", "sample__collected_at", "first_published")
     )

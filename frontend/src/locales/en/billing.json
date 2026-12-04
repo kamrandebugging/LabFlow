@@ -324,7 +324,7 @@
     "reason_enter_cash": "Enter counted cash before closing the day.",
     "reason_note_required": "Enter a difference note when counted cash does not match.",
     "reason_approver_required": "Enter Manager or Owner approver credentials for a cash difference.",
-    "empty_closes_hint": "No previous closes yet. Completed days will appear here once closed after midnight PKT.",
+    "empty_closes_hint": "No previous closes yet. Completed days will appear here once closed.",
     "zero_methods_hidden": "No payments via {{methods}} today."
   },
   "invoice_success_modal": {
