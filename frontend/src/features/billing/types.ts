@@ -205,6 +205,14 @@ export interface DayCloseReopenRecord {
   prior_closed_by_name?: string | null;
 }
 
+export interface DayCloseTimelineMeta {
+  opened_at?: string | null;
+  last_invoice_at?: string | null;
+  last_invoice_by_name?: string | null;
+  last_payment_at?: string | null;
+  last_payment_by_name?: string | null;
+}
+
 export interface DayCloseResponse {
   branch_id: string;
   date: string;
@@ -214,6 +222,7 @@ export interface DayCloseResponse {
   totals?: DayCloseTotals;
   close?: DayCloseRecord | null;
   reopens?: DayCloseReopenRecord[];
+  timeline?: DayCloseTimelineMeta;
 }
 
 export interface DayCloseInput {

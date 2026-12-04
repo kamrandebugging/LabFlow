@@ -292,12 +292,28 @@ class Command(BaseCommand):
                 test_obj = item.test or tests[s_idx % len(tests)]
                 acc_id = f"VFY202612{s_idx + 1:04d}"
 
-                if Sample.objects.filter(accession_id=acc_id).exists():
+                existing_sample = Sample.objects.filter(accession_id=acc_id).first()
+                if existing_sample is not None:
+                    # G-61: keep all non-ready worklist samples (pending + rejected)
+                    # relative to run time so waits stay same-day across re-runs.
+                    if (
+                        s_idx in (12, 13, 16, 17, 18, 19, 20, 21, 22, 23, 24)
+                        and existing_sample.status != Sample.Status.READY
+                        and existing_sample.collected_at
+                        and existing_sample.collected_at
+                        < timezone.now() - timedelta(hours=24)
+                    ):
+                        fresh_dt = timezone.now() - timedelta(
+                            minutes=30 + (s_idx - 12) * 15
+                        )
+                        Sample.objects.filter(pk=existing_sample.pk).update(
+                            collected_at=fresh_dt, created_at=fresh_dt
+                        )
                     counts["samples"][1] += 1
                     continue
 
-                if s_idx >= 17:
-                    collected_dt = timezone.now() - timedelta(minutes=30 + (s_idx - 17) * 20)
+                if s_idx in (12, 13) or s_idx >= 16:
+                    collected_dt = timezone.now() - timedelta(minutes=30 + (s_idx - 12) * 15)
                 else:
                     collected_dt = inv_dt_utc + timedelta(minutes=15)
 

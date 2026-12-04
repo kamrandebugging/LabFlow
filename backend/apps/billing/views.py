@@ -99,7 +99,7 @@ class InvoiceCollectionView(BranchScopedAPIView):
     scope_branch_source = "body:branch_id"
 
     def get(self, request: Request) -> Response:
-        from apps.billing.models import DayClose
+        from apps.billing.models import BranchDay, DayClose, Invoice, Payment
 
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
@@ -1073,7 +1073,7 @@ class DayCloseView(APIView):
         }
 
     def get(self, request: Request) -> Response:
-        from apps.billing.models import DayClose
+        from apps.billing.models import BranchDay, DayClose, Invoice, Payment
 
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
@@ -1113,6 +1113,60 @@ class DayCloseView(APIView):
             )
         close = data["close"]
         reopens = data.get("reopens", [])
+        branch_day = BranchDay.objects.filter(
+            branch_id=branch_id, business_date=day
+        ).first()
+        last_invoice = (
+            Invoice.objects.filter(branch_id=branch_id, business_date=day)
+            .exclude(status__in=[Invoice.Status.CANCELLED, Invoice.Status.VOIDED])
+            .order_by("-created_at")
+            .first()
+        )
+        last_payment = (
+            Payment.objects.filter(invoice__branch_id=branch_id, business_date=day)
+            .select_related("received_by")
+            .order_by("-created_at")
+            .first()
+        )
+        last_invoice_actor = None
+        if last_invoice is not None:
+            from apps.core.models import AuditLog
+
+            inv_audit = (
+                AuditLog.objects.filter(
+                    action="invoice.created", entity_id=last_invoice.id
+                )
+                .select_related("actor")
+                .order_by("-created_at")
+                .first()
+            )
+            if inv_audit and inv_audit.actor:
+                last_invoice_actor = (
+                    (inv_audit.actor.display_name or "").strip()
+                    or inv_audit.actor.email
+                )
+        last_payment_actor = None
+        if last_payment is not None and last_payment.received_by is not None:
+            last_payment_actor = (
+                (last_payment.received_by.display_name or "").strip()
+                or last_payment.received_by.email
+            )
+        earliest_candidates = [
+            dt
+            for dt in (
+                branch_day.created_at if branch_day else None,
+                Invoice.objects.filter(branch_id=branch_id, business_date=day)
+                .order_by("created_at")
+                .values_list("created_at", flat=True)
+                .first(),
+                Payment.objects.filter(invoice__branch_id=branch_id, business_date=day)
+                .order_by("created_at")
+                .values_list("created_at", flat=True)
+                .first(),
+            )
+            if dt is not None
+        ]
+        opened_at = min(earliest_candidates) if earliest_candidates else None
         return Response(
             {
                 "branch_id": str(branch_id),
@@ -1127,6 +1181,23 @@ class DayCloseView(APIView):
                     DayCloseSummarySerializer(close).data if close is not None else None
                 ),
                 "reopens": DayCloseReopenSerializer(reopens, many=True).data,
+                "timeline": {
+                    "opened_at": timezone.localtime(opened_at).isoformat()
+                    if opened_at
+                    else None,
+                    "last_invoice_at": timezone.localtime(
+                        last_invoice.created_at
+                    ).isoformat()
+                    if last_invoice
+                    else None,
+                    "last_invoice_by_name": last_invoice_actor,
+                    "last_payment_at": timezone.localtime(
+                        last_payment.created_at
+                    ).isoformat()
+                    if last_payment
+                    else None,
+                    "last_payment_by_name": last_payment_actor,
+                },
             },
             status=status.HTTP_200_OK,
         )
@@ -1402,7 +1473,7 @@ class DayCloseHistoryView(APIView):
     scope_branch_source = None
 
     def get(self, request: Request) -> Response:
-        from apps.billing.models import DayClose
+        from apps.billing.models import BranchDay, DayClose, Invoice, Payment
 
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
