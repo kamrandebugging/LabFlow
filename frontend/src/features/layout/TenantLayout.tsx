@@ -453,7 +453,7 @@ export function TenantLayout(): ReactElement {
         </div>
 
         {/* Grouped Nav Items: DESK & CONTROLS */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+        <div className="flex-1 overflow-y-auto px-3 pt-4 pb-8 space-y-6">
           {renderNavSection(t("nav.section_desk"), deskNav)}
           {renderNavSection(t("nav.section_controls"), controlsNav)}
         </div>

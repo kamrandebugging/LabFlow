@@ -80,3 +80,9 @@
 .curDot {
   fill: var(--color-brand);
 }
+
+.prevDot {
+  fill: var(--color-surface);
+  stroke: var(--color-text-muted);
+  stroke-width: 1.75;
+}

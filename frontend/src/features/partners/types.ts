@@ -102,6 +102,7 @@ export interface LedgerSettlementSummary {
 export interface ShareLedgerEntry {
   id: string;
   payment_id: string;
+  invoice_number?: string | null;
   referral_partner_id: string;
   referral_partner_name: string;
   rule_id: string | null;

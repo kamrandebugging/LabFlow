@@ -88,6 +88,21 @@ export function formatClock(value: string | null | undefined): string {
   return match ? `${match[1]}:${match[2]}` : "—";
 }
 
+/**
+ * YYYY-MM → "Dec 2026" (always Latin digits and English month names, G-89).
+ */
+export function formatMonth(
+  value: string | null | undefined,
+  fallback = "—",
+): string {
+  if (!value) return fallback;
+  const match = /^(\d{4})-(\d{2})$/.exec(value.trim());
+  if (!match) return value;
+  const monthIdx = Number(match[2]) - 1;
+  const monthName = MONTHS[monthIdx];
+  return monthName ? `${monthName} ${match[1]}` : value;
+}
+
 export interface AgeBand {
   value: number;
   unit: "days" | "months" | "years";

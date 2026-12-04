@@ -148,14 +148,13 @@ export function VeylaTrendChart({
 
   const curPath = buildPaths(series);
   const curArea = buildArea(series);
-  const prevPath =
-    compare && previousSeries.some((p) => numeric(p.value))
-      ? buildPaths(previousSeries)
-      : "";
+  const hasPrevNumeric = compare && previousSeries.some((p) => numeric(p.value));
+  const prevPath = hasPrevNumeric ? buildPaths(previousSeries) : "";
+  const showPrevLegend = compare && previousSeries.length > 0 && previousLabel;
 
   return (
     <div className={styles.wrap}>
-      {prevPath && previousLabel ? (
+      {showPrevLegend ? (
         <div className={styles.legend} data-testid="trend-legend">
           <span className={styles.legendPrev}>
             <svg viewBox="0 0 22 6" className={styles.legendSwatch} aria-hidden>
@@ -197,9 +196,19 @@ export function VeylaTrendChart({
           </g>
         ))}
 
+        {curArea && <path d={curArea} className={styles.curArea} />}
+        {curPath && (
+          <path
+            d={curPath}
+            className={styles.curLine}
+            data-testid="trend-current-line"
+          />
+        )}
+
         {prevPath && (
           <>
-            {/* Halo keeps a flat-at-zero dashed line readable above the axis (G-04). */}
+            {/* Halo + top layer keeps the dashed previous-period line clearly
+                distinguishable above the shaded area and current line (G-04). */}
             <path d={prevPath} className={styles.prevHalo} aria-hidden />
             <path
               d={prevPath}
@@ -209,14 +218,18 @@ export function VeylaTrendChart({
           </>
         )}
 
-        {curArea && <path d={curArea} className={styles.curArea} />}
-        {curPath && (
-          <path
-            d={curPath}
-            className={styles.curLine}
-            data-testid="trend-current-line"
-          />
-        )}
+        {compare &&
+          previousSeries.map((pt, idx) =>
+            numeric(pt.value) ? (
+              <circle
+                key={`prev-${idx}`}
+                cx={toX(idx, previousSeries.length)}
+                cy={toY(pt.value)}
+                r={2.5}
+                className={styles.prevDot}
+              />
+            ) : null,
+          )}
 
         {series.map((pt, idx) =>
           numeric(pt.value) ? (

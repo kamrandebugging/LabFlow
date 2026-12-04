@@ -195,6 +195,8 @@
   /* Semantic Worst-State Flip: White in Dark Mode! */
   --color-veyla-worst-bg: #ffffff;
   --color-veyla-worst-text: #121011;
+  --color-role-selected-bg: #ffffff;
+  --color-role-selected-text: #121011;
 
   /* VeylaToggle contrast tokens (dark mode) */
   --color-toggle-off-bg: #363b3d;

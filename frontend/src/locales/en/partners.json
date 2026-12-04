@@ -20,6 +20,7 @@
   "list": {
     "subtitle": "Doctors, clinics, and hospitals that refer patients for clinical diagnostics",
     "add_partner": "Add partner",
+    "no_org": "Independent clinician",
     "partner_word": "partner",
     "phone_label": "Phone",
     "rule_label": "Active rule",

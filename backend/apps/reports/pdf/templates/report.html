@@ -210,9 +210,9 @@
 <div id="report-footer">
   <table>
     <tr>
-      <td>{{ ctx.patient.name }} · {{ ctx.patient.mrn }}<br>{{ ctx.sample.accession_id }}</td>
+      <td>{{ ctx.patient.name }} · {{ ctx.patient.mrn }}<br>{{ ctx.sample.accession_id }} · Software by LabFlow</td>
       <td style="text-align:center">Page <span class="pagenum"></span> of <span class="pagecount"></span><br>{{ ctx.report_id }} · v{{ ctx.version }}</td>
-      <td style="text-align:right"><img src="{{ ctx.qr_data_uri }}" width="52" height="52" alt="Verification QR"></td>
+      <td style="text-align:right"><img src="{{ ctx.qr_data_uri }}" style="width:13mm;height:13mm;display:inline-block;" alt="Verification QR"></td>
     </tr>
   </table>
 </div>

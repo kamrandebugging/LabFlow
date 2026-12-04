@@ -16,7 +16,14 @@ import {
   X,
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
-import { formatMoney, formatPercent, statusLabel } from "../../lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  formatMonth,
+  formatPercent,
+  statusLabel,
+} from "../../lib/format";
+import { partnerRef } from "../../lib/refs";
 import {
   ControlsDetailDrawer,
   ControlsKpiStrip,
@@ -60,6 +67,7 @@ export const LedgerScreen: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [drawerEntry, setDrawerEntry] = useState<ShareLedgerEntry | null>(null);
   const drawerTriggerRef = useRef<HTMLElement | null>(null);
+  const reqIdRef = useRef(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -95,6 +103,11 @@ export const LedgerScreen: React.FC = () => {
 
   const fetchLedger = useCallback(
     async (cursor?: string): Promise<void> => {
+      const trimmedPeriod = selectedPeriod.trim();
+      if (trimmedPeriod && !/^\d{4}-\d{2}$/.test(trimmedPeriod)) {
+        return;
+      }
+      const reqId = ++reqIdRef.current;
       const isInitial = !cursor;
       if (isInitial) {
         setIsLoading(true);
@@ -107,28 +120,33 @@ export const LedgerScreen: React.FC = () => {
         const response: ShareLedgerResponse =
           await partnersService.getShareLedger({
             partner_id: selectedPartnerId || undefined,
-            period: selectedPeriod || undefined,
+            period: trimmedPeriod || undefined,
             rule_id: initialRuleId || undefined,
             cursor: cursor || undefined,
             limit: 50,
           });
+        if (reqId !== reqIdRef.current) return;
 
         if (isInitial) {
           setEntries(response.results);
           setTotals(response.totals);
+          setErrorMsg(null);
         } else {
           setEntries((prev) => [...prev, ...response.results]);
         }
         setNextCursor(response.next_cursor);
       } catch (err: unknown) {
+        if (reqId !== reqIdRef.current) return;
         setErrorMsg(
           err instanceof PartnerApiError
             ? messageForError(err, t)
             : t("partners:errors.load_ledger"),
         );
       } finally {
-        setIsLoading(false);
-        setIsLoadingMore(false);
+        if (reqId === reqIdRef.current) {
+          setIsLoading(false);
+          setIsLoadingMore(false);
+        }
       }
     },
     [selectedPartnerId, selectedPeriod, initialRuleId, t],
@@ -216,6 +234,7 @@ export const LedgerScreen: React.FC = () => {
     const term = searchTerm.toLowerCase();
     return entries.filter(
       (e) =>
+        (e.invoice_number ?? "").toLowerCase().includes(term) ||
         e.payment_id.toLowerCase().includes(term) ||
         e.referral_partner_name.toLowerCase().includes(term) ||
         e.id.toLowerCase().includes(term),
@@ -242,7 +261,7 @@ export const LedgerScreen: React.FC = () => {
       key: "filtered_period",
       label: t("partners:ledger.filtered_period"),
       value: selectedPeriod ? (
-        <bdi dir="ltr">{selectedPeriod}</bdi>
+        <bdi dir="ltr">{formatMonth(selectedPeriod)}</bdi>
       ) : (
         t("partners:ledger.all_periods")
       ),
@@ -265,22 +284,14 @@ export const LedgerScreen: React.FC = () => {
         {
           key: "recorded",
           label: t("partners:ledger.step_recorded"),
-          timestamp: new Date(drawerEntry.created_at)
-            .toLocaleString("en-GB", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-            .replace(",", ""),
+          timestamp: formatDateTime(drawerEntry.created_at),
           done: true,
         },
         {
           key: "linked",
           label: t("partners:ledger.step_linked"),
           timestamp: drawerEntry.settlement
-            ? drawerEntry.settlement.period
+            ? formatMonth(drawerEntry.settlement.period)
             : undefined,
           done: drawerEntry.settlement !== null,
         },
@@ -332,6 +343,7 @@ export const LedgerScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleExportCsv}
+              disabled={filteredEntries.length === 0}
               className={styles.secondaryBtn}
             >
               <ArrowDownToLine size={14} aria-hidden="true" />
@@ -479,15 +491,13 @@ export const LedgerScreen: React.FC = () => {
                 </thead>
                 <tbody>
                   {filteredEntries.map((entry) => {
-                    const formattedDate = new Date(entry.created_at)
-                      .toLocaleString("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                      .replace(",", "");
+                    const formattedDate = formatDateTime(entry.created_at);
+                    const paymentRefLabel =
+                      entry.invoice_number || entry.payment_id;
+                    const partnerSlug = partnerRef({
+                      id: entry.referral_partner_id,
+                      name: entry.referral_partner_name,
+                    });
 
                     return (
                       <tr
@@ -513,11 +523,11 @@ export const LedgerScreen: React.FC = () => {
                         <td
                           className={`${styles.td} ${styles.tdMono} ${styles.tdPrimary}`}
                         >
-                          <bdi dir="ltr">{entry.payment_id}</bdi>
+                          <bdi dir="ltr">{paymentRefLabel}</bdi>
                         </td>
                         <td className={styles.td}>
                           <Link
-                            to={`/partners/${entry.referral_partner_id}`}
+                            to={`/partners/${partnerSlug}`}
                             className={styles.partnerLink}
                             onClick={(e) => e.stopPropagation()}
                           >
@@ -606,7 +616,9 @@ export const LedgerScreen: React.FC = () => {
         title={drawerEntry ? drawerEntry.referral_partner_name : ""}
         subtitle={
           drawerEntry ? (
-            <bdi dir="ltr">{drawerEntry.payment_id}</bdi>
+            <bdi dir="ltr">
+              {drawerEntry.invoice_number || drawerEntry.payment_id}
+            </bdi>
           ) : undefined
         }
         closeAriaLabel={t("common:actions.close")}
@@ -615,7 +627,7 @@ export const LedgerScreen: React.FC = () => {
           drawerEntry ? (
             <div className={styles.drawerFooterActions}>
               <Link
-                to={`/partners/${drawerEntry.referral_partner_id}`}
+                to={`/partners/${partnerRef({ id: drawerEntry.referral_partner_id, name: drawerEntry.referral_partner_name })}`}
                 className={styles.secondaryBtn}
               >
                 {t("partners:ledger.view_partner")}
@@ -668,7 +680,7 @@ export const LedgerScreen: React.FC = () => {
                   {t("partners:ledger.filtered_period")}
                 </div>
                 <div className={styles.drawerFactValue}>
-                  <bdi dir="ltr">{drawerEntry.period}</bdi>
+                  <bdi dir="ltr">{formatMonth(drawerEntry.period)}</bdi>
                 </div>
               </div>
             </div>

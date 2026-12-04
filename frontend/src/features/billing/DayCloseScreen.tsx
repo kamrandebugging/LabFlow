@@ -226,12 +226,23 @@ export function DayCloseScreen(): JSX.Element {
   const isCashMatched =
     counted !== null && difference !== null && Math.abs(difference) < 0.005;
 
+  const [matchedAt, setMatchedAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (isCashMatched || allActiveEntered) {
+      setMatchedAt((prev) => prev ?? new Date().toISOString());
+    } else {
+      setMatchedAt(null);
+    }
+  }, [isCashMatched, allActiveEntered]);
+
   const totalNetNumeric = Number(totals?.net_total ?? 0);
   const timelineSteps = [
     {
       key: "opened",
       label: t("billing:day_close.step_opened"),
-      detail: formatDate(data?.active_business_date ?? date),
+      detail: data?.active_business_date
+        ? `${formatDate(data.active_business_date)} · ${t("billing:day_close.status_open")}`
+        : t("billing:day_close.status_open"),
       done: Boolean(data),
     },
     {
@@ -253,7 +264,7 @@ export function DayCloseScreen(): JSX.Element {
       label: t("billing:day_close.step_reconciliation"),
       detail:
         closed || isCashMatched || allActiveEntered
-          ? `${t("billing:day_close.matched")}${user?.name ? ` · ${user.name}` : ""}`
+          ? `${t("billing:day_close.matched")}${matchedAt ? ` · ${formatDateTime(matchedAt)}` : ""}${user?.name ? ` · ${user.name}` : ""}`
           : t("billing:day_close.not_yet"),
       done: closed || isCashMatched || allActiveEntered,
     },
@@ -284,8 +295,6 @@ export function DayCloseScreen(): JSX.Element {
             closed ? styles.pillClosed : styles.pillOpen
           }`}
         >
-          <bdi dir="ltr">{formatDate(data?.active_business_date ?? date)}</bdi>
-          {" · "}
           {closed
             ? t("billing:day_close.status_closed")
             : t("billing:day_close.status_open")}
@@ -394,16 +403,6 @@ export function DayCloseScreen(): JSX.Element {
                 </div>
               </div>
             </div>
-
-            <span
-              className={`${styles.statusPill} ${
-                closed ? styles.pillClosed : styles.pillOpen
-              }`}
-            >
-              {closed
-                ? t("billing:day_close.status_closed")
-                : t("billing:day_close.status_open")}
-            </span>
           </section>
 
           <div className={styles.twoCol}>
@@ -748,12 +747,14 @@ export function DayCloseScreen(): JSX.Element {
             </table>
           </section>
 
-          {!closed && (
+            {!closed && (
             <div className={styles.stickyBar}>
               <div>
-                <p className={styles.cardSub}>
-                  {t("billing:day_close.lock_note")}
-                </p>
+                {disabledReason !== t("billing:day_close.reason_midnight_pkt") && (
+                  <p className={styles.cardSub}>
+                    {t("billing:day_close.lock_note")}
+                  </p>
+                )}
                 {disabledReason && (
                   <span className={styles.disabledReason}>
                     {disabledReason}

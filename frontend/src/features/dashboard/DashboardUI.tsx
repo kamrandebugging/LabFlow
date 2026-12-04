@@ -89,6 +89,7 @@ export interface StatCardProps {
   testId?: string;
   label: string;
   value: string;
+  loading?: boolean;
   hint?: ReactNode;
   icon?: string;
   tone?: "default" | "warning" | "danger" | "success" | "worst";
@@ -118,6 +119,7 @@ export function StatCard({
   testId,
   label,
   value,
+  loading = false,
   hint,
   icon,
   tone = "default",
@@ -135,11 +137,18 @@ export function StatCard({
             {label}
           </p>
           <div className="flex items-baseline gap-2 mt-1.5 flex-wrap">
-            <span
-              className={`text-3xl font-extrabold tracking-tight font-mono ${TONE_TEXT_CLASSES[tone]}`}
-            >
-              {animateValue ? <FadeValue value={value} /> : value}
-            </span>
+            {loading ? (
+              <span
+                className="inline-block w-16 h-8 rounded-md bg-[var(--color-well)] animate-pulse"
+                aria-hidden="true"
+              />
+            ) : (
+              <span
+                className={`text-3xl font-extrabold tracking-tight font-mono ${TONE_TEXT_CLASSES[tone]}`}
+              >
+                {animateValue ? <FadeValue value={value} /> : value}
+              </span>
+            )}
             {delta ? (
               <span
                 className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${

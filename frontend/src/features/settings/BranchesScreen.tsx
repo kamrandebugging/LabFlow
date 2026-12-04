@@ -651,6 +651,7 @@ export const BranchesScreen: React.FC = () => {
       {(isAddOpen || editingBranch) && (
         <BranchFormModal
           branch={editingBranch}
+          exampleCode={branches[0]?.code || "HQ1"}
           onClose={() => {
             setIsAddOpen(false);
             setEditingBranch(null);
@@ -810,6 +811,7 @@ function BranchDetailDrawer({
           <p className={styles.protocolText}>
             <Trans
               i18nKey="settings:branches.policy_body"
+              values={{ example: branch.code || "HQ1" }}
               components={{
                 code: <code dir="ltr" className={styles.monoCode} />,
               }}
@@ -844,11 +846,13 @@ function BranchDetailDrawer({
 
 function BranchFormModal({
   branch,
+  exampleCode,
   onClose,
   onSaved,
   triggerRef,
 }: {
   branch: Branch | null;
+  exampleCode: string;
   onClose: () => void;
   onSaved: (branch: Branch, created: boolean) => void;
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
@@ -881,7 +885,9 @@ function BranchFormModal({
       setError(
         isEdit
           ? t("settings:branches.error_invalid_code_edit")
-          : t("settings:branches.error_invalid_code_add"),
+          : t("settings:branches.error_invalid_code_add", {
+              example: exampleCode,
+            }),
       );
       return;
     }
@@ -984,13 +990,15 @@ function BranchFormModal({
               required
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder={t("settings:branches.code_placeholder")}
+              placeholder={t("settings:branches.code_placeholder", {
+                example: exampleCode,
+              })}
               className={`${styles.fieldInput} ${styles.fieldInputMono}`}
             />
             <p className={styles.helpText}>
               {isEdit
                 ? t("settings:branches.code_note_edit")
-                : t("settings:branches.code_help")}
+                : t("settings:branches.code_help", { example: exampleCode })}
             </p>
           </div>
 
