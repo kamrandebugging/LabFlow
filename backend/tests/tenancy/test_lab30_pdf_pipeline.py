@@ -535,3 +535,73 @@ def test_pending_pdf_render_skips_when_sample_amended_to_in_process(
         report.refresh_from_db()
         assert report.status == Report.Status.DRAFT
         assert ReportVersion.objects.filter(report=report).count() == 0
+
+
+def test_staff_pdf_download_serves_and_recovers_missing_file(
+    tenant_a: Any, lab30_setup: dict[str, Any], auth_headers: Any
+) -> None:
+    """GET /api/v1/reports/{id_or_accession}/pdf serves existing PDFs and
+    renders on-demand if a finalised ReportVersion is missing from storage."""
+    from apps.reports.storage import ReportStorage
+    from apps.reports.tasks import generate_pdf_task
+
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        _ready_sample_for_task(s)
+        report = ReportFactory(sample=s["sample"])
+        generate_pdf_task(_schema(tenant_a), str(report.id), str(s["manager"].id), 1)
+        version = ReportVersion.objects.get(report=report, version=1)
+        pdf_key = version.pdf_key
+
+    # Happy path via accession_id (including explicit Accept: application/pdf)
+    resp = Client().get(
+        f"/api/v1/reports/{s['sample'].accession_id}/pdf",
+        HTTP_ACCEPT="application/pdf",
+        headers=auth_headers(s["manager"]),
+    )
+    assert resp.status_code == 200
+    assert resp["Content-Type"] == "application/pdf"
+    assert f'filename="{s["sample"].accession_id}.pdf"' in resp["Content-Disposition"]
+    assert b"%PDF-" in b"".join(resp.streaming_content)[:16]
+
+    # Simulate missing file in storage (e.g. seeded DB row without PDF bytes)
+    from django.core.files.storage import default_storage
+
+    with tenant_context(tenant_a):
+        default_storage.delete(pdf_key)
+        assert not ReportStorage().pdf_exists(pdf_key)
+
+    recover_resp = Client().get(
+        f"/api/v1/reports/{report.id}/pdf",
+        headers=auth_headers(s["manager"]),
+    )
+    assert recover_resp.status_code == 200
+    assert recover_resp["Content-Type"] == "application/pdf"
+    assert b"%PDF-" in b"".join(recover_resp.streaming_content)[:16]
+    with tenant_context(tenant_a):
+        assert ReportStorage().pdf_exists(pdf_key)
+
+
+def test_staff_pdf_download_draft_not_ready_409_and_branch_404(
+    tenant_a: Any, lab30_setup: dict[str, Any], auth_headers: Any
+) -> None:
+    """Draft report with unapproved results returns 409; other-branch staff gets 404."""
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        other_branch = BranchFactory(code="BR2", name="Other Branch")
+        other_mgr = StaffUserFactory(
+            role=Role.MANAGER, branch=other_branch, email="mgr2@labflow.app"
+        )
+        report = ReportFactory(sample=s["sample"])
+
+    resp_409 = Client().get(
+        f"/api/v1/reports/{report.id}/pdf",
+        headers=auth_headers(s["manager"]),
+    )
+    assert resp_409.status_code == 409
+
+    resp_404 = Client().get(
+        f"/api/v1/reports/{report.id}/pdf",
+        headers=auth_headers(other_mgr),
+    )
+    assert resp_404.status_code == 404

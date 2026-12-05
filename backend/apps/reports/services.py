@@ -320,6 +320,104 @@ class ReportService:
                 "generation_status": Report.GenerationStatus.RUNNING,
             }
 
+    @staticmethod
+    def ensure_report_pdf(
+        *,
+        report_id: uuid.UUID,
+        actor: StaffUser,
+    ) -> tuple[str, str]:
+        """Return (pdf_key, filename) for a report, rendering on-demand if missing.
+
+        - If the latest ReportVersion already exists in storage, returns it
+          immediately with zero rendering overhead.
+        - If a finalised/amended ReportVersion row exists whose file is missing
+          from storage (e.g. seeded metadata or wiped media volume), renders and
+          persists the PDF under that version's pdf_key.
+        - If the report is still DRAFT but its sample is READY with no ENTERED
+          results, renders v1 synchronously (idempotent with Celery) so staff
+          clicking download never hits a dead end.
+        """
+        from apps.reports.pdf.builder import build_report_context
+        from apps.reports.pdf.rendering import render_report_pdf
+        from apps.results.models import Result
+        from apps.samples.models import Sample
+
+        report = ReportService._get_report(report_id, actor)
+        if report.status == Report.Status.VOID:
+            raise ReportVoidError("Report is void and has no downloadable PDF.")
+
+        accession = report.sample.accession_id if report.sample else str(report.id)
+        filename = f"{accession}.pdf"
+        storage = ReportStorage()
+
+        latest_version = (
+            ReportVersion.objects.filter(report=report).order_by("-version").first()
+        )
+        if latest_version is not None and report.status in (
+            Report.Status.FINAL,
+            Report.Status.AMENDED,
+        ):
+            if storage.pdf_exists(latest_version.pdf_key):
+                return latest_version.pdf_key, filename
+            ctx = build_report_context(
+                report,
+                latest_version.version,
+                finalised_at=report.finalised_at or latest_version.created_at,
+            )
+            storage.save_pdf(latest_version.pdf_key, render_report_pdf(ctx))
+            return latest_version.pdf_key, filename
+
+        if (
+            report.sample.status != Sample.Status.READY
+            or Result.objects.filter(
+                sample_id=report.sample_id, status=Result.Status.ENTERED
+            ).exists()
+        ):
+            raise ReportNotFinalError("Report is not ready for PDF download yet.")
+
+        finalised_at = timezone.now()
+        pdf_key = f"reports/{report.id}/1.pdf"
+        ctx = build_report_context(report, 1, finalised_at=finalised_at)
+        pdf_bytes = render_report_pdf(ctx)
+        storage.save_pdf(pdf_key, pdf_bytes)
+
+        with transaction.atomic():
+            locked = Report.objects.select_for_update().get(pk=report.pk)
+            if locked.status == Report.Status.VOID:
+                raise ReportVoidError("Report is void and has no downloadable PDF.")
+            existing = (
+                ReportVersion.objects.filter(report=locked).order_by("-version").first()
+            )
+            if existing is not None and storage.pdf_exists(existing.pdf_key):
+                return existing.pdf_key, filename
+            version_row, created = ReportVersion.objects.get_or_create(
+                report=locked,
+                version=1,
+                defaults={
+                    "pdf_key": pdf_key,
+                    "generated_by": actor,
+                },
+            )
+            if not created and not storage.pdf_exists(version_row.pdf_key):
+                storage.save_pdf(version_row.pdf_key, pdf_bytes)
+            if locked.current_version < 1:
+                locked.current_version = 1
+                locked.status = Report.Status.FINAL
+                locked.finalised_at = finalised_at
+                locked.generation_status = Report.GenerationStatus.IDLE
+                locked.generation_error = None
+                locked.save(
+                    update_fields=[
+                        "current_version",
+                        "status",
+                        "finalised_at",
+                        "generation_status",
+                        "generation_error",
+                        "updated_at",
+                    ]
+                )
+            return version_row.pdf_key, filename
+
 
 class ReportAccessService:
     """Public report portal: access-token mint / redeem / revoke

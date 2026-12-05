@@ -162,7 +162,7 @@ describe("ReportsAnalytics (locked Veyla Reports design)", () => {
     applyDocumentLanguage("en");
   });
 
-  it("renders analytics default view, switches metric to Median time, 7d, and toggles compare", async () => {
+  it("renders analytics default view, switches metric to Median duration, 7d, and toggles compare", async () => {
     renderReports();
 
     expect(await screen.findByText("8")).toBeInTheDocument();
@@ -175,8 +175,8 @@ describe("ReportsAnalytics (locked Veyla Reports design)", () => {
     // G-04: the dashed line carries a legend.
     expect(screen.getByText("Previous period")).toBeInTheDocument();
 
-    // Switch metric to Median time
-    fireEvent.click(screen.getByRole("button", { name: "Median time" }));
+    // Switch metric to Median duration
+    fireEvent.click(screen.getByRole("button", { name: "Median duration" }));
     await waitFor(() => {
       expect(screen.getByText("Average · 14 days")).toBeInTheDocument();
       // G-05: the average renders humanised, never raw seconds.
@@ -211,7 +211,7 @@ describe("ReportsAnalytics (locked Veyla Reports design)", () => {
     renderReports();
     await screen.findByText("8");
     // Switch to median metric to see the table rows with median values.
-    fireEvent.click(screen.getByRole("button", { name: "Median time" }));
+    fireEvent.click(screen.getByRole("button", { name: "Median duration" }));
     const durationCells = await screen.findAllByText("23h 07m");
     expect(durationCells.length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/83228/)).not.toBeInTheDocument();

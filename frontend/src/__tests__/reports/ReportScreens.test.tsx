@@ -28,6 +28,7 @@ vi.mock("../../features/reports/reportsService", () => ({
   reportsService: {
     getReports: vi.fn(),
     getReport: vi.fn(),
+    downloadReportPdf: vi.fn(),
     regenerateReport: vi.fn(),
     deliverReport: vi.fn(),
     issueAccessToken: vi.fn(),
@@ -410,6 +411,46 @@ describe("Screen 27: Report Detail (/reports/:id)", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^send$/i })).toBeDisabled();
     expect(reportsService.deliverReport).not.toHaveBeenCalled();
+  });
+
+  it("downloads PDF immediately when clicking Print PDF", async () => {
+    const user = userEvent.setup();
+    vi.mocked(reportsService.getReport).mockResolvedValueOnce(mockReportDetail);
+    vi.mocked(reportsService.downloadReportPdf).mockResolvedValueOnce(
+      new Blob(["%PDF-1.7"], { type: "application/pdf" }),
+    );
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:mock-pdf");
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      render(
+        <MemoryRouter initialEntries={["/reports/rep-001"]}>
+          <Routes>
+            <Route path="/reports/:id" element={<ReportDetailScreen />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Patient Access Link")).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole("button", { name: /print pdf/i }));
+
+      await waitFor(() => {
+        expect(reportsService.downloadReportPdf).toHaveBeenCalledWith("rep-001");
+        expect(clickSpy).toHaveBeenCalled();
+      });
+    } finally {
+      clickSpy.mockRestore();
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
   });
 });
 

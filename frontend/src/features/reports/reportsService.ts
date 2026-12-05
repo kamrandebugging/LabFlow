@@ -185,6 +185,35 @@ export const reportsService = {
   },
 
   /**
+   * GET /api/v1/reports/:id/pdf — Direct staff PDF download (renders on-demand if missing).
+   */
+  async downloadReportPdf(reportId: string): Promise<Blob> {
+    const res = await fetch(`/api/v1/reports/${reportId}/pdf`, {
+      method: "GET",
+      headers: getAuthHeaders({
+        Accept: "application/pdf, application/json, */*",
+      }),
+    });
+    if (!res.ok) {
+      let errorMsg = `Server error (${res.status})`;
+      try {
+        const data = await res.json();
+        if (data?.detail) {
+          errorMsg = data.detail;
+        } else if (data?.error?.message) {
+          errorMsg = data.error.message;
+        } else if (data?.message) {
+          errorMsg = data.message;
+        }
+      } catch {
+        // Non-JSON response
+      }
+      throw new Error(errorMsg);
+    }
+    return res.blob();
+  },
+
+  /**
    * POST /api/v1/reports/:id/regenerate — Enqueue new PDF generation.
    * Permitted roles: Owner, Manager, Pathologist.
    */

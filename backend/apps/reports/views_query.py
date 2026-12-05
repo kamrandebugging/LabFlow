@@ -11,18 +11,22 @@ from __future__ import annotations
 import uuid
 from typing import Any, cast
 
+from django.http import FileResponse
 from rest_framework import permissions, status
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import StaffUser
+from apps.reports.services import ReportError, ReportService
 from apps.reports.services_query import (
     REPORT_READ_ROLES,
     ReportExceptionsService,
     ReportQueryError,
     ReportQueryService,
 )
+from apps.reports.storage import ReportStorage
 
 
 def _problem_response(
@@ -111,6 +115,30 @@ class ReportListView(APIView):
         )
 
 
+def _resolve_report_uuid(report_id: Any) -> uuid.UUID | None:
+    """Resolve either a report UUID or a sample accession_id to a Report UUID."""
+    try:
+        return uuid.UUID(str(report_id))
+    except (ValueError, TypeError, AttributeError):
+        from apps.reports.models import Report
+        from apps.samples.models import Sample
+
+        sample = (
+            Sample.objects.filter(accession_id=str(report_id))
+            .order_by("-created_at")
+            .first()
+        )
+        if sample is not None:
+            latest = (
+                Report.objects.filter(sample=sample)
+                .order_by("-current_version", "-created_at")
+                .first()
+            )
+            if latest is not None:
+                return latest.id
+    return None
+
+
 class ReportDetailView(APIView):
     """GET /api/v1/reports/<report-uuid-or-accession> — staff detail.
 
@@ -126,33 +154,13 @@ class ReportDetailView(APIView):
         if denied is not None:
             return denied
 
-        r_uuid: Any = None
-        try:
-            r_uuid = uuid.UUID(str(report_id))
-        except (ValueError, TypeError, AttributeError):
-            # Not a UUID — try the accession number of a sample's report.
-            from apps.reports.models import Report
-            from apps.samples.models import Sample
-
-            sample = (
-                Sample.objects.filter(accession_id=str(report_id))
-                .order_by("-created_at")
-                .first()
+        r_uuid = _resolve_report_uuid(report_id)
+        if r_uuid is None:
+            return _problem_response(
+                status.HTTP_404_NOT_FOUND,
+                "report_not_found",
+                "Report not found.",
             )
-            if sample is not None:
-                latest = (
-                    Report.objects.filter(sample=sample)
-                    .order_by("-current_version", "-created_at")
-                    .first()
-                )
-                if latest is not None:
-                    r_uuid = latest.id
-            if r_uuid is None:
-                return _problem_response(
-                    status.HTTP_404_NOT_FOUND,
-                    "report_not_found",
-                    "Report not found.",
-                )
 
         try:
             detail = ReportQueryService.get_report_detail(report_id=r_uuid, actor=user)
@@ -162,6 +170,67 @@ class ReportDetailView(APIView):
             )
 
         return Response(detail, status=status.HTTP_200_OK)
+
+
+class _PdfPassThroughRenderer(BaseRenderer):
+    """Allow ``Accept: application/pdf`` through DRF content negotiation."""
+
+    media_type = "application/pdf"
+    format = "pdf"
+    charset = None
+    render_style = "binary"
+
+    def render(
+        self,
+        data: Any,
+        accepted_media_type: str | None = None,
+        renderer_context: dict[str, Any] | None = None,
+    ) -> bytes:
+        if isinstance(data, (bytes, bytearray)):
+            return bytes(data)
+        return JSONRenderer().render(data, "application/json", renderer_context)
+
+
+class ReportPdfDownloadView(APIView):
+    """GET /api/v1/reports/<report-uuid-or-accession>/pdf — staff direct PDF."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    renderer_classes = [_PdfPassThroughRenderer, JSONRenderer]
+
+    def get(self, request: Request, report_id: Any) -> Response | FileResponse:
+        user = cast(StaffUser, request.user)
+        denied = _check_staff_role(user)
+        if denied is not None:
+            return denied
+
+        r_uuid = _resolve_report_uuid(report_id)
+        if r_uuid is None:
+            return _problem_response(
+                status.HTTP_404_NOT_FOUND,
+                "report_not_found",
+                "Report not found.",
+            )
+
+        try:
+            pdf_key, filename = ReportService.ensure_report_pdf(
+                report_id=r_uuid, actor=user
+            )
+        except ReportError as exc:
+            return _problem_response(
+                exc.status_code,
+                exc.error_code,
+                str(exc) or exc.error_code,
+                errors=exc.details if isinstance(exc.details, dict) else None,
+            )
+
+        file_response = FileResponse(
+            ReportStorage().open_pdf(pdf_key),
+            content_type="application/pdf",
+            filename=filename,
+            as_attachment=True,
+        )
+        file_response["Cache-Control"] = "no-store"
+        return file_response
 
 
 class ExceptionsListView(APIView):
