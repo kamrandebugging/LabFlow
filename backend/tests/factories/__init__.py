@@ -146,6 +146,7 @@ __all__ = [
     "TenantFixtureFactory",
     "TenantModelFactory",
     "TenantSettingFactory",
+    "TestCategoryBandFactory",
     "TestFactory",
     "TestPriceFactory",
     "WebhookDeliveryFactory",
