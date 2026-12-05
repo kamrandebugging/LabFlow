@@ -586,17 +586,18 @@ class Command(BaseCommand):
                             contact = PatientContact.objects.filter(
                                 patient=inv.patient
                             ).first()
-                            ReportDelivery.objects.create(
-                                report=rep,
-                                channel=ReportDelivery.Channel.WHATSAPP
-                                if s_idx == 0
-                                else ReportDelivery.Channel.EMAIL,
-                                idempotency_key=f"ahad-seed-del-{s_idx + 1}",
-                                contact=contact,
-                                status=ReportDelivery.Status.SENT,
-                                attempts=1,
-                                sent_at=rep_dt + timedelta(minutes=5),
-                            )
+                            if contact is not None:
+                                ReportDelivery.objects.create(
+                                    report=rep,
+                                    channel=ReportDelivery.Channel.WHATSAPP
+                                    if s_idx == 0
+                                    else ReportDelivery.Channel.EMAIL,
+                                    idempotency_key=f"ahad-seed-del-{s_idx + 1}",
+                                    contact=contact,
+                                    status=ReportDelivery.Status.SENT,
+                                    attempts=1,
+                                    sent_at=rep_dt + timedelta(minutes=5),
+                                )
                         counts["reports"][0] += 1
 
                     elif s_idx < 15:

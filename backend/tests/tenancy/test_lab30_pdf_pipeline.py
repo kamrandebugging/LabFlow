@@ -647,7 +647,7 @@ def test_amended_report_timestamps_come_from_lifecycle(
                 result=res, pathologist=pathologist, decision="approved", note=""
             )
             ResultApproval.objects.filter(pk=ap.pk).update(created_at=orig_verified)
-        report = ReportFactory(
+        report: Report = ReportFactory(  # type: ignore[assignment]
             sample=sample,
             status=Report.Status.FINAL,
             current_version=1,
@@ -734,7 +734,7 @@ def test_backdated_report_renders_release_time_ranges(
             effective_from=date(2026, 12, 1),
             effective_to=None,
         )
-        report = ReportFactory(
+        report: Report = ReportFactory(  # type: ignore[assignment]
             sample=d["sample"],
             status=Report.Status.FINAL,
             current_version=1,

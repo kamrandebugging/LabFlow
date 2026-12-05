@@ -9,6 +9,7 @@ Endpoints:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from typing import Any, cast
 
 from django.http import FileResponse
@@ -184,7 +185,7 @@ class _PdfPassThroughRenderer(BaseRenderer):
         self,
         data: Any,
         accepted_media_type: str | None = None,
-        renderer_context: dict[str, Any] | None = None,
+        renderer_context: Mapping[str, Any] | None = None,
     ) -> bytes:
         if isinstance(data, (bytes, bytearray)):
             return bytes(data)

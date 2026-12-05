@@ -40,7 +40,7 @@ from apps.branches.services import (
 )
 
 
-def _today_start():
+def _today_start() -> datetime:
     """Local midnight for the tenant timezone (Asia/Karachi)."""
     return timezone.make_aware(datetime.combine(timezone.localdate(), time.min))
 
@@ -86,8 +86,10 @@ def _attach_today_metrics(branches: list[Branch]) -> None:
             staff_map[branches[0].id].add(su.id)
 
     for branch in branches:
-        branch.samples_today = samples_map.get(branch.id, 0)
-        branch.staff_count = len(staff_map.get(branch.id, ()))
+        # Dynamic annotation fields consumed by serializer method fields;
+        # setattr keeps this off the model's declared surface (mypy-clean).
+        setattr(branch, "samples_today", samples_map.get(branch.id, 0))  # noqa: B010
+        setattr(branch, "staff_count", len(staff_map.get(branch.id, ())))  # noqa: B010
 
 
 def _get_client_ip(request: Request) -> str:

@@ -253,13 +253,15 @@ def compute_reports_analytics(
         candidates = []
 
     def pick_extreme(
-        rows: list[tuple[str, str, float | int]],
+        rows: list[tuple[str, str, float | int | None]],
         key: Any,
     ) -> dict[str, Any] | None:
-        if not rows:
+        decided = [r for r in rows if r[2] is not None]
+        if not decided:
             return None
-        extreme = key(float(v) for _, _, v in rows)
-        matched = [r for r in rows if float(r[2]) == extreme]
+        values: list[float] = [float(r[2] or 0) for r in decided]
+        extreme = key(values)
+        matched = [r for r in decided if float(r[2] or 0) == extreme]
         winner = matched[0]  # cur_days is chronological -> earliest wins
         return {
             "date": winner[0],

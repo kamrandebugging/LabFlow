@@ -333,7 +333,7 @@ class ReportQueryService:
         ):
             from apps.reports.storage import ReportStorage
 
-            latest_key = versions_list[0]["pdf_key"]
+            latest_key = str(versions_list[0]["pdf_key"] or "")
             if latest_key:
                 latest_pdf_url = ReportStorage().presigned_url(latest_key)
 

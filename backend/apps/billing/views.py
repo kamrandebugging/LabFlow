@@ -1129,20 +1129,21 @@ class DayCloseView(APIView):
         )
         last_invoice_actor = None
         if last_invoice is not None:
-            from apps.core.models import AuditLog
+            from apps.accounts.models import AuditLog
 
             inv_audit = (
                 AuditLog.objects.filter(
                     action="invoice.created", entity_id=last_invoice.id
                 )
-                .select_related("actor")
-                .order_by("-created_at")
+                .order_by("-at")
                 .first()
             )
-            if inv_audit and inv_audit.actor:
-                last_invoice_actor = (
-                    inv_audit.actor.display_name or ""
-                ).strip() or inv_audit.actor.email
+            if inv_audit is not None and inv_audit.actor_id is not None:
+                actor = StaffUser.objects.filter(pk=inv_audit.actor_id).first()
+                if actor is not None:
+                    last_invoice_actor = (
+                        actor.display_name or ""
+                    ).strip() or actor.email
         last_payment_actor = None
         if last_payment is not None and last_payment.received_by is not None:
             last_payment_actor = (

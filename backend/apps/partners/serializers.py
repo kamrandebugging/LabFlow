@@ -231,20 +231,20 @@ def attach_partner_metrics(partners: list[Any]) -> None:
         .order_by("referral_partner_id", "-effective_from")
     )
     rule_map: dict[Any, Any] = {}
-    for rule in rule_rows:
-        rule_map.setdefault(rule.referral_partner_id, rule)
+    for rule_row in rule_rows:
+        rule_map.setdefault(rule_row.referral_partner_id, rule_row)
 
     for p in partners:
-        stats = refs_map.get(p.id, {})
+        stats: dict[str, Any] = refs_map.get(p.id, {})
         p._referrals_this_month = int(stats.get("this_month", 0))
         p._referrals_all_time = int(stats.get("all_time", 0))
         p._first_referral_at = stats.get("first_at")
         total_earned, last_paid = earned_map.get(p.id, (Decimal("0.00"), None))
         p._total_share_earned_pkr = total_earned
         p._last_payment_at = last_paid
-        rule = rule_map.get(p.id)
-        p._share_percent = rule.percent if rule is not None else None
-        p._active_rule = rule
+        partner_rule = rule_map.get(p.id)
+        p._share_percent = partner_rule.percent if partner_rule is not None else None
+        p._active_rule = partner_rule
 
 
 def format_partner(partner: Any) -> dict[str, Any]:

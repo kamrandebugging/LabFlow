@@ -148,8 +148,9 @@ class Command(BaseCommand):
             for tp in TestPrice.objects.filter(test__in=tests).order_by(
                 "-effective_from"
             ):
-                if tp.test_id not in price_map:
-                    price_map[tp.test_id] = tp.price
+                if tp.test_id is None or tp.test_id in price_map:
+                    continue
+                price_map[tp.test_id] = tp.price
 
             now_pkt = timezone.now().astimezone(PKT)
             today_pkt = now_pkt.date()

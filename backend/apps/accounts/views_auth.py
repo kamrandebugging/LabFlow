@@ -567,7 +567,7 @@ class TotpEnrollView(APIView):
         import base64
         import io
 
-        import qrcode
+        import qrcode  # type: ignore[import-untyped]
 
         user = cast(StaffUser, request.user)
         secret, otpauth_uri = AuthService.enroll_totp(user)

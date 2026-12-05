@@ -940,11 +940,17 @@ def test_hero_marker_label_never_clips_at_right_edge() -> None:
     row = ResultRow("Anti-CCP", "60", "U/mL", "critical", "")
 
     class _B:
-        def __init__(self, label, lower, upper, abnormal=False):
+        def __init__(
+            self,
+            label: str,
+            lower: Decimal | None,
+            upper: Decimal | None,
+            abnormal: bool = False,
+        ) -> None:
             self.label, self.lower, self.upper = label, lower, upper
             self.is_abnormal = abnormal
 
-        def covers(self, value):
+        def covers(self, value: Decimal) -> bool:
             return (self.lower is None or value >= self.lower) and (
                 self.upper is None or value < self.upper
             )

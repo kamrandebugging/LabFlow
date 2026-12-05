@@ -24,13 +24,13 @@ BADGES: dict[str, str] = {
 }
 
 
-def fix_badges(apps: Any, schema_name: str) -> None:
+def fix_badges(apps: Any, schema_editor: Any) -> None:
     ChangelogEntry = apps.get_model("support", "ChangelogEntry")
     for version, badge in BADGES.items():
         ChangelogEntry.objects.filter(version=version).update(badge=badge)
 
 
-def reverse_badges(apps: Any, schema_name: str) -> None:
+def reverse_badges(apps: Any, schema_editor: Any) -> None:
     ChangelogEntry = apps.get_model("support", "ChangelogEntry")
     for version in BADGES:
         ChangelogEntry.objects.filter(version=version).update(badge="improved")
