@@ -1,0 +1,330 @@
+{
+  "ALT": {
+    "critical_low": null,
+    "critical_high": 500,
+    "unit": "U/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Saratoga Hospital Laboratory Service Directory (Albany Med); corroborated by UHNM NHS telephone limits and Barnsley NHS/RCPath 2017",
+    "source_url": "https://www.albanymed.org/wp-content/uploads/sites/2/2025/04/SH-Laboratory-Service-Directory.pdf"
+  },
+  "AMYLASE": {
+    "critical_low": null,
+    "critical_high": 500,
+    "unit": "U/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Mount Sinai (MSSM) Critical Value Notification List; Saratoga Hospital Laboratory Service Directory",
+    "source_url": "https://mssm.edu/files/ISMMS/Assets/Departments/Pathology/Critical%20Values.pdf"
+  },
+  "APTT": {
+    "critical_low": null,
+    "critical_high": 100,
+    "unit": "sec",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Pai et al., Am J Clin Pathol 2011 — Critical Values in the Coagulation Laboratory (NASCOLA survey)",
+    "source_url": "https://academic.oup.com/ajcp/article-abstract/136/6/836/1760468?redirectedFrom=fulltext"
+  },
+  "AST": {
+    "critical_low": null,
+    "critical_high": 500,
+    "unit": "U/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "UHNM NHS Biochemistry Telephone Limits; Barnsley NHS/RCPath 2017; Saratoga Hospital",
+    "source_url": "https://www.uhnm.nhs.uk/media/23xf4xxj/uhnm-website-bprof032-v6_jan-2025-biochemistry-telephone-limits-for-communication-of-critical-and-unexpected-results-v6.pdf"
+  },
+  "BICARB": {
+    "critical_low": 10,
+    "critical_high": 40,
+    "unit": "mmol/L",
+    "status": "established",
+    "source_name": "Marshfield Labs (Sanford) Critical Value Policy; corroborated by UCSF and NHS",
+    "source_url": "https://marshfieldlabs.testcatalog.org/catalogs/797/files/18322"
+  },
+  "BILT": {
+    "critical_low": null,
+    "critical_high": 15,
+    "unit": "mg/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "IFCC eJIFCC — Thomas, Critical Limits of Laboratory Results for Urgent Clinician Notification (Table 1, adult/paediatric); corroborated by Mount Sinai and Marshfield Labs",
+    "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6178782/"
+  },
+  "BS2PP": {
+    "critical_low": 50,
+    "critical_high": 400,
+    "unit": "mg/dL",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories Critical Values / Semi-Urgent Results List",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "BSF": {
+    "critical_low": 50,
+    "critical_high": 400,
+    "unit": "mg/dL",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories Critical Values / Semi-Urgent Results List",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "BSR": {
+    "critical_low": 50,
+    "critical_high": 400,
+    "unit": "mg/dL",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories Critical Values / Semi-Urgent Results List",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "BT": {
+    "critical_low": null,
+    "critical_high": 20,
+    "unit": "min",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Bay Area Hospital — Critical Values (Hematology Critical Results)",
+    "source_url": "https://bayareahospital.testcatalog.org/catalogs/778/files/14410"
+  },
+  "CA": {
+    "critical_low": 6.5,
+    "critical_high": 13.0,
+    "unit": "mg/dL",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories Critical Values / Semi-Urgent Results List",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "CALCIUM": {
+    "critical_low": 6.5,
+    "critical_high": 13.0,
+    "unit": "mg/dL",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories Critical Values / Semi-Urgent Results List",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "CALCIUM_ION": {
+    "critical_low": 0.8,
+    "critical_high": 1.55,
+    "unit": "mmol/L",
+    "status": "established",
+    "source_name": "UCSF Clinical Laboratories Critical and Subcritical Values Policy",
+    "source_url": "https://www.testmenu.com/UCSFClinLab/TestDirectory/SiteFile?fileName=sidebar%5CCritical%20Values%20RN%205-27-26.pdf"
+  },
+  "CHLORIDE": {
+    "critical_low": 80,
+    "critical_high": 120,
+    "unit": "mmol/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "IFCC/Thomas critical limits and SUNY Downstate University Hospital LAB-7 Critical Values; CAP Q-Probes medians",
+    "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6178782/"
+  },
+  "CL": {
+    "critical_low": 80,
+    "critical_high": 120,
+    "unit": "mmol/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "IFCC/Thomas critical limits and SUNY Downstate University Hospital LAB-7 Critical Values; CAP Q-Probes medians",
+    "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6178782/"
+  },
+  "CORTISOL_AM": {
+    "critical_low": 1.8,
+    "critical_high": null,
+    "unit": "ug/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Edinburgh and Lothians Laboratory Medicine (NHS Lothian) Biochemistry Critical Result Communication Criteria",
+    "source_url": "https://edinburghlabmed.co.uk/UsingTheService/Pages/ReportingResults"
+  },
+  "CORTISOL_PM": {
+    "critical_low": 1.8,
+    "critical_high": null,
+    "unit": "ug/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Edinburgh and Lothians Laboratory Medicine (NHS Lothian) Biochemistry Critical Result Communication Criteria",
+    "source_url": "https://edinburghlabmed.co.uk/UsingTheService/Pages/ReportingResults"
+  },
+  "CPK": {
+    "critical_low": null,
+    "critical_high": 5000,
+    "unit": "U/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Barnsley Hospital NHS Critical Phoning Limits (RCPath 2017); UHNM NHS Telephone Limits",
+    "source_url": "https://www.barnsleyhospital.nhs.uk/pathology/blood-sciences/critical-results"
+  },
+  "CREAT": {
+    "critical_low": null,
+    "critical_high": 4.0,
+    "unit": "mg/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Barnsley Hospital NHS Critical Phoning Limits (RCPath 2017); UHNM NHS Telephone Limits",
+    "source_url": "https://www.barnsleyhospital.nhs.uk/pathology/blood-sciences/critical-results"
+  },
+  "CRP_QUANT": {
+    "critical_low": null,
+    "critical_high": 300,
+    "unit": "mg/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Royal College of Pathologists G158 (Mar 2025) — communication of critical and unexpected pathology results",
+    "source_url": "https://rcpath.org/static/f800366a-e432-47d0-9114154f8a51d3b1/11c3d950-77bb-4803-98bc9d1acb3c6cff/draft-G158-BPR-The-communication-of-critical-and-unexpected-pathology-results.pdf"
+  },
+  "FIBRINOGEN": {
+    "critical_low": 100,
+    "critical_high": null,
+    "unit": "mg/dL",
+    "status": "established",
+    "source_name": "Pai et al., Am J Clin Pathol 2011 — Critical Values in the Coagulation Laboratory (NASCOLA survey)",
+    "source_url": "https://academic.oup.com/ajcp/article-abstract/136/6/836/1760468?redirectedFrom=fulltext"
+  },
+  "FT4": {
+    "critical_low": 0.39,
+    "critical_high": 3.11,
+    "unit": "ng/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Edinburgh and Lothians Laboratory Medicine (NHS Lothian) Biochemistry Critical Result Communication Criteria",
+    "source_url": "https://edinburghlabmed.co.uk/UsingTheService/Pages/ReportingResults"
+  },
+  "HB": {
+    "critical_low": 7.0,
+    "critical_high": 20.0,
+    "unit": "g/dL",
+    "status": "established",
+    "source_name": "UCSF Clinical Laboratories — Critical and Subcritical Values Policy (updated 05-27-2026)",
+    "source_url": "https://www.testmenu.com/UCSFClinLab/TestDirectory/SiteFile?fileName=sidebar%5CCritical%20Values%20RN%205-27-26.pdf"
+  },
+  "HCT": {
+    "critical_low": 20,
+    "critical_high": 60,
+    "unit": "%",
+    "status": "commonly_used_lab_policy",
+    "source_name": "J Bras Patol Med Lab 2014 — critical values list implementation, Table 1 (IFCC and CAP lists)",
+    "source_url": "http://:@www.scielo.br/j/jbpml/a/tzwmPjzRJB33pVLtGkhS3wJ/?format=pdf&lang=en"
+  },
+  "IRON": {
+    "critical_low": null,
+    "critical_high": 350,
+    "unit": "ug/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "HealthPartners Laboratory Test Directory; NHS UHNM telephone limits",
+    "source_url": "https://www.testmenu.com/HPLabs/Tests/751661"
+  },
+  "K": {
+    "critical_low": 2.5,
+    "critical_high": 6.0,
+    "unit": "mmol/L",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories Critical Values list",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "MAGNESIUM": {
+    "critical_low": 1.0,
+    "critical_high": 4.5,
+    "unit": "mg/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "UCSF Clinical Laboratories; Houston Methodist; Mayo Clinic Laboratories",
+    "source_url": "https://www.testmenu.com/UCSFClinLab/TestDirectory/SiteFile?fileName=sidebar%5CCritical%20Values%20RN%205-27-26.pdf"
+  },
+  "NA": {
+    "critical_low": 120,
+    "critical_high": 160,
+    "unit": "mmol/L",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories Critical Values list",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "OGTT": {
+    "critical_low": 50,
+    "critical_high": 400,
+    "unit": "mg/dL",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories Critical Values list (glucose)",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "PHOSPHORUS": {
+    "critical_low": 1.0,
+    "critical_high": null,
+    "unit": "mg/dL",
+    "status": "established",
+    "source_name": "Mayo Clinic Laboratories; UCSF; NHS MFT/NWL",
+    "source_url": "https://test.mayocliniclabs.com/-/media/it-mmfiles/Special-Instructions/4/2/A/critical-values-semi-urgent-results-list.pdf"
+  },
+  "PLT": {
+    "critical_low": 50,
+    "critical_high": 1000,
+    "unit": "10^3/uL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Barnsley Hospital NHS Foundation Trust — Critical results (Haematology)",
+    "source_url": "https://www.barnsleyhospital.nhs.uk/pathology/blood-sciences/critical-results"
+  },
+  "PT_INR": {
+    "critical_low": null,
+    "critical_high": 37,
+    "unit": "sec",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Pai et al., Am J Clin Pathol 2011 — Critical Values in the Coagulation Laboratory (NASCOLA survey)",
+    "source_url": "https://academic.oup.com/ajcp/article-abstract/136/6/836/1760468?redirectedFrom=fulltext"
+  },
+  "T4_TOTAL": {
+    "critical_low": 1.9,
+    "critical_high": 20,
+    "unit": "ug/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Texas Department of State Health Services, South Texas Laboratory — Critical Values (CAP COM.30000/COM.30100)",
+    "source_url": "https://txdshswebtest.prod.acquia-sites.com/sites/default/files/lab/STL/STL-CriticalValues.pdf"
+  },
+  "TG": {
+    "critical_low": null,
+    "critical_high": 1000,
+    "unit": "mg/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Northwestern Memorial Hospital notifiable values 2025; Houston Methodist; UCSF",
+    "source_url": "http://physicianforum.nm.org/uploads/1/1/9/4/119404942/plu_new_glucose_and_triglycerides_notifiable_value_implementation_10-22-25.pdf"
+  },
+  "TROPONIN_I": {
+    "critical_low": null,
+    "critical_high": 14,
+    "unit": "ng/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Stanford Health Care hs-TnI memo (Abbott Architect); NWL Pathology NHS; UCSF",
+    "source_url": "https://stanfordlab.com/content/dam/stanfordlabs/pdfs/hsTNI_memo.pdf"
+  },
+  "TROPONIN_T": {
+    "critical_low": null,
+    "critical_high": 0.014,
+    "unit": "ng/mL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Manchester University NHS FT; University of Iowa hs-TnT",
+    "source_url": "https://mft.nhs.uk/the-trust/other-departments/laboratory-medicine/information-for-gps/laboratory-medicines-newsletter-for-gps/the-communication-of-critical-biochemistry-results/"
+  },
+  "TSH": {
+    "critical_low": null,
+    "critical_high": 50,
+    "unit": "mIU/L",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Barnsley Hospital NHS Foundation Trust — Critical results (Barnsley and Rotherham local agreement)",
+    "source_url": "https://www.barnsleyhospital.nhs.uk/pathology/blood-sciences/critical-results"
+  },
+  "UREA": {
+    "critical_low": null,
+    "critical_high": 180,
+    "unit": "mg/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Manchester University NHS FT; NWL Pathology NHS; Mayo Medical Laboratories older list",
+    "source_url": "https://mft.nhs.uk/the-trust/other-departments/laboratory-medicine/information-for-gps/laboratory-medicines-newsletter-for-gps/the-communication-of-critical-biochemistry-results/"
+  },
+  "URIC": {
+    "critical_low": null,
+    "critical_high": 13,
+    "unit": "mg/dL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Thomas eJIFCC/IFCC peer-reviewed (CAP Q-Probes based); MercyOne policy",
+    "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6178782/"
+  },
+  "VITD": {
+    "critical_low": null,
+    "critical_high": 150,
+    "unit": "ng/mL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "Mayo Clinic Proceedings (Holick 2015) citing Endocrine Society Clinical Practice Guideline (Holick et al., JCEM 2011)",
+    "source_url": "https://www.mayoclinicproceedings.org/article/S0025-6196(15)00244-X/fulltext"
+  },
+  "WBC": {
+    "critical_low": 2.0,
+    "critical_high": 30,
+    "unit": "10^3/uL",
+    "status": "commonly_used_lab_policy",
+    "source_name": "J Bras Patol Med Lab 2014 — critical values list implementation, Table 1 (IFCC and CAP lists)",
+    "source_url": "http://:@www.scielo.br/j/jbpml/a/tzwmPjzRJB33pVLtGkhS3wJ/?format=pdf&lang=en"
+  }
+}
