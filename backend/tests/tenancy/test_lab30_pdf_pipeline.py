@@ -21,6 +21,7 @@ Covers:
 
 import json
 import uuid
+from datetime import UTC
 from typing import Any
 from unittest.mock import patch
 
@@ -605,3 +606,157 @@ def test_staff_pdf_download_draft_not_ready_409_and_branch_404(
         headers=auth_headers(other_mgr),
     )
     assert resp_404.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Fix round 1 (owner verification): lifecycle timestamps + backdated ranges
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_amended_report_timestamps_come_from_lifecycle(
+    tenant_a: Any, lab30_setup: dict[str, Any]
+) -> None:
+    """Item 1 regression: for an amended version the Verified leg = the
+    ORIGINAL release approval, the Amended/verified fields = the amendment
+    lifecycle time (report.finalised_at), and the banner's replaced-issued
+    time = the superseded ReportVersion row. PDF generation time must never
+    appear on the report face."""
+    from datetime import datetime
+
+    from django.db import connection
+
+    from apps.reports.pdf.builder import build_report_context, fmt_dt
+    from apps.reports.pdf.rendering import render_report_pdf
+    from apps.results.models import Result, ResultApproval
+
+    collected = datetime(2026, 12, 5, 4, 14, tzinfo=UTC)  # 09:14 PKT
+    v1_release = datetime(2026, 12, 5, 9, 32, tzinfo=UTC)  # 14:32 PKT
+    orig_verified = datetime(2026, 12, 5, 9, 28, tzinfo=UTC)  # 14:28
+    amendment = datetime(2026, 12, 5, 13, 5, tzinfo=UTC)  # 18:05 PKT
+
+    with tenant_context(tenant_a):
+        d = lab30_setup
+        sample, pathologist = d["sample"], d["pathologist"]
+        from apps.samples.models import Sample
+
+        Sample.objects.filter(pk=sample.pk).update(collected_at=collected)
+        for res in (d["result_a"], d["result_b"]):
+            Result.objects.filter(pk=res.pk).update(created_at=orig_verified)
+            ap = ResultApproval.objects.create(
+                result=res, pathologist=pathologist, decision="approved", note=""
+            )
+            ResultApproval.objects.filter(pk=ap.pk).update(created_at=orig_verified)
+        report = ReportFactory(
+            sample=sample,
+            status=Report.Status.FINAL,
+            current_version=1,
+            finalised_at=v1_release,
+        )
+        with connection.cursor() as cur:
+            cur.execute(
+                "INSERT INTO report_version (id, report_id, version, pdf_key, "
+                "created_at) VALUES (gen_random_uuid(), %s, 1, %s, %s)",
+                [str(report.pk), f"reports/{report.pk}/1.pdf", v1_release],
+            )
+
+        # Amend result_a (supersede mechanics mirror services.amend).
+        old = d["result_a"]
+        Result.objects.filter(pk=old.pk).update(status="withdrawn")
+        corrected = Result.objects.create(
+            sample=sample,
+            test=old.test,
+            value="999",
+            unit="mg/dL",
+            flag=None,
+            status="approved",
+            entered_by=pathologist,
+            supersedes=old,
+            amend_reason="re-run on fresh aliquot",
+        )
+        Result.objects.filter(pk=corrected.pk).update(created_at=amendment)
+        ap2 = ResultApproval.objects.create(
+            result=corrected, pathologist=pathologist, decision="approved", note=""
+        )
+        ResultApproval.objects.filter(pk=ap2.pk).update(created_at=amendment)
+        report.status = Report.Status.AMENDED
+        report.current_version = 2
+        report.finalised_at = amendment
+        report.save(update_fields=["status", "current_version", "finalised_at"])
+
+        ctx = build_report_context(report, 2, finalised_at=amendment)
+
+        # Reported/Amended + verifier = amendment lifecycle time.
+        assert ctx.patient.reported == fmt_dt(amendment)
+        assert ctx.patient.reported_label == "Amended"
+        assert ctx.verifier is not None
+        assert ctx.verifier.verified_at == fmt_dt(amendment)
+        # Banner = superseded release time, not now.
+        assert ctx.amended is not None
+        assert ctx.amended.replaces_issued_at == fmt_dt(v1_release)
+        # Verified leg = ORIGINAL approval time, and never after Amended.
+        verified_legs = [t for (label, t) in ctx.timeline.legs if label == "Verified"]
+        assert verified_legs == ["14:28"]
+        assert fmt_dt(orig_verified) < fmt_dt(amendment)
+        assert b"%PDF" in render_report_pdf(ctx)
+
+
+@pytest.mark.django_db
+def test_backdated_report_renders_release_time_ranges(
+    tenant_a: Any, lab30_setup: dict[str, Any]
+) -> None:
+    """Item 3 regression: when no reference interval was effective at the
+    (back-dated) collection date, the released report renders the interval
+    that was in effect at its RELEASE date - never a blank column."""
+    from datetime import date, datetime
+
+    from apps.catalog.models import ReferenceRange
+    from apps.reports.pdf.builder import build_report_context
+    from apps.samples.models import Sample
+
+    collected = datetime(2026, 11, 15, 4, 0, tzinfo=UTC)
+    release = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
+
+    with tenant_context(tenant_a):
+        d = lab30_setup
+        Sample.objects.filter(pk=d["sample"].pk).update(collected_at=collected)
+        from apps.results.models import Result as _Result
+
+        _Result.objects.filter(sample=d["sample"]).update(status="approved")
+        ReferenceRange.objects.create(
+            test=d["test_a"],
+            sex="B",
+            age_min_days=0,
+            age_max_days=None,
+            low="70.000",
+            high="99.000",
+            unit="mg/dL",
+            effective_from=date(2026, 12, 1),
+            effective_to=None,
+        )
+        report = ReportFactory(
+            sample=d["sample"],
+            status=Report.Status.FINAL,
+            current_version=1,
+            finalised_at=release,
+        )
+        from apps.results.models import ResultApproval
+
+        for res in (d["result_a"], d["result_b"]):
+            ResultApproval.objects.create(
+                result=res,
+                pathologist=d["pathologist"],
+                decision="approved",
+                note="",
+            )
+        ctx = build_report_context(report, 1, finalised_at=release)
+
+        glu_rows = [
+            row
+            for dept in ctx.departments
+            for g in dept.groups
+            for row in g.rows
+            if row.test_name == d["test_a"].name
+        ]
+        assert glu_rows, "glucose row missing"
+        assert glu_rows[0].reference == "70 – 99"

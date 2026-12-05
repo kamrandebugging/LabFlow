@@ -2144,7 +2144,7 @@ def seed_tenant_p7_settings(tenant: Tenant) -> None:
         ("report_link_validity_days", "7"),
         ("transfer_late_after_hours", "24"),
         ("brand_display_name", tenant.name),
-        ("brand_accent_colour", "#0d9488"),
+        ("brand_accent_colour", "#0c5b4c"),
     )
 
     with schema_context(tenant.schema_name):

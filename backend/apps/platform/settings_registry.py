@@ -12,6 +12,13 @@ The six keys from Doc 04 §10.2 / seeds P-7:
 - transfer_late_after_hours: int >= 1 — transfer exception threshold
 - brand_display_name: str — tenant display name on reports
 - brand_accent_colour: hex colour — brand accent on reports
+
+Locked report design (Dec 2026 pack) branding additions — same registry
+pattern, no migration needed (Doc 02 §5.12):
+- brand_urdu_name: optional one-line Urdu lab name for the report header
+- brand_uan: tenant UAN printed in the header/footer
+- brand_whatsapp: tenant WhatsApp number printed in the header
+- brand_website: tenant website host printed in the header/footer
 """
 
 import base64
@@ -25,6 +32,29 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 _HEX_COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+# The abnormal/critical red of the locked report design. A tenant accent may
+# never compete with it: red means abnormal/critical and nothing else.
+_ABNORMAL_RED_HUE = 8.0  # degrees, #B42318
+_ACCENT_RED_TOLERANCE = 20.0  # degrees of hue on either side that still clash
+
+
+def _hex_to_hue_sat(hex_colour: str) -> tuple[float, float]:
+    """(hue degrees, saturation 0-1) of a #rrggbb colour."""
+    r = int(hex_colour[1:3], 16) / 255.0
+    g = int(hex_colour[3:5], 16) / 255.0
+    b = int(hex_colour[5:7], 16) / 255.0
+    mx, mn = max(r, g, b), min(r, g, b)
+    delta = mx - mn
+    if delta == 0:
+        return 0.0, 0.0
+    if mx == r:
+        hue = (60 * ((g - b) / delta) + 360) % 360
+    elif mx == g:
+        hue = 60 * ((b - r) / delta) + 120
+    else:
+        hue = 60 * ((r - g) / delta) + 240
+    return hue, delta / mx if mx else 0.0
 
 
 def _validate_bool(value: str) -> bool:
@@ -93,10 +123,25 @@ def _validate_display_name(value: str) -> str:
 
 
 def _validate_accent_colour(value: str) -> str:
-    """Validate hex colour (#rrggbb). Raises ValueError if invalid."""
+    """Validate hex colour (#rrggbb) and reject red clashes.
+
+    Locked report design rule: red (#B42318) means abnormal/critical and
+    nothing else — a saturated near-red accent could be read as a flag, so
+    tenant accents are validated against clashing with it. Raises ValueError
+    for an invalid hex or a clashing red.
+    """
     stripped = value.strip()
     if not _HEX_COLOUR_RE.match(stripped):
         raise ValueError(f"Invalid hex colour: {value!r} (expected #rrggbb)")
+    hue, sat = _hex_to_hue_sat(stripped.lower())
+    if sat >= 0.45 and (
+        hue <= _ABNORMAL_RED_HUE + _ACCENT_RED_TOLERANCE
+        or hue >= 360.0 - (_ACCENT_RED_TOLERANCE - _ABNORMAL_RED_HUE)
+    ):
+        raise ValueError(
+            f"Accent colour {stripped!r} clashes with the reserved abnormal/"
+            f"critical red (#B42318); choose a non-red brand colour"
+        )
     return stripped.lower()
 
 
@@ -133,6 +178,49 @@ def _validate_logo_url(value: str) -> str:
     raise ValueError(
         "Logo URL must be an https:// URL, local / path, or base64 PNG/JPEG/WebP image."
     )
+
+
+def _validate_brand_text(max_len: int, label: str) -> Callable[[str], str]:
+    """Build a stripped-short-text validator (empty = not configured)."""
+
+    def _validate(value: str) -> str:
+        stripped = value.strip()
+        if len(stripped) > max_len:
+            raise ValueError(f"{label} must not exceed {max_len} characters")
+        return stripped
+
+    return _validate
+
+
+_UAN_RE = re.compile(r"^[0-9+()\-\s]{5,32}$")
+
+
+def _validate_phone_number(value: str) -> str:
+    """Validate a printed phone-style number (UAN / WhatsApp); empty allowed."""
+    stripped = value.strip()
+    if not stripped:
+        return ""
+    if not _UAN_RE.match(stripped):
+        raise ValueError(
+            "Invalid phone number: use digits, +, -, spaces or brackets (max 32)"
+        )
+    return stripped
+
+
+_HOSTNAME_RE = re.compile(
+    r"^(https?://)?[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?"
+    r"(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+$"
+)
+
+
+def _validate_website(value: str) -> str:
+    """Validate a bare website host (optional scheme, no path); empty allowed."""
+    stripped = value.strip().rstrip("/")
+    if not stripped:
+        return ""
+    if any(ch.isspace() for ch in stripped) or not _HOSTNAME_RE.match(stripped):
+        raise ValueError("Invalid website: expected a domain such as ahadlab.pk")
+    return stripped
 
 
 @dataclass(frozen=True)
@@ -187,9 +275,40 @@ SETTING_REGISTRY: dict[str, SettingSpec] = {
     "brand_accent_colour": SettingSpec(
         key="brand_accent_colour",
         type_name="colour",
-        default="#0d9488",
+        default="#0c5b4c",
         validator=_validate_accent_colour,
-        description="Brand accent colour as #rrggbb hex.",
+        description=(
+            "Brand accent colour as #rrggbb. Validated so it can never clash "
+            "with the reserved abnormal/critical red (#B42318)."
+        ),
+    ),
+    "brand_urdu_name": SettingSpec(
+        key="brand_urdu_name",
+        type_name="string",
+        default="",
+        validator=_validate_brand_text(100, "Urdu lab name"),
+        description="Optional one-line Urdu lab name printed under the English name.",
+    ),
+    "brand_uan": SettingSpec(
+        key="brand_uan",
+        type_name="string",
+        default="",
+        validator=_validate_phone_number,
+        description="Tenant UAN printed in the report header and footer.",
+    ),
+    "brand_whatsapp": SettingSpec(
+        key="brand_whatsapp",
+        type_name="string",
+        default="",
+        validator=_validate_phone_number,
+        description="Tenant WhatsApp number printed in the report header.",
+    ),
+    "brand_website": SettingSpec(
+        key="brand_website",
+        type_name="string",
+        default="",
+        validator=_validate_website,
+        description="Tenant website host printed in the header and verification line.",
     ),
     "brand_logo_url": SettingSpec(
         key="brand_logo_url",

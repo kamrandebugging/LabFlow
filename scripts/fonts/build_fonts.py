@@ -5,6 +5,8 @@ Sources (Google Fonts, SIL Open Font License 1.1):
   * Noto Sans Arabic   - UI workhorse (variable wght 100-900)
   * Noto Naskh Arabic  - reading / PDF body (variable wght 400-700)
   * Noto Nastaliq Urdu - display only, >=18px (variable wght 400-700)
+  * Inter              - PDF Latin sans for the locked report design
+                         (variable opsz 14-32, wght 400-700 instances)
 
 NO browser ever receives a raw variable TTF: every woff2 below is a static
 instance, subset to Arabic + Latin + digits + the punctuation LabFlow prints.
@@ -81,17 +83,24 @@ def build_web() -> None:
 
 def build_pdf() -> None:
     PDF_OUT.mkdir(parents=True, exist_ok=True)
-    # Full static TTFs for the PDF worker: Naskh Regular/Bold + Nastaliq Regular.
+    # Full static TTFs for the PDF worker: Naskh Regular/Bold + Nastaliq Regular
+    # + Inter Regular/Bold (the locked report design's Latin sans — bundled so
+    # the render never relies on a system font that exists on one machine but
+    # not in Docker/CI). Inter pins its optical-size axis at text (14).
     pdf_families = [
         ("NotoNaskhArabic-VF.ttf", "NotoNaskhArabic", [400, 700]),
         ("NotoNastaliqUrdu-VF.ttf", "NotoNastaliqUrdu", [400]),
+        ("Inter-VF.ttf", "Inter", [400, 700]),
     ]
     for src_name, stem, weights in pdf_families:
         for weight in weights:
             font = TTFont(VENDOR / src_name)
+            axes = {a.axisTag for a in font["fvar"].axes}
             locations = {"wght": weight}
-            if "wdth" in {a.axisTag for a in font["fvar"].axes}:
+            if "wdth" in axes:
                 locations["wdth"] = 100
+            if "opsz" in axes:
+                locations["opsz"] = 14
             static = instantiateVariableFont(font, locations, updateFontNames=True)
             suffix = "Regular" if weight == 400 else "Bold"
             path = PDF_OUT / f"{stem}-{suffix}.ttf"
@@ -104,6 +113,7 @@ def build_pdf() -> None:
         ("OFL-NotoNastaliqUrdu.txt", WEB_OUT / "OFL-NotoNastaliqUrdu.txt"),
         ("OFL-NotoNaskhArabic.txt", PDF_OUT / "OFL-NotoNaskhArabic.txt"),
         ("OFL-NotoNastaliqUrdu.txt", PDF_OUT / "OFL-NotoNastaliqUrdu.txt"),
+        ("OFL-Inter.txt", PDF_OUT / "OFL-Inter.txt"),
     ]:
         shutil.copyfile(VENDOR / src_name, dest)
 

@@ -49,6 +49,11 @@ def test_registry_contains_doc10_keys_plus_tech_price_visibility() -> None:
         "alert_source_trouble",
         "alert_morning_digest",
         "alert_critical_chime",
+        # Locked report design branding (2026-12-05 pack): registry-only.
+        "brand_urdu_name",
+        "brand_uan",
+        "brand_whatsapp",
+        "brand_website",
     }
     assert set(SETTING_REGISTRY.keys()) == expected
 
@@ -78,6 +83,12 @@ def test_registry_new_key_needs_no_migration() -> None:
         ("transfer_late_after_hours", "24", 24),
         ("brand_display_name", " City Lab ", "City Lab"),
         ("brand_accent_colour", "#0D9488", "#0d9488"),
+        ("brand_accent_colour", "#0C5B4C", "#0c5b4c"),
+        ("brand_urdu_name", " احد لیبارٹری ", "احد لیبارٹری"),
+        ("brand_uan", "042-111-000-000", "042-111-000-000"),
+        ("brand_whatsapp", "+92 320 0000000", "+92 320 0000000"),
+        ("brand_website", "https://ahadlab.pk/", "https://ahadlab.pk"),
+        ("brand_website", "ahadlab.pk", "ahadlab.pk"),
         (
             "brand_logo_url",
             "https://cdn.example.com/logo.png",
@@ -106,6 +117,12 @@ def test_validate_setting_happy_paths(key: str, raw: str, expected: Any) -> None
         ("brand_accent_colour", "red"),
         ("brand_accent_colour", "#12345"),
         ("brand_accent_colour", "#gggggg"),
+        # Locked design: accent may never clash with abnormal red #B42318.
+        ("brand_accent_colour", "#B42318"),
+        ("brand_accent_colour", "#c0392b"),
+        ("brand_accent_colour", "#d81e05"),
+        ("brand_uan", "call me"),
+        ("brand_website", "ahadlab.pk/verify?x=1"),
         ("brand_logo_url", "javascript:alert(1)"),
         ("brand_logo_url", "//evil.example.com/logo.png"),
     ],
