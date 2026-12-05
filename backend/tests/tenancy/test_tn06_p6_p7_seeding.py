@@ -152,7 +152,7 @@ class TestStepsP6AndP7SeedingAndA10Exclusion:
                     "report_link_validity_days": "7",
                     "transfer_late_after_hours": "24",
                     "brand_display_name": "Seed Check Lab",
-                    "brand_accent_colour": "#0d9488",
+                    "brand_accent_colour": "#0c5b4c",
                 }
 
                 # 7. A-10 Exclusion: ZERO revenue_share_rule rows, ZERO demo rows
