@@ -168,6 +168,7 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "report-analytics-csv": {"GET": ALL_STAFF},
     "exceptions-list": {"GET": ALL_STAFF},
     "report-detail": {"GET": ALL_STAFF},
+    "report-pdf-download": {"GET": ALL_STAFF},
     "report-regenerate": {
         "POST": frozenset({ROLE_OWNER, ROLE_MANAGER, ROLE_PATHOLOGIST}),
     },

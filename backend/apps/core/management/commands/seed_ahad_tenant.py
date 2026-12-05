@@ -31,6 +31,9 @@ from apps.catalog.models import Test, TestPrice
 from apps.partners.models import ReferralPartner, RevenueShareRule, ShareLedgerEntry
 from apps.patients.models import Patient, PatientContact
 from apps.reports.models import Report, ReportDelivery, ReportVersion
+from apps.reports.pdf.builder import build_report_context
+from apps.reports.pdf.rendering import render_report_pdf
+from apps.reports.storage import ReportStorage
 from apps.results.models import Result, ResultApproval
 from apps.samples.models import Sample, SampleTest
 
@@ -290,6 +293,7 @@ class Command(BaseCommand):
 
             # 4. Samples (25) + Results + Approvals + Reports
             # 12 FINAL reports, 3 REJECTED, 2 AMENDED (withdrawn + superseding), 8 in-progress/entered/received/collected
+            storage = ReportStorage()
             for s_idx in range(25):
                 inv, item, inv_dt_utc = invoices[s_idx % len(invoices)]
                 test_obj = item.test or tests[s_idx % len(tests)]
@@ -313,6 +317,20 @@ class Command(BaseCommand):
                         value="14.5",
                         unit="mg/dL",
                     ).update(value="Negative", unit="")
+                    # Ensure every seeded ReportVersion has an actual PDF file in storage.
+                    existing_report = Report.objects.filter(sample=existing_sample).first()
+                    if existing_report is not None and existing_report.status in (
+                        Report.Status.FINAL,
+                        Report.Status.AMENDED,
+                    ):
+                        for ver in ReportVersion.objects.filter(report=existing_report):
+                            if not storage.pdf_exists(ver.pdf_key):
+                                ctx = build_report_context(
+                                    existing_report,
+                                    version=ver.version,
+                                    finalised_at=existing_report.finalised_at or timezone.now(),
+                                )
+                                storage.save_pdf(ver.pdf_key, render_report_pdf(ctx))
                     counts["samples"][1] += 1
                     continue
 
@@ -389,10 +407,13 @@ class Command(BaseCommand):
                             generation_status=Report.GenerationStatus.IDLE,
                         )
                         Report.objects.filter(pk=rep.pk).update(created_at=rep_dt)
+                        pdf_key = f"reports/{rep.id}/1.pdf"
+                        ctx = build_report_context(rep, version=1, finalised_at=rep_dt)
+                        storage.save_pdf(pdf_key, render_report_pdf(ctx))
                         ReportVersion.objects.create(
                             report=rep,
                             version=1,
-                            pdf_key=f"reports/{acc_id}_v1.pdf",
+                            pdf_key=pdf_key,
                             generated_by=owner,
                         )
                         if s_idx < 2:

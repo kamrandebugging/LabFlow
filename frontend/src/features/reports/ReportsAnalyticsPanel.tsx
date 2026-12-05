@@ -1,7 +1,7 @@
 /**
  * Reports Analytics view (locked Veyla design, Prompt 2 Phase 1).
  *
- * Metric switcher (Checks / Pass rate / Median time / Declined), 7d/14d period,
+ * Metric switcher (Checks run / Pass rate / Median duration / Declines), 7d/14d period,
  * Compare toggle (dashed previous period), right teal KPI card + Best/Hardest
  * day card, and Day-by-day table. State lives in URL search params.
  */

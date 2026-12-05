@@ -65,6 +65,7 @@ export function ReportDetailScreen(): JSX.Element | null {
   const [isDelivering, setIsDelivering] = useState(false);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   const deliverModalRef = useRef<HTMLDivElement>(null);
   useModalContract(
@@ -73,17 +74,24 @@ export function ReportDetailScreen(): JSX.Element | null {
     deliverModalRef,
   );
 
-  const fetchDetail = async () => {
+  const fetchDetail = async (options?: { silent?: boolean }) => {
     if (!id) return;
+    const silent = options?.silent ?? false;
     try {
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+      }
       setErrorMessage(null);
       const data = await reportsService.getReport(id);
       setReport(data);
     } catch (err) {
-      setErrorMessage(messageForError(err, (key) => t(`common:${key}`)));
+      if (!silent) {
+        setErrorMessage(messageForError(err, (key) => t(`common:${key}`)));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   };
 
@@ -91,6 +99,15 @@ export function ReportDetailScreen(): JSX.Element | null {
     void fetchDetail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  useEffect(() => {
+    if (report?.generation_status !== "running") return;
+    const timer = window.setInterval(() => {
+      void fetchDetail({ silent: true });
+    }, 2000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report?.generation_status, id]);
 
   const patientAccessUrl = activeLink
     ? activeLink.startsWith("http")
@@ -115,7 +132,7 @@ export function ReportDetailScreen(): JSX.Element | null {
       const res = await reportsService.issueAccessToken(targetId);
       setActiveLink(res.link);
       pushSuccessToast(t("reports:detail.tokens_issued"));
-      void fetchDetail();
+      void fetchDetail({ silent: true });
     } catch (err) {
       setErrorMessage(messageForError(err, (key) => t(`common:${key}`)));
     } finally {
@@ -133,7 +150,7 @@ export function ReportDetailScreen(): JSX.Element | null {
       setActiveLink(null);
       setConfirmRevoke(false);
       pushSuccessToast(t("reports:detail.tokens_revoked"));
-      void fetchDetail();
+      void fetchDetail({ silent: true });
     } catch (err) {
       setErrorMessage(messageForError(err, (key) => t(`common:${key}`)));
     } finally {
@@ -149,7 +166,7 @@ export function ReportDetailScreen(): JSX.Element | null {
       setErrorMessage(null);
       await reportsService.regenerateReport(targetId);
       pushSuccessToast(t("reports:detail.regenerate_success"));
-      void fetchDetail();
+      void fetchDetail({ silent: true });
     } catch (err) {
       setErrorMessage(messageForError(err, (key) => t(`common:${key}`)));
     } finally {
@@ -193,7 +210,7 @@ export function ReportDetailScreen(): JSX.Element | null {
         t("reports:detail.deliver_success", { channel: deliveryChannel }),
       );
       setShowDeliveryModal(false);
-      void fetchDetail();
+      void fetchDetail({ silent: true });
     } catch (err) {
       setDeliveryError(messageForError(err, (key) => t(`common:${key}`)));
     } finally {
@@ -202,19 +219,11 @@ export function ReportDetailScreen(): JSX.Element | null {
   };
 
   const handleDownloadPdf = async () => {
-    if (!report?.latest_pdf_url) {
-      pushErrorToast(t("reports:detail.pdf_not_ready"));
-      return;
-    }
+    const targetId = report?.id ?? id;
+    if (!report || !targetId || isDownloadingPdf) return;
     try {
-      const res = await fetch(report.latest_pdf_url, {
-        credentials: "include",
-      });
-      if (!res.ok) {
-        pushErrorToast(t("reports:detail.pdf_not_ready"));
-        return;
-      }
-      const blob = await res.blob();
+      setIsDownloadingPdf(true);
+      const blob = await reportsService.downloadReportPdf(targetId);
       const href = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = href;
@@ -225,6 +234,8 @@ export function ReportDetailScreen(): JSX.Element | null {
       URL.revokeObjectURL(href);
     } catch {
       pushErrorToast(t("reports:detail.pdf_not_ready"));
+    } finally {
+      setIsDownloadingPdf(false);
     }
   };
 
@@ -289,11 +300,15 @@ export function ReportDetailScreen(): JSX.Element | null {
               <button
                 type="button"
                 onClick={() => void handleRegenerate()}
-                disabled={isRegenerating}
+                disabled={isRegenerating || report.generation_status === "running"}
                 className={styles.neutralBtn}
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${isRegenerating ? styles.spinIcon : ""}`}
+                  className={`w-3.5 h-3.5 ${
+                    isRegenerating || report.generation_status === "running"
+                      ? styles.spinIcon
+                      : ""
+                  }`}
                   aria-hidden="true"
                 />
                 <span>{t("reports:detail.regenerate")}</span>
@@ -315,6 +330,8 @@ export function ReportDetailScreen(): JSX.Element | null {
             <button
               type="button"
               onClick={() => void handleDownloadPdf()}
+              disabled={isDownloadingPdf}
+              aria-busy={isDownloadingPdf}
               className={styles.neutralBtn}
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -363,19 +380,18 @@ export function ReportDetailScreen(): JSX.Element | null {
         </div>
       )}
 
-      {report.generation_status === "running" &&
-        report.current_version === 0 && (
-          <div className={styles.runningCard}>
-            <span>{t("reports:detail.rendering")}</span>
-            <button
-              type="button"
-              onClick={() => void fetchDetail()}
-              className={styles.neutralBtn}
-            >
-              {t("common:actions.refresh")}
-            </button>
-          </div>
-        )}
+      {report.generation_status === "running" && (
+        <div className={styles.runningCard}>
+          <span>{t("reports:detail.rendering")}</span>
+          <button
+            type="button"
+            onClick={() => void fetchDetail({ silent: true })}
+            className={styles.neutralBtn}
+          >
+            {t("common:actions.refresh")}
+          </button>
+        </div>
+      )}
 
       <div className={styles.mainGrid}>
         <section className={styles.paperCard}>
