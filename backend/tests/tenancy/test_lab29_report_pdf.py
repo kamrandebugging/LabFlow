@@ -248,6 +248,20 @@ def _visible(html: str) -> str:
     return re.sub(r"<style>.*?</style>", "", html, flags=re.S)
 
 
+_QR_B64_RE = re.compile(r"(data:image/png;base64,)[A-Za-z0-9+/=]+")
+
+
+def normalize_qr(html: str) -> str:
+    """Replace the QR PNG payload with a stable marker.
+
+    The base64 blob depends on the installed qrcode library version
+    (identical payload bytes, different PNG encoding), so the golden
+    comparison normalizes it; the QR's presence and validity are asserted
+    byte-exactly in the dedicated qr tests instead.
+    """
+    return _QR_B64_RE.sub(r"\1<QRNORM>", html)
+
+
 def test_golden_html_sections_present_in_order() -> None:
     markers = _section_markers(render_report_html(make_context()))
     # "footer" is first by design: the running-element page furniture is
@@ -268,11 +282,12 @@ def test_golden_html_sections_present_in_order() -> None:
 
 
 def test_golden_html_matches_checked_in_file() -> None:
-    """Byte-stable HTML for the fixed fixture (timestamps/IDs are fixed)."""
-    html = render_report_html(make_context())
+    """Byte-stable HTML for the fixed fixture (timestamps/IDs are fixed;
+    the QR PNG blob is normalized — see normalize_qr)."""
+    html = normalize_qr(render_report_html(make_context()))
     golden_path = pathlib.Path(__file__).parent / "golden" / "lab29_report_v1.html"
     assert golden_path.exists(), "golden file missing — generate it, do not skip"
-    assert html == golden_path.read_text(encoding="utf-8")
+    assert html == normalize_qr(golden_path.read_text(encoding="utf-8"))
 
 
 def test_render_produces_valid_pdf() -> None:

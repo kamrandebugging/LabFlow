@@ -31,6 +31,7 @@ from tests.factories.catalog import (
     PanelFactory,
     PanelTestFactory,
     ReferenceRangeFactory,
+    TestCategoryBandFactory,
     TestFactory,
     TestPriceFactory,
 )
