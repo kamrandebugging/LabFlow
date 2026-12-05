@@ -714,7 +714,9 @@ const ConnectWizard: React.FC<{
         </div>
         {/* G-29c: fields start empty, and the modal says why nothing is
             pre-filled — saved secrets are never re-shown by the API. */}
-        <p className={styles.modalSub}>{t("settings:integrations.wizard_prefill_note")}</p>
+        <p className={styles.modalSub}>
+          {t("settings:integrations.wizard_prefill_note")}
+        </p>
 
         {service.credential_fields.map((field) => (
           <div key={field.name}>

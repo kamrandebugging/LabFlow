@@ -253,9 +253,7 @@ export function LabDetailScreen(): JSX.Element {
                 <span className="text-outline">Domain not configured</span>
               )}
               <span>•</span>
-              <span>
-                Provisioned {formatDate(tenant.created_at)}
-              </span>
+              <span>Provisioned {formatDate(tenant.created_at)}</span>
             </div>
           </div>
         </div>

@@ -872,9 +872,7 @@ export function InvoiceRecordDrawer({
                               </span>
                             </div>
                             <span className={record.eventDate}>
-                              <bdi dir="ltr">
-                                {formatDateTime(ev.at)}
-                              </bdi>
+                              <bdi dir="ltr">{formatDateTime(ev.at)}</bdi>
                             </span>
                           </div>
                           <div className={record.note}>

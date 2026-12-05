@@ -300,7 +300,9 @@ export function ReportDetailScreen(): JSX.Element | null {
               <button
                 type="button"
                 onClick={() => void handleRegenerate()}
-                disabled={isRegenerating || report.generation_status === "running"}
+                disabled={
+                  isRegenerating || report.generation_status === "running"
+                }
                 className={styles.neutralBtn}
               >
                 <RefreshCw

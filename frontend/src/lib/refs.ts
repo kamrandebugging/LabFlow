@@ -12,13 +12,13 @@ export function partnerSlug(name: string): string {
     // eslint-disable-next-line no-control-regex
     .replace(/[^\x00-\x7F]+/g, "")
     .toLowerCase();
-  const hyphenated = value
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  const hyphenated = value.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return hyphenated || "partner";
 }
 
-export function partnerRef(partner: Pick<ReferralPartner, "id" | "name" | "slug">): string {
+export function partnerRef(
+  partner: Pick<ReferralPartner, "id" | "name" | "slug">,
+): string {
   return partner.slug || partnerSlug(partner.name);
 }
 

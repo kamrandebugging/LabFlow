@@ -443,7 +443,9 @@ describe("Screen 27: Report Detail (/reports/:id)", () => {
       await user.click(screen.getByRole("button", { name: /print pdf/i }));
 
       await waitFor(() => {
-        expect(reportsService.downloadReportPdf).toHaveBeenCalledWith("rep-001");
+        expect(reportsService.downloadReportPdf).toHaveBeenCalledWith(
+          "rep-001",
+        );
         expect(clickSpy).toHaveBeenCalled();
       });
     } finally {

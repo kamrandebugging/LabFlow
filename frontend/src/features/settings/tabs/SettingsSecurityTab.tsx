@@ -410,7 +410,9 @@ export const SettingsSecurityTab: React.FC = () => {
               aria-busy={totpBusy}
               data-testid="totp-enable"
             >
-              {totpBusy ? t("settings:account.preparing") : t("settings:account.enable")}
+              {totpBusy
+                ? t("settings:account.preparing")
+                : t("settings:account.enable")}
             </button>
           )}
         </div>

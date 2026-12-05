@@ -148,7 +148,8 @@ export function VeylaTrendChart({
 
   const curPath = buildPaths(series);
   const curArea = buildArea(series);
-  const hasPrevNumeric = compare && previousSeries.some((p) => numeric(p.value));
+  const hasPrevNumeric =
+    compare && previousSeries.some((p) => numeric(p.value));
   const prevPath = hasPrevNumeric ? buildPaths(previousSeries) : "";
   const showPrevLegend = compare && previousSeries.length > 0 && previousLabel;
 

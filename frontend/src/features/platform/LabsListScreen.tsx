@@ -552,9 +552,7 @@ export function LabsListScreen(): JSX.Element {
                     </span>
                   </div>
                   <span className="font-code-sm text-code-sm text-outline">
-                    {audit.at
-                      ? formatClock(audit.at)
-                      : "--:--"}
+                    {audit.at ? formatClock(audit.at) : "--:--"}
                   </span>
                 </div>
               ))}

@@ -70,9 +70,7 @@ describe("LAB-CRIT — active list vs history popup", () => {
     renderManager([activeF, activeM, closedOlder, closedNewer]);
 
     await screen.findByTestId(`range-row-${activeF.id}`);
-    expect(
-      screen.getByText(/2 defined range\(s\)/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/2 defined range\(s\)/i)).toBeInTheDocument();
     expect(screen.getByTestId(`range-row-${activeM.id}`)).toBeInTheDocument();
     // Closed rows are not rendered as apparent duplicates.
     expect(
@@ -183,8 +181,6 @@ describe("LAB-CRIT — active list vs history popup", () => {
     expect(
       screen.queryByRole("button", { name: /history/i }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/2 defined range\(s\)/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/2 defined range\(s\)/i)).toBeInTheDocument();
   });
 });

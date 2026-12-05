@@ -769,10 +769,11 @@ export function DayCloseScreen(): JSX.Element {
             </table>
           </section>
 
-            {!closed && (
+          {!closed && (
             <div className={styles.stickyBar}>
               <div>
-                {disabledReason !== t("billing:day_close.reason_midnight_pkt") && (
+                {disabledReason !==
+                  t("billing:day_close.reason_midnight_pkt") && (
                   <p className={styles.cardSub}>
                     {t("billing:day_close.lock_note")}
                   </p>
