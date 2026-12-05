@@ -158,7 +158,9 @@ class ShareLedgerListView(APIView):
             invoice_num = None
             if entry.payment_id and getattr(entry, "payment", None) is not None:
                 invoice_num = f"INV-{str(entry.payment.invoice_id)[:8].upper()}"
-            elif entry.credit_note_id and getattr(entry, "credit_note", None) is not None:
+            elif (
+                entry.credit_note_id and getattr(entry, "credit_note", None) is not None
+            ):
                 invoice_num = f"INV-{str(entry.credit_note.invoice_id)[:8].upper()}"
 
             results.append(

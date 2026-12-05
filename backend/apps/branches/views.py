@@ -81,7 +81,8 @@ def _attach_today_metrics(branches: list[Branch]) -> None:
                 if bid in staff_map:
                     staff_map[bid].add(su.id)
         elif branches:
-            # Tenant-wide staff (e.g. Owner with no home branch) count on the primary/first branch.
+            # Tenant-wide staff (e.g. Owner with no home branch) count
+            # on the primary/first branch.
             staff_map[branches[0].id].add(su.id)
 
     for branch in branches:

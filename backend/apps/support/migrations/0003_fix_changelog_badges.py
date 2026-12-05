@@ -13,9 +13,9 @@ re-verified against its commit:
 Everything else keeps its existing badge.
 """
 
-from django.db import migrations
 from typing import Any
 
+from django.db import migrations
 
 BADGES: dict[str, str] = {
     "44e46dd": "faster",

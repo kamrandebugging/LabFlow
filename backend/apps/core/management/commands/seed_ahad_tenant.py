@@ -86,16 +86,37 @@ class Command(BaseCommand):
                 raise CommandError("No active catalogue Tests found in tenant_ahad.")
 
             price_map: dict[Any, Decimal] = {}
-            for tp in TestPrice.objects.filter(test__in=tests).order_by("-effective_from"):
+            for tp in TestPrice.objects.filter(test__in=tests).order_by(
+                "-effective_from"
+            ):
                 if tp.test_id not in price_map:
                     price_map[tp.test_id] = tp.price
 
             # 1. Referral Partners (3) + RevenueShareRule (3)
-            # G-91: never generate example.* placeholder emails; omit email when none is on file.
+            # G-91: never generate example.* placeholder emails;
+            # omit email when none is on file.
             partner_defs = [
-                ("Dr. Tariq Mahmood", "Tariq Diagnostics Clinic, Gulberg III, Lahore", "+923004112233", None, Decimal("15.00")),
-                ("Dr. Saima Farooq", "Al-Shifa Family Medical Centre, Model Town, Lahore", "+923214556677", None, Decimal("12.50")),
-                ("Dr. Kamran Siddiqui", "Siddiqui Care Hospital, Johar Town, Lahore", "+923334889900", None, Decimal("10.00")),
+                (
+                    "Dr. Tariq Mahmood",
+                    "Tariq Diagnostics Clinic, Gulberg III, Lahore",
+                    "+923004112233",
+                    None,
+                    Decimal("15.00"),
+                ),
+                (
+                    "Dr. Saima Farooq",
+                    "Al-Shifa Family Medical Centre, Model Town, Lahore",
+                    "+923214556677",
+                    None,
+                    Decimal("12.50"),
+                ),
+                (
+                    "Dr. Kamran Siddiqui",
+                    "Siddiqui Care Hospital, Johar Town, Lahore",
+                    "+923334889900",
+                    None,
+                    Decimal("10.00"),
+                ),
             ]
             partners: list[ReferralPartner] = []
             for p_name, org, phone, email, pct in partner_defs:
@@ -108,7 +129,11 @@ class Command(BaseCommand):
                         "is_active": True,
                     },
                 )
-                if not p_created and p_obj.email and p_obj.email.endswith("@example.pk"):
+                if (
+                    not p_created
+                    and p_obj.email
+                    and p_obj.email.endswith("@example.pk")
+                ):
                     p_obj.email = None
                     p_obj.save(update_fields=["email", "updated_at"])
                 counts["partners"][0 if p_created else 1] += 1
@@ -129,23 +154,110 @@ class Command(BaseCommand):
 
             # 2. Patients (12) — synthetic Pakistani test data (no example.* domains)
             patient_defs = [
-                ("MRN-AHD-001", "Hamza Raza", "+923001110001", Patient.Sex.MALE, date(1988, 4, 12), None),
-                ("MRN-AHD-002", "Ayesha Siddiqui", "+923001110002", Patient.Sex.FEMALE, date(1993, 9, 25), None),
-                ("MRN-AHD-003", "Bilal Ahmed", "+923001110003", Patient.Sex.MALE, date(1981, 1, 18), None),
-                ("MRN-AHD-004", "Fatima Noor", "+923001110004", Patient.Sex.FEMALE, date(1997, 6, 30), None),
-                ("MRN-AHD-005", "Usman Tariq", "+923001110005", Patient.Sex.MALE, date(1975, 11, 8), None),
-                ("MRN-AHD-006", "Zainab Malik", "+923001110006", Patient.Sex.FEMALE, date(2002, 3, 14), None),
-                ("MRN-AHD-007", "Saad Qureshi", "+923001110007", Patient.Sex.MALE, date(1990, 7, 21), None),
-                ("MRN-AHD-008", "Hira Butt", "+923001110008", Patient.Sex.FEMALE, date(1985, 12, 3), None),
-                ("MRN-AHD-009", "Omar Farooq", "+923001110009", Patient.Sex.MALE, date(1969, 5, 19), None),
-                ("MRN-AHD-010", "Mariam Javed", "+923001110010", Patient.Sex.FEMALE, date(1999, 8, 9), None),
-                ("MRN-AHD-011", "Danish Iqbal", "+923001110011", Patient.Sex.MALE, date(1994, 2, 27), None),
-                ("MRN-AHD-012", "Sanaullah Khan", "+923001110012", Patient.Sex.MALE, date(1979, 10, 15), None),
+                (
+                    "MRN-AHD-001",
+                    "Hamza Raza",
+                    "+923001110001",
+                    Patient.Sex.MALE,
+                    date(1988, 4, 12),
+                    None,
+                ),
+                (
+                    "MRN-AHD-002",
+                    "Ayesha Siddiqui",
+                    "+923001110002",
+                    Patient.Sex.FEMALE,
+                    date(1993, 9, 25),
+                    None,
+                ),
+                (
+                    "MRN-AHD-003",
+                    "Bilal Ahmed",
+                    "+923001110003",
+                    Patient.Sex.MALE,
+                    date(1981, 1, 18),
+                    None,
+                ),
+                (
+                    "MRN-AHD-004",
+                    "Fatima Noor",
+                    "+923001110004",
+                    Patient.Sex.FEMALE,
+                    date(1997, 6, 30),
+                    None,
+                ),
+                (
+                    "MRN-AHD-005",
+                    "Usman Tariq",
+                    "+923001110005",
+                    Patient.Sex.MALE,
+                    date(1975, 11, 8),
+                    None,
+                ),
+                (
+                    "MRN-AHD-006",
+                    "Zainab Malik",
+                    "+923001110006",
+                    Patient.Sex.FEMALE,
+                    date(2002, 3, 14),
+                    None,
+                ),
+                (
+                    "MRN-AHD-007",
+                    "Saad Qureshi",
+                    "+923001110007",
+                    Patient.Sex.MALE,
+                    date(1990, 7, 21),
+                    None,
+                ),
+                (
+                    "MRN-AHD-008",
+                    "Hira Butt",
+                    "+923001110008",
+                    Patient.Sex.FEMALE,
+                    date(1985, 12, 3),
+                    None,
+                ),
+                (
+                    "MRN-AHD-009",
+                    "Omar Farooq",
+                    "+923001110009",
+                    Patient.Sex.MALE,
+                    date(1969, 5, 19),
+                    None,
+                ),
+                (
+                    "MRN-AHD-010",
+                    "Mariam Javed",
+                    "+923001110010",
+                    Patient.Sex.FEMALE,
+                    date(1999, 8, 9),
+                    None,
+                ),
+                (
+                    "MRN-AHD-011",
+                    "Danish Iqbal",
+                    "+923001110011",
+                    Patient.Sex.MALE,
+                    date(1994, 2, 27),
+                    None,
+                ),
+                (
+                    "MRN-AHD-012",
+                    "Sanaullah Khan",
+                    "+923001110012",
+                    Patient.Sex.MALE,
+                    date(1979, 10, 15),
+                    None,
+                ),
             ]
             # Clean up any previously seeded @example.pk patient contacts
             PatientContact.objects.filter(value__iendswith="@example.pk").delete()
-            # G-33: repair legacy "AGY" test patient in tenant_ahad without deleting rows
-            for agy_pat in Patient.objects.filter(mrn="MRN-HQ1-000006") | Patient.objects.filter(name="AGY"):
+            # G-33: repair legacy "AGY" test patient in tenant_ahad
+            # without deleting rows
+            for agy_pat in Patient.objects.filter(
+                mrn="MRN-HQ1-000006"
+            ) | Patient.objects.filter(name="AGY"):
                 if agy_pat.name == "AGY":
                     agy_pat.name = "Asadullah Tariq"
                 if not agy_pat.phone or not agy_pat.phone.strip("0"):
@@ -196,8 +308,30 @@ class Command(BaseCommand):
                 patients.append(pat)
 
             # 3. Invoices (20) + Payments over last 14 days
-            # Repeat patients: index 0 (4 visits), index 1 (3 visits), rest spread across 12
-            patient_sequence = [0, 1, 2, 0, 3, 4, 1, 5, 6, 0, 7, 8, 1, 9, 10, 0, 11, 2, 3, 4]
+            # Repeat patients: index 0 (4 visits), index 1 (3 visits),
+            # rest spread across 12
+            patient_sequence = [
+                0,
+                1,
+                2,
+                0,
+                3,
+                4,
+                1,
+                5,
+                6,
+                0,
+                7,
+                8,
+                1,
+                9,
+                10,
+                0,
+                11,
+                2,
+                3,
+                4,
+            ]
             methods = [
                 Payment.Method.CASH,
                 Payment.Method.BANK_TRANSFER,
@@ -211,7 +345,14 @@ class Command(BaseCommand):
                 if i >= 17:
                     day_offset = 0  # Ensure 3 invoices are on today (2026-12-02)
                 inv_day = today_pkt - timedelta(days=day_offset)
-                inv_dt_pkt = datetime(inv_day.year, inv_day.month, inv_day.day, 10 + (i % 6), 15, tzinfo=PKT)
+                inv_dt_pkt = datetime(
+                    inv_day.year,
+                    inv_day.month,
+                    inv_day.day,
+                    10 + (i % 6),
+                    15,
+                    tzinfo=PKT,
+                )
                 inv_dt_utc = inv_dt_pkt.astimezone(UTC)
 
                 pat = patients[patient_sequence[i]]
@@ -262,12 +403,15 @@ class Command(BaseCommand):
                     )
                     counts["invoices"][0] += 1
 
-                    # 12 PAID, 4 PARTIAL, 4 UNPAID (today's 3 are all PAID across Cash/Bank/Easypaisa)
+                    # 12 PAID, 4 PARTIAL, 4 UNPAID (today's 3 are all PAID
+                    # across Cash/Bank/Easypaisa)
                     pay_amount = Decimal("0.00")
                     if i < 12 or i >= 17:
                         pay_amount = unit_price
                     elif i < 16:
-                        pay_amount = (unit_price / Decimal("2")).quantize(Decimal("0.01"))
+                        pay_amount = (unit_price / Decimal("2")).quantize(
+                            Decimal("0.01")
+                        )
 
                     if pay_amount > Decimal("0.00"):
                         method = methods[i % len(methods)]
@@ -277,7 +421,9 @@ class Command(BaseCommand):
                             kind=Payment.Kind.PAYMENT,
                             method=method,
                             amount=pay_amount,
-                            reference=f"REF-AHD-{i + 1:03d}" if method != Payment.Method.CASH else None,
+                            reference=f"REF-AHD-{i + 1:03d}"
+                            if method != Payment.Method.CASH
+                            else None,
                             idempotency_key=f"ahad-seed-pmt-{i + 1:03d}",
                             actor=owner,
                         )
@@ -292,7 +438,8 @@ class Command(BaseCommand):
                     invoices.append((inv, item, inv_dt_utc))
 
             # 4. Samples (25) + Results + Approvals + Reports
-            # 12 FINAL reports, 3 REJECTED, 2 AMENDED (withdrawn + superseding), 8 in-progress/entered/received/collected
+            # 12 FINAL reports, 3 REJECTED, 2 AMENDED (withdrawn +
+            # superseding), 8 in-progress/entered/received/collected
             storage = ReportStorage()
             for s_idx in range(25):
                 inv, item, inv_dt_utc = invoices[s_idx % len(invoices)]
@@ -301,24 +448,36 @@ class Command(BaseCommand):
 
                 existing_sample = Sample.objects.filter(accession_id=acc_id).first()
                 if existing_sample:
-                    # G-61 / G-62: idempotently repair stale waiting times on pending samples
+                    # G-61 / G-62: idempotently repair stale waiting
+                    # times on pending samples
                     # and implausible ANA unit/value if previously seeded.
                     if s_idx >= 17 and existing_sample.status in (
                         Sample.Status.IN_PROCESS,
                         Sample.Status.RECEIVED,
                         Sample.Status.COLLECTED,
                     ):
-                        fresh_dt = timezone.now() - timedelta(minutes=30 + (s_idx - 17) * 20)
-                        if existing_sample.collected_at and existing_sample.collected_at < timezone.now() - timedelta(hours=24):
-                            Sample.objects.filter(pk=existing_sample.pk).update(collected_at=fresh_dt)
+                        fresh_dt = timezone.now() - timedelta(
+                            minutes=30 + (s_idx - 17) * 20
+                        )
+                        if (
+                            existing_sample.collected_at
+                            and existing_sample.collected_at
+                            < timezone.now() - timedelta(hours=24)
+                        ):
+                            Sample.objects.filter(pk=existing_sample.pk).update(
+                                collected_at=fresh_dt
+                            )
                     Result.objects.filter(
                         sample=existing_sample,
                         test__code="ANA",
                         value="14.5",
                         unit="mg/dL",
                     ).update(value="Negative", unit="")
-                    # Ensure every seeded ReportVersion has an actual PDF file in storage.
-                    existing_report = Report.objects.filter(sample=existing_sample).first()
+                    # Ensure every seeded ReportVersion has an actual
+                    # PDF file in storage.
+                    existing_report = Report.objects.filter(
+                        sample=existing_sample
+                    ).first()
                     if existing_report is not None and existing_report.status in (
                         Report.Status.FINAL,
                         Report.Status.AMENDED,
@@ -328,7 +487,8 @@ class Command(BaseCommand):
                                 ctx = build_report_context(
                                     existing_report,
                                     version=ver.version,
-                                    finalised_at=existing_report.finalised_at or timezone.now(),
+                                    finalised_at=existing_report.finalised_at
+                                    or timezone.now(),
                                 )
                                 storage.save_pdf(ver.pdf_key, render_report_pdf(ctx))
                     counts["samples"][1] += 1
@@ -336,7 +496,9 @@ class Command(BaseCommand):
 
                 if s_idx >= 17:
                     # Pending worklist / approvals samples must be same-day (G-61)
-                    collected_dt = timezone.now() - timedelta(minutes=30 + (s_idx - 17) * 20)
+                    collected_dt = timezone.now() - timedelta(
+                        minutes=30 + (s_idx - 17) * 20
+                    )
                 else:
                     collected_dt = inv_dt_utc + timedelta(minutes=15)
                 if s_idx < 12:
@@ -384,7 +546,9 @@ class Command(BaseCommand):
                             test=test_obj,
                             value=str(12 + (s_idx % 5)),
                             unit=test_obj.unit or "mg/dL",
-                            flag=Result.Flag.HIGH if s_idx % 4 == 0 else Result.Flag.NORMAL,
+                            flag=Result.Flag.HIGH
+                            if s_idx % 4 == 0
+                            else Result.Flag.NORMAL,
                             status=Result.Status.APPROVED,
                             entered_by=owner,
                         )
@@ -395,7 +559,9 @@ class Command(BaseCommand):
                             decision=ResultApproval.Decision.APPROVED,
                             note="Verified within clinical context",
                         )
-                        ResultApproval.objects.filter(pk=app.pk).update(created_at=res_dt + timedelta(minutes=15))
+                        ResultApproval.objects.filter(pk=app.pk).update(
+                            created_at=res_dt + timedelta(minutes=15)
+                        )
                         counts["results"][0] += 1
 
                         rep_dt = res_dt + timedelta(minutes=25)
@@ -417,10 +583,14 @@ class Command(BaseCommand):
                             generated_by=owner,
                         )
                         if s_idx < 2:
-                            contact = PatientContact.objects.filter(patient=inv.patient).first()
+                            contact = PatientContact.objects.filter(
+                                patient=inv.patient
+                            ).first()
                             ReportDelivery.objects.create(
                                 report=rep,
-                                channel=ReportDelivery.Channel.WHATSAPP if s_idx == 0 else ReportDelivery.Channel.EMAIL,
+                                channel=ReportDelivery.Channel.WHATSAPP
+                                if s_idx == 0
+                                else ReportDelivery.Channel.EMAIL,
                                 idempotency_key=f"ahad-seed-del-{s_idx + 1}",
                                 contact=contact,
                                 status=ReportDelivery.Status.SENT,
@@ -448,7 +618,9 @@ class Command(BaseCommand):
                             decision=ResultApproval.Decision.REJECTED,
                             note="Hemolyzed specimen — repeat required",
                         )
-                        ResultApproval.objects.filter(pk=app.pk).update(created_at=rej_dt + timedelta(minutes=10))
+                        ResultApproval.objects.filter(pk=app.pk).update(
+                            created_at=rej_dt + timedelta(minutes=10)
+                        )
                         counts["results"][0] += 1
 
                     elif s_idx < 17:
@@ -483,7 +655,9 @@ class Command(BaseCommand):
                             decision=ResultApproval.Decision.APPROVED,
                             note="Amendment approved",
                         )
-                        ResultApproval.objects.filter(pk=app.pk).update(created_at=sup_dt + timedelta(minutes=10))
+                        ResultApproval.objects.filter(pk=app.pk).update(
+                            created_at=sup_dt + timedelta(minutes=10)
+                        )
                         counts["results"][0] += 2
 
                     elif s_idx < 20:
@@ -509,10 +683,12 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"seed_ahad_tenant complete [SYNTHETIC TEST DATA] ({TARGET_SCHEMA}, {start_date} .. {today_pkt})"
+                "seed_ahad_tenant complete [SYNTHETIC TEST DATA] "
+                f"({TARGET_SCHEMA}, {start_date} .. {today_pkt})"
             )
         )
         for key, (created_n, skipped_n) in counts.items():
             self.stdout.write(
-                f"  {key:<10}: created={created_n}, skipped: {skipped_n} already present"
+                f"  {key:<10}: created={created_n}, "
+                f"skipped: {skipped_n} already present"
             )

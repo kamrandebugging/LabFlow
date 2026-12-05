@@ -178,8 +178,10 @@ def attach_partner_metrics(partners: list[Any]) -> None:
     if not partners:
         return
     from datetime import datetime, time
+
     from django.db.models import Count, Max, Min, Q, Sum
     from django.utils import timezone
+
     from apps.billing.models import Invoice
     from apps.partners.models import RevenueShareRule, ShareLedgerEntry
 
@@ -237,9 +239,7 @@ def attach_partner_metrics(partners: list[Any]) -> None:
         p._referrals_this_month = int(stats.get("this_month", 0))
         p._referrals_all_time = int(stats.get("all_time", 0))
         p._first_referral_at = stats.get("first_at")
-        total_earned, last_paid = earned_map.get(
-            p.id, (Decimal("0.00"), None)
-        )
+        total_earned, last_paid = earned_map.get(p.id, (Decimal("0.00"), None))
         p._total_share_earned_pkr = total_earned
         p._last_payment_at = last_paid
         rule = rule_map.get(p.id)
@@ -263,12 +263,8 @@ def format_partner(partner: Any) -> dict[str, Any]:
         "is_active": partner.is_active,
         "referrals_this_month": getattr(partner, "_referrals_this_month", 0),
         "referrals_all_time": getattr(partner, "_referrals_all_time", 0),
-        "first_referral_at": (
-            first_ref.isoformat() if first_ref is not None else None
-        ),
-        "last_payment_at": (
-            last_pay.isoformat() if last_pay is not None else None
-        ),
+        "first_referral_at": (first_ref.isoformat() if first_ref is not None else None),
+        "last_payment_at": (last_pay.isoformat() if last_pay is not None else None),
         "total_share_earned_pkr": f"{earned:.2f}",
         "share_percent": f"{pct:.2f}" if pct is not None else None,
         "active_rule": (

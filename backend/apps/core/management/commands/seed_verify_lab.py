@@ -1,4 +1,5 @@
-"""Provision and idempotently seed the Verification Lab Lahore tenant (verify.localhost).
+"""Provision and idempotently seed the Verification Lab Lahore tenant
+(verify.localhost).
 
 Uses the real backend provisioning state machine (create_tenant_provisioning +
 run_provisioning_state_machine) and seeds fresh, realistic synthetic test data
@@ -23,6 +24,7 @@ from apps.billing.models import Invoice, InvoiceItem, Payment
 from apps.billing.services import PaymentService
 from apps.branches.models import Branch
 from apps.catalog.models import Test, TestPrice
+from apps.core.models import Domain, Plan, Tenant
 from apps.partners.models import (
     ReferralPartner,
     RevenueShareRule,
@@ -31,7 +33,6 @@ from apps.partners.models import (
     ShareLedgerEntry,
 )
 from apps.patients.models import Patient
-from apps.core.models import Domain, Plan, Tenant
 from apps.platform.provisioning import (
     ProvisionTenantInput,
     create_tenant_provisioning,
@@ -53,14 +54,19 @@ OWNER_NAME = "Verification Owner"
 
 
 class Command(BaseCommand):
-    help = "Provision Verification Lab Lahore (verify.localhost) and seed idempotent synthetic test data."
+    help = (
+        "Provision Verification Lab Lahore (verify.localhost) and "
+        "seed idempotent synthetic test data."
+    )
 
     def handle(self, *args: Any, **options: Any) -> None:
         temp_password = ""
         tenant = Tenant.objects.filter(slug=TARGET_SLUG).first()
         if tenant is None:
             plan = (
-                Plan.objects.filter(is_active=True, max_staff__gte=10).order_by("max_staff").first()
+                Plan.objects.filter(is_active=True, max_staff__gte=10)
+                .order_by("max_staff")
+                .first()
                 or Plan.objects.filter(is_active=True).first()
             )
             if plan is None:
@@ -84,12 +90,16 @@ class Command(BaseCommand):
             temp_password = prov_result.temp_password
             tenant = prov_result.tenant
             # Ensure domain is verify.localhost
-            Domain.objects.filter(tenant=tenant, is_primary=True).update(domain=TARGET_DOMAIN)
+            Domain.objects.filter(tenant=tenant, is_primary=True).update(
+                domain=TARGET_DOMAIN
+            )
             run_provisioning_state_machine(tenant_slug=TARGET_SLUG)
             tenant.refresh_from_db()
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"Provisioned tenant {tenant.name} ({TARGET_SCHEMA}) — domain={TARGET_DOMAIN} — temp_password={temp_password}"
+                    f"Provisioned tenant {tenant.name} ({TARGET_SCHEMA}) "
+                    f"— domain={TARGET_DOMAIN} — "
+                    f"temp_password={temp_password}"
                 )
             )
         else:
@@ -97,11 +107,16 @@ class Command(BaseCommand):
                 domain=TARGET_DOMAIN,
                 defaults={"tenant": tenant, "is_primary": True},
             )
-            self.stdout.write(f"Tenant {TARGET_SLUG} already exists (skipped provisioning).")
+            self.stdout.write(
+                f"Tenant {TARGET_SLUG} already exists (skipped provisioning)."
+            )
 
         with schema_context(tenant.schema_name):
             # Ensure main branch code is VHQ / Verification — Main Branch
-            branch = Branch.objects.filter(code="VHQ").first() or Branch.objects.order_by("created_at").first()
+            branch = (
+                Branch.objects.filter(code="VHQ").first()
+                or Branch.objects.order_by("created_at").first()
+            )
             if branch is None:
                 branch = Branch.objects.create(
                     code="VHQ",
@@ -114,7 +129,9 @@ class Command(BaseCommand):
                 branch.name = "Verification — Main Branch"
                 branch.address = "42-B Gulberg II, Lahore"
                 branch.phone = "+924235760000"
-                branch.save(update_fields=["code", "name", "address", "phone", "updated_at"])
+                branch.save(
+                    update_fields=["code", "name", "address", "phone", "updated_at"]
+                )
 
             owner = (
                 StaffUser.objects.filter(email=OWNER_EMAIL).first()
@@ -128,7 +145,9 @@ class Command(BaseCommand):
                 raise RuntimeError("No active diagnostic tests in tenant_verify_lab.")
 
             price_map: dict[uuid.UUID, Decimal] = {}
-            for tp in TestPrice.objects.filter(test__in=tests).order_by("-effective_from"):
+            for tp in TestPrice.objects.filter(test__in=tests).order_by(
+                "-effective_from"
+            ):
                 if tp.test_id not in price_map:
                     price_map[tp.test_id] = tp.price
 
@@ -149,9 +168,27 @@ class Command(BaseCommand):
 
             # 1. Referral Partners (3) + Rules (3)
             partner_defs = [
-                ("Dr. Tariq Mehmood", "Gulberg Diagnostics Centre, Lahore", "+923004221100", "tariq@verify.localhost", Decimal("15.00")),
-                ("Dr. Saima Nawaz", "Model Town Medical Clinic, Lahore", "+923214222200", "saima@verify.localhost", Decimal("12.50")),
-                ("Dr. Kamran Haider", "Johar Town Care Hospital, Lahore", "+923334223300", None, Decimal("10.00")),
+                (
+                    "Dr. Tariq Mehmood",
+                    "Gulberg Diagnostics Centre, Lahore",
+                    "+923004221100",
+                    "tariq@verify.localhost",
+                    Decimal("15.00"),
+                ),
+                (
+                    "Dr. Saima Nawaz",
+                    "Model Town Medical Clinic, Lahore",
+                    "+923214222200",
+                    "saima@verify.localhost",
+                    Decimal("12.50"),
+                ),
+                (
+                    "Dr. Kamran Haider",
+                    "Johar Town Care Hospital, Lahore",
+                    "+923334223300",
+                    None,
+                    Decimal("10.00"),
+                ),
             ]
             partners: list[ReferralPartner] = []
             for p_name, org, phone, email, pct in partner_defs:
@@ -166,7 +203,9 @@ class Command(BaseCommand):
                 )
                 counts["partners"][0 if p_created else 1] += 1
                 partners.append(p_obj)
-                if not RevenueShareRule.objects.filter(referral_partner=p_obj, effective_to__isnull=True).exists():
+                if not RevenueShareRule.objects.filter(
+                    referral_partner=p_obj, effective_to__isnull=True
+                ).exists():
                     RevenueShareRule.objects.create(
                         referral_partner=p_obj,
                         percent=pct,
@@ -178,18 +217,90 @@ class Command(BaseCommand):
 
             # 2. Patients (12)
             patient_defs = [
-                ("MRN-VFY-001", "Zainab Tariq", "+923002220001", Patient.Sex.FEMALE, date(1991, 3, 14)),
-                ("MRN-VFY-002", "Hassan Raza", "+923002220002", Patient.Sex.MALE, date(1985, 7, 22)),
-                ("MRN-VFY-003", "Ayesha Nadeem", "+923002220003", Patient.Sex.FEMALE, date(1996, 11, 5)),
-                ("MRN-VFY-004", "Bilal Mansoor", "+923002220004", Patient.Sex.MALE, date(1978, 1, 19)),
-                ("MRN-VFY-005", "Sana Farooq", "+923002220005", Patient.Sex.FEMALE, date(1994, 6, 8)),
-                ("MRN-VFY-006", "Usman Akram", "+923002220006", Patient.Sex.MALE, date(1982, 9, 30)),
-                ("MRN-VFY-007", "Mahnoor Siddiqui", "+923002220007", Patient.Sex.FEMALE, date(2001, 4, 17)),
-                ("MRN-VFY-008", "Faisal Qureshi", "+923002220008", Patient.Sex.MALE, date(1974, 12, 2)),
-                ("MRN-VFY-009", "Hina Javed", "+923002220009", Patient.Sex.FEMALE, date(1989, 8, 25)),
-                ("MRN-VFY-010", "Kamran Butt", "+923002220010", Patient.Sex.MALE, date(1993, 2, 11)),
-                ("MRN-VFY-011", "Nadia Iqbal", "+923002220011", Patient.Sex.FEMALE, date(1987, 5, 29)),
-                ("MRN-VFY-012", "Omar Sheikh", "+923002220012", Patient.Sex.MALE, date(1976, 10, 13)),
+                (
+                    "MRN-VFY-001",
+                    "Zainab Tariq",
+                    "+923002220001",
+                    Patient.Sex.FEMALE,
+                    date(1991, 3, 14),
+                ),
+                (
+                    "MRN-VFY-002",
+                    "Hassan Raza",
+                    "+923002220002",
+                    Patient.Sex.MALE,
+                    date(1985, 7, 22),
+                ),
+                (
+                    "MRN-VFY-003",
+                    "Ayesha Nadeem",
+                    "+923002220003",
+                    Patient.Sex.FEMALE,
+                    date(1996, 11, 5),
+                ),
+                (
+                    "MRN-VFY-004",
+                    "Bilal Mansoor",
+                    "+923002220004",
+                    Patient.Sex.MALE,
+                    date(1978, 1, 19),
+                ),
+                (
+                    "MRN-VFY-005",
+                    "Sana Farooq",
+                    "+923002220005",
+                    Patient.Sex.FEMALE,
+                    date(1994, 6, 8),
+                ),
+                (
+                    "MRN-VFY-006",
+                    "Usman Akram",
+                    "+923002220006",
+                    Patient.Sex.MALE,
+                    date(1982, 9, 30),
+                ),
+                (
+                    "MRN-VFY-007",
+                    "Mahnoor Siddiqui",
+                    "+923002220007",
+                    Patient.Sex.FEMALE,
+                    date(2001, 4, 17),
+                ),
+                (
+                    "MRN-VFY-008",
+                    "Faisal Qureshi",
+                    "+923002220008",
+                    Patient.Sex.MALE,
+                    date(1974, 12, 2),
+                ),
+                (
+                    "MRN-VFY-009",
+                    "Hina Javed",
+                    "+923002220009",
+                    Patient.Sex.FEMALE,
+                    date(1989, 8, 25),
+                ),
+                (
+                    "MRN-VFY-010",
+                    "Kamran Butt",
+                    "+923002220010",
+                    Patient.Sex.MALE,
+                    date(1993, 2, 11),
+                ),
+                (
+                    "MRN-VFY-011",
+                    "Nadia Iqbal",
+                    "+923002220011",
+                    Patient.Sex.FEMALE,
+                    date(1987, 5, 29),
+                ),
+                (
+                    "MRN-VFY-012",
+                    "Omar Sheikh",
+                    "+923002220012",
+                    Patient.Sex.MALE,
+                    date(1976, 10, 13),
+                ),
             ]
             patients: list[Patient] = []
             for mrn, name, phone, sex, dob in patient_defs:
@@ -206,8 +317,30 @@ class Command(BaseCommand):
                 counts["patients"][0 if pat_created else 1] += 1
                 patients.append(pat)
 
-            # 3. Invoices (20 over 14 days, including 5 today for Day Close) + Payments + Ledger
-            day_offsets = [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 2, 1, 1, 0, 0, 0, 0, 0]
+            # 3. Invoices (20 over 14 days, including 5 today for Day
+            # Close) + Payments + Ledger
+            day_offsets = [
+                13,
+                12,
+                11,
+                10,
+                9,
+                8,
+                7,
+                6,
+                5,
+                4,
+                3,
+                2,
+                2,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ]
             methods = [
                 Payment.Method.CASH,
                 Payment.Method.BANK_TRANSFER,
@@ -218,7 +351,9 @@ class Command(BaseCommand):
             for idx in range(20):
                 idem_key = f"vfy-inv-{idx + 1:03d}"
                 inv_day = today_pkt - timedelta(days=day_offsets[idx])
-                inv_dt_pkt = datetime.combine(inv_day, time(10 + (idx % 6), 15), tzinfo=PKT)
+                inv_dt_pkt = datetime.combine(
+                    inv_day, time(10 + (idx % 6), 15), tzinfo=PKT
+                )
                 inv_dt_utc = inv_dt_pkt.astimezone(UTC)
                 pat = patients[idx % len(patients)]
                 test_obj = tests[idx % len(tests)]
@@ -271,7 +406,9 @@ class Command(BaseCommand):
                             kind=Payment.Kind.PAYMENT,
                             method=method,
                             amount=paid_amt,
-                            reference=f"REF-VFY-{idx + 1:03d}" if method != Payment.Method.CASH else None,
+                            reference=f"REF-VFY-{idx + 1:03d}"
+                            if method != Payment.Method.CASH
+                            else None,
                             idempotency_key=f"vfy-pmt-{idx + 1:03d}",
                             actor=owner,
                         )
@@ -313,7 +450,9 @@ class Command(BaseCommand):
                     continue
 
                 if s_idx in (12, 13) or s_idx >= 16:
-                    collected_dt = timezone.now() - timedelta(minutes=30 + (s_idx - 12) * 15)
+                    collected_dt = timezone.now() - timedelta(
+                        minutes=30 + (s_idx - 12) * 15
+                    )
                 else:
                     collected_dt = inv_dt_utc + timedelta(minutes=15)
 
@@ -372,7 +511,9 @@ class Command(BaseCommand):
                             decision=ResultApproval.Decision.APPROVED,
                             note="Verified and approved",
                         )
-                        ResultApproval.objects.filter(pk=app.pk).update(created_at=fin_dt)
+                        ResultApproval.objects.filter(pk=app.pk).update(
+                            created_at=fin_dt
+                        )
                         rep = Report.objects.create(
                             sample=sample,
                             status=Report.Status.FINAL,
@@ -395,7 +536,6 @@ class Command(BaseCommand):
 
                     elif 14 <= s_idx < 16:
                         ent_dt = collected_dt + timedelta(minutes=25)
-                        fin1_dt = collected_dt + timedelta(minutes=65)
                         sup_dt = collected_dt + timedelta(minutes=110)
                         orig = Result.objects.create(
                             sample=sample,
@@ -425,7 +565,9 @@ class Command(BaseCommand):
                             decision=ResultApproval.Decision.APPROVED,
                             note="Amendment approved",
                         )
-                        ResultApproval.objects.filter(pk=app.pk).update(created_at=sup_dt + timedelta(minutes=10))
+                        ResultApproval.objects.filter(pk=app.pk).update(
+                            created_at=sup_dt + timedelta(minutes=10)
+                        )
                         rep = Report.objects.create(
                             sample=sample,
                             status=Report.Status.AMENDED,
@@ -452,8 +594,12 @@ class Command(BaseCommand):
                         res = Result.objects.create(
                             sample=sample,
                             test=test_obj,
-                            value="Negative" if (test_obj.code == "ANA" or not test_obj.unit) else "14.5",
-                            unit="" if (test_obj.code == "ANA" or not test_obj.unit) else test_obj.unit,
+                            value="Negative"
+                            if (test_obj.code == "ANA" or not test_obj.unit)
+                            else "14.5",
+                            unit=""
+                            if (test_obj.code == "ANA" or not test_obj.unit)
+                            else test_obj.unit,
                             flag=Result.Flag.NORMAL,
                             status=Result.Status.ENTERED,
                             entered_by=owner,
@@ -461,10 +607,13 @@ class Command(BaseCommand):
                         Result.objects.filter(pk=res.pk).update(created_at=ent_dt)
                         counts["results"][0] += 1
 
-            # 5. Draft Settlements for current period (so Settlements UI has real rows to approve/send/pay)
+            # 5. Draft Settlements for current period (so Settlements UI
+            # has real rows to approve/send/pay)
             cur_period = today_pkt.strftime("%Y-%m")
             for p_obj in partners:
-                if Settlement.objects.filter(referral_partner=p_obj, period=cur_period).exists():
+                if Settlement.objects.filter(
+                    referral_partner=p_obj, period=cur_period
+                ).exists():
                     counts["settlements"][1] += 1
                     continue
                 unsettled_entries = list(
@@ -496,7 +645,8 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"seed_verify_lab complete [SYNTHETIC TEST DATA] ({TARGET_SCHEMA}, {today_pkt})"
+                "seed_verify_lab complete [SYNTHETIC TEST DATA] "
+                f"({TARGET_SCHEMA}, {today_pkt})"
             )
         )
         for key, (created_n, skipped_n) in counts.items():

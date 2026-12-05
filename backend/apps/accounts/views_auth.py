@@ -575,9 +575,7 @@ class TotpEnrollView(APIView):
         qr = qrcode.QRCode(box_size=8, border=2)
         qr.add_data(otpauth_uri)
         qr.make(fit=True)
-        qr.make_image(fill_color="black", back_color="white").save(
-            buf, format="PNG"
-        )
+        qr.make_image(fill_color="black", back_color="white").save(buf, format="PNG")
         return Response(
             {
                 "secret": secret,

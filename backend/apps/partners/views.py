@@ -63,10 +63,7 @@ def _resolve_partner_ref(ref: str) -> uuid.UUID:
     except (ValueError, AttributeError):
         from apps.partners.models import ReferralPartner
 
-        match = (
-            ReferralPartner.objects.filter(deleted_at__isnull=True)
-            .order_by("name")
-        )
+        match = ReferralPartner.objects.filter(deleted_at__isnull=True).order_by("name")
         for p in match:
             if partner_slug(p.name) == ref:
                 return p.id
@@ -74,7 +71,7 @@ def _resolve_partner_ref(ref: str) -> uuid.UUID:
             "not_found",
             "Partner not found.",
             status.HTTP_404_NOT_FOUND,
-        )
+        ) from None
 
 
 def _get_client_ip(request: Request) -> str:

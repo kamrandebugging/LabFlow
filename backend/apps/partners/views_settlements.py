@@ -126,10 +126,10 @@ class SettlementDetailView(APIView):
         try:
             settlement_id = uuid.UUID(str(id))
         except (ValueError, TypeError, AttributeError):
-            from apps.partners.models import ReferralPartner
-            from apps.partners.serializers import partner_slug
-
             import re
+
+            from apps.partners.models import ReferralPartner, Settlement
+            from apps.partners.serializers import partner_slug
 
             match = re.match(r"^(.*)-(\d{4}-\d{2})$", str(id))
             if match:
@@ -138,9 +138,13 @@ class SettlementDetailView(APIView):
                     deleted_at__isnull=True
                 ).order_by("name"):
                     if partner_slug(p.name) == slug_part:
-                        row = Settlement.objects.filter(
-                            referral_partner_id=p.id, period=period
-                        ).exclude(status=Settlement.Status.CANCELLED).first()
+                        row = (
+                            Settlement.objects.filter(
+                                referral_partner_id=p.id, period=period
+                            )
+                            .exclude(status=Settlement.Status.CANCELLED)
+                            .first()
+                        )
                         if row is not None:
                             settlement_id = row.id
                         break

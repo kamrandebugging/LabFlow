@@ -504,9 +504,9 @@ class DashboardService:
         ytd_paid = entries.filter(
             id__in=paid_ids, created_at__gte=year_start
         ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-        in_progress_total = entries.filter(
-            id__in=settled_ids - paid_ids
-        ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        in_progress_total = entries.filter(id__in=settled_ids - paid_ids).aggregate(
+            total=Sum("amount")
+        )["total"] or Decimal("0.00")
         pending_total = entries.exclude(id__in=settled_ids).aggregate(
             total=Sum("amount")
         )["total"] or Decimal("0.00")

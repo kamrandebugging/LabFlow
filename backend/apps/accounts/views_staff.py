@@ -357,9 +357,7 @@ class StaffTodayStatsView(APIView):
                     if best is None or stamp > best:
                         best = stamp
                 if best is not None:
-                    presence[staff_id] = (
-                        "online" if best >= cutoff else "away"
-                    )
+                    presence[staff_id] = "online" if best >= cutoff else "away"
             if request.user and request.user.is_authenticated:
                 presence[str(request.user.id)] = "online"
         data["presence"] = presence

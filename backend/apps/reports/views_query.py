@@ -278,7 +278,9 @@ class ReportsAnalyticsCsvView(APIView):
     def get(self, request: Request) -> Any:
         import csv
         import io
+
         from django.http import HttpResponse
+
         from apps.reports.analytics import compute_reports_analytics
 
         user = cast(StaffUser, request.user)
@@ -296,17 +298,20 @@ class ReportsAnalyticsCsvView(APIView):
         for row in data["by_day"]:
             passed = f"{row['passed_pct']}%" if row["passed_pct"] is not None else "—"
             med = row["median_label"] if row["median_seconds"] is not None else "—"
-            writer.writerow([
-                row["label"],
-                row["checks"],
-                passed,
-                row["review"],
-                row["declined"],
-                med,
-            ])
+            writer.writerow(
+                [
+                    row["label"],
+                    row["checks"],
+                    passed,
+                    row["review"],
+                    row["declined"],
+                    med,
+                ]
+            )
 
         resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = (
-            f'attachment; filename="labflow-reports-{data["metric"]}-{data["period"]}.csv"'
+            'attachment; filename="labflow-reports-'
+            f'{data["metric"]}-{data["period"]}.csv"'
         )
         return resp

@@ -73,7 +73,9 @@ def _first_published_expr() -> Subquery:
     publication). Amendment re-finalisation bumps ``finalised_at`` and must not
     feed the TAT series a second time (G-01)."""
     return Subquery(
-        ReportVersion.objects.filter(report=OuterRef("pk")).order_by("created_at").values("created_at")[:1]
+        ReportVersion.objects.filter(report=OuterRef("pk"))
+        .order_by("created_at")
+        .values("created_at")[:1]
     )
 
 
@@ -95,7 +97,9 @@ def compute_reports_analytics(
     prev_start_date = cur_start_date - timedelta(days=days)
 
     range_start = timezone.make_aware(datetime.combine(prev_start_date, time.min), tz)
-    range_end = timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min), tz)
+    range_end = timezone.make_aware(
+        datetime.combine(today + timedelta(days=1), time.min), tz
+    )
 
     # 1. Result counts per day — anchored on the day the RESULT was created.
     # Buckets use the result's CURRENT status so passed+review+declined == checks.

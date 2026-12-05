@@ -169,9 +169,7 @@ def compute_settlements_analytics(
             best_key = min
             hard_key = max
 
-        def pick(
-            key: Any, rows: list[dict[str, Any]]
-        ) -> dict[str, Any]:
+        def pick(key: Any, rows: list[dict[str, Any]]) -> dict[str, Any]:
             extreme = key(val_dec(r) for r in rows)
             matched = [r for r in rows if val_dec(r) == extreme]
             # Earliest month wins ties; the UI lists the tied months (G-07).
@@ -180,8 +178,7 @@ def compute_settlements_analytics(
                 "label": matched[0]["label"],
                 "value": matched[0][metric],
                 "ties": [
-                    {"period": r["period"], "label": r["label"]}
-                    for r in matched[1:]
+                    {"period": r["period"], "label": r["label"]} for r in matched[1:]
                 ],
             }
 

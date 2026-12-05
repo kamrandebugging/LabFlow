@@ -99,7 +99,6 @@ class InvoiceCollectionView(BranchScopedAPIView):
     scope_branch_source = "body:branch_id"
 
     def get(self, request: Request) -> Response:
-        from apps.billing.models import BranchDay, DayClose, Invoice, Payment
 
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
@@ -1073,7 +1072,7 @@ class DayCloseView(APIView):
         }
 
     def get(self, request: Request) -> Response:
-        from apps.billing.models import BranchDay, DayClose, Invoice, Payment
+        from apps.billing.models import BranchDay, Invoice, Payment
 
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
@@ -1142,15 +1141,13 @@ class DayCloseView(APIView):
             )
             if inv_audit and inv_audit.actor:
                 last_invoice_actor = (
-                    (inv_audit.actor.display_name or "").strip()
-                    or inv_audit.actor.email
-                )
+                    inv_audit.actor.display_name or ""
+                ).strip() or inv_audit.actor.email
         last_payment_actor = None
         if last_payment is not None and last_payment.received_by is not None:
             last_payment_actor = (
-                (last_payment.received_by.display_name or "").strip()
-                or last_payment.received_by.email
-            )
+                last_payment.received_by.display_name or ""
+            ).strip() or last_payment.received_by.email
         earliest_candidates = [
             dt
             for dt in (
@@ -1473,7 +1470,7 @@ class DayCloseHistoryView(APIView):
     scope_branch_source = None
 
     def get(self, request: Request) -> Response:
-        from apps.billing.models import BranchDay, DayClose, Invoice, Payment
+        from apps.billing.models import DayClose
 
         user = cast(StaffUser, request.user)
         if user.role not in BILLING_READ_ROLES:
