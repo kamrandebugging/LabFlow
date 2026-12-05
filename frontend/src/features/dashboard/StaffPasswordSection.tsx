@@ -168,8 +168,7 @@ export function StaffPasswordSection(): ReactElement {
                       {request.display_name || "Staff member"}
                     </p>
                     <p className={styles.requestMeta} dir="ltr">
-                      {request.email} ·{" "}
-                      {formatDateTime(request.created_at)}
+                      {request.email} · {formatDateTime(request.created_at)}
                     </p>
                   </div>
                   <div className={styles.requestActions}>

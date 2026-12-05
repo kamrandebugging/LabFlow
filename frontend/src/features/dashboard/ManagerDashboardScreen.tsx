@@ -125,7 +125,7 @@ export function ManagerDashboardScreen(): ReactElement {
           <StatCard
             testId="stat-registrations-today"
             label={t("dashboard.stat.registrations_today")}
-            value={String(data?.registrationsToday ?? 0)}
+            value={data ? (data.registrationsToday ?? "—") : "0"}
             loading={loading || !data}
             hint={t("dashboard.hint.registrations_manager")}
             icon="personal_injury"
@@ -133,7 +133,13 @@ export function ManagerDashboardScreen(): ReactElement {
           <StatCard
             testId="stat-revenue-today"
             label={t("dashboard.stat.revenue_today")}
-            value={formatPkr(data?.revenueToday ?? "0.00", lang)}
+            value={
+              data
+                ? data.revenueToday === null
+                  ? "—"
+                  : formatPkr(data.revenueToday, lang)
+                : "0"
+            }
             loading={loading || !data}
             hint={t("dashboard.hint.revenue_today")}
             icon="payments"
@@ -141,7 +147,13 @@ export function ManagerDashboardScreen(): ReactElement {
           <StatCard
             testId="stat-pending-approvals"
             label={t("dashboard.stat.pending_approvals")}
-            value={formatCount(data?.pendingApprovals ?? 0)}
+            value={
+              data
+                ? data.pendingApprovals === null
+                  ? "—"
+                  : formatCount(data.pendingApprovals)
+                : "0"
+            }
             loading={loading || !data}
             hint={t("dashboard.hint.pending_approvals")}
             icon="verified"
@@ -150,7 +162,13 @@ export function ManagerDashboardScreen(): ReactElement {
           <StatCard
             testId="stat-exceptions"
             label={t("dashboard.exceptions")}
-            value={formatCount(data?.exceptions?.total ?? 0)}
+            value={
+              data
+                ? data.exceptions === null
+                  ? "—"
+                  : formatCount(data.exceptions.total)
+                : "0"
+            }
             loading={loading || !data}
             hint={t("dashboard.hint.exceptions")}
             icon="warning"
