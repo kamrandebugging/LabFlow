@@ -29,7 +29,13 @@
     "operations": "Lab Operations",
     "management": "Management",
     "section_desk": "Desk",
-    "section_controls": "Controls"
+    "section_controls": "Controls",
+    "section_quick": "Quick Actions",
+    "register_patient": "Register Patient",
+    "new_invoice": "New Invoice",
+    "collect_sample": "Collect Sample",
+    "print_labels": "Print Sample Labels",
+    "share_ledger": "Share Ledger"
   },
   "role": {
     "owner": "Lab Owner",

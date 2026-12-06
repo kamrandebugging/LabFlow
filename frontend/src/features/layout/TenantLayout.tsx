@@ -30,7 +30,9 @@ import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { ResultsNotificationBell } from "../results/ResultsNotificationBell";
 import { revealThemeChange } from "../../lib/motion";
 import { PatientsDrawerProvider } from "../patients/PatientDrawerHost";
+import { usePatientsDrawer } from "../patients/patientsDrawerContext";
 import { InvoiceDrawerProvider } from "../billing/InvoiceDrawerHost";
+import { useInvoiceDrawer } from "../billing/invoiceDrawerContext";
 import { PageTransition } from "./PageTransition";
 
 const DESK_PATHS = [
@@ -117,8 +119,55 @@ export function TenantLayout(): ReactElement {
   }, [navigation]);
 
   const paletteItems = useMemo<CommandPaletteItem[]>(() => {
-    const seen = new Set<string>();
     const out: CommandPaletteItem[] = [];
+    const seen = new Set<string>();
+
+    const quickCandidates: CommandPaletteItem[] = [
+      {
+        to: "/patients/new",
+        label: t("nav.register_patient"),
+        section: t("nav.section_quick"),
+        icon: "person_add",
+      },
+      {
+        to: "/invoices/new",
+        label: t("nav.new_invoice"),
+        section: t("nav.section_quick"),
+        icon: "receipt_long",
+      },
+      {
+        to: "/samples/collect/step1",
+        label: t("nav.collect_sample"),
+        section: t("nav.section_quick"),
+        icon: "colorize",
+      },
+      {
+        to: "/samples/labels",
+        label: t("nav.print_labels"),
+        section: t("nav.section_quick"),
+        icon: "qr_code_2",
+      },
+      {
+        to: "/partners/ledger",
+        label: t("nav.share_ledger"),
+        section: t("nav.section_controls"),
+        icon: "account_balance_wallet",
+      },
+      {
+        to: "/help",
+        label: t("nav.help"),
+        section: t("nav.section_controls"),
+        icon: "help",
+      },
+    ];
+
+    for (const q of quickCandidates) {
+      if (canAccessPath(user?.role, q.to) && !seen.has(q.to)) {
+        seen.add(q.to);
+        out.push(q);
+      }
+    }
+
     const pushSection = (items: NavItem[], section: string) => {
       for (const item of items) {
         if (seen.has(item.to)) continue;
@@ -134,7 +183,7 @@ export function TenantLayout(): ReactElement {
     pushSection(deskNav, t("nav.section_desk"));
     pushSection(controlsNav, t("nav.section_controls"));
     return out;
-  }, [deskNav, controlsNav, t]);
+  }, [deskNav, controlsNav, t, user?.role]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -686,6 +735,15 @@ export function TenantLayout(): ReactElement {
           <PatientsDrawerProvider>
             <InvoiceDrawerProvider>
               <PageTransition />
+              <TenantCommandPalette
+                isOpen={paletteOpen}
+                items={paletteItems}
+                placeholder={t("actions.search")}
+                emptyText={t("empty.no_results")}
+                dialogLabel={t("actions.search")}
+                onClose={() => setPaletteOpen(false)}
+                returnFocusRef={searchBtnRef}
+              />
             </InvoiceDrawerProvider>
           </PatientsDrawerProvider>
         </main>
@@ -726,16 +784,58 @@ export function TenantLayout(): ReactElement {
           }}
         />
       )}
-      <CommandPalette
-        isOpen={paletteOpen}
-        items={paletteItems}
-        placeholder={t("actions.search")}
-        emptyText={t("empty.no_results")}
-        dialogLabel={t("actions.search")}
-        onSelect={(to) => navigate(to)}
-        onClose={() => setPaletteOpen(false)}
-        returnFocusRef={searchBtnRef}
-      />
     </div>
+  );
+}
+
+function TenantCommandPalette({
+  isOpen,
+  items,
+  placeholder,
+  emptyText,
+  dialogLabel,
+  onClose,
+  returnFocusRef,
+}: {
+  isOpen: boolean;
+  items: ReadonlyArray<CommandPaletteItem>;
+  placeholder: string;
+  emptyText: string;
+  dialogLabel: string;
+  onClose: () => void;
+  returnFocusRef: React.RefObject<HTMLButtonElement | null>;
+}): ReactElement {
+  const navigate = useNavigate();
+  const { openRegister } = usePatientsDrawer();
+  const { openNew } = useInvoiceDrawer();
+
+  const handleSelect = useCallback(
+    (to: string) => {
+      if (to === "/patients/new") {
+        navigate("/patients");
+        requestAnimationFrame(() => openRegister());
+        return;
+      }
+      if (to === "/invoices/new") {
+        navigate("/invoices");
+        requestAnimationFrame(() => openNew());
+        return;
+      }
+      navigate(to);
+    },
+    [navigate, openRegister, openNew],
+  );
+
+  return (
+    <CommandPalette
+      isOpen={isOpen}
+      items={items}
+      placeholder={placeholder}
+      emptyText={emptyText}
+      dialogLabel={dialogLabel}
+      onSelect={handleSelect}
+      onClose={onClose}
+      returnFocusRef={returnFocusRef}
+    />
   );
 }

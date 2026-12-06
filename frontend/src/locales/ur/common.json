@@ -29,7 +29,13 @@
     "operations": "لیب کے کام",
     "management": "انتظام",
     "section_desk": "ڈیسک",
-    "section_controls": "کنٹرولز"
+    "section_controls": "کنٹرولز",
+    "section_quick": "فوری اقدامات",
+    "register_patient": "مریض رجسٹر کریں",
+    "new_invoice": "نیا بل",
+    "collect_sample": "نمونہ جمع کریں",
+    "print_labels": "نمونہ لیبل پرنٹ کریں",
+    "share_ledger": "حصہ لیجر"
   },
   "role": {
     "owner": "لیب مالک",
