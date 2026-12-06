@@ -1,6 +1,71 @@
+import { useEffect, useState } from "react";
 import Navbar from "./Navbar";
+import styles from "./Hero.module.css";
+
+const ROTATING_WORDS = ["paperwork.", "registers.", "guesswork."] as const;
+const ROTATE_INTERVAL_MS = 2600;
+const TRANSITION_MS = 350;
 
 export default function Hero(): JSX.Element {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reducedQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (reducedQuery?.matches) {
+      setActiveIndex(0);
+      setOutgoingIndex(null);
+      return;
+    }
+
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    let clearOutId: ReturnType<typeof setTimeout> | null = null;
+
+    const tick = () => {
+      setActiveIndex((prev) => {
+        setOutgoingIndex(prev);
+        if (clearOutId !== null) clearTimeout(clearOutId);
+        clearOutId = setTimeout(() => {
+          setOutgoingIndex(null);
+        }, TRANSITION_MS);
+        return (prev + 1) % ROTATING_WORDS.length;
+      });
+    };
+
+    const start = () => {
+      if (intervalId !== null || document.hidden) return;
+      intervalId = setInterval(tick, ROTATE_INTERVAL_MS);
+    };
+
+    const stop = () => {
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        start();
+      }
+    };
+
+    start();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      stop();
+      if (clearOutId !== null) clearTimeout(clearOutId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
+  const currentWord = ROTATING_WORDS[activeIndex] ?? "paperwork.";
+  const outgoingWord =
+    outgoingIndex !== null ? ROTATING_WORDS[outgoingIndex] : null;
   return (
     <div
       className="min-h-screen bg-paper text-ink font-body selection:bg-emerald-light selection:text-emerald overflow-x-hidden relative"
@@ -27,8 +92,31 @@ export default function Hero(): JSX.Element {
             </div>
 
             {/* Main Headline (single H1 on page) */}
-            <h1 className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-5xl text-ink tracking-tight leading-[1.15] mb-4">
-              Run your diagnostic lab without the paperwork.
+            <h1
+              aria-label="Run your diagnostic lab without the paperwork."
+              className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-5xl text-ink tracking-tight leading-[1.15] mb-4"
+            >
+              <span>Run your diagnostic lab without the </span>
+              <span className={styles.wordWrapper} aria-hidden="true">
+                {outgoingWord !== null && (
+                  <span
+                    key={`out-${outgoingIndex}`}
+                    className={styles.wordOutgoing}
+                  >
+                    {outgoingWord}
+                  </span>
+                )}
+                <span
+                  key={`in-${activeIndex}`}
+                  className={
+                    outgoingIndex !== null
+                      ? styles.wordIncoming
+                      : styles.wordCurrent
+                  }
+                >
+                  {currentWord}
+                </span>
+              </span>
             </h1>
 
             {/* Subhead */}
