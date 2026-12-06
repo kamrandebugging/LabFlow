@@ -103,6 +103,7 @@ import Pricing from "./marketing/Pricing";
 import Faq from "./marketing/Faq";
 import FinalCta from "./marketing/FinalCta";
 import Footer from "./marketing/Footer";
+import MarketingNotFound from "./marketing/NotFound";
 
 import {
   fetchTenantContext,
@@ -1038,6 +1039,8 @@ function App(): JSX.Element {
             </>
           }
         />
+        <Route path="/hero-preview/*" element={<MarketingNotFound />} />
+        <Route path="/404" element={<MarketingNotFound />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </BrowserRouter>
