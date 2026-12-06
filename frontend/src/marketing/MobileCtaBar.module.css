@@ -1,0 +1,90 @@
+/* MobileCtaBar.module.css — Fixed bottom mobile CTA bar (<=768px only). */
+
+.spacer {
+  display: block;
+  height: calc(68px + env(safe-area-inset-bottom, 0px));
+}
+
+.bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  background-color: rgba(254, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid var(--color-border, rgba(18, 16, 17, 0.08));
+  transform: translateY(100%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 250ms;
+}
+
+.barVisible {
+  transform: translateY(0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.actionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  border-radius: 12px;
+  font-family: var(--font-body, "Inter", system-ui, sans-serif);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  padding-inline: 8px;
+}
+
+.actionBtn:focus-visible {
+  outline: 2px solid #0e6b3a;
+  outline-offset: 2px;
+}
+
+.callBtn {
+  flex: 1;
+  background-color: #feffff;
+  color: #121011;
+  border: 1px solid rgba(18, 16, 17, 0.16);
+}
+
+.whatsappBtn {
+  flex: 1;
+  background-color: #cae2e0;
+  color: #121011;
+  border: 1px solid transparent;
+}
+
+.demoBtn {
+  flex: 1.4;
+  background-color: #0e6b3a;
+  color: #ffffff;
+  border: 1px solid transparent;
+}
+
+@media (min-width: 769px) {
+  .bar,
+  .spacer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transform: none;
+    transition: none;
+  }
+}

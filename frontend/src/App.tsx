@@ -103,6 +103,7 @@ import Pricing from "./marketing/Pricing";
 import Faq from "./marketing/Faq";
 import FinalCta from "./marketing/FinalCta";
 import Footer from "./marketing/Footer";
+import MobileCtaBar from "./marketing/MobileCtaBar";
 import MarketingNotFound from "./marketing/NotFound";
 
 import {
@@ -1036,6 +1037,7 @@ function App(): JSX.Element {
               <Faq />
               <FinalCta />
               <Footer />
+              <MobileCtaBar />
             </>
           }
         />
