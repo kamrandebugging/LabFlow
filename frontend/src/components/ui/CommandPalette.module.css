@@ -1,0 +1,141 @@
+/* CommandPalette.module.css — Ctrl+K navigation palette (Veyla Light/Dark/RTL/Reduced Motion). */
+
+@keyframes cpPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background-color: rgba(18, 16, 17, 0.4);
+}
+
+.panel {
+  width: calc(100vw - 32px);
+  max-width: 560px;
+  background-color: var(--color-surface, #feffff);
+  border: 1px solid var(--color-border, rgba(18, 16, 17, 0.08));
+  border-radius: var(--radius-card, 16px);
+  box-shadow: var(--shadow-veyla-dropdown);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: cpPanelEnter 180ms
+    var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) 1 forwards;
+}
+
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-border, rgba(18, 16, 17, 0.08));
+}
+
+.searchIcon {
+  font-size: 18px;
+  color: var(--color-text-muted, #596060);
+  flex-shrink: 0;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-body, "Inter", system-ui, sans-serif);
+  font-size: 14px;
+  color: var(--color-text, #121011);
+}
+
+.input::placeholder {
+  color: var(--color-text-muted, #596060);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0.375rem;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: 44px;
+  padding-inline: 0.75rem;
+  border-radius: var(--radius-sm, 8px);
+  cursor: pointer;
+  color: var(--color-text, #121011);
+  transition: background-color var(--motion-fast, 150ms)
+    var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.optionSelected {
+  background-color: var(--veyla-teal, #cae2e0);
+  color: var(--veyla-teal-text, #133835);
+}
+
+.optionMain {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.optionIcon {
+  font-size: 18px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.optionLabel {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.optionSection {
+  font-size: 12px;
+  color: var(--color-text-muted, #596060);
+  flex-shrink: 0;
+}
+
+.optionSelected .optionSection {
+  color: var(--veyla-teal-text, #133835);
+  opacity: 0.8;
+}
+
+.empty {
+  padding: 1.25rem 1rem;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-text-muted, #596060);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+  .option {
+    transition: none;
+  }
+}

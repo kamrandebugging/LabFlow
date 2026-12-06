@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -18,6 +18,10 @@ import {
 } from "../auth/postLoginNotice";
 import { fetchTenantContext, getSubdomainTenant } from "../auth/tenantContext";
 import { PostLoginNotice } from "../../components/ui/PostLoginNotice";
+import {
+  CommandPalette,
+  type CommandPaletteItem,
+} from "../../components/ui/CommandPalette";
 import { useTheme } from "../../theme/themeContext";
 import { partnersService } from "../partners/partnersService";
 import { reportsService } from "../reports/reportsService";
@@ -66,6 +70,8 @@ export function TenantLayout(): ReactElement {
   const [noticeDismissedLocally, setNoticeDismissedLocally] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const searchBtnRef = useRef<HTMLButtonElement>(null);
   const [badges, setBadges] = useState({
     pendingApprovals: 0,
     draftSettlements: 0,
@@ -109,6 +115,37 @@ export function TenantLayout(): ReactElement {
       all.find((item) => item.to === path),
     ).filter((item): item is NavItem => Boolean(item));
   }, [navigation]);
+
+  const paletteItems = useMemo<CommandPaletteItem[]>(() => {
+    const seen = new Set<string>();
+    const out: CommandPaletteItem[] = [];
+    const pushSection = (items: NavItem[], section: string) => {
+      for (const item of items) {
+        if (seen.has(item.to)) continue;
+        seen.add(item.to);
+        out.push({
+          to: item.to,
+          label: t(`nav.${item.labelKey}`),
+          section,
+          icon: item.icon,
+        });
+      }
+    };
+    pushSection(deskNav, t("nav.section_desk"));
+    pushSection(controlsNav, t("nav.section_controls"));
+    return out;
+  }, [deskNav, controlsNav, t]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -551,8 +588,30 @@ export function TenantLayout(): ReactElement {
             </nav>
           </div>
 
-          {/* Right: System Status, Lang, Theme Toggle, Bell, Tenant Info, "+ New" Button */}
+          {/* Right: Search, System Status, Lang, Theme Toggle, Bell, Tenant Info, "+ New" Button */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              ref={searchBtnRef}
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label={t("actions.search")}
+              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--veyla-well)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors border border-[var(--color-border)]"
+            >
+              <span
+                aria-hidden="true"
+                className="material-symbols-outlined text-[16px]"
+              >
+                search
+              </span>
+              <span>{t("actions.search")}</span>
+              <kbd
+                dir="ltr"
+                className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--color-surface)] text-[var(--color-text-muted)] border border-[var(--color-border)]"
+              >
+                Ctrl K
+              </kbd>
+            </button>
+
             {/* System Status Pill */}
             <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[var(--veyla-well)] text-[var(--color-text)] border border-[var(--color-border)]">
               <span
@@ -667,6 +726,16 @@ export function TenantLayout(): ReactElement {
           }}
         />
       )}
+      <CommandPalette
+        isOpen={paletteOpen}
+        items={paletteItems}
+        placeholder={t("actions.search")}
+        emptyText={t("empty.no_results")}
+        dialogLabel={t("actions.search")}
+        onSelect={(to) => navigate(to)}
+        onClose={() => setPaletteOpen(false)}
+        returnFocusRef={searchBtnRef}
+      />
     </div>
   );
 }
