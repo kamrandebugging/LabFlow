@@ -14,6 +14,7 @@ import { billingService } from "./billingService";
 import { formatMoney, statusLabel } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { useDialogFocus } from "../../lib/dialogFocus";
+import { HoldToConfirm } from "../../components/ui/HoldToConfirm";
 import styles from "./InvoiceDetailScreen.module.css";
 import type { InvoiceDetail, InvoiceStatus, PaymentMethod } from "./types";
 import { PaymentSuccessModal } from "./components";
@@ -1115,16 +1116,14 @@ export function InvoiceDetailScreen({
               >
                 {t("billing:detail.keep_invoice")}
               </button>
-              <button
-                type="button"
-                onClick={handleConfirmCancel}
-                disabled={submittingCancel || !cancelReason.trim()}
-                className={styles.confirmDanger}
-              >
-                {submittingCancel
-                  ? t("billing:detail.cancelling")
-                  : t("billing:detail.confirm_cancel")}
-              </button>
+              <HoldToConfirm
+                label={t("billing:detail.confirm_cancel")}
+                confirmingLabel={t("billing:detail.cancelling")}
+                onConfirm={handleConfirmCancel}
+                disabled={!cancelReason.trim()}
+                isConfirming={submittingCancel}
+                fallbackClassName={styles.confirmDanger}
+              />
             </div>
           </div>
         </div>

@@ -1,0 +1,98 @@
+/* HoldToConfirm.module.css — Press-and-hold danger confirmation button.
+   Uses existing Veyla danger tokens. Respects dark mode, RTL, and reduced motion. */
+
+.holdButton {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--color-danger-border);
+  background-color: var(--color-danger-tint);
+  color: var(--color-danger);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.holdButton:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 3px;
+}
+
+.holdButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.label {
+  position: relative;
+  z-index: 1;
+}
+
+.progressBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background-color: var(--color-danger);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 150ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  pointer-events: none;
+}
+
+.progressBarHolding {
+  transform: scaleX(1);
+  transition: transform 1200ms linear;
+}
+
+.progressBarComplete {
+  transform: scaleX(1);
+  transition: none;
+}
+
+.fallbackButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--color-danger);
+  background-color: var(--color-danger);
+  color: var(--color-bg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fallbackButton:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 3px;
+}
+
+.fallbackButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holdButton,
+  .progressBar,
+  .progressBarHolding {
+    transition: none;
+  }
+}

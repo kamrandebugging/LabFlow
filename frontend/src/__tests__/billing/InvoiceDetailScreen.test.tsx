@@ -227,7 +227,66 @@ describe("Screen 15: Invoice Detail (15-invoice-detail.html & Doc 03 §5.3, §6.
     const confirmBtn = screen.getByRole("button", {
       name: "Confirm Cancellation",
     });
-    fireEvent.click(confirmBtn);
+
+    // Releasing early does not trigger cancellation.
+    fireEvent.pointerDown(confirmBtn, { button: 0 });
+    await new Promise((r) => setTimeout(r, 200));
+    fireEvent.pointerUp(confirmBtn);
+    expect(billingService.cancelInvoice).not.toHaveBeenCalled();
+
+    // Holding for 1200ms switches to confirming text and cancels the invoice.
+    fireEvent.pointerDown(confirmBtn, { button: 0 });
+    await waitFor(
+      () => {
+        expect(billingService.cancelInvoice).toHaveBeenCalledWith(
+          unpaidInvoice.id,
+          "Ordered by mistake",
+        );
+      },
+      { timeout: 2500 },
+    );
+  });
+
+  it("supports keyboard Enter fallback to open plain confirm on void invoice", async () => {
+    const unpaidInvoice: InvoiceDetail = {
+      ...mockInvoiceDetail,
+      status: "unpaid",
+      net_paid: "0.00",
+      payments: [],
+    };
+    vi.mocked(billingService.getInvoice).mockResolvedValue(unpaidInvoice);
+    vi.mocked(billingService.cancelInvoice).mockResolvedValue({
+      ...unpaidInvoice,
+      status: "cancelled",
+    });
+
+    render(<InvoiceDetailScreen invoiceId={unpaidInvoice.id} />);
+
+    await waitFor(() => {
+      const cancelBtn = screen.getByRole("button", { name: /Cancel invoice/i });
+      expect(cancelBtn).not.toBeDisabled();
+      fireEvent.click(cancelBtn);
+    });
+
+    const cancelReasonInput = screen.getByPlaceholderText(
+      /Patient did not arrive/i,
+    );
+    fireEvent.change(cancelReasonInput, {
+      target: { value: "Ordered by mistake" },
+    });
+
+    const holdBtn = screen.getByRole("button", {
+      name: "Confirm Cancellation",
+    });
+    holdBtn.focus();
+    fireEvent.keyDown(holdBtn, { key: "Enter" });
+    expect(billingService.cancelInvoice).not.toHaveBeenCalled();
+
+    const fallbackBtn = screen.getByRole("button", {
+      name: "Confirm Cancellation",
+    });
+    expect(fallbackBtn).toHaveFocus();
+    fireEvent.click(fallbackBtn);
 
     await waitFor(() => {
       expect(billingService.cancelInvoice).toHaveBeenCalledWith(
