@@ -9,6 +9,7 @@
 
 import { useTranslation } from "react-i18next";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
+import { SuccessBurst } from "../../components/ui/SuccessBurst";
 import { dismissToast, useToasts } from "./resultsNotifications";
 import styles from "./ResultsNotifications.module.css";
 
@@ -44,6 +45,13 @@ export function ResultsToastHost(): JSX.Element {
               className={[styles.toastIcon, styles.toastIconError].join(" ")}
               aria-hidden="true"
             />
+          ) : toast.burst ? (
+            <SuccessBurst active size="sm">
+              <CheckCircle2
+                className={[styles.toastIcon, styles.toastIconSuccess].join(" ")}
+                aria-hidden="true"
+              />
+            </SuccessBurst>
           ) : (
             <CheckCircle2
               className={[styles.toastIcon, styles.toastIconSuccess].join(" ")}

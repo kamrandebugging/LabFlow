@@ -224,6 +224,7 @@ export function ResultDetailScreen(): JSX.Element {
         decision === "approved"
           ? t("results:detail.decision_approved_success")
           : t("results:detail.decision_rejected_success"),
+        decision === "approved" ? { burst: true } : undefined,
       );
       if (decision === "rejected") {
         syncNotifications([

@@ -20,6 +20,8 @@ export interface Toast {
   /** Optional inline action (e.g. "Undo") shown as a button in the toast. */
   actionLabel?: string;
   onAction?: () => void;
+  /** Play a one-shot SuccessBurst around the success check icon. */
+  burst?: boolean;
 }
 
 export type NotificationKind =
@@ -98,10 +100,13 @@ export function pushToast(
   kind: ToastKind,
   message: string,
   action?: { label: string; onClick: () => void },
+  options?: { burst?: boolean },
 ): number {
   const id = nextToastId++;
   const same = state.toasts.find((toast) => toast.message === message);
   if (same) dismissToast(same.id);
+
+  const burst = options?.burst ? true : undefined;
 
   commit({
     toasts: [
@@ -113,8 +118,9 @@ export function pushToast(
             message,
             actionLabel: action.label,
             onAction: action.onClick,
+            ...(burst ? { burst } : {}),
           }
-        : { id, kind, message },
+        : { id, kind, message, ...(burst ? { burst } : {}) },
     ],
   });
 
@@ -125,8 +131,10 @@ export function pushToast(
   return id;
 }
 
-export const pushSuccessToast = (message: string): number =>
-  pushToast("success", message);
+export const pushSuccessToast = (
+  message: string,
+  options?: { burst?: boolean },
+): number => pushToast("success", message, undefined, options);
 
 export const pushErrorToast = (message: string): number =>
   pushToast("error", message);

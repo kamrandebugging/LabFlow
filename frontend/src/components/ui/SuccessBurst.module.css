@@ -1,0 +1,136 @@
+/* SuccessBurst.module.css — Exact Task 1 spec:
+   - 16 particles, dots 4-7px, travel 36-56px outward from check icon centre
+   - 650ms total, ease-out cubic, fade out in last 40% (60% -> 100%)
+   - Two expanding rings, 1.5px stroke, scale 0.6 -> 1.4, fade to 0
+   - Leaf green & teal from existing Veyla tokens only
+   - Check icon scales 0.9 -> 1.0 once; no bounce, no rotation, no confetti fall
+   - Respects prefers-reduced-motion, dark mode, and RTL */
+
+.wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.iconScale {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: sbIconScale 650ms cubic-bezier(0.33, 1, 0.68, 1) 1 forwards;
+}
+
+.burstLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --sb-leaf: var(--color-leaf, #357c6b);
+  --sb-teal: var(--veyla-teal, #cae2e0);
+  --sb-teal-deep: var(--color-brand, #133835);
+  --sb-ring-size: 3.5rem;
+}
+
+.sizeSm .burstLayer {
+  --sb-ring-size: 1.5rem;
+}
+
+[data-theme="dark"] .burstLayer,
+:global(.dark) .burstLayer {
+  --sb-leaf: var(--color-leaf, #68c7ab);
+  --sb-teal: var(--veyla-teal, #233b39);
+  --sb-teal-deep: var(--color-brand, #a4dfda);
+}
+
+.ringPrimary {
+  position: absolute;
+  width: var(--sb-ring-size);
+  height: var(--sb-ring-size);
+  border-radius: 9999px;
+  border: 1.5px solid var(--sb-leaf);
+  opacity: 0;
+  animation: sbRingExpand 650ms cubic-bezier(0.33, 1, 0.68, 1) 1 forwards;
+}
+
+.ringSecondary {
+  position: absolute;
+  width: var(--sb-ring-size);
+  height: var(--sb-ring-size);
+  border-radius: 9999px;
+  border: 1.5px solid var(--sb-teal-deep);
+  opacity: 0;
+  animation: sbRingExpand 650ms cubic-bezier(0.33, 1, 0.68, 1) 75ms 1 forwards;
+}
+
+.dot {
+  position: absolute;
+  border-radius: 9999px;
+  opacity: 0;
+  animation: sbDotBurst 650ms cubic-bezier(0.33, 1, 0.68, 1) 1 forwards;
+}
+
+.dotLeaf {
+  background-color: var(--sb-leaf);
+}
+
+.dotTeal {
+  background-color: var(--sb-teal-deep);
+}
+
+.dotTealSoft {
+  background-color: var(--color-success-border, #85d89c);
+}
+
+[data-theme="dark"] .dotTealSoft,
+:global(.dark) .dotTealSoft {
+  background-color: var(--veyla-teal-text, #a4dfda);
+}
+
+@keyframes sbIconScale {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes sbRingExpand {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+@keyframes sbDotBurst {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sb-x), var(--sb-y), 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .burstLayer {
+    display: none;
+  }
+  .iconScale {
+    animation: none;
+  }
+}

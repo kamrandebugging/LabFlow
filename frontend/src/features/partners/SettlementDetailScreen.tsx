@@ -99,6 +99,7 @@ export const SettlementDetailScreen: React.FC = () => {
   const executeMutation = async (
     mutationFn: (version: string) => Promise<Settlement>,
     successMessage: string,
+    burst = false,
   ): Promise<void> => {
     if (!settlement || !isOwner) return;
     setIsSubmitting(true);
@@ -107,7 +108,7 @@ export const SettlementDetailScreen: React.FC = () => {
     try {
       const updated = await mutationFn(settlement.version);
       setSettlement(updated);
-      pushSuccessToast(successMessage);
+      pushSuccessToast(successMessage, burst ? { burst: true } : undefined);
     } catch (err: unknown) {
       if (err instanceof PartnerApiError) {
         if (err.code === "version_conflict") {
@@ -156,6 +157,7 @@ export const SettlementDetailScreen: React.FC = () => {
             reference: paymentReference,
           })
         : t("settlements:toast.marked_paid"),
+      true,
     );
   };
 

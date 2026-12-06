@@ -10,6 +10,7 @@ import {
   TestTube,
 } from "lucide-react";
 import { useDialogFocus } from "../../../lib/dialogFocus";
+import { SuccessBurst } from "../../../components/ui/SuccessBurst";
 import type { InvoiceDetail } from "../types";
 import styles from "../../../components/ui/VeylaSuccessModal.module.css";
 
@@ -102,9 +103,11 @@ export function PaymentSuccessModal({
 
         {/* Hero Area */}
         <div className={styles.heroArea}>
-          <div className={styles.iconRing}>
-            <Check className="w-7 h-7 stroke-[3]" />
-          </div>
+          <SuccessBurst active={isOpen} size="md">
+            <div className={styles.iconRing} style={{ animation: "none" }}>
+              <Check className="w-7 h-7 stroke-[3]" />
+            </div>
+          </SuccessBurst>
           <h2 id="payment-success-title" className={styles.title}>
             {t("billing:payment_success_modal.title")}
           </h2>
