@@ -62,7 +62,7 @@
   border-radius: 9999px;
   border: 1.5px solid var(--sb-teal-deep);
   opacity: 0;
-  animation: sbRingExpand 650ms cubic-bezier(0.33, 1, 0.68, 1) 75ms 1 forwards;
+  animation: sbRingExpand 575ms cubic-bezier(0.33, 1, 0.68, 1) 75ms 1 forwards;
 }
 
 .dot {

@@ -132,6 +132,16 @@ export function HoldToConfirm({
       aria-busy={showingConfirming || undefined}
       className={[styles.holdButton, className].filter(Boolean).join(" ")}
     >
+      <span
+        aria-hidden="true"
+        className={[
+          styles.progressFill,
+          holding ? styles.progressHolding : "",
+          showingConfirming ? styles.progressComplete : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      />
       <span className={styles.label}>
         {showingConfirming ? confirmingLabel : label}
       </span>
@@ -139,8 +149,8 @@ export function HoldToConfirm({
         aria-hidden="true"
         className={[
           styles.progressBar,
-          holding ? styles.progressBarHolding : "",
-          showingConfirming ? styles.progressBarComplete : "",
+          holding ? styles.progressHolding : "",
+          showingConfirming ? styles.progressComplete : "",
         ]
           .filter(Boolean)
           .join(" ")}

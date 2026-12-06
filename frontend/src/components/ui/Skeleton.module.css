@@ -1,41 +1,12 @@
-/* Skeleton.module.css — Reusable Veyla skeleton primitives with 1.4s linear L->R shimmer.
-   Uses only design tokens from theme/tokens.css (Light, Dark, RTL, Reduced Motion). */
-
-@keyframes skeletonShimmer {
-  0% {
-    transform: translateX(-120%);
-  }
-  100% {
-    transform: translateX(260%);
-  }
-}
+/* Skeleton.module.css — Reusable static Veyla skeleton primitives.
+   Uses only design tokens from theme/tokens.css (Light, Dark, RTL). */
 
 .block {
   position: relative;
   display: block;
-  overflow: hidden;
   background-color: var(--color-well);
   border-radius: var(--radius-sm);
   flex-shrink: 0;
-}
-
-.block::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 45%;
-  background-color: var(--color-surface);
-  opacity: 0.75;
-  transform: translateX(-120%);
-  animation: skeletonShimmer 1.4s linear infinite;
-  pointer-events: none;
-}
-
-:global([data-theme="dark"]) .block::after,
-:global(.dark) .block::after {
-  background-color: var(--color-border-strong);
-  opacity: 0.6;
 }
 
 .pill {
@@ -76,11 +47,4 @@
 
 .inlineCenter {
   justify-content: center;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .block::after {
-    display: none;
-    animation: none;
-  }
 }

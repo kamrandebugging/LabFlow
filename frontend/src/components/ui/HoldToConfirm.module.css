@@ -40,11 +40,24 @@
   z-index: 1;
 }
 
+.progressFill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--color-danger);
+  opacity: 0.16;
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 150ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  pointer-events: none;
+}
+
 .progressBar {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 0;
   height: 4px;
   background-color: var(--color-danger);
   transform-origin: left center;
@@ -53,12 +66,12 @@
   pointer-events: none;
 }
 
-.progressBarHolding {
+.progressHolding {
   transform: scaleX(1);
   transition: transform 1200ms linear;
 }
 
-.progressBarComplete {
+.progressComplete {
   transform: scaleX(1);
   transition: none;
 }
@@ -91,8 +104,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .holdButton,
+  .progressFill,
   .progressBar,
-  .progressBarHolding {
+  .progressHolding {
     transition: none;
   }
 }

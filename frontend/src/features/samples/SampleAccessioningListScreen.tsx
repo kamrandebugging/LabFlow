@@ -28,7 +28,7 @@ import {
   SampleStatusPill,
   SampleBulkBar,
 } from "./components";
-import { EmptyState } from "../../components/ui/EmptyState";
+import { VeylaEmptyState } from "../../components/ui/VeylaEmptyState";
 import {
   SkeletonTableRow,
   type SkeletonColumnSpec,
@@ -765,7 +765,7 @@ export function SampleAccessioningListScreen({
                 ) : filteredAwaiting.length === 0 ? (
                   <tr>
                     <td colSpan={5} className={styles.emptyCell}>
-                      <EmptyState
+                      <VeylaEmptyState
                         icon={<FlaskConical className="w-6 h-6" />}
                         title={t("samples:list_page.no_awaiting_title")}
                         hint={t("samples:list_page.no_awaiting_body")}
@@ -874,7 +874,7 @@ export function SampleAccessioningListScreen({
                 ) : transfers.length === 0 ? (
                   <tr>
                     <td colSpan={6} className={styles.emptyCell}>
-                      <EmptyState
+                      <VeylaEmptyState
                         icon={<Truck className="w-6 h-6" />}
                         title={t("samples:list_page.no_transfers_title")}
                         hint={t("samples:list_page.no_transfers_body")}
@@ -1048,7 +1048,7 @@ export function SampleAccessioningListScreen({
                 ) : samples.length === 0 ? (
                   <tr>
                     <td colSpan={8} className={styles.emptyCell}>
-                      <EmptyState
+                      <VeylaEmptyState
                         icon={<FlaskConical className="w-6 h-6" />}
                         title={
                           searchQuery

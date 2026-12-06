@@ -1,13 +1,13 @@
 /**
- * EmptyState — Calm, centred Veyla empty-state card.
+ * VeylaEmptyState — Calm, centred Veyla empty-state card.
  *
  * Shows a 56px pale-teal icon circle, 16px semibold near-black title,
  * 13px muted hint, and an optional primary CTA pill button.
  */
 import type { ReactNode } from "react";
-import styles from "./EmptyState.module.css";
+import styles from "./VeylaEmptyState.module.css";
 
-export interface EmptyStateProps {
+export interface VeylaEmptyStateProps {
   icon: ReactNode;
   title: string;
   hint: string;
@@ -17,7 +17,7 @@ export interface EmptyStateProps {
   className?: string;
 }
 
-export function EmptyState({
+export function VeylaEmptyState({
   icon,
   title,
   hint,
@@ -25,7 +25,7 @@ export function EmptyState({
   ctaIcon,
   onCtaClick,
   className,
-}: EmptyStateProps): JSX.Element {
+}: VeylaEmptyStateProps): JSX.Element {
   return (
     <div className={[styles.card, className].filter(Boolean).join(" ")}>
       <div className={styles.iconCircle} aria-hidden="true">
@@ -47,4 +47,4 @@ export function EmptyState({
   );
 }
 
-export default EmptyState;
+export default VeylaEmptyState;

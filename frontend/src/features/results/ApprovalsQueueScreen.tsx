@@ -32,7 +32,7 @@ import { messageForError } from "../../lib/errors";
 import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
 import { ResultsToastHost } from "./ResultsToastHost";
 import { ResultsAlertModal } from "./ResultsAlertModal";
-import { EmptyState } from "../../components/ui/EmptyState";
+import { VeylaEmptyState } from "../../components/ui/VeylaEmptyState";
 import {
   claimModal,
   pushErrorToast,
@@ -676,7 +676,7 @@ export function ApprovalsQueueScreen(): JSX.Element {
           </div>
         ) : filteredQueue.length === 0 ? (
           <div className={styles.emptyWrapper}>
-            <EmptyState
+            <VeylaEmptyState
               icon={
                 hasActiveFilters ? (
                   <Search className="w-6 h-6" aria-hidden="true" />
