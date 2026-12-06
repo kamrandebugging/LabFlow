@@ -32,6 +32,7 @@ import { messageForError } from "../../lib/errors";
 import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
 import { ResultsToastHost } from "./ResultsToastHost";
 import { ResultsAlertModal } from "./ResultsAlertModal";
+import { EmptyState } from "../../components/ui/EmptyState";
 import {
   claimModal,
   pushErrorToast,
@@ -674,24 +675,26 @@ export function ApprovalsQueueScreen(): JSX.Element {
             </span>
           </div>
         ) : filteredQueue.length === 0 ? (
-          <div className={styles.emptyCard}>
-            <div className={styles.emptyIconCircle}>
-              {hasActiveFilters ? (
-                <Search className="w-6 h-6" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
-              )}
-            </div>
-            <h2 className={styles.emptyTitle}>
-              {hasActiveFilters
-                ? t("results:approvals.empty_search_title")
-                : t("results:approvals.empty_title")}
-            </h2>
-            <p className={styles.emptySubtitle}>
-              {hasActiveFilters
-                ? t("results:approvals.empty_search_body")
-                : t("results:approvals.empty_body")}
-            </p>
+          <div className={styles.emptyWrapper}>
+            <EmptyState
+              icon={
+                hasActiveFilters ? (
+                  <Search className="w-6 h-6" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+                )
+              }
+              title={
+                hasActiveFilters
+                  ? t("results:approvals.empty_search_title")
+                  : t("results:approvals.empty_title")
+              }
+              hint={
+                hasActiveFilters
+                  ? t("results:approvals.empty_search_body")
+                  : t("results:approvals.empty_body")
+              }
+            />
           </div>
         ) : (
           <div className={styles.tableContainer}>

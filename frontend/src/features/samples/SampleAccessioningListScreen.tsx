@@ -28,6 +28,7 @@ import {
   SampleStatusPill,
   SampleBulkBar,
 } from "./components";
+import { EmptyState } from "../../components/ui/EmptyState";
 import styles from "./SampleAccessioningListScreen.module.css";
 
 export interface SampleAccessioningListScreenProps {
@@ -689,18 +690,12 @@ export function SampleAccessioningListScreen({
                   ))
                 ) : filteredAwaiting.length === 0 ? (
                   <tr>
-                    <td colSpan={5}>
-                      <div className={styles.emptyCard}>
-                        <div className={styles.emptyIconCircle}>
-                          <FlaskConical className="w-6 h-6" />
-                        </div>
-                        <h2 className={styles.emptyTitle}>
-                          {t("samples:list_page.no_awaiting_title")}
-                        </h2>
-                        <p className={styles.emptySubtitle}>
-                          {t("samples:list_page.no_awaiting_body")}
-                        </p>
-                      </div>
+                    <td colSpan={5} className={styles.emptyCell}>
+                      <EmptyState
+                        icon={<FlaskConical className="w-6 h-6" />}
+                        title={t("samples:list_page.no_awaiting_title")}
+                        hint={t("samples:list_page.no_awaiting_body")}
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -802,18 +797,12 @@ export function SampleAccessioningListScreen({
                   ))
                 ) : transfers.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
-                      <div className={styles.emptyCard}>
-                        <div className={styles.emptyIconCircle}>
-                          <Truck className="w-6 h-6" />
-                        </div>
-                        <h2 className={styles.emptyTitle}>
-                          {t("samples:list_page.no_transfers_title")}
-                        </h2>
-                        <p className={styles.emptySubtitle}>
-                          {t("samples:list_page.no_transfers_body")}
-                        </p>
-                      </div>
+                    <td colSpan={6} className={styles.emptyCell}>
+                      <EmptyState
+                        icon={<Truck className="w-6 h-6" />}
+                        title={t("samples:list_page.no_transfers_title")}
+                        hint={t("samples:list_page.no_transfers_body")}
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -979,34 +968,35 @@ export function SampleAccessioningListScreen({
                   ))
                 ) : samples.length === 0 ? (
                   <tr>
-                    <td colSpan={8}>
-                      <div className={styles.emptyCard}>
-                        <div className={styles.emptyIconCircle}>
-                          <FlaskConical className="w-6 h-6" />
-                        </div>
-                        <h2 className={styles.emptyTitle}>
-                          {searchQuery
+                    <td colSpan={8} className={styles.emptyCell}>
+                      <EmptyState
+                        icon={<FlaskConical className="w-6 h-6" />}
+                        title={
+                          searchQuery
                             ? t("samples:list_page.no_search_results", {
                                 query: searchQuery,
                               })
-                            : t("samples:list_page.no_accessions")}
-                        </h2>
-                        <p className={styles.emptySubtitle}>
-                          {searchQuery
+                            : t("samples:list_page.no_accessions")
+                        }
+                        hint={
+                          searchQuery
                             ? t("samples:list_page.no_search_body")
-                            : t("samples:list_page.no_accessions_body")}
-                        </p>
-                        {onCollectNew && canCollect && (
-                          <button
-                            type="button"
-                            onClick={onCollectNew}
-                            className={styles.primaryBlackPill}
-                          >
+                            : t("samples:list_page.no_accessions_body")
+                        }
+                        ctaLabel={
+                          onCollectNew && canCollect
+                            ? t("samples:list_page.collect_first")
+                            : undefined
+                        }
+                        ctaIcon={
+                          onCollectNew && canCollect ? (
                             <Plus className="w-4 h-4" />
-                            <span>{t("samples:list_page.collect_first")}</span>
-                          </button>
-                        )}
-                      </div>
+                          ) : undefined
+                        }
+                        onCtaClick={
+                          onCollectNew && canCollect ? onCollectNew : undefined
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (

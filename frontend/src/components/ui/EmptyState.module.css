@@ -1,0 +1,106 @@
+/* EmptyState.module.css — Calm Veyla empty state card (Light, Dark, RTL, Reduced Motion). */
+
+@keyframes emptyStateEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.75rem;
+  padding: 3rem 1.5rem;
+  background-color: var(--color-surface, #feffff);
+  border: 1px solid var(--color-border, rgba(18, 16, 17, 0.08));
+  border-radius: var(--radius-card, 16px);
+  animation: emptyStateEnter 300ms
+    var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) 1 forwards;
+}
+
+.iconCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-pill, 9999px);
+  background-color: var(--color-accent, #cae2e0);
+  color: var(--color-accent-text, #133835);
+  flex-shrink: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text, #121011);
+}
+
+.hint {
+  margin: 0;
+  max-width: 24rem;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted, #596060);
+}
+
+:global([dir="rtl"]) .title {
+  line-height: 1.7;
+  padding-block: 0.1em;
+}
+
+:global([dir="rtl"]) .hint {
+  line-height: 1.8;
+}
+
+.ctaButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding: 0.5rem 1.125rem;
+  border: none;
+  border-radius: var(--radius-pill, 9999px);
+  background-color: var(--color-veyla-worst-bg, #121011);
+  color: var(--color-veyla-worst-text, #ffffff);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-veyla-pill);
+  transition:
+    opacity var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.ctaButton:hover {
+  opacity: 0.9;
+}
+
+.ctaButton:active {
+  transform: scale(0.98);
+}
+
+.ctaButton:focus-visible {
+  outline: 2px solid var(--ring-color, #121011);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+  .ctaButton {
+    transition: none;
+  }
+}
