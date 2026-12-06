@@ -367,23 +367,6 @@
   color: var(--color-text-muted);
 }
 
-/* Skeletons */
-.skeletonRow {
-  padding: 1.25rem 1rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.skeletonBar {
-  height: 1rem;
-  background-color: #e2e5e5;
-  border-radius: var(--radius-sm);
-  animation: none;
-}
-
-:global([data-theme="dark"]) .skeletonBar {
-  background-color: #282b2c;
-}
-
 /* Empty State wrapper cell inside table */
 .emptyCell {
   padding: 1.25rem;

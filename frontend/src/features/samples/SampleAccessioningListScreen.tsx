@@ -29,7 +29,79 @@ import {
   SampleBulkBar,
 } from "./components";
 import { EmptyState } from "../../components/ui/EmptyState";
+import {
+  SkeletonTableRow,
+  type SkeletonColumnSpec,
+} from "../../components/ui/Skeleton";
 import styles from "./SampleAccessioningListScreen.module.css";
+
+const AWAITING_SKELETON_COLS: ReadonlyArray<SkeletonColumnSpec> = [
+  {
+    layout: "stack",
+    items: [
+      { width: "8.5rem", height: "0.95rem" },
+      { width: "5.5rem", height: "0.75rem" },
+    ],
+  },
+  { items: [{ width: "7.5rem", height: "1.375rem", variant: "pill" }] },
+  { items: [{ width: "6rem", height: "0.875rem" }] },
+  { items: [{ width: "3.25rem", height: "0.875rem" }] },
+  {
+    align: "end",
+    layout: "inline",
+    items: [{ width: "5.5rem", height: "2rem", variant: "pill" }],
+  },
+];
+
+const TRANSFERS_SKELETON_COLS: ReadonlyArray<SkeletonColumnSpec> = [
+  { items: [{ width: "8.5rem", height: "0.875rem" }] },
+  {
+    layout: "stack",
+    items: [
+      { width: "8.5rem", height: "0.95rem" },
+      { width: "5.5rem", height: "0.75rem" },
+    ],
+  },
+  { items: [{ width: "9.5rem", height: "0.875rem" }] },
+  { items: [{ width: "3.25rem", height: "0.875rem" }] },
+  { items: [{ width: "5.5rem", height: "1.5rem", variant: "pill" }] },
+  {
+    align: "end",
+    layout: "inline",
+    items: [{ width: "5.5rem", height: "2rem", variant: "pill" }],
+  },
+];
+
+const SAMPLES_SKELETON_COLS: ReadonlyArray<SkeletonColumnSpec> = [
+  {
+    align: "center",
+    layout: "inline",
+    items: [{ width: "1rem", height: "1rem" }],
+  },
+  { items: [{ width: "8.5rem", height: "0.875rem" }] },
+  {
+    layout: "stack",
+    items: [
+      { width: "8.5rem", height: "0.95rem" },
+      { width: "5.5rem", height: "0.75rem" },
+    ],
+  },
+  {
+    layout: "inline",
+    items: [
+      { width: "3.5rem", height: "1.25rem", variant: "pill" },
+      { width: "4.25rem", height: "1.25rem", variant: "pill" },
+    ],
+  },
+  { items: [{ width: "5.5rem", height: "1.5rem", variant: "pill" }] },
+  { items: [{ width: "6rem", height: "0.875rem" }] },
+  { items: [{ width: "3.5rem", height: "0.875rem" }] },
+  {
+    align: "end",
+    layout: "inline",
+    items: [{ width: "4.5rem", height: "2rem", variant: "pill" }],
+  },
+];
 
 export interface SampleAccessioningListScreenProps {
   onSelectSample?: (id: string) => void;
@@ -682,11 +754,13 @@ export function SampleAccessioningListScreen({
               <tbody>
                 {isLoading && filteredAwaiting.length === 0 ? (
                   Array.from({ length: 4 }).map((_, i) => (
-                    <tr key={i} className={styles.skeletonRow}>
-                      <td colSpan={5} className="py-4 px-4">
-                        <div className={styles.skeletonBar} />
-                      </td>
-                    </tr>
+                    <SkeletonTableRow
+                      key={i}
+                      columns={AWAITING_SKELETON_COLS}
+                      rowClassName={styles.tableRow}
+                      cellClassName={styles.td}
+                      endCellClassName={styles.tdRight}
+                    />
                   ))
                 ) : filteredAwaiting.length === 0 ? (
                   <tr>
@@ -789,11 +863,13 @@ export function SampleAccessioningListScreen({
               <tbody>
                 {isLoading && transfers.length === 0 ? (
                   Array.from({ length: 4 }).map((_, i) => (
-                    <tr key={i} className={styles.skeletonRow}>
-                      <td colSpan={6} className="py-4 px-4">
-                        <div className={styles.skeletonBar} />
-                      </td>
-                    </tr>
+                    <SkeletonTableRow
+                      key={i}
+                      columns={TRANSFERS_SKELETON_COLS}
+                      rowClassName={styles.tableRow}
+                      cellClassName={styles.td}
+                      endCellClassName={styles.tdRight}
+                    />
                   ))
                 ) : transfers.length === 0 ? (
                   <tr>
@@ -960,11 +1036,14 @@ export function SampleAccessioningListScreen({
               <tbody>
                 {isLoading && samples.length === 0 ? (
                   Array.from({ length: 5 }).map((_, i) => (
-                    <tr key={i} className={styles.skeletonRow}>
-                      <td colSpan={8} className="py-4 px-4">
-                        <div className={styles.skeletonBar} />
-                      </td>
-                    </tr>
+                    <SkeletonTableRow
+                      key={i}
+                      columns={SAMPLES_SKELETON_COLS}
+                      rowClassName={styles.tableRow}
+                      cellClassName={styles.td}
+                      centerCellClassName={styles.tdCenter}
+                      endCellClassName={styles.tdRight}
+                    />
                   ))
                 ) : samples.length === 0 ? (
                   <tr>

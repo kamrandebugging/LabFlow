@@ -1,0 +1,86 @@
+/* Skeleton.module.css — Reusable Veyla skeleton primitives with 1.4s linear L->R shimmer.
+   Uses only design tokens from theme/tokens.css (Light, Dark, RTL, Reduced Motion). */
+
+@keyframes skeletonShimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.block {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background-color: var(--color-well);
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.block::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 45%;
+  background-color: var(--color-surface);
+  opacity: 0.75;
+  transform: translateX(-120%);
+  animation: skeletonShimmer 1.4s linear infinite;
+  pointer-events: none;
+}
+
+:global([data-theme="dark"]) .block::after,
+:global(.dark) .block::after {
+  background-color: var(--color-border-strong);
+  opacity: 0.6;
+}
+
+.pill {
+  border-radius: var(--radius-pill);
+}
+
+.circle {
+  border-radius: var(--radius-pill);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.inlineGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.inlineEnd {
+  justify-content: flex-end;
+}
+
+.inlineCenter {
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block::after {
+    display: none;
+    animation: none;
+  }
+}

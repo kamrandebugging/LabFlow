@@ -29,6 +29,10 @@ import {
 } from "../controls/ControlsPrimitives";
 import { useModalContract } from "../controls/modalContract";
 import { ReportsAnalyticsPanel } from "./ReportsAnalyticsPanel";
+import {
+  SkeletonTableRow,
+  type SkeletonColumnSpec,
+} from "../../components/ui/Skeleton";
 import type {
   DeliveryChannel,
   ReportDetail,
@@ -39,6 +43,35 @@ import type {
 import styles from "./ReportsListScreen.module.css";
 
 const SEARCH_DEBOUNCE_MS = 300;
+
+const REPORTS_SKELETON_COLS: ReadonlyArray<SkeletonColumnSpec> = [
+  {
+    layout: "stack",
+    items: [
+      { width: "8.5rem", height: "1.5rem" },
+      { width: "2rem", height: "0.75rem" },
+    ],
+  },
+  {
+    layout: "stack",
+    items: [
+      { width: "8.5rem", height: "1rem" },
+      { width: "6rem", height: "0.75rem" },
+    ],
+  },
+  { items: [{ width: "7rem", height: "0.875rem" }] },
+  { items: [{ width: "5rem", height: "1.5rem", variant: "pill" }] },
+  { items: [{ width: "5.5rem", height: "1.5rem", variant: "pill" }] },
+  { items: [{ width: "6.5rem", height: "0.875rem" }] },
+  {
+    align: "end",
+    layout: "inline",
+    items: [
+      { width: "4.5rem", height: "1.75rem", variant: "pill" },
+      { width: "4.5rem", height: "1.75rem", variant: "pill" },
+    ],
+  },
+];
 
 export function ReportsListScreen(): JSX.Element {
   const { t } = useTranslation(["reports", "common"]);
@@ -466,15 +499,7 @@ export function ReportsListScreen(): JSX.Element {
           </div>
 
           <div className={styles.tableCard}>
-            {loading ? (
-              <div className={styles.stateBox}>
-                <RefreshCw
-                  className={`w-7 h-7 ${styles.spinIcon}`}
-                  aria-hidden="true"
-                />
-                <span>{t("reports:list.loading")}</span>
-              </div>
-            ) : filteredReports.length === 0 ? (
+            {!loading && filteredReports.length === 0 ? (
               <div className={styles.stateBox}>
                 <FileText className="w-8 h-8" aria-hidden="true" />
                 <h3 className={styles.stateTitle}>
@@ -500,7 +525,16 @@ export function ReportsListScreen(): JSX.Element {
               </div>
             ) : (
               <div className={styles.tableScroll}>
-                <table className={styles.table}>
+                {loading && (
+                  <span className="sr-only" role="status">
+                    {t("reports:list.loading")}
+                  </span>
+                )}
+                <table
+                  className={styles.table}
+                  aria-busy={loading || undefined}
+                  aria-label={loading ? t("reports:list.loading") : undefined}
+                >
                   <thead className={styles.thead}>
                     <tr>
                       <th className={styles.th} scope="col">
@@ -530,7 +564,17 @@ export function ReportsListScreen(): JSX.Element {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredReports.map((report) => (
+                    {loading
+                      ? Array.from({ length: 5 }).map((_, idx) => (
+                          <SkeletonTableRow
+                            key={idx}
+                            columns={REPORTS_SKELETON_COLS}
+                            rowClassName={styles.tbodyRow}
+                            cellClassName={styles.td}
+                            endCellClassName={`${styles.td} ${styles.tdEnd}`}
+                          />
+                        ))
+                      : filteredReports.map((report) => (
                       <tr
                         key={report.id}
                         className={styles.tbodyRow}
