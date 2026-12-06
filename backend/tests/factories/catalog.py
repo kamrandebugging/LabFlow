@@ -4,7 +4,14 @@ from decimal import Decimal
 import factory
 from django.utils import timezone
 
-from apps.catalog.models import Panel, PanelTest, ReferenceRange, Test, TestPrice
+from apps.catalog.models import (
+    Panel,
+    PanelTest,
+    ReferenceRange,
+    Test,
+    TestCategoryBand,
+    TestPrice,
+)
 from tests.factories.base import TenantModelFactory
 
 
@@ -67,3 +74,17 @@ class ReferenceRangeFactory(TenantModelFactory):
     unit = "mg/dL"
     effective_from = date(2026, 1, 1)
     effective_to = None
+
+
+class TestCategoryBandFactory(TenantModelFactory):
+    __test__ = False
+
+    class Meta:
+        model = TestCategoryBand
+
+    test = factory.SubFactory(TestFactory)
+    label = "Normal"
+    lower = Decimal("70.000")
+    upper = Decimal("110.000")
+    is_abnormal = False
+    position = 0

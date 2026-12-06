@@ -142,7 +142,7 @@ describe("Veyla motion system", () => {
     ];
     expect(keyframes.clipPath[0]).toBe("circle(0px at 12px 34px)");
     expect(keyframes.clipPath[1]).toMatch(/^circle\([\d.]+px at 12px 34px\)$/);
-    expect(options.duration).toBe(500);
+    expect(options.duration).toBe(220);
     expect(options.easing).toBe("cubic-bezier(0.65, 0, 0.35, 1)");
     expect(options.pseudoElement).toBe("::view-transition-new(root)");
   });

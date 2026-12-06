@@ -1,9 +1,16 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Trans, useTranslation } from "react-i18next";
 import {
   AlertCircle,
   AlertTriangle,
   Archive,
+  History,
   Pencil,
   Plus,
   RefreshCw,
@@ -135,6 +142,35 @@ function computeBarGeometry(range: ReferenceRange): {
   return { bandStart, bandEnd };
 }
 
+/**
+ * Active ranges are open-ended or close today or later (Doc 03 §5.2:
+ * supersede closes the predecessor the day before the successor starts).
+ * History rows are those whose effective window already ended (closed
+ * strictly before today); they render read-only behind the History button.
+ */
+function splitActiveAndHistory(ranges: ReferenceRange[]): {
+  activeRanges: ReferenceRange[];
+  historyRanges: ReferenceRange[];
+} {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const activeRanges: ReferenceRange[] = [];
+  const historyRanges: ReferenceRange[] = [];
+  for (const range of ranges) {
+    if (range.effective_to !== null && range.effective_to < todayIso) {
+      historyRanges.push(range);
+    } else {
+      activeRanges.push(range);
+    }
+  }
+  // Newest window first; ties broken by later start.
+  historyRanges.sort(
+    (a, b) =>
+      (b.effective_to ?? "").localeCompare(a.effective_to ?? "") ||
+      b.effective_from.localeCompare(a.effective_from),
+  );
+  return { activeRanges, historyRanges };
+}
+
 interface RangeFormState {
   sex: RangeSex;
   ageMinYears: string;
@@ -165,6 +201,7 @@ function createInitialForm(defaultUnit: string): RangeFormState {
 
 export function ReferenceRangesManager({
   testId,
+  testCode,
   testUnit,
   onRangesChanged,
   service = catalogService,
@@ -190,6 +227,38 @@ export function ReferenceRangesManager({
     high: string;
   }>({ low: "", high: "" });
   const [savingCriticalId, setSavingCriticalId] = useState<string | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const historyTriggerRef = useRef<HTMLButtonElement>(null);
+  const historyCloseBtnRef = useRef<HTMLButtonElement>(null);
+
+  const { activeRanges, historyRanges } = useMemo(
+    () => splitActiveAndHistory(ranges),
+    [ranges],
+  );
+
+  const closeHistory = useCallback(() => {
+    setIsHistoryOpen(false);
+    historyTriggerRef.current?.focus();
+  }, []);
+
+  // While the history popup is open it owns Escape and initial focus. The
+  // listener runs in the CAPTURE phase on window and stops the native event,
+  // so the parent ranges modal's bubble-phase Escape handler never fires:
+  // closing history must not close the modal underneath it.
+  useEffect(() => {
+    if (!isHistoryOpen) return;
+    historyCloseBtnRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeHistory();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [isHistoryOpen, closeHistory]);
 
   useEffect(() => {
     if (!isFormOpen) {
@@ -342,7 +411,7 @@ export function ReferenceRangesManager({
       {/* Single toolbar — no duplicated modal title */}
       <div className={styles.toolbar}>
         <span className={styles.summaryMeta}>
-          {t("settings:ranges.count_summary", { count: ranges.length })}
+          {t("settings:ranges.count_summary", { count: activeRanges.length })}
         </span>
         <div className={styles.toolbarActions}>
           <button
@@ -353,6 +422,26 @@ export function ReferenceRangesManager({
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
           </button>
+          {historyRanges.length > 0 && (
+            <button
+              type="button"
+              ref={historyTriggerRef}
+              onClick={() => {
+                setError(null);
+                setIsHistoryOpen(true);
+              }}
+              className={styles.historyBtn}
+              aria-haspopup="dialog"
+              aria-expanded={isHistoryOpen}
+            >
+              <History className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {t("settings:ranges.history_btn", {
+                  count: historyRanges.length,
+                })}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -506,6 +595,7 @@ export function ReferenceRangesManager({
               <span>{t("settings:ranges.effective_from")}</span>
               <input
                 type="date"
+                lang="en-GB"
                 value={form.effective_from}
                 onChange={(e) => setField("effective_from", e.target.value)}
                 className={styles.input}
@@ -517,6 +607,7 @@ export function ReferenceRangesManager({
               <span>{t("settings:ranges.effective_to")}</span>
               <input
                 type="date"
+                lang="en-GB"
                 value={form.effective_to}
                 onChange={(e) => setField("effective_to", e.target.value)}
                 className={styles.input}
@@ -551,11 +642,15 @@ export function ReferenceRangesManager({
 
       {isLoading ? (
         <div className={styles.skeleton} />
-      ) : ranges.length === 0 ? (
-        <p className={styles.emptyState}>{t("settings:ranges.empty")}</p>
+      ) : activeRanges.length === 0 ? (
+        <p className={styles.emptyState}>
+          {historyRanges.length > 0
+            ? t("settings:ranges.empty_active")
+            : t("settings:ranges.empty")}
+        </p>
       ) : (
         <div className={styles.rangesList}>
-          {ranges.map((range) => {
+          {activeRanges.map((range) => {
             const bar = computeBarGeometry(range);
             const hasCritical =
               range.critical_low !== null || range.critical_high !== null;
@@ -725,6 +820,100 @@ export function ReferenceRangesManager({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {isHistoryOpen && historyRanges.length > 0 && (
+        <div
+          className={styles.historyOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("settings:ranges.history_modal_aria", {
+            code: testCode ?? "",
+          })}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeHistory();
+          }}
+        >
+          <div className={styles.historyPanel}>
+            <div className={styles.historyHeader}>
+              <h3 className={styles.historyTitle}>
+                <Trans
+                  i18nKey="settings:ranges.history_title"
+                  values={{ code: testCode ?? "" }}
+                  components={{ bdi: <bdi dir="ltr" /> }}
+                />
+              </h3>
+              <button
+                type="button"
+                ref={historyCloseBtnRef}
+                onClick={closeHistory}
+                className={styles.iconBtn}
+                aria-label={t("settings:ranges.history_close_aria")}
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className={styles.historyList}>
+              {historyRanges.map((range) => {
+                const hasCritical =
+                  range.critical_low !== null || range.critical_high !== null;
+                return (
+                  <div
+                    key={range.id}
+                    className={`${styles.rangeCard} ${styles.historyCard}`}
+                    data-testid={`history-row-${range.id}`}
+                  >
+                    <div className={styles.rangeCardTop}>
+                      <div className={styles.rangeBadges}>
+                        <span className={styles.sexBadge}>
+                          {t(`settings:ranges.sex_${SEX_SLUGS[range.sex]}`)}
+                        </span>
+                        <span className={styles.ageBadge}>
+                          {formatAgeBandYears(
+                            range.age_min_days,
+                            range.age_max_days,
+                            t,
+                          )}
+                        </span>
+                      </div>
+                      <span className={styles.effectiveLabel}>
+                        <bdi dir="ltr">
+                          {formatEffectiveHuman(
+                            range.effective_from,
+                            range.effective_to,
+                            locale,
+                            t,
+                          )}
+                        </bdi>
+                      </span>
+                    </div>
+                    <div className={styles.rangeBodyGrid}>
+                      <div className={styles.intervalBlock}>
+                        <span className={styles.intervalValues}>
+                          <bdi dir="ltr">{formatBounds(range)}</bdi>
+                        </span>
+                      </div>
+                      <div className={styles.criticalCell}>
+                        {hasCritical ? (
+                          <span className={styles.historyCriticalBadge}>
+                            <bdi dir="ltr">
+                              {range.critical_low ?? "–"} –{" "}
+                              {range.critical_high ?? "–"}
+                            </bdi>
+                          </span>
+                        ) : (
+                          <span className={styles.historyNoCriticalBadge}>
+                            {t("settings:ranges.no_critical_set")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>

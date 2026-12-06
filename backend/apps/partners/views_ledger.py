@@ -108,7 +108,12 @@ class ShareLedgerListView(APIView):
 
         # Ordering & cursor pagination
         qs = (
-            qs.select_related("referral_partner", "rule")
+            qs.select_related(
+                "referral_partner",
+                "rule",
+                "payment__invoice",
+                "credit_note__invoice",
+            )
             .prefetch_related(
                 Prefetch(
                     "settlement_lines",
@@ -150,10 +155,19 @@ class ShareLedgerListView(APIView):
                 }
                 break
 
+            invoice_num = None
+            payment_obj = getattr(entry, "payment", None)
+            credit_obj = getattr(entry, "credit_note", None)
+            if entry.payment_id and payment_obj is not None:
+                invoice_num = f"INV-{str(payment_obj.invoice_id)[:8].upper()}"
+            elif entry.credit_note_id and credit_obj is not None:
+                invoice_num = f"INV-{str(credit_obj.invoice_id)[:8].upper()}"
+
             results.append(
                 {
                     "id": str(entry.id),
                     "payment_id": str(entry.payment_id) if entry.payment_id else None,
+                    "invoice_number": invoice_num,
                     "credit_note_id": str(entry.credit_note_id)
                     if entry.credit_note_id
                     else None,

@@ -237,6 +237,7 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
             id="editDob"
             name="dateOfBirth"
             type="date"
+            lang="en-GB"
             value={dateOfBirth}
             onChange={(e) => setDateOfBirth(e.target.value)}
             className={`${styles.input} ${styles.inputDate}`}

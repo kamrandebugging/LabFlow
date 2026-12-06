@@ -31,6 +31,7 @@ from tests.factories.catalog import (
     PanelFactory,
     PanelTestFactory,
     ReferenceRangeFactory,
+    TestCategoryBandFactory,
     TestFactory,
     TestPriceFactory,
 )
@@ -145,6 +146,7 @@ __all__ = [
     "TenantFixtureFactory",
     "TenantModelFactory",
     "TenantSettingFactory",
+    "TestCategoryBandFactory",
     "TestFactory",
     "TestPriceFactory",
     "WebhookDeliveryFactory",

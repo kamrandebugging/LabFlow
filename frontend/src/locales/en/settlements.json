@@ -124,7 +124,8 @@
     "approved": "Approved",
     "created": "Statement created",
     "not_yet": "Not yet",
-    "paid": "Paid"
+    "paid": "Paid",
+    "sent": "Statement sent"
   },
   "unknown_partner": "Unknown partner"
 }

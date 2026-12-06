@@ -159,14 +159,27 @@ def format_rule(rule: Any) -> dict[str, Any]:
     }
 
 
+def partner_slug(name: str) -> str:
+    """Readable URL identifier for a partner (G-25): lower-case, hyphenated."""
+    import re
+    import unicodedata
+
+    value = unicodedata.normalize("NFKD", name or "")
+    value = value.encode("ascii", "ignore").decode("ascii").lower()
+    value = re.sub(r"[^a-z0-9]+", "-", value).strip("-")
+    return value or "partner"
+
+
 def attach_partner_metrics(partners: list[Any]) -> None:
-    """Attach referrals_this_month, total_share_earned_pkr, and share_percent
-    via 3 grouped queries (zero N+1) for the locked Partners cards/drawer."""
+    """Attach the locked Partners cards/drawer metrics via grouped queries
+    (zero N+1): referrals this month AND all time, all-time share earned,
+    first/last real dates for the drawer timeline, and the active rule
+    summary (percent, scope, since when)."""
     if not partners:
         return
     from datetime import datetime, time
 
-    from django.db.models import Count, Sum
+    from django.db.models import Count, Max, Min, Q, Sum
     from django.utils import timezone
 
     from apps.billing.models import Invoice
@@ -180,22 +193,33 @@ def attach_partner_metrics(partners: list[Any]) -> None:
     )
 
     ref_rows = (
-        Invoice.objects.filter(
-            referral_partner_id__in=partner_ids,
-            created_at__gte=month_start,
-        )
+        Invoice.objects.filter(referral_partner_id__in=partner_ids)
         .values("referral_partner_id")
-        .annotate(n=Count("id"))
+        .annotate(
+            all_time=Count("id"),
+            first_at=Min("created_at"),
+            this_month=Count("id", filter=Q(created_at__gte=month_start)),
+        )
     )
-    refs_map = {r["referral_partner_id"]: int(r["n"] or 0) for r in ref_rows}
+    refs_map: dict[Any, dict[str, object]] = {}
+    for r in ref_rows:
+        refs_map[r["referral_partner_id"]] = {
+            "all_time": int(r["all_time"] or 0),
+            "first_at": r["first_at"],
+            "this_month": int(r["this_month"] or 0),
+        }
 
     earned_rows = (
         ShareLedgerEntry.objects.filter(referral_partner_id__in=partner_ids)
         .values("referral_partner_id")
-        .annotate(total=Sum("amount"))
+        .annotate(total=Sum("amount"), last_at=Max("created_at"))
     )
     earned_map = {
-        r["referral_partner_id"]: (r["total"] or Decimal("0.00")) for r in earned_rows
+        r["referral_partner_id"]: (
+            r["total"] or Decimal("0.00"),
+            r["last_at"],
+        )
+        for r in earned_rows
     }
 
     rule_rows = (
@@ -206,29 +230,62 @@ def attach_partner_metrics(partners: list[Any]) -> None:
         .filter(effective_to__isnull=True)
         .order_by("referral_partner_id", "-effective_from")
     )
-    rule_map: dict[Any, Decimal] = {}
-    for rule in rule_rows:
-        rule_map.setdefault(rule.referral_partner_id, rule.percent)
+    rule_map: dict[Any, Any] = {}
+    for rule_row in rule_rows:
+        rule_map.setdefault(rule_row.referral_partner_id, rule_row)
 
     for p in partners:
-        p._referrals_this_month = refs_map.get(p.id, 0)
-        p._total_share_earned_pkr = earned_map.get(p.id, Decimal("0.00"))
-        p._share_percent = rule_map.get(p.id)
+        stats: dict[str, Any] = refs_map.get(p.id, {})
+        p._referrals_this_month = int(stats.get("this_month", 0))
+        p._referrals_all_time = int(stats.get("all_time", 0))
+        p._first_referral_at = stats.get("first_at")
+        total_earned, last_paid = earned_map.get(p.id, (Decimal("0.00"), None))
+        p._total_share_earned_pkr = total_earned
+        p._last_payment_at = last_paid
+        partner_rule = rule_map.get(p.id)
+        p._share_percent = partner_rule.percent if partner_rule is not None else None
+        p._active_rule = partner_rule
 
 
 def format_partner(partner: Any) -> dict[str, Any]:
     earned = getattr(partner, "_total_share_earned_pkr", Decimal("0.00"))
     pct = getattr(partner, "_share_percent", None)
+    rule = getattr(partner, "_active_rule", None)
+    first_ref = getattr(partner, "_first_referral_at", None)
+    last_pay = getattr(partner, "_last_payment_at", None)
     return {
         "id": str(partner.id),
+        "slug": partner_slug(partner.name),
         "name": partner.name,
         "organisation": partner.organisation,
         "phone": partner.phone,
         "email": partner.email,
         "is_active": partner.is_active,
         "referrals_this_month": getattr(partner, "_referrals_this_month", 0),
+        "referrals_all_time": getattr(partner, "_referrals_all_time", 0),
+        "first_referral_at": (first_ref.isoformat() if first_ref is not None else None),
+        "last_payment_at": (last_pay.isoformat() if last_pay is not None else None),
         "total_share_earned_pkr": f"{earned:.2f}",
         "share_percent": f"{pct:.2f}" if pct is not None else None,
+        "active_rule": (
+            {
+                "percent": f"{rule.percent:.2f}",
+                "effective_from": rule.effective_from.isoformat(),
+                "scope": (
+                    "branch_category"
+                    if rule.branch_id and rule.test_category
+                    else "branch"
+                    if rule.branch_id
+                    else "category"
+                    if rule.test_category
+                    else "partner_wide"
+                ),
+                "branch_name": rule.branch.name if rule.branch_id else None,
+                "test_category": rule.test_category,
+            }
+            if rule is not None
+            else None
+        ),
         "created_at": partner.created_at.isoformat(),
         "updated_at": partner.updated_at.isoformat(),
     }

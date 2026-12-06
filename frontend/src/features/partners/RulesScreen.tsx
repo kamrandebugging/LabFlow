@@ -13,24 +13,18 @@ import {
   Layers,
   MapPin,
   Pencil,
-  Percent,
   Plus,
   Power,
   ShieldAlert,
-  Sparkles,
   X,
 } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
+import { catalogService } from "../catalog/catalogService";
 import { settingsService } from "../settings/settingsService";
 import type { Branch } from "../settings/types";
 import { messageForError } from "../../lib/errors";
-import { formatPercent } from "../../lib/format";
-import {
-  ControlsConfirmModal,
-  ControlsHeaderBand,
-  ControlsKpiStrip,
-  type KpiItem,
-} from "../controls/ControlsPrimitives";
+import { formatDate, formatPercent } from "../../lib/format";
+import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import { useModalContract } from "../controls/modalContract";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import {
@@ -55,6 +49,7 @@ export const RulesScreen: React.FC = () => {
   const [partner, setPartner] = useState<ReferralPartner | null>(null);
   const [rules, setRules] = useState<RevenueShareRule[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -73,7 +68,7 @@ export const RulesScreen: React.FC = () => {
 
   const [createBranchId, setCreateBranchId] = useState<string>("");
   const [createCategory, setCreateCategory] = useState<string>("");
-  const [createPercent, setCreatePercent] = useState<string>("10.00");
+  const [createPercent, setCreatePercent] = useState<string>("");
   const [createEffectiveFrom, setCreateEffectiveFrom] = useState<string>(
     new Date().toISOString().split("T")[0] || "",
   );
@@ -108,14 +103,24 @@ export const RulesScreen: React.FC = () => {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const [partnerData, rulesData, branchesData] = await Promise.all([
-        partnersService.getPartner(id),
-        partnersService.getPartnerRules(id),
-        settingsService.getBranches(false).catch(() => []),
-      ]);
+      const [partnerData, rulesData, branchesData, testsData] =
+        await Promise.all([
+          partnersService.getPartner(id),
+          partnersService.getPartnerRules(id),
+          settingsService.getBranches(false).catch(() => []),
+          catalogService.listTests({ isActive: true }).catch(() => []),
+        ]);
       setPartner(partnerData);
       setRules(rulesData);
       setBranches(branchesData);
+      const uniqueCats = Array.from(
+        new Set(
+          testsData
+            .map((item) => item.category?.trim() ?? "")
+            .filter((c): c is string => Boolean(c)),
+        ),
+      ).sort((a, b) => a.localeCompare(b));
+      setCategories(uniqueCats);
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof PartnerApiError
@@ -160,7 +165,7 @@ export const RulesScreen: React.FC = () => {
     setActionError(null);
     setCreateBranchId("");
     setCreateCategory("");
-    setCreatePercent("10.00");
+    setCreatePercent("");
     setCreateEffectiveFrom(new Date().toISOString().split("T")[0] || "");
     setIsCreateModalOpen(true);
   };
@@ -276,24 +281,18 @@ export const RulesScreen: React.FC = () => {
     }
   };
 
-  const kpis: KpiItem[] = [
-    {
-      key: "total",
-      label: t("partners:rules.kpi_total"),
-      value: <bdi dir="ltr">{rules.length}</bdi>,
-    },
-    {
-      key: "active",
-      label: t("partners:rules.kpi_active"),
-      value: <bdi dir="ltr">{activeRulesCount}</bdi>,
-      tone: activeRulesCount > 0 ? "success" : "warning",
-    },
-    {
-      key: "closed",
-      label: t("partners:rules.kpi_closed"),
-      value: <bdi dir="ltr">{closedRulesCount}</bdi>,
-    },
-  ];
+  const createPriorityPreview = useMemo(() => {
+    if (createBranchId && createCategory) {
+      return `${t("partners:rules.group1_title")} ${t("partners:rules.group1_note")}`;
+    }
+    if (createBranchId) {
+      return `${t("partners:rules.group2_title")} ${t("partners:rules.group2_note")}`;
+    }
+    if (createCategory) {
+      return `${t("partners:rules.group3_title")} ${t("partners:rules.group3_note")}`;
+    }
+    return `${t("partners:rules.group4_title")} ${t("partners:rules.group4_note")}`;
+  }, [createBranchId, createCategory, t]);
 
   const renderRuleRows = (
     groupRules: RevenueShareRule[],
@@ -305,8 +304,9 @@ export const RulesScreen: React.FC = () => {
       const isClosed = Boolean(rule.effective_to);
       const branchName = rule.branch_id
         ? branchMap.get(rule.branch_id) || t("partners:rules.unknown_branch")
-        : "—";
-      const categoryName = rule.test_category || "—";
+        : t("partners:rules.all_branches");
+      const categoryName =
+        rule.test_category || t("partners:rules.all_categories");
 
       return (
         <tr
@@ -326,7 +326,7 @@ export const RulesScreen: React.FC = () => {
             {rule.test_category ? (
               <span className={styles.categoryChip}>{categoryName}</span>
             ) : (
-              <span className={styles.mutedDash}>—</span>
+              <span className={styles.mutedLabel}>{categoryName}</span>
             )}
           </td>
           <td className={`${styles.td} ${styles.percentText}`}>
@@ -351,14 +351,18 @@ export const RulesScreen: React.FC = () => {
           <td className={`${styles.td} ${styles.validityCol}`}>
             <div>
               {t("partners:rules.from_prefix")}{" "}
-              <bdi dir="ltr">{rule.effective_from}</bdi>
+              <bdi dir="ltr">{formatDate(rule.effective_from)}</bdi>
             </div>
-            {rule.effective_to && (
-              <div className={styles.validityTo}>
-                {t("partners:rules.to_prefix")}{" "}
-                <bdi dir="ltr">{rule.effective_to}</bdi>
-              </div>
-            )}
+            <div className={styles.validityTo}>
+              {rule.effective_to ? (
+                <>
+                  {t("partners:rules.to_prefix")}{" "}
+                  <bdi dir="ltr">{formatDate(rule.effective_to)}</bdi>
+                </>
+              ) : (
+                t("partners:rules.no_end_date")
+              )}
+            </div>
           </td>
           <td className={`${styles.td} ${styles.tdEnd}`}>
             {isOwner && !isClosed && (
@@ -366,13 +370,14 @@ export const RulesScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={(e) => openEditModal(rule, e.currentTarget)}
-                  className={styles.iconBtn}
+                  className={styles.actionPillBtn}
                   title={t("partners:rules.edit_rule_title")}
                   aria-label={t("partners:rules.edit_rule_aria", {
                     id: rule.id,
                   })}
                 >
-                  <Pencil size={14} aria-hidden="true" />
+                  <Pencil size={13} aria-hidden="true" />
+                  <span>{t("partners:rules.edit_label")}</span>
                 </button>
                 <button
                   type="button"
@@ -380,13 +385,14 @@ export const RulesScreen: React.FC = () => {
                     retireTriggerRef.current = e.currentTarget;
                     setRetireTarget(rule);
                   }}
-                  className={styles.dangerIconBtn}
+                  className={styles.dangerActionPillBtn}
                   title={t("partners:rules.close_rule_title")}
                   aria-label={t("partners:rules.close_rule_aria", {
                     id: rule.id,
                   })}
                 >
-                  <Power size={14} aria-hidden="true" />
+                  <Power size={13} aria-hidden="true" />
+                  <span>{t("partners:rules.close_label")}</span>
                 </button>
               </div>
             )}
@@ -420,6 +426,8 @@ export const RulesScreen: React.FC = () => {
     );
   };
 
+  const partnerSlugOrId = partner?.slug || partner?.id || id || "";
+
   return (
     <div className={styles.page}>
       <ResultsToastHost />
@@ -427,7 +435,7 @@ export const RulesScreen: React.FC = () => {
         <div className={styles.topBar}>
           <div className={styles.breadcrumbs}>
             <Link
-              to={partner ? `/partners/${partner.id}` : "/partners"}
+              to={partner ? `/partners/${partnerSlugOrId}` : "/partners"}
               className={styles.backLink}
             >
               <ArrowLeft
@@ -446,12 +454,37 @@ export const RulesScreen: React.FC = () => {
           </div>
         </div>
 
-        <ControlsHeaderBand
-          title={partner?.name || t("partners:rules.partner_loading")}
-          subtitle={t("partners:rules.section_title")}
-          summary={`${rules.length} · ${activeRulesCount} ${t("common:status.active")}`}
-          actions={
-            isOwner ? (
+        <header className={styles.flatHeader}>
+          <div className={styles.flatHeaderLeft}>
+            <h1 className={styles.flatTitle}>
+              {partner?.name || t("partners:rules.partner_loading")}
+            </h1>
+            <p className={styles.flatSubtitle}>
+              {t("partners:rules.section_title")} ·{" "}
+              {rules.length === 1
+                ? t("partners:rules.summary_count_one", {
+                    active: activeRulesCount,
+                  })
+                : t("partners:rules.summary_count", {
+                    total: rules.length,
+                    active: activeRulesCount,
+                  })}
+            </p>
+          </div>
+          <div className={styles.flatHeaderActions}>
+            <Link
+              to={`/partners/ledger?partner_id=${partner?.id || id || ""}`}
+              className={styles.secondaryBtn}
+            >
+              {t("partners:rules.share_ledger")}
+            </Link>
+            <Link
+              to={`/partners/${partnerSlugOrId}/dashboard`}
+              className={styles.secondaryBtn}
+            >
+              {t("partners:rules.dashboard")}
+            </Link>
+            {isOwner && (
               <button
                 type="button"
                 onClick={(e) => openCreateModal(e.currentTarget)}
@@ -460,9 +493,9 @@ export const RulesScreen: React.FC = () => {
                 <Plus size={16} aria-hidden="true" />
                 <span>{t("partners:rules.new_rule")}</span>
               </button>
-            ) : null
-          }
-        />
+            )}
+          </div>
+        </header>
 
         {errorMsg && (
           <div className={styles.errorBanner} role="alert">
@@ -482,87 +515,101 @@ export const RulesScreen: React.FC = () => {
 
         {partner && (
           <div className={styles.contextCard}>
-            <div className={styles.contextMeta}>
-              <span
-                className={`${styles.contextBadge} ${
-                  partner.is_active ? styles.badgeActive : styles.badgeInactive
-                }`}
-              >
-                <span className={styles.statusDot} />
-                {partner.is_active
-                  ? t("partners:rules.active_partner")
-                  : t("partners:rules.inactive_partner")}
-              </span>
+            <div className={styles.contextGrid}>
+              <div className={styles.contextField}>
+                <span className={styles.metaLabel}>
+                  {t("partners:rules.status_label")}
+                </span>
+                <span
+                  className={`${styles.contextBadge} ${
+                    partner.is_active
+                      ? styles.badgeActive
+                      : styles.badgeInactive
+                  }`}
+                >
+                  <span className={styles.statusDot} />
+                  {partner.is_active
+                    ? t("partners:rules.active_partner")
+                    : t("partners:rules.inactive_partner")}
+                </span>
+              </div>
 
               {partner.organisation && (
-                <span>
+                <div className={styles.contextField}>
                   <span className={styles.metaLabel}>
                     {t("partners:rules.org_label")}
-                  </span>{" "}
+                  </span>
                   <span className={styles.metaValue}>
                     {partner.organisation}
                   </span>
-                </span>
+                </div>
               )}
 
               {partner.phone && (
-                <span>
+                <div className={styles.contextField}>
                   <span className={styles.metaLabel}>
                     {t("partners:rules.phone_label")}
-                  </span>{" "}
+                  </span>
                   <span className={`${styles.metaValue} ${styles.metaMono}`}>
                     <bdi dir="ltr">{partner.phone}</bdi>
                   </span>
-                </span>
+                </div>
               )}
 
-              <span className={styles.metaItem}>
-                <Clock size={14} aria-hidden="true" />
+              <div className={styles.contextField}>
                 <span className={styles.metaLabel}>
+                  <Clock size={13} aria-hidden="true" />{" "}
                   {t("partners:rules.evaluation_label")}
                 </span>
                 <span className={styles.metaValue}>
                   {t("partners:rules.evaluation_value")}
                 </span>
-              </span>
-            </div>
-
-            <div className={styles.quickLinks}>
-              <Link
-                to={`/partners/ledger?partner_id=${partner.id}`}
-                className={styles.secondaryBtn}
-              >
-                {t("partners:rules.share_ledger")}
-              </Link>
-              <Link
-                to={`/partners/${partner.id}/dashboard`}
-                className={styles.secondaryBtn}
-              >
-                {t("partners:rules.dashboard")}
-              </Link>
+              </div>
             </div>
           </div>
         )}
 
-        <ControlsKpiStrip items={kpis} />
-
-        <p className={styles.noteText}>
-          {t("partners:rules.specificity_note_before")}{" "}
-          <code className={styles.codeChip}>422 rule_overlap</code>
-          {t("partners:rules.specificity_note_after")}
-        </p>
+        <div className={styles.compactStatRow}>
+          <span className={styles.compactStatChip}>
+            <span className={styles.compactStatLabel}>
+              {t("partners:rules.kpi_total")}:
+            </span>{" "}
+            <strong className={styles.metaMono}>
+              <bdi dir="ltr">{rules.length}</bdi>
+            </strong>
+          </span>
+          <span className={styles.compactStatChip}>
+            <span className={styles.compactStatLabel}>
+              {t("partners:rules.kpi_active")}:
+            </span>{" "}
+            <strong className={styles.metaMono}>
+              <bdi dir="ltr">{activeRulesCount}</bdi>
+            </strong>
+          </span>
+          <span className={styles.compactStatChip}>
+            <span className={styles.compactStatLabel}>
+              {t("partners:rules.kpi_closed")}:
+            </span>{" "}
+            <strong className={styles.metaMono}>
+              <bdi dir="ltr">{closedRulesCount}</bdi>
+            </strong>
+          </span>
+        </div>
 
         <div className={styles.cascadeStrip}>
           <div className={styles.cascadeLeft}>
             <Layers className={styles.cascadeIcon} aria-hidden="true" />
-            <span>
-              <strong>{t("partners:rules.cascade_title")}</strong>{" "}
-              {t("partners:rules.cascade_body")}
-            </span>
+            <div>
+              <div>
+                <strong>{t("partners:rules.cascade_title")}</strong>{" "}
+                {t("partners:rules.cascade_plain")}
+              </div>
+              <div className={styles.cascadeSecondary}>
+                {t("partners:rules.specificity_note")} (
+                {t("partners:rules.cascade_body")})
+              </div>
+            </div>
           </div>
-          <span className={styles.cascadeOrder}>
-            {t("partners:rules.strict_order")}
-          </span>
         </div>
 
         <div className={styles.tableCard}>
@@ -636,10 +683,6 @@ export const RulesScreen: React.FC = () => {
           )}
 
           <div className={styles.tableFooter}>
-            <div className={styles.footerNote}>
-              <Percent size={15} aria-hidden="true" />
-              <span>{t("partners:rules.percent_note")}</span>
-            </div>
             <div className={styles.footerCount}>
               {t("partners:rules.total_active", { n: activeRulesCount })}
             </div>
@@ -708,24 +751,28 @@ export const RulesScreen: React.FC = () => {
                     </option>
                   ))}
                 </select>
-                <p className={styles.fieldHint}>
-                  {t("partners:rules.branch_hint")}
-                </p>
               </div>
 
               <div>
                 <label className={styles.fieldLabel}>
                   {t("partners:rules.category_optional")}
                 </label>
-                <input
-                  type="text"
+                <select
                   value={createCategory}
                   onChange={(e) => setCreateCategory(e.target.value)}
-                  placeholder={t("partners:rules.category_placeholder")}
-                  className={styles.fieldInput}
-                />
+                  className={styles.fieldSelect}
+                >
+                  <option value="">
+                    {t("partners:rules.all_categories_option")}
+                  </option>
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
                 <p className={styles.fieldHint}>
-                  {t("partners:rules.category_hint")}
+                  {t("partners:rules.scope_hint")}
                 </p>
               </div>
 
@@ -742,8 +789,12 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={createPercent}
                     onChange={(e) => setCreatePercent(e.target.value)}
-                    className={`${styles.fieldInput} ${styles.metaMono}`}
+                    placeholder={t("partners:rules.percent_placeholder")}
+                    className={`${styles.fieldInput} ${styles.noSpinner} ${styles.metaMono}`}
                   />
+                  <p className={styles.fieldHint}>
+                    {t("partners:rules.percent_hint")}
+                  </p>
                 </div>
                 <div>
                   <label className={styles.fieldLabel}>
@@ -751,17 +802,21 @@ export const RulesScreen: React.FC = () => {
                   </label>
                   <input
                     type="date"
+                    lang="en-GB"
                     required
                     value={createEffectiveFrom}
                     onChange={(e) => setCreateEffectiveFrom(e.target.value)}
                     className={`${styles.fieldInput} ${styles.metaMono}`}
                   />
+                  <p className={styles.fieldHint}>
+                    <bdi dir="ltr">{formatDate(createEffectiveFrom)}</bdi>
+                  </p>
                 </div>
               </div>
 
-              <div className={styles.infoBox}>
-                <Sparkles size={14} aria-hidden="true" />
-                <span>{t("partners:rules.specificity_auto")}</span>
+              <div className={styles.specificityPreview}>
+                <strong>{t("partners:rules.specificity_preview_label")}</strong>{" "}
+                <span>{createPriorityPreview}</span>
               </div>
 
               <div className={styles.modalFooter}>
@@ -843,7 +898,7 @@ export const RulesScreen: React.FC = () => {
                   <strong>{t("partners:rules.current_rate")}</strong>{" "}
                   <bdi dir="ltr">{formatPercent(editingRule.percent)}</bdi> (
                   {t("partners:rules.active_since")}{" "}
-                  <bdi dir="ltr">{editingRule.effective_from}</bdi>)
+                  <bdi dir="ltr">{formatDate(editingRule.effective_from)}</bdi>)
                 </div>
               </div>
 
@@ -860,7 +915,7 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={editPercent}
                     onChange={(e) => setEditPercent(e.target.value)}
-                    className={`${styles.fieldInput} ${styles.metaMono}`}
+                    className={`${styles.fieldInput} ${styles.noSpinner} ${styles.metaMono}`}
                   />
                 </div>
                 <div>
@@ -869,11 +924,15 @@ export const RulesScreen: React.FC = () => {
                   </label>
                   <input
                     type="date"
+                    lang="en-GB"
                     required
                     value={editEffectiveFrom}
                     onChange={(e) => setEditEffectiveFrom(e.target.value)}
                     className={`${styles.fieldInput} ${styles.metaMono}`}
                   />
+                  <p className={styles.fieldHint}>
+                    <bdi dir="ltr">{formatDate(editEffectiveFrom)}</bdi>
+                  </p>
                 </div>
               </div>
 

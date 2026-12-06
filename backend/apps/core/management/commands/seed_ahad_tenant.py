@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 from django_tenants.utils import schema_context
 
 from apps.accounts.models import Role, StaffUser
@@ -30,6 +31,9 @@ from apps.catalog.models import Test, TestPrice
 from apps.partners.models import ReferralPartner, RevenueShareRule, ShareLedgerEntry
 from apps.patients.models import Patient, PatientContact
 from apps.reports.models import Report, ReportDelivery, ReportVersion
+from apps.reports.pdf.builder import build_report_context
+from apps.reports.pdf.rendering import render_report_pdf
+from apps.reports.storage import ReportStorage
 from apps.results.models import Result, ResultApproval
 from apps.samples.models import Sample, SampleTest
 
@@ -89,26 +93,28 @@ class Command(BaseCommand):
                     price_map[tp.test_id] = tp.price
 
             # 1. Referral Partners (3) + RevenueShareRule (3)
+            # G-91: never generate example.* placeholder emails;
+            # omit email when none is on file.
             partner_defs = [
                 (
                     "Dr. Tariq Mahmood",
                     "Tariq Diagnostics Clinic, Gulberg III, Lahore",
                     "+923004112233",
-                    "tariq.clinic@example.pk",
+                    None,
                     Decimal("15.00"),
                 ),
                 (
                     "Dr. Saima Farooq",
                     "Al-Shifa Family Medical Centre, Model Town, Lahore",
                     "+923214556677",
-                    "saima.farooq@example.pk",
+                    None,
                     Decimal("12.50"),
                 ),
                 (
                     "Dr. Kamran Siddiqui",
                     "Siddiqui Care Hospital, Johar Town, Lahore",
                     "+923334889900",
-                    "kamran.siddiqui@example.pk",
+                    None,
                     Decimal("10.00"),
                 ),
             ]
@@ -123,6 +129,13 @@ class Command(BaseCommand):
                         "is_active": True,
                     },
                 )
+                if (
+                    not p_created
+                    and p_obj.email
+                    and p_obj.email.endswith("@example.pk")
+                ):
+                    p_obj.email = None
+                    p_obj.save(update_fields=["email", "updated_at"])
                 counts["partners"][0 if p_created else 1] += 1
                 partners.append(p_obj)
 
@@ -139,15 +152,15 @@ class Command(BaseCommand):
                 else:
                     counts["rules"][1] += 1
 
-            # 2. Patients (12)
-            patient_defs: list[tuple[str, str, str, Patient.Sex, date, str | None]] = [
+            # 2. Patients (12) — synthetic Pakistani test data (no example.* domains)
+            patient_defs = [
                 (
                     "MRN-AHD-001",
                     "Hamza Raza",
                     "+923001110001",
                     Patient.Sex.MALE,
                     date(1988, 4, 12),
-                    "hamza.raza@example.pk",
+                    None,
                 ),
                 (
                     "MRN-AHD-002",
@@ -155,7 +168,7 @@ class Command(BaseCommand):
                     "+923001110002",
                     Patient.Sex.FEMALE,
                     date(1993, 9, 25),
-                    "ayesha.s@example.pk",
+                    None,
                 ),
                 (
                     "MRN-AHD-003",
@@ -163,7 +176,7 @@ class Command(BaseCommand):
                     "+923001110003",
                     Patient.Sex.MALE,
                     date(1981, 1, 18),
-                    "bilal.ahmed@example.pk",
+                    None,
                 ),
                 (
                     "MRN-AHD-004",
@@ -179,7 +192,7 @@ class Command(BaseCommand):
                     "+923001110005",
                     Patient.Sex.MALE,
                     date(1975, 11, 8),
-                    "usman.t@example.pk",
+                    None,
                 ),
                 (
                     "MRN-AHD-006",
@@ -195,7 +208,7 @@ class Command(BaseCommand):
                     "+923001110007",
                     Patient.Sex.MALE,
                     date(1990, 7, 21),
-                    "saad.q@example.pk",
+                    None,
                 ),
                 (
                     "MRN-AHD-008",
@@ -211,7 +224,7 @@ class Command(BaseCommand):
                     "+923001110009",
                     Patient.Sex.MALE,
                     date(1969, 5, 19),
-                    "omar.f@example.pk",
+                    None,
                 ),
                 (
                     "MRN-AHD-010",
@@ -235,11 +248,39 @@ class Command(BaseCommand):
                     "+923001110012",
                     Patient.Sex.MALE,
                     date(1979, 10, 15),
-                    "sanaullah@example.pk",
+                    None,
                 ),
             ]
+            # Clean up any previously seeded @example.pk patient contacts
+            PatientContact.objects.filter(value__iendswith="@example.pk").delete()
+            # G-33: repair legacy "AGY" test patient in tenant_ahad
+            # without deleting rows
+            for agy_pat in Patient.objects.filter(
+                mrn="MRN-HQ1-000006"
+            ) | Patient.objects.filter(name="AGY"):
+                if agy_pat.name == "AGY":
+                    agy_pat.name = "Asadullah Tariq"
+                if not agy_pat.phone or not agy_pat.phone.strip("0"):
+                    agy_pat.phone = "+923001110099"
+                agy_pat.sex = agy_pat.sex or Patient.Sex.MALE
+                agy_pat.date_of_birth = agy_pat.date_of_birth or date(1986, 5, 14)
+                agy_pat.save(update_fields=["name", "phone", "sex", "date_of_birth"])
+                PatientContact.objects.filter(
+                    patient=agy_pat, value__regex=r"^0+$"
+                ).update(value=agy_pat.phone)
+                if not PatientContact.objects.filter(
+                    patient=agy_pat,
+                    kind=PatientContact.Kind.WHATSAPP,
+                    value=agy_pat.phone,
+                ).exists():
+                    PatientContact.objects.create(
+                        patient=agy_pat,
+                        kind=PatientContact.Kind.WHATSAPP,
+                        value=agy_pat.phone,
+                        is_primary=True,
+                    )
             patients: list[Patient] = []
-            for mrn, name, phone, sex, dob, p_email in patient_defs:
+            for mrn, name, phone, sex, dob, email in patient_defs:
                 pat, pat_created = Patient.objects.get_or_create(
                     mrn=mrn,
                     defaults={
@@ -257,18 +298,18 @@ class Command(BaseCommand):
                     value=phone,
                     defaults={"is_primary": True},
                 )
-                if p_email:
+                if email:
                     PatientContact.objects.get_or_create(
                         patient=pat,
                         kind=PatientContact.Kind.EMAIL,
-                        value=p_email,
+                        value=email,
                         defaults={"is_primary": False},
                     )
                 patients.append(pat)
 
             # 3. Invoices (20) + Payments over last 14 days
-            # Repeat patients: index 0 (4 visits), index 1 (3),
-            # the rest spread across 12
+            # Repeat patients: index 0 (4 visits), index 1 (3 visits),
+            # rest spread across 12
             patient_sequence = [
                 0,
                 1,
@@ -399,6 +440,7 @@ class Command(BaseCommand):
             # 4. Samples (25) + Results + Approvals + Reports
             # 12 FINAL reports, 3 REJECTED, 2 AMENDED (withdrawn +
             # superseding), 8 in-progress/entered/received/collected
+            storage = ReportStorage()
             for s_idx in range(25):
                 inv, item, inv_dt_utc = invoices[s_idx % len(invoices)]
                 test_obj = item.test or tests[s_idx % len(tests)]
@@ -406,10 +448,59 @@ class Command(BaseCommand):
 
                 existing_sample = Sample.objects.filter(accession_id=acc_id).first()
                 if existing_sample:
+                    # G-61 / G-62: idempotently repair stale waiting
+                    # times on pending samples
+                    # and implausible ANA unit/value if previously seeded.
+                    if s_idx >= 17 and existing_sample.status in (
+                        Sample.Status.IN_PROCESS,
+                        Sample.Status.RECEIVED,
+                        Sample.Status.COLLECTED,
+                    ):
+                        fresh_dt = timezone.now() - timedelta(
+                            minutes=30 + (s_idx - 17) * 20
+                        )
+                        if (
+                            existing_sample.collected_at
+                            and existing_sample.collected_at
+                            < timezone.now() - timedelta(hours=24)
+                        ):
+                            Sample.objects.filter(pk=existing_sample.pk).update(
+                                collected_at=fresh_dt
+                            )
+                    Result.objects.filter(
+                        sample=existing_sample,
+                        test__code="ANA",
+                        value="14.5",
+                        unit="mg/dL",
+                    ).update(value="Negative", unit="")
+                    # Ensure every seeded ReportVersion has an actual
+                    # PDF file in storage.
+                    existing_report = Report.objects.filter(
+                        sample=existing_sample
+                    ).first()
+                    if existing_report is not None and existing_report.status in (
+                        Report.Status.FINAL,
+                        Report.Status.AMENDED,
+                    ):
+                        for ver in ReportVersion.objects.filter(report=existing_report):
+                            if not storage.pdf_exists(ver.pdf_key):
+                                ctx = build_report_context(
+                                    existing_report,
+                                    version=ver.version,
+                                    finalised_at=existing_report.finalised_at
+                                    or timezone.now(),
+                                )
+                                storage.save_pdf(ver.pdf_key, render_report_pdf(ctx))
                     counts["samples"][1] += 1
                     continue
 
-                collected_dt = inv_dt_utc + timedelta(minutes=15)
+                if s_idx >= 17:
+                    # Pending worklist / approvals samples must be same-day (G-61)
+                    collected_dt = timezone.now() - timedelta(
+                        minutes=30 + (s_idx - 17) * 20
+                    )
+                else:
+                    collected_dt = inv_dt_utc + timedelta(minutes=15)
                 if s_idx < 12:
                     s_status = Sample.Status.READY
                 elif s_idx < 15:
@@ -482,30 +573,31 @@ class Command(BaseCommand):
                             generation_status=Report.GenerationStatus.IDLE,
                         )
                         Report.objects.filter(pk=rep.pk).update(created_at=rep_dt)
+                        pdf_key = f"reports/{rep.id}/1.pdf"
+                        ctx = build_report_context(rep, version=1, finalised_at=rep_dt)
+                        storage.save_pdf(pdf_key, render_report_pdf(ctx))
                         ReportVersion.objects.create(
                             report=rep,
                             version=1,
-                            pdf_key=f"reports/{acc_id}_v1.pdf",
+                            pdf_key=pdf_key,
                             generated_by=owner,
                         )
                         if s_idx < 2:
                             contact = PatientContact.objects.filter(
                                 patient=inv.patient
                             ).first()
-                            # Every seeded patient always has a WhatsApp
-                            # contact above; fail loudly if that breaks.
-                            assert contact is not None
-                            ReportDelivery.objects.create(
-                                report=rep,
-                                channel=ReportDelivery.Channel.WHATSAPP
-                                if s_idx == 0
-                                else ReportDelivery.Channel.EMAIL,
-                                idempotency_key=f"ahad-seed-del-{s_idx + 1}",
-                                contact=contact,
-                                status=ReportDelivery.Status.SENT,
-                                attempts=1,
-                                sent_at=rep_dt + timedelta(minutes=5),
-                            )
+                            if contact is not None:
+                                ReportDelivery.objects.create(
+                                    report=rep,
+                                    channel=ReportDelivery.Channel.WHATSAPP
+                                    if s_idx == 0
+                                    else ReportDelivery.Channel.EMAIL,
+                                    idempotency_key=f"ahad-seed-del-{s_idx + 1}",
+                                    contact=contact,
+                                    status=ReportDelivery.Status.SENT,
+                                    attempts=1,
+                                    sent_at=rep_dt + timedelta(minutes=5),
+                                )
                         counts["reports"][0] += 1
 
                     elif s_idx < 15:
@@ -572,11 +664,17 @@ class Command(BaseCommand):
                     elif s_idx < 20:
                         # Entered (awaiting pathologist approval)
                         ent_dt = collected_dt + timedelta(minutes=35)
+                        if test_obj.code == "ANA" or not test_obj.unit:
+                            ent_val = "Negative"
+                            ent_unit = ""
+                        else:
+                            ent_val = "14.5"
+                            ent_unit = test_obj.unit
                         res = Result.objects.create(
                             sample=sample,
                             test=test_obj,
-                            value="14.5",
-                            unit=test_obj.unit or "mg/dL",
+                            value=ent_val,
+                            unit=ent_unit,
                             flag=Result.Flag.NORMAL,
                             status=Result.Status.ENTERED,
                             entered_by=owner,
@@ -586,7 +684,7 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"seed_ahad_tenant complete "
+                "seed_ahad_tenant complete [SYNTHETIC TEST DATA] "
                 f"({TARGET_SCHEMA}, {start_date} .. {today_pkt})"
             )
         )

@@ -62,6 +62,7 @@ export function OwnerDashboardScreen(): ReactElement {
   const navigate = useNavigate();
   const lang = i18n.resolvedLanguage === "ur" ? "ur" : "en";
   const [stats, setStats] = useState<DashboardStats>(INITIAL_STATS);
+  const [loading, setLoading] = useState(true);
   const accessToken = useAuthStore((s) => s.accessToken);
   const user = useAuthStore((s) => s.user);
 
@@ -158,6 +159,7 @@ export function OwnerDashboardScreen(): ReactElement {
               }
             : null,
       });
+      setLoading(false);
     };
 
     void loadRealData();
@@ -282,6 +284,7 @@ export function OwnerDashboardScreen(): ReactElement {
           testId="kpi-invoices-count"
           label={t("dashboard.owner.invoices_label") || "Today's Invoices"}
           value={formatCount(stats.invoicesCount)}
+          loading={loading}
           hint={t("dashboard.owner.day_to_date_batch") || "Day to date"}
           icon="receipt_long"
           animateValue
@@ -290,6 +293,7 @@ export function OwnerDashboardScreen(): ReactElement {
           testId="kpi-invoiced-total"
           label={t("dashboard.owner.invoiced_total") || "Invoiced total"}
           value={formatPkr(stats.invoicedTotal, lang)}
+          loading={loading}
           hint="Total billed across branches today"
           icon="payments"
           animateValue
@@ -298,6 +302,7 @@ export function OwnerDashboardScreen(): ReactElement {
           testId="kpi-collections-today"
           label={t("dashboard.owner.collections_today") || "Collections today"}
           value={formatPkr(stats.collectionsTotal, lang)}
+          loading={loading}
           hint="Net settled collections today"
           icon="account_balance_wallet"
           tone="success"
@@ -307,6 +312,7 @@ export function OwnerDashboardScreen(): ReactElement {
           testId="kpi-pending-approvals"
           label={t("dashboard.stat.pending_approvals") || "Pending Approvals"}
           value={formatCount(stats.pendingApprovals)}
+          loading={loading}
           hint={
             t("dashboard.owner.pending_hint") ||
             "Results awaiting pathologist sign-off"

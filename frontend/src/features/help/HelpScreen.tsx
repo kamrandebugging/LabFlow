@@ -188,13 +188,14 @@ const GuidesTab: React.FC<{ role: string | undefined }> = ({ role }) => {
 
       {[...grouped.entries()].map(([group, items]) => (
         <div key={group}>
+          {/* G-81: the group label renders ONCE per group, not per question. */}
+          <p className={styles.groupLabel}>
+            {t(`help:guides.groups.${group}`)}
+          </p>
           {items.map((guide) => {
             const open = effectiveOpen === guide.id;
             return (
               <React.Fragment key={guide.id}>
-                <p className={styles.groupLabel}>
-                  {t(`help:guides.groups.${group}`)}
-                </p>
                 <button
                   type="button"
                   className={styles.question}

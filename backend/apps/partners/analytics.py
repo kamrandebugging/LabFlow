@@ -141,6 +141,8 @@ def compute_settlements_analytics(
         delta_pct = float(
             round(((total - prev_total) / prev_total) * Decimal("100"), 1)
         )
+    # G-06 rule: a bare dash only when the previous window is genuinely 0.
+    previous_has_data = prev_total > Decimal("0.00")
 
     series = [
         {"period": r["period"], "label": r["label"], "value": float(val_dec(r))}
@@ -160,22 +162,28 @@ def compute_settlements_analytics(
     has_any = any(r["batches"] > 0 for r in cur_rows)
     if has_any:
         if metric in ("loaded", "paid"):
-            best_r = max(cur_rows, key=val_dec)
-            hard_r = min(cur_rows, key=val_dec)
+            best_key: Any = max
+            hard_key: Any = min
         else:
             # pending / outstanding: lowest is best, highest is hardest
-            best_r = min(cur_rows, key=val_dec)
-            hard_r = max(cur_rows, key=val_dec)
-        best_month = {
-            "period": best_r["period"],
-            "label": best_r["label"],
-            "value": best_r[metric],
-        }
-        hardest_month = {
-            "period": hard_r["period"],
-            "label": hard_r["label"],
-            "value": hard_r[metric],
-        }
+            best_key = min
+            hard_key = max
+
+        def pick(key: Any, rows: list[dict[str, Any]]) -> dict[str, Any]:
+            extreme = key(val_dec(r) for r in rows)
+            matched = [r for r in rows if val_dec(r) == extreme]
+            # Earliest month wins ties; the UI lists the tied months (G-07).
+            return {
+                "period": matched[0]["period"],
+                "label": matched[0]["label"],
+                "value": matched[0][metric],
+                "ties": [
+                    {"period": r["period"], "label": r["label"]} for r in matched[1:]
+                ],
+            }
+
+        best_month = pick(best_key, cur_rows)
+        hardest_month = pick(hard_key, cur_rows)
 
     return {
         "metric": metric,
@@ -184,6 +192,7 @@ def compute_settlements_analytics(
         "previous_series": previous_series,
         "total": f"{total:.2f}",
         "previous_total": f"{prev_total:.2f}",
+        "previous_has_data": previous_has_data,
         "delta_pct": delta_pct,
         "best_month": best_month,
         "hardest_month": hardest_month,

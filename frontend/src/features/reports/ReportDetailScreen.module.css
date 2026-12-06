@@ -388,9 +388,9 @@
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .successNote {
@@ -471,7 +471,7 @@
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 65;
+  z-index: 150;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -593,6 +593,19 @@
 }
 
 .skeletonHeader {
+  block-size: 5rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-card-border);
+}
+
+.skeletonMetaRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.skeletonBlock {
   block-size: 5rem;
   border-radius: var(--radius-card);
   background-color: var(--color-surface);

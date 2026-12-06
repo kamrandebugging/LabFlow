@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { platformService } from "./platformService";
 import type { TenantDetail } from "./types";
 import { tenantDomain } from "./domain";
+import { formatDate, formatDateTime } from "../../lib/format";
 
 export function LabDetailScreen(): JSX.Element {
   const { id } = useParams<{ id: string }>();
@@ -252,9 +253,7 @@ export function LabDetailScreen(): JSX.Element {
                 <span className="text-outline">Domain not configured</span>
               )}
               <span>•</span>
-              <span>
-                Provisioned {new Date(tenant.created_at).toLocaleDateString()}
-              </span>
+              <span>Provisioned {formatDate(tenant.created_at)}</span>
             </div>
           </div>
         </div>
@@ -543,7 +542,7 @@ export function LabDetailScreen(): JSX.Element {
                     <span className="text-[11px] text-outline">
                       Expires{" "}
                       {ownerTempExpires
-                        ? new Date(ownerTempExpires).toLocaleString()
+                        ? formatDateTime(ownerTempExpires)
                         : "in 24 hours"}
                     </span>
                     <button
@@ -587,7 +586,7 @@ export function LabDetailScreen(): JSX.Element {
                       {audit.action}
                     </span>
                     <span className="font-code-sm text-xs text-outline">
-                      {audit.at ? new Date(audit.at).toLocaleString() : ""}
+                      {audit.at ? formatDateTime(audit.at) : ""}
                     </span>
                   </div>
                   <div className="mt-1 font-body-xs text-body-xs text-on-surface-variant bg-surface-container-low/50 p-space-xs rounded">

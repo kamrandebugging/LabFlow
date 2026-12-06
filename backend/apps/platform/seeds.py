@@ -12,6 +12,66 @@ from apps.notifications.models import NotificationTemplate
 
 ADULT_MIN_DAYS = 6570  # 18 years in days (Doc 02 §10, §16)
 
+# Adult (18+) critical-value thresholds for the 41 catalog tests that have
+# authentic published lab-policy values (Mayo Clinic Labs, UCSF, NHS/RCPath
+# G158, IFCC/Thomas, NASCOLA, CAP Q-Probes; per-source URLs in
+# docs/research/critical-values-seed-41.json). The other 109 tests are
+# deliberately absent: 37 are qualitative-alert-only (positive/reactive is
+# the alert — a numeric seed would be wrong) and 72 have no established
+# critical value in surveyed lab policies — inventing one would be a
+# patient-safety problem. Bounds are sex-independent in every surveyed
+# source even where the reference interval is sex-specific, so the same
+# pair is written to the M, F and B rows. None = no established bound on
+# that side. These are seed defaults: pathologist sign-off per tenant is
+# required before live use, and ranges stay editable via the PATCH
+# /api/v1/tests/{id}/ranges/{range_id} supersede API.
+# See backend/apps/catalog/management/commands/seed_critical_values.py for
+# backfilling tenants provisioned before this table existed.
+CRITICAL_VALUES: dict[str, tuple[Decimal | None, Decimal | None]] = {
+    # code: (critical_low, critical_high)
+    "ALT": (None, Decimal("500")),  # U/L — Saratoga Hospital (Albany Med)
+    "AMYLASE": (None, Decimal("500")),  # U/L — Mount Sinai (MSSM)
+    "APTT": (None, Decimal("100")),  # sec — NASCOLA survey (Pai 2011)
+    "AST": (None, Decimal("500")),  # U/L — UHNM NHS telephone limits
+    "BICARB": (Decimal("10"), Decimal("40")),  # mmol/L — Marshfield/Sanford
+    "BILT": (None, Decimal("15")),  # mg/dL — IFCC/Thomas, Mount Sinai
+    "BS2PP": (Decimal("50"), Decimal("400")),  # mg/dL — Mayo (glucose)
+    "BSF": (Decimal("50"), Decimal("400")),  # mg/dL — Mayo (glucose)
+    "BSR": (Decimal("50"), Decimal("400")),  # mg/dL — Mayo (glucose)
+    "BT": (None, Decimal("20")),  # min — Bay Area Hospital (template BT)
+    "CA": (Decimal("6.5"), Decimal("13.0")),  # mg/dL — Mayo (dup of CALCIUM)
+    "CALCIUM": (Decimal("6.5"), Decimal("13.0")),  # mg/dL — Mayo
+    "CALCIUM_ION": (Decimal("0.8"), Decimal("1.55")),  # mmol/L — UCSF
+    "CHLORIDE": (Decimal("80"), Decimal("120")),  # mmol/L — CAP Q-Probes
+    "CL": (Decimal("80"), Decimal("120")),  # mmol/L — CAP Q-Probes (dup)
+    "CORTISOL_AM": (Decimal("1.8"), None),  # ug/dL — NHS Lothian (=50 nmol/L)
+    "CORTISOL_PM": (Decimal("1.8"), None),  # ug/dL — NHS Lothian
+    "CPK": (None, Decimal("5000")),  # U/L — Barnsley NHS (RCPath 2017)
+    "CREAT": (None, Decimal("4.0")),  # mg/dL — NHS RCPath phoning limit
+    "CRP_QUANT": (None, Decimal("300")),  # mg/L — RCPath G158
+    "FIBRINOGEN": (Decimal("100"), None),  # mg/dL — NASCOLA; maternity <200
+    "FT4": (Decimal("0.39"), Decimal("3.11")),  # ng/dL — NHS Lothian (5/40 pmol/L)
+    "HB": (Decimal("7.0"), Decimal("20.0")),  # g/dL — UCSF (also Mayo/Barnsley)
+    "HCT": (Decimal("20"), Decimal("60")),  # % — IFCC/CAP lists
+    "IRON": (None, Decimal("350")),  # ug/dL — HealthPartners
+    "K": (Decimal("2.5"), Decimal("6.0")),  # mmol/L — Mayo
+    "MAGNESIUM": (Decimal("1.0"), Decimal("4.5")),  # mg/dL — UCSF
+    "NA": (Decimal("120"), Decimal("160")),  # mmol/L — Mayo
+    "OGTT": (Decimal("50"), Decimal("400")),  # mg/dL — Mayo (glucose)
+    "PHOSPHORUS": (Decimal("1.0"), None),  # mg/dL — Mayo
+    "PLT": (Decimal("50"), Decimal("1000")),  # 10^3/uL — Barnsley NHS
+    "PT_INR": (None, Decimal("37")),  # sec — NASCOLA; PT seconds, not INR
+    "T4_TOTAL": (Decimal("1.9"), Decimal("20")),  # ug/dL — Texas DSHS
+    "TG": (None, Decimal("1000")),  # mg/dL — Northwestern Memorial
+    "TROPONIN_I": (None, Decimal("14")),  # ng/L — Stanford hs-TnI (99th %ile)
+    "TROPONIN_T": (None, Decimal("0.014")),  # ng/mL — Manchester NHS FT
+    "TSH": (None, Decimal("50")),  # mIU/L — Barnsley NHS
+    "UREA": (None, Decimal("180")),  # mg/dL — Manchester NHS FT
+    "URIC": (None, Decimal("13")),  # mg/dL — IFCC/Thomas (CAP Q-Probes)
+    "VITD": (None, Decimal("150")),  # ng/mL — Endocrine Society toxicity
+    "WBC": (Decimal("2.0"), Decimal("30")),  # 10^3/uL — IFCC/CAP lists
+}
+
 STARTER_PANELS: tuple[tuple[str, str, Decimal], ...] = (
     ("CBC", "Complete Blood Count", Decimal("800.00")),
     ("LFT", "Liver Function Tests", Decimal("1800.00")),
@@ -1847,8 +1907,11 @@ def _seed_reference_ranges_for_test(
     """
     Idempotently seed adult-M and adult-F reference_range rows (plus both-sex 'B'
     where M and F intervals are identical), starting at age_min_days = 6570
-    (Doc 02 §16).
+    (Doc 02 §16). Critical bounds come from CRITICAL_VALUES (sex-independent);
+    tests without an authentic published threshold stay NULL, and qualitative-
+    only tests are never numeric-flagged.
     """
+    critical_low, critical_high = CRITICAL_VALUES.get(test_obj.code, (None, None))
     ReferenceRange.objects.get_or_create(
         test=test_obj,
         sex="M",
@@ -1858,8 +1921,8 @@ def _seed_reference_ranges_for_test(
         defaults={
             "low": m_low,
             "high": m_high,
-            "critical_low": None,
-            "critical_high": None,
+            "critical_low": critical_low,
+            "critical_high": critical_high,
             "unit": unit,
             "effective_to": None,
         },
@@ -1873,8 +1936,8 @@ def _seed_reference_ranges_for_test(
         defaults={
             "low": f_low,
             "high": f_high,
-            "critical_low": None,
-            "critical_high": None,
+            "critical_low": critical_low,
+            "critical_high": critical_high,
             "unit": unit,
             "effective_to": None,
         },
@@ -1889,8 +1952,8 @@ def _seed_reference_ranges_for_test(
             defaults={
                 "low": m_low,
                 "high": m_high,
-                "critical_low": None,
-                "critical_high": None,
+                "critical_low": critical_low,
+                "critical_high": critical_high,
                 "unit": unit,
                 "effective_to": None,
             },
@@ -2081,7 +2144,7 @@ def seed_tenant_p7_settings(tenant: Tenant) -> None:
         ("report_link_validity_days", "7"),
         ("transfer_late_after_hours", "24"),
         ("brand_display_name", tenant.name),
-        ("brand_accent_colour", "#0d9488"),
+        ("brand_accent_colour", "#0c5b4c"),
     )
 
     with schema_context(tenant.schema_name):

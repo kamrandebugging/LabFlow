@@ -199,6 +199,27 @@ describe("reportsService unit tests", () => {
     expect(res.status).toBe("accepted");
   });
 
+  it("downloadReportPdf sends GET /pdf with JWT header and returns blob", async () => {
+    const pdfBlob = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => pdfBlob,
+    });
+
+    const res = await reportsService.downloadReportPdf("rep-001");
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/v1/reports/rep-001/pdf",
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({
+          Authorization: "Bearer test-jwt-access-token",
+          Accept: "application/pdf, application/json, */*",
+        }),
+      }),
+    );
+    expect(res).toBe(pdfBlob);
+  });
+
   it("deliverReport sends channel and contact_id in body", async () => {
     const mockDelivery = {
       id: "del-01",

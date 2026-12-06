@@ -197,34 +197,46 @@ export function TenantLayout(): ReactElement {
       return { section: "Desk", page: t("nav.home") || "Overview" };
     if (p.startsWith("/patients"))
       return { section: "Desk", page: t("nav.patients") };
+    const desk = t("nav.section_desk");
+    const controls = t("nav.section_controls");
     if (p.startsWith("/invoices"))
-      return { section: "Desk", page: t("nav.invoices") };
+      return { section: desk, page: t("nav.invoices") };
     if (p.startsWith("/billing"))
-      return { section: "Controls", page: t("nav.day_close") };
+      return { section: controls, page: t("nav.day_close") };
     if (p.startsWith("/samples"))
-      return { section: "Desk", page: t("nav.samples") };
+      return { section: desk, page: t("nav.samples") };
     if (p.startsWith("/worklist"))
-      return { section: "Desk", page: t("nav.worklist") };
+      return { section: desk, page: t("nav.worklist") };
     if (p.startsWith("/results"))
-      return { section: "Desk", page: t("nav.approvals") };
+      return { section: desk, page: t("nav.approvals") };
     if (p.startsWith("/exceptions"))
-      return { section: "Desk", page: t("nav.exceptions") };
+      return { section: desk, page: t("nav.exceptions") };
     if (p.startsWith("/reports"))
-      return { section: "Controls", page: t("nav.reports") };
+      return { section: controls, page: t("nav.reports") };
     if (p.startsWith("/catalog"))
-      return { section: "Controls", page: t("nav.catalog") };
+      return { section: controls, page: t("nav.catalog") };
     if (p.startsWith("/settings/staff"))
-      return { section: "Controls", page: t("nav.staff") };
+      return { section: controls, page: t("nav.staff") };
     if (p.startsWith("/settings/branches"))
-      return { section: "Controls", page: t("nav.branches") };
+      return { section: controls, page: t("nav.branches") };
     if (p.startsWith("/settings/integrations"))
-      return { section: "Controls", page: t("nav.integrations") };
+      return { section: controls, page: t("nav.integrations") };
     if (p.startsWith("/help")) {
       const helpTab = new URLSearchParams(location.search).get("tab");
       const base = t("nav.help");
+      // G-84: show the real tab label ("Contact us"), never the raw
+      // lowercase query value ("contact").
+      const tabLabel =
+        helpTab === "contact"
+          ? t("help:tab_contact")
+          : helpTab === "whatsnew"
+            ? t("help:tab_whatsnew")
+            : helpTab === "guides"
+              ? t("help:tab_guides")
+              : null;
       return {
-        section: "Desk",
-        page: helpTab ? `${base} / ${helpTab}` : base,
+        section: desk,
+        page: tabLabel ? `${base} / ${tabLabel}` : base,
       };
     }
     if (p.startsWith("/settings")) {
@@ -233,15 +245,15 @@ export function TenantLayout(): ReactElement {
       const tab = new URLSearchParams(location.search).get("tab");
       const base = t("nav.settings");
       return {
-        section: "Desk",
+        section: desk,
         page: tab ? `${base} / ${t(`settings:screen.tab_${tab}`, base)}` : base,
       };
     }
     if (p.startsWith("/settlements"))
-      return { section: "Controls", page: t("nav.settlements") };
+      return { section: controls, page: t("nav.settlements") };
     if (p.startsWith("/partners"))
-      return { section: "Controls", page: t("nav.partners") };
-    return { section: "Desk", page: "Overview" };
+      return { section: controls, page: t("nav.partners") };
+    return { section: desk, page: t("nav.overview") };
   }, [location.pathname, location.search, t]);
 
   if (!accessToken || !user) {
@@ -327,18 +339,27 @@ export function TenantLayout(): ReactElement {
                   <>
                     {item.to === "/results/approvals" &&
                       badges.pendingApprovals > 0 && (
-                        <span className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#e6f4ea] text-[#0e6b3a] dark:bg-[rgba(82,183,136,0.2)] dark:text-[#7cd3a2]">
+                        <span
+                          title={`${badges.pendingApprovals} pending approvals`}
+                          className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#e6f4ea] text-[#0e6b3a] dark:bg-[rgba(82,183,136,0.2)] dark:text-[#7cd3a2]"
+                        >
                           {badges.pendingApprovals}
                         </span>
                       )}
                     {item.to === "/exceptions" && badges.exceptions > 0 && (
-                      <span className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#fee2e2] text-[#b91c1c] dark:bg-[rgba(239,68,68,0.2)] dark:text-[#fca5a5]">
+                      <span
+                        title={`${badges.exceptions} active exceptions`}
+                        className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#fee2e2] text-[#b91c1c] dark:bg-[rgba(239,68,68,0.2)] dark:text-[#fca5a5]"
+                      >
                         {badges.exceptions}
                       </span>
                     )}
                     {item.to === "/settlements" &&
                       badges.draftSettlements > 0 && (
-                        <span className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--veyla-well)] text-[var(--color-text-muted)] border border-[var(--color-border)]">
+                        <span
+                          title={`${badges.draftSettlements} draft settlements`}
+                          className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--veyla-well)] text-[var(--color-text-muted)] border border-[var(--color-border)]"
+                        >
                           {badges.draftSettlements}
                         </span>
                       )}
@@ -432,7 +453,7 @@ export function TenantLayout(): ReactElement {
         </div>
 
         {/* Grouped Nav Items: DESK & CONTROLS */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+        <div className="flex-1 overflow-y-auto px-3 pt-4 pb-8 space-y-6">
           {renderNavSection(t("nav.section_desk"), deskNav)}
           {renderNavSection(t("nav.section_controls"), controlsNav)}
         </div>
@@ -501,7 +522,7 @@ export function TenantLayout(): ReactElement {
         {/* Veyla Top Bar */}
         <header
           data-print-hide
-          className="sticky top-0 z-30 h-16 bg-[var(--veyla-card)]/90 backdrop-blur-md border-b border-[var(--color-border)] px-4 sm:px-6 flex items-center justify-between gap-3 shadow-sm"
+          className="sticky top-0 z-40 h-16 bg-[var(--veyla-card)] border-b border-[var(--color-border)] px-4 sm:px-6 flex items-center justify-between gap-3 shadow-sm isolate"
         >
           {/* Left: Mobile Toggle + Breadcrumb */}
           <div className="flex items-center gap-3 min-w-0">
@@ -573,17 +594,18 @@ export function TenantLayout(): ReactElement {
             {/* Notification Bell — persistent record of the results desk alerts */}
             <ResultsNotificationBell />
 
-            {/* Tenant Chip */}
-            <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--veyla-well)] text-[var(--color-text)] border border-[var(--color-border)]">
-              <span className="truncate max-w-[120px]">
-                {tenantName ?? "Apexlab"}
-              </span>
-              {tenantCity ? (
-                <span className="text-[var(--color-text-muted)] font-normal truncate">
-                  • {tenantCity}
-                </span>
-              ) : null}
-            </div>
+            {/* Tenant Chip — renders only once the real tenant context is
+                loaded; never a placeholder name (G-69). */}
+            {tenantName ? (
+              <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--veyla-well)] text-[var(--color-text)] border border-[var(--color-border)]">
+                <span className="truncate max-w-[120px]">{tenantName}</span>
+                {tenantCity ? (
+                  <span className="text-[var(--color-text-muted)] font-normal truncate">
+                    • {tenantCity}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* Global "+ New" Quick-Create Button */}
             <button

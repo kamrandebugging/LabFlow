@@ -16,9 +16,15 @@ import qrcode  # type: ignore[import-untyped]
 from qrcode.image.pil import PilImage  # type: ignore[import-untyped]
 
 
-def qr_payload_for_report(token: str) -> str:
-    """The patient access URL encoded in the verification QR (§9.3)."""
-    return f"/api/v1/report-access/{token}"
+def qr_payload_for_report(token: str, base: str = "") -> str:
+    """The patient access URL encoded in the verification QR (§9.3).
+
+    `base` (e.g. "https://ahadlab.pk") makes the encoded URL absolute — a
+    QR scanned off a printed page must resolve without knowing the host.
+    Empty base keeps the historical relative path.
+    """
+    path = f"/api/v1/report-access/{token}"
+    return f"{base.rstrip('/')}{path}" if base else path
 
 
 def make_qr_data_uri(payload: str) -> str:

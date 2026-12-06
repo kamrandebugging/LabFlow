@@ -3,16 +3,29 @@
  * Strictly mirrors backend/apps/partners/ models and serializers.
  */
 
+export interface ActiveRuleSummary {
+  percent: string;
+  effective_from: string;
+  scope: "branch_category" | "branch" | "category" | "partner_wide";
+  branch_name: string | null;
+  test_category: string | null;
+}
+
 export interface ReferralPartner {
   id: string;
+  slug?: string;
   name: string;
   organisation: string | null;
   phone: string | null;
   email: string | null;
   is_active: boolean;
   referrals_this_month?: number;
+  referrals_all_time?: number;
+  first_referral_at?: string | null;
+  last_payment_at?: string | null;
   total_share_earned_pkr?: string;
   share_percent?: string | null;
+  active_rule?: ActiveRuleSummary | null;
   created_at: string;
   updated_at: string;
 }
@@ -38,14 +51,20 @@ export interface PartnerSettlementSummary {
   period: string;
   status: string;
   total: string;
+  created_at?: string;
 }
 
 export interface PartnerDashboardData {
   partner_id: string;
   partner_name: string;
+  slug?: string;
   has_email: boolean;
   ytd_earned: string;
   ytd_settled: string;
+  /** G-26: only PAID settlements count here. */
+  ytd_paid?: string;
+  /** Entries inside DRAFT/APPROVED/SENT settlements (not yet paid). */
+  in_progress_total?: string;
   pending_total: string;
   late_entries: number;
   last_6_settlements: PartnerSettlementSummary[];
@@ -83,6 +102,7 @@ export interface LedgerSettlementSummary {
 export interface ShareLedgerEntry {
   id: string;
   payment_id: string;
+  invoice_number?: string | null;
   referral_partner_id: string;
   referral_partner_name: string;
   rule_id: string | null;
@@ -112,6 +132,10 @@ export interface SettlementLine {
   share_ledger_entry_id: string;
   amount: string;
   entry_period: string;
+  entry_date?: string | null;
+  invoice_number?: string | null;
+  basis_amount?: string | null;
+  percent_applied?: string | null;
 }
 
 export interface Settlement {

@@ -83,7 +83,7 @@ export function ResultsNotificationBell(): JSX.Element {
         aria-haspopup="dialog"
         aria-label={
           unread > 0
-            ? t("results:notify.button_unread_aria", { count: unread })
+            ? t("results:notify.button_unread_aria", { n: unread })
             : t("results:notify.button_aria")
         }
         title={t("results:notify.title")}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { formatDate } from "../../lib/format";
 import { platformService } from "./platformService";
 import { TotpConfirmModal } from "./TotpConfirmModal";
 import type {
@@ -486,7 +487,7 @@ export function UsersScreen() {
                     </span>
                   </div>
                   <span className="font-code-sm text-xs text-outline">
-                    Invited {new Date(inv.created_at).toLocaleDateString()}
+                    Invited {formatDate(inv.created_at)}
                   </span>
                 </div>
               ))}

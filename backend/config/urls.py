@@ -54,6 +54,13 @@ urlpatterns = [
     path("api/v1/", include("apps.integrations.urls")),
     # Reports: async PDF pipeline (Doc 03 §5.6, KAN-155 / LAB-30)
     path("api/v1/", include("apps.reports.urls")),
+    # Referral Partners: registry + revenue-share rules + settlement
+    # exceptions/callback/statement (Doc 05 §5, KAN-164 / LAB-39). Included
+    # BEFORE urls_settlements so its literal `settlements/exceptions`,
+    # `settlements/delivery-callback` and `settlements/<uuid>/statement.pdf`
+    # routes are matched ahead of the `settlements/<str:id>` detail catch-all
+    # (which would otherwise read them as settlement references and 404).
+    path("api/v1/", include("apps.partners.urls")),
     # Settlements: approve / cancel / mark-paid / send (Doc 05 §7, KAN-261 / LAB-42)
     path("api/v1/", include("apps.partners.urls_settlements")),
     # Tenant Settings: registry + accessors (Doc 04 §10, KAN-160 / LAB-35)
@@ -61,8 +68,6 @@ urlpatterns = [
     # Tenant data exports (Doc 04 §4.3; KAN-163 / LAB-38)
     path("api/v1/exports", include("apps.accounts.urls_exports")),
     path("api/v1/exports/", include("apps.accounts.urls_exports")),
-    # Referral Partners: registry + revenue-share rules (Doc 05 §5, KAN-164 / LAB-39)
-    path("api/v1/", include("apps.partners.urls")),
     path("api/v1/partners/", include("apps.partners.urls")),
     # Staff CRUD (D4, FR-2; Owner-only, tenant schema is the boundary)
     path("api/v1/staff", StaffCollectionView.as_view(), name="staff-collection"),

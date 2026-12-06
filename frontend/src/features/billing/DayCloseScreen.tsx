@@ -13,7 +13,7 @@ import { billingService } from "./billingService";
 import { useAuthStore } from "../auth/authStore";
 import { settingsService } from "../settings/settingsService";
 import type { Branch } from "../settings/types";
-import { formatDate, formatMoney } from "../../lib/format";
+import { formatDate, formatDateTime, formatMoney } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import { pushSuccessToast } from "../results/resultsNotifications";
@@ -41,7 +41,8 @@ function todayIso(): string {
 
 export function DayCloseScreen(): JSX.Element {
   const { t } = useTranslation(["billing", "common"]);
-  const role = useAuthStore((state) => state.user?.role);
+  const user = useAuthStore((state) => state.user);
+  const role = user?.role;
   const isOwner = role === "owner";
 
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -222,42 +223,78 @@ export function DayCloseScreen(): JSX.Element {
     }
   };
 
+  const isCashMatched =
+    counted !== null && difference !== null && Math.abs(difference) < 0.005;
+
+  const [matchedAt, setMatchedAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (isCashMatched || allActiveEntered) {
+      setMatchedAt((prev) => prev ?? new Date().toISOString());
+    } else {
+      setMatchedAt(null);
+    }
+  }, [isCashMatched, allActiveEntered]);
+
+  const totalInvoicesCount =
+    data?.close?.total_invoices ?? totals?.total_invoices ?? 0;
+  const totalInNumeric = Number(totals?.total_in ?? 0);
+  const tl = data?.timeline;
   const totalNetNumeric = Number(totals?.net_total ?? 0);
   const timelineSteps = [
     {
       key: "opened",
       label: t("billing:day_close.step_opened"),
-      detail: data?.active_business_date ?? date,
+      detail: tl?.opened_at
+        ? formatDateTime(tl.opened_at)
+        : data?.active_business_date
+          ? `${formatDate(data.active_business_date)} · ${t("billing:day_close.status_open")}`
+          : t("billing:day_close.not_yet"),
       done: Boolean(data),
     },
     {
       key: "invoices",
       label: t("billing:day_close.step_invoices"),
-      detail: String(
-        data?.close?.total_invoices ?? totals?.total_invoices ?? 0,
-      ),
-      done: (data?.close?.total_invoices ?? totals?.total_invoices ?? 0) > 0,
+      detail:
+        totalInvoicesCount > 0
+          ? `${totalInvoicesCount}${tl?.last_invoice_at ? ` · ${formatDateTime(tl.last_invoice_at)}` : ""}${tl?.last_invoice_by_name ? ` · ${tl.last_invoice_by_name}` : ""}`
+          : t("billing:day_close.not_yet"),
+      done: totalInvoicesCount > 0,
     },
     {
       key: "payments",
       label: t("billing:day_close.step_payments"),
-      detail: formatMoney(totals?.total_in ?? "0.00"),
-      done: Number(totals?.total_in ?? 0) > 0,
+      detail:
+        totalInNumeric > 0
+          ? `${formatMoney(totals?.total_in ?? "0.00")}${tl?.last_payment_at ? ` · ${formatDateTime(tl.last_payment_at)}` : ""}${tl?.last_payment_by_name ? ` · ${tl.last_payment_by_name}` : ""}`
+          : t("billing:day_close.not_yet"),
+      done: totalInNumeric > 0,
     },
     {
       key: "reconciliation",
       label: t("billing:day_close.step_reconciliation"),
       detail:
-        closed || allActiveEntered
-          ? t("billing:day_close.step_counted")
+        closed || isCashMatched || allActiveEntered
+          ? `${t("billing:day_close.matched")}${
+              data?.close?.closed_at
+                ? ` · ${formatDateTime(data.close.closed_at)}`
+                : matchedAt
+                  ? ` · ${formatDateTime(matchedAt)}`
+                  : ""
+            }${
+              data?.close?.closed_by_name
+                ? ` · ${data.close.closed_by_name}`
+                : user?.name
+                  ? ` · ${user.name}`
+                  : ""
+            }`
           : t("billing:day_close.not_yet"),
-      done: closed || allActiveEntered,
+      done: closed || isCashMatched || allActiveEntered,
     },
     {
       key: "closed",
       label: t("billing:day_close.step_closed"),
       detail: data?.close?.closed_at
-        ? `${formatDate(data.close.closed_at)} · ${data.close.closed_by_name ?? ""}`
+        ? `${formatDateTime(data.close.closed_at)}${data.close.closed_by_name ? ` · ${data.close.closed_by_name}` : ""}`
         : t("billing:day_close.not_yet"),
       done: closed,
     },
@@ -280,8 +317,6 @@ export function DayCloseScreen(): JSX.Element {
             closed ? styles.pillClosed : styles.pillOpen
           }`}
         >
-          <bdi dir="ltr">{data?.active_business_date ?? date}</bdi>
-          {" · "}
           {closed
             ? t("billing:day_close.status_closed")
             : t("billing:day_close.status_open")}
@@ -319,9 +354,6 @@ export function DayCloseScreen(): JSX.Element {
             onChange={(e) => setDate(e.target.value)}
             className={styles.fieldInput}
           />
-          <span className={styles.fieldHint}>
-            <bdi dir="ltr">{date.split("-").reverse().join("/")}</bdi>
-          </span>
         </div>
       </div>
 
@@ -393,16 +425,6 @@ export function DayCloseScreen(): JSX.Element {
                 </div>
               </div>
             </div>
-
-            <span
-              className={`${styles.statusPill} ${
-                closed ? styles.pillClosed : styles.pillOpen
-              }`}
-            >
-              {closed
-                ? t("billing:day_close.status_closed")
-                : t("billing:day_close.status_open")}
-            </span>
           </section>
 
           <div className={styles.twoCol}>
@@ -435,47 +457,80 @@ export function DayCloseScreen(): JSX.Element {
                 {t("billing:day_close.totals_by_method")}
               </h2>
               <div className={styles.methodList}>
-                {methodRows.map((m) => {
-                  const bucket = methodTotals[m]!;
-                  const netVal = Number(bucket.net ?? 0);
-                  const pct =
-                    totalNetNumeric > 0
-                      ? Math.max(
-                          0,
-                          Math.min(
-                            100,
-                            Math.round((netVal / totalNetNumeric) * 100),
-                          ),
-                        )
-                      : 0;
-                  return (
-                    <div key={m} className={styles.methodRow}>
-                      <div className={styles.methodTop}>
-                        <span className={styles.methodName}>
-                          {t(`billing:methods.${m}`, { defaultValue: m })}
-                        </span>
-                        <div className={styles.methodAmounts}>
-                          <span>
-                            IN: <bdi dir="ltr">{formatMoney(bucket.in)}</bdi>
+                {methodRows
+                  .filter((m) => {
+                    const bucket = methodTotals[m]!;
+                    return (
+                      Number(bucket.in ?? 0) !== 0 ||
+                      Number(bucket.out ?? 0) !== 0 ||
+                      Number(bucket.net ?? 0) !== 0
+                    );
+                  })
+                  .map((m) => {
+                    const bucket = methodTotals[m]!;
+                    const netVal = Number(bucket.net ?? 0);
+                    const pct =
+                      totalNetNumeric > 0
+                        ? Math.max(
+                            0,
+                            Math.min(
+                              100,
+                              Math.round((netVal / totalNetNumeric) * 100),
+                            ),
+                          )
+                        : 0;
+                    return (
+                      <div key={m} className={styles.methodRow}>
+                        <div className={styles.methodTop}>
+                          <span className={styles.methodName}>
+                            {t(`billing:methods.${m}`, { defaultValue: m })}
                           </span>
-                          <span>
-                            OUT: <bdi dir="ltr">{formatMoney(bucket.out)}</bdi>
-                          </span>
-                          <strong>
-                            NET: <bdi dir="ltr">{formatMoney(bucket.net)}</bdi>
-                          </strong>
+                          <div className={styles.methodAmounts}>
+                            <span>
+                              IN: <bdi dir="ltr">{formatMoney(bucket.in)}</bdi>
+                            </span>
+                            <span>
+                              OUT:{" "}
+                              <bdi dir="ltr">{formatMoney(bucket.out)}</bdi>
+                            </span>
+                            <strong>
+                              NET:{" "}
+                              <bdi dir="ltr">{formatMoney(bucket.net)}</bdi>
+                            </strong>
+                          </div>
+                        </div>
+                        <div className={styles.barTrack} aria-hidden="true">
+                          <div
+                            className={styles.barFill}
+                            style={{ width: `${pct}%` }}
+                          />
                         </div>
                       </div>
-                      <div className={styles.barTrack} aria-hidden="true">
-                        <div
-                          className={styles.barFill}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
               </div>
+              {(() => {
+                const zeroMethods = methodRows.filter((m) => {
+                  const bucket = methodTotals[m]!;
+                  return (
+                    Number(bucket.in ?? 0) === 0 &&
+                    Number(bucket.out ?? 0) === 0 &&
+                    Number(bucket.net ?? 0) === 0
+                  );
+                });
+                if (zeroMethods.length === 0) return null;
+                return (
+                  <p className={styles.muted}>
+                    {t("billing:day_close.zero_methods_hidden", {
+                      methods: zeroMethods
+                        .map((m) =>
+                          t(`billing:methods.${m}`, { defaultValue: m }),
+                        )
+                        .join(", "),
+                    })}
+                  </p>
+                );
+              })()}
 
               <div className={styles.totalsSummaryLine}>
                 <span>
@@ -503,9 +558,6 @@ export function DayCloseScreen(): JSX.Element {
               <h2 className={styles.cardTitle}>
                 {t("billing:day_close.recon_title")}
               </h2>
-              <p className={styles.cardSub}>
-                {t("billing:day_close.midnight_help")}
-              </p>
             </div>
 
             <div className={styles.reconGrid}>
@@ -675,27 +727,31 @@ export function DayCloseScreen(): JSX.Element {
             <h2 className={styles.cardTitle}>
               {t("billing:day_close.previous_closes")}
             </h2>
-            {history.length === 0 ? (
-              <p className={styles.muted}>{t("common:empty.no_data")}</p>
-            ) : (
-              <table className={styles.table}>
-                <thead>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">{t("common:labels.date")}</th>
+                  <th scope="col">{t("billing:day_close.net_total")}</th>
+                  <th scope="col">{t("billing:day_close.col_closed_by")}</th>
+                  <th scope="col">{t("common:labels.status")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.length === 0 ? (
                   <tr>
-                    <th scope="col">{t("common:labels.date")}</th>
-                    <th scope="col">{t("billing:day_close.net_total")}</th>
-                    <th scope="col">{t("billing:day_close.col_closed_by")}</th>
-                    <th scope="col">{t("common:labels.status")}</th>
+                    <td colSpan={4} className={styles.muted}>
+                      {t("billing:day_close.empty_closes_hint")}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {history.map((row) => (
+                ) : (
+                  history.map((row) => (
                     <tr
                       key={row.id}
                       className={styles.historyRow}
                       onClick={() => setDate(row.business_date)}
                     >
                       <td>
-                        <bdi dir="ltr">{row.business_date}</bdi>
+                        <bdi dir="ltr">{formatDate(row.business_date)}</bdi>
                       </td>
                       <td>
                         <bdi dir="ltr">{formatMoney(row.net_total)}</bdi>
@@ -707,18 +763,21 @@ export function DayCloseScreen(): JSX.Element {
                           : t("billing:day_close.status_reopened")}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                  ))
+                )}
+              </tbody>
+            </table>
           </section>
 
           {!closed && (
             <div className={styles.stickyBar}>
               <div>
-                <p className={styles.cardSub}>
-                  {t("billing:day_close.lock_note")}
-                </p>
+                {disabledReason !==
+                  t("billing:day_close.reason_midnight_pkt") && (
+                  <p className={styles.cardSub}>
+                    {t("billing:day_close.lock_note")}
+                  </p>
+                )}
                 {disabledReason && (
                   <span className={styles.disabledReason}>
                     {disabledReason}

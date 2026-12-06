@@ -7,6 +7,7 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   ExternalLink,
+  Loader2,
   Send,
   Wallet,
   X,
@@ -294,6 +295,17 @@ export const SettlementDetailScreen: React.FC = () => {
                   done: Boolean(settlement.approved_at),
                 },
                 {
+                  key: "sent",
+                  label: t("settlements:timeline.sent"),
+                  timestamp:
+                    settlement.status === "SENT" || settlement.status === "PAID"
+                      ? formatDate(settlement.updated_at)
+                      : null,
+                  done:
+                    settlement.status === "SENT" ||
+                    settlement.status === "PAID",
+                },
+                {
                   key: "paid",
                   label: t("settlements:timeline.paid"),
                   timestamp:
@@ -318,11 +330,19 @@ export const SettlementDetailScreen: React.FC = () => {
                     type="button"
                     disabled={isSubmitting}
                     onClick={handleApprove}
-                    className={styles.primaryBtn}
+                    className={`${styles.primaryBtn} ${isSubmitting ? styles.primaryBtnBusy : ""}`}
                   >
-                    {isSubmitting
-                      ? t("settlements:actions.approving")
-                      : t("settlements:actions.approve")}
+                    {isSubmitting && (
+                      <Loader2
+                        className={`w-3.5 h-3.5 ${styles.spinIcon}`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>
+                      {isSubmitting
+                        ? t("settlements:actions.approving")
+                        : t("settlements:actions.approve")}
+                    </span>
                   </button>
                 )}
 
@@ -343,8 +363,7 @@ export const SettlementDetailScreen: React.FC = () => {
                   </button>
                 )}
 
-                {(settlement.status === "APPROVED" ||
-                  settlement.status === "SENT") && (
+                {settlement.status === "SENT" && (
                   <button
                     type="button"
                     disabled={isSubmitting}
@@ -424,10 +443,26 @@ export const SettlementDetailScreen: React.FC = () => {
                         </td>
                         <td className={styles.td}>
                           <Link
-                            to={`/partners/ledger?partner_id=${settlement.referral_partner_id}`}
+                            to={`/partners/ledger?partner_id=${settlement.referral_partner_id}&period=${line.entry_period}`}
                             className={styles.backLink}
                           >
-                            {t("settlements:lines.open_ledger")}
+                            <bdi dir="ltr">
+                              {line.invoice_number
+                                ? line.invoice_number
+                                : line.entry_date
+                                  ? formatDate(line.entry_date)
+                                  : `#${line.share_ledger_entry_id.slice(0, 8)}`}
+                            </bdi>
+                            {line.basis_amount && line.percent_applied ? (
+                              <span>
+                                {" "}
+                                ·{" "}
+                                <bdi dir="ltr">
+                                  {formatMoney(line.basis_amount, lang)} ×{" "}
+                                  {line.percent_applied}%
+                                </bdi>
+                              </span>
+                            ) : null}
                           </Link>
                         </td>
                         <td className={styles.td}>

@@ -2,12 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Lab Report {{ ctx.report_id }} v{{ ctx.version }}</title>
+<title>Lab Report {{ ctx.report_no }}</title>
 <style>
-  /* §9.5 — block layout + tables only; no JS, no external images.
-     Fonts are bundled static TTFs (SIL OFL 1.1) next to this template, so the
-     PDF worker never depends on a distro font package or a network fetch.
-     Noto Naskh Arabic = body/reading; Noto Nastaliq Urdu = Urdu display block. */
+  /* Locked report design (2026-12-05 pack), translated to WeasyPrint-safe
+     constructs (§9.5): block layout + tables — no flex/grid. Bundled static
+     TTFs (SIL OFL 1.1) next to this template: the PDF worker never depends
+     on a distro font package or a network fetch. Inter = Latin sans of the
+     locked design; Noto Naskh = Arabic reading; Noto Nastaliq = Urdu. */
+  @font-face {
+    font-family: "LabFlow Sans";
+    src: url("../fonts/Inter-Regular.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: "LabFlow Sans";
+    src: url("../fonts/Inter-Bold.ttf") format("truetype");
+    font-weight: 700;
+    font-style: normal;
+  }
   @font-face {
     font-family: "LabFlow Naskh";
     src: url("../fonts/NotoNaskhArabic-Regular.ttf") format("truetype");
@@ -26,196 +39,551 @@
     font-weight: 400;
     font-style: normal;
   }
+  /* A4 portrait, 12 mm side margins; the bottom band holds the footer so it
+     can never overlap content; the top band holds the continuation strip. */
   @page {
     size: A4;
-    margin: 14mm 12mm 22mm 12mm;
+    margin: 20mm 12mm 20mm 12mm;
+    @top-center {
+      content: element(contin-strip);
+      width: 100%;
+    }
     @bottom-center {
       content: element(report-footer);
       width: 100%;
     }
   }
+  @page:first {
+    margin-top: 10mm;
+    @top-center { content: none; }
+  }
   * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
   body {
-    font-family: "DejaVu Sans", "LabFlow Naskh", "Noto Sans", sans-serif;
+    font-family: "LabFlow Sans", "Inter", "DejaVu Sans", "Liberation Sans",
+                 "Noto Sans", "LabFlow Naskh", sans-serif;
     font-size: 9pt;
-    color: #111;
+    color: #17202a;
     line-height: 1.35;
+  }
+  /* Design tokens (prototype p.6). Tenant accent/dark arrive from settings,
+     validated against the reserved abnormal red; the values below are the
+     locked defaults and are overridden inline from the context. */
+  table { border-collapse: collapse; width: 100%; }
+  .muted { color: #5b6672; }
+  .small { font-size: 8pt; }
+
+  /* ---------- Header ---------- */
+  table.lab-head { width: 100%; }
+  table.lab-head td { border: 0; padding: 0; vertical-align: top; }
+  td.qr-cell { text-align: right; width: 26mm; }
+  .qr-box img { width: 14mm; height: 14mm; display: inline-block; }
+  .qr-box .qr-cap {
+    display: block; font-size: 6.5pt; color: #5b6672; letter-spacing: 0.4px;
+    text-transform: uppercase; margin-top: 0.6mm; white-space: nowrap;
+  }
+  table.brand { width: 100%; }
+  table.brand td { border: 0; padding: 0; vertical-align: top; }
+  .lab-mark {
+    width: 11mm; height: 11mm; color: #fff; font-weight: bold; font-size: 11pt;
+    text-align: center; padding-top: 2.4mm; letter-spacing: 0.5px;
+  }
+  .lab-mark img { width: 11mm; height: 11mm; display: block; }
+  .lab-name { font-size: 17pt; font-weight: bold; letter-spacing: -0.3px; line-height: 1.05; }
+  .lab-name .thin { font-weight: 400; }
+  .lab-urdu {
+    font-family: "LabFlow Nastaliq", "LabFlow Naskh", serif;
+    font-size: 9pt; color: #5b6672; line-height: 1.7; direction: rtl;
+    unicode-bidi: isolate; text-align: left;
+  }
+  .lab-addr { font-size: 8pt; color: #5b6672; line-height: 1.4; margin-top: 0.5mm; }
+  .lab-addr b { color: #17202a; }
+  .head-rule { height: 0.7mm; margin-top: 2.5mm; }
+  .head-rule-thin { height: 0.25mm; background: #17202a; margin-top: 0.7mm; }
+
+  /* ---------- Status row ---------- */
+  table.status-row { margin: 1.8mm 0; }
+  table.status-row td { border: 0; padding: 0; vertical-align: middle; }
+  .status {
+    display: inline-block; font-size: 9pt; font-weight: bold; letter-spacing: 1.6px;
+    border-width: 0.4mm; border-style: solid; padding: 1.2mm 3mm;
+  }
+  .status.amended { background: #fff8ea; }
+  .status-meta { font-size: 8.5pt; color: #5b6672; text-align: right; }
+  .status-meta b { color: #17202a; }
+
+  /* ---------- Patient strip (<=25% of page height) ---------- */
+  table.patient {
+    background: #f4f6f7; border-top: 0.3mm solid #d7dde2;
+    border-bottom: 0.3mm solid #d7dde2; break-inside: avoid;
+  }
+  table.patient td {
+    border: 0; padding: 2.1mm 3.5mm; vertical-align: top; width: 33.4%;
+  }
+  .pname { font-size: 11.5pt; font-weight: bold; margin-bottom: 0.6mm; }
+  .fld { font-size: 8.7pt; line-height: 1.45; white-space: nowrap; }
+  .fld label {
+    display: inline-block; width: 23mm; font-size: 7.2pt; letter-spacing: 0.5px;
+    text-transform: uppercase; color: #5b6672;
+  }
+  .timeline { margin-top: 1.1mm; break-inside: avoid; }
+  table.timeline-table td { border: 0; padding: 0.4mm 0 0; vertical-align: top; }
+  .timeline-table td.tl-left { font-size: 7.8pt; color: #5b6672; white-space: nowrap; }
+  .timeline-table td.tl-left b { color: #17202a; }
+  .timeline-table .arrow { font-weight: bold; padding: 0 1.6mm; }
+  .timeline-table td.tl-right { text-align: right; font-size: 7.8pt; color: #5b6672; white-space: nowrap; }
+  .timeline-table td.tl-right b { color: #17202a; }
+
+  /* ---------- Department / panel / results ---------- */
+  table.dept { margin: 3mm 0 0.7mm; break-inside: avoid; }
+  table.dept td { border: 0; padding: 0; vertical-align: baseline; }
+  table.dept h2 { font-size: 11.5pt; letter-spacing: 0.2px; margin: 0; font-weight: bold; }
+  .dept-cell { border-left-width: 1.2mm; border-left-style: solid; padding-left: 3mm !important; }
+  table.dept td.dept-note { text-align: right; font-size: 8pt; color: #5b6672; white-space: nowrap; }
+  .panel-title { font-size: 10pt; font-weight: bold; margin: 2mm 0 1.2mm; }
+  .panel-title span { font-weight: 400; color: #5b6672; font-size: 8.5pt; }
+
+  table.results { width: 100%; border-collapse: collapse; margin-top: 1mm; }
+  table.results thead { display: table-header-group; } /* header repeats on continuation pages */
+  table.results tr { break-inside: avoid; }            /* a row never splits */
+  table.results th {
+    font-size: 7pt; letter-spacing: 0.6px; text-transform: uppercase; color: #fff;
+    padding: 1.4mm 1.6mm; white-space: nowrap; text-align: left; font-weight: bold;
+  }  table.results th.r, table.results td.r { text-align: right; }
+  table.results th.c, table.results td.c { text-align: center; }
+  table.results td {
+    font-size: 9pt; padding: 0.92mm 1.6mm; border-bottom: 0.22mm solid #d7dde2;
+    vertical-align: middle;
+  }
+  table.results td.result {
+    font-weight: bold; font-size: 9.7pt; font-variant-numeric: tabular-nums;
+    text-align: right; white-space: nowrap;
+  }
+  table.results td.unit, table.results td.ref, table.results td.prev {
+    color: #39434d; font-size: 8.8pt;
+  }
+  table.results td.prev { color: #5b6672; text-align: right; font-variant-numeric: tabular-nums; }
+  tr.group td {
+    background: #f4f6f7; font-size: 8pt; font-weight: bold; letter-spacing: 1px;
+    text-transform: uppercase; padding: 1mm 1.6mm;
+  }
+  /* Flag system — colour is reinforcement; bold + H/L + arrow / tag / box /
+     strikethrough all survive a B/W photocopy. */
+  .flag { font-weight: bold; color: #b42318; font-size: 9.5pt; white-space: nowrap; }
+  td.abn { color: #b42318; }
+  tr.critical td { background: #fdf1f0; }
+  tr.critical td:first-child { border-left: 1mm solid #b42318; }
+  .crit-tag {
+    display: inline-block; background: #b42318; color: #fff; font-size: 7pt;
+    font-weight: bold; letter-spacing: 1px; padding: 0.5mm 1.8mm; margin-left: 2mm;
+  }
+  .qual-pos {
+    display: inline-block; border: 0.45mm solid #b42318; color: #b42318;
+    font-weight: bold; padding: 0.6mm 2.5mm; font-size: 9.5pt; text-transform: uppercase;
+  }
+  .qual-neg { font-weight: bold; color: #1d7a4f; }
+  tr.changed td { background: #fff8ea; }
+  .old-val { color: #5b6672; text-decoration: line-through; font-weight: normal; font-size: 8.5pt; }
+  td.pending { color: #5b6672; font-style: italic; font-weight: normal; }
+
+  /* ---------- Remarks / critical footnote ---------- */
+  .remarks {
+    border: 0.3mm solid #d7dde2; border-left-width: 1.2mm; border-left-style: solid;
+    padding: 2.2mm 3.5mm; margin-top: 2.6mm; font-size: 8.6pt; line-height: 1.45;
+    break-inside: avoid;
+  }
+  .remarks h3 { font-size: 8pt; letter-spacing: 1.2px; text-transform: uppercase; margin: 0 0 1.5mm 0; font-weight: bold; }
+  .crit-note {
+    background: #fdf1f0; border: 0.3mm solid #e5b3ae; padding: 2mm 3.5mm;
+    font-size: 8.5pt; line-height: 1.45; margin-top: 2.2mm; break-inside: avoid;
+  }
+  .crit-note b { color: #b42318; }
+
+  /* ---------- Verification block ---------- */
+  table.verify { margin-top: 3mm; border-top: 0.3mm solid #d7dde2; break-inside: avoid; }
+  table.verify td { border: 0; padding: 2.4mm 0 0; vertical-align: bottom; }
+  .e-verified { font-size: 8.5pt; color: #5b6672; line-height: 1.6; }
+  .e-verified b { color: #17202a; }
+  .verifier { text-align: right; font-size: 9pt; line-height: 1.55; }
+  .verifier .vname { font-size: 10.5pt; font-weight: bold; }
+  .verifier .vqual { color: #5b6672; font-size: 8.5pt; }
+
+  /* ---------- Single-test hero (prototype p.4) ---------- */
+  .hero { border: 0.35mm solid #d7dde2; padding: 5mm 6mm 4mm; margin-top: 3mm; break-inside: avoid; }
+  .hero-test { font-size: 13pt; font-weight: bold; }
+  .hero-test span { font-weight: 400; color: #5b6672; font-size: 9.5pt; }
+  table.hero-row { margin-top: 3mm; }
+  table.hero-row td { border: 0; padding: 0; vertical-align: baseline; }
+  .hero-value { font-size: 36pt; font-weight: bold; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hero-unit { font-size: 13pt; color: #5b6672; padding-left: 5mm !important; }
+  .hero-cat {
+    display: inline-block; font-size: 11pt; font-weight: bold; color: #fff;
+    letter-spacing: 1.5px; padding: 1.6mm 4mm; text-transform: uppercase;
+  }
+  .scale { margin-top: 6mm; position: relative; break-inside: avoid; }
+  .scale-bar { position: relative; height: 4.5mm; }
+  .scale-bar .seg { display: inline-block; height: 4.5mm; vertical-align: top; }
+  .seg.tone-normal { background: #bcd8c6; }
+  .seg.tone-watch { background: #f0d9a0; }
+  .seg.tone-abnormal { background: #eec2bd; }
+  .scale-marker { position: absolute; top: -2.2mm; width: 0.7mm; height: 9mm; background: #17202a; }
+  .scale-marker .mv {
+    position: absolute; top: -5.5mm; left: -2.8mm; font-size: 9pt; font-weight: bold;
+    color: #17202a; white-space: nowrap;
+  }
+  .scale-labels { margin-top: 1.8mm; font-size: 8pt; color: #5b6672; }
+  .scale-labels .sl { display: inline-block; vertical-align: top; }
+  .scale-labels .sl.c { text-align: center; }
+  .scale-labels .sl.r { text-align: right; }
+  table.detail-grid { margin-top: 3mm; }
+  table.detail-grid td { border: 0; padding: 1mm 4mm 1mm 0; font-size: 8.7pt; vertical-align: top; width: 50%; }
+  table.detail-grid .fld { white-space: normal; }
+  table.detail-grid .fld label { width: 30mm; }
+
+  /* ---------- Amended banner ---------- */
+  .amended-banner {
+    background: #fff8ea; border: 0.35mm solid #e3c98a; border-left-width: 1.2mm;
+    border-left-style: solid; padding: 2.5mm 3.5mm; font-size: 8.7pt;
+    line-height: 1.5; margin-top: 2.5mm; break-inside: avoid;
+  }
+
+  /* ---------- Urdu (fixed strings only, §9.2) ---------- */
+  .urdu-summary {
+    border: 0.3mm solid #d7dde2; background: #f4f6f7; padding: 3mm 4mm;
+    margin-top: 4mm; break-inside: avoid;
+  }
+  .urdu-summary h3 { font-size: 8pt; letter-spacing: 1.2px; text-transform: uppercase; margin: 0 0 1mm 0; font-weight: bold; }
+  .urdu-summary p {
+    font-family: "LabFlow Nastaliq", "LabFlow Naskh", serif; font-size: 11pt;
+    line-height: 2.1; text-align: right; direction: rtl; unicode-bidi: isolate;
     margin: 0;
   }
-  h1 { font-size: 16pt; margin: 0 0 2pt 0; }
-  h2 { font-size: 11pt; margin: 12pt 0 4pt 0; border-bottom: 1pt solid #0e6b3a; padding-bottom: 2pt; }
-  .muted { color: #555; }
-  .small { font-size: 8pt; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { border: 0.5pt solid #999; padding: 3pt 5pt; text-align: left; vertical-align: top; }
-  thead { display: table-header-group; } /* repeat on every page (§9.5) */
-  tr { break-inside: avoid; }           /* a result row never splits (§9.5) */
-  th { background: #eef4f0; font-size: 8pt; }
-  .flag { font-weight: bold; }
-  .flag-H { color: #b45309; }
-  .flag-L { color: #1d4ed8; }
-  .flag-CRITICAL { color: #b91c1c; }
-  .panel-row td { background: #f3f6f4; font-weight: bold; }
-  .dagger { color: #b91c1c; font-weight: bold; }
-  .notice {
-    border: 1pt solid #b91c1c;
-    background: #fef2f2;
-    padding: 6pt 8pt;
-    margin: 8pt 0;
+
+  /* ---------- Continuation strip + footer (every page) ---------- */
+  #contin-strip {
+    position: running(contin-strip);
+    font-size: 7.5pt; color: #5b6672; width: 100%;
+    border-bottom: 0.25mm solid #d7dde2; padding-bottom: 1.2mm;
   }
-  .notice h2 { border: none; margin: 0 0 4pt 0; color: #b91c1c; }
-  /* Footer running element — patient identity on every page (R-13). */
+  #contin-strip table { border: 0; }
+  #contin-strip td { border: 0; padding: 0; }
+  #contin-strip .cs-name { color: #17202a; font-weight: bold; font-size: 8.5pt; }
+  #contin-strip .cs-right { text-align: right; white-space: nowrap; }
   #report-footer {
     position: running(report-footer);
-    font-size: 7pt;
-    color: #444;
-    border-top: 0.5pt solid #999;
-    padding-top: 3pt;
+    font-size: 7.5pt;
+    color: #5b6672;
+    border-top: 0.25mm solid #d7dde2;
+    padding-top: 2.2mm;
     width: 100%;
+    line-height: 1.55;
   }
-  #report-footer table { border: none; }
-  #report-footer td { border: none; padding: 0 4pt; vertical-align: middle; }
+  #report-footer table { border: 0; }
+  #report-footer td { border: 0; padding: 0; vertical-align: top; }
+  #report-footer .foot-right { text-align: right; white-space: nowrap; }
+  #report-footer .credit { font-size: 6.8pt; color: #7a8288; }
   .pagenum::after { content: counter(page); }
   .pagecount::after { content: counter(pages); }
-  /* §9.2 — Urdu block: single isolated RTL container. */
-  .urdu-block {
-    direction: rtl;
-    unicode-bidi: isolate;
-    font-family: "LabFlow Nastaliq", "LabFlow Naskh", serif;
-    font-size: 11pt;
-    line-height: 2;
-    border: 0.5pt solid #999;
-    padding: 8pt 10pt;
-    margin: 8pt 0;
-  }
-  .urdu-block .ltr { direction: ltr; unicode-bidi: isolate; }
-  .kv { margin: 1pt 0; }
-  .kv b { display: inline-block; min-width: 110pt; }
 </style>
 </head>
 <body>
-
-<!-- SECTION:header -->
-<section id="lab-header">
-  <h1>{{ ctx.lab.name }}</h1>
-  <div>{{ ctx.lab.branch_name }} — {{ ctx.lab.branch_address }}</div>
-  <div>Phone: {{ ctx.lab.phone }}</div>
-</section>
-
-<!-- SECTION:meta -->
-<section id="report-meta">
-  <h2>Report</h2>
-  <div class="kv"><b>Report ID:</b> {{ ctx.report_id }}</div>
-  <div class="kv"><b>Version:</b> {{ ctx.version_label }}</div>
-  <div class="kv"><b>Status:</b> {{ ctx.status }}</div>
-  <div class="kv"><b>Finalised:</b> {{ ctx.finalised_at }}</div>
-</section>
-
-<!-- SECTION:patient -->
-<section id="patient-block">
-  <h2>Patient</h2>
-  <div class="kv"><b>Name:</b> {{ ctx.patient.name }}</div>
-  <div class="kv"><b>MRN:</b> {{ ctx.patient.mrn }}</div>
-  <div class="kv"><b>Age:</b> {{ ctx.patient.age_display }}</div>
-  <div class="kv"><b>Sex:</b> {{ ctx.patient.sex }}</div>
-  {% if ctx.patient.dob %}<div class="kv"><b>Date of birth:</b> {{ ctx.patient.dob }}</div>{% endif %}
-</section>
-
-<!-- SECTION:order -->
-<section id="order-block">
-  <h2>Order</h2>
-  <div class="kv"><b>Referring clinician:</b> {{ ctx.order.clinician }}</div>
-  <div class="kv"><b>Invoice:</b> {{ ctx.order.invoice_number }}</div>
-</section>
-
-<!-- SECTION:sample -->
-<section id="sample-block">
-  <h2>Sample</h2>
-  <div class="kv"><b>Accession ID:</b> {{ ctx.sample.accession_id }}</div>
-  <div class="kv"><b>Collected:</b> {{ ctx.sample.collected_at }}</div>
-  {% if ctx.sample.received_at %}<div class="kv"><b>Received:</b> {{ ctx.sample.received_at }}</div>{% endif %}
-  {% if ctx.sample.status_notes %}<div class="kv"><b>Notes:</b> {{ ctx.sample.status_notes }}</div>{% endif %}
-</section>
-
-{% if ctx.is_amended %}
-<!-- SECTION:amended-notice -->
-<section id="amended-notice" class="notice">
-  <h2>Amended report — this version corrects version {{ ctx.corrects_version }}.</h2>
-  {% for line in ctx.amended_lines %}
-  <div class="kv">
-    <b>{{ line.test_name }}:</b>
-    {{ line.previous_value }} {{ line.previous_unit }} → {{ line.corrected_value }} {{ line.corrected_unit }},
-    amended {{ line.amendment_date }}, approved by {{ line.approving_pathologist }}
-  </div>
-  {% endfor %}
-  <div class="small muted" style="margin-top:6pt"><b>Version history</b></div>
-  {% for v in ctx.version_history %}
-  <div class="small">Version {{ v.version }} — {{ v.status }}, finalised {{ v.finalised_at }}</div>
-  {% endfor %}
-</section>
-{% endif %}
-
-<!-- SECTION:results -->
-<section id="results-block">
-  <h2>Results</h2>
-  <table id="results-table">
-    <thead>
-      <tr>
-        <th>Test</th>
-        <th>Result</th>
-        <th>Flag</th>
-        <th>Reference interval</th>
-        <th>Comments</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for group in ctx.result_groups %}
-        {% if group.panel_name %}
-        <tr class="panel-row"><td colspan="5">{{ group.panel_name }}</td></tr>
-        {% endif %}
-        {% for row in group.rows %}
-        <tr>
-          <td>{{ row.test_name }}{% if row.is_changed %} <span class="dagger">†</span>{% endif %}</td>
-          <td>{{ row.value }}{% if row.unit %} {{ row.unit }}{% endif %}</td>
-          <td class="flag flag-{{ row.flag_display }}">{{ row.flag_display }}</td>
-          <td>{{ row.reference_interval }}</td>
-          <td>{{ row.comments }}</td>
-        </tr>
-        {% endfor %}
-      {% endfor %}
-    </tbody>
+<!-- SECTION:footer -->
+<!-- Page furniture first: WeasyPrint activates running() elements from
+     the page where they sit in the source, so the strip and footer
+     must precede the report body to print on page 1. -->
+<!-- Continuation identification strip (repeats on every page after the first). -->
+<div id="contin-strip">
+  <table>
+    <tr>
+      <td>
+        <span class="cs-name">{{ ctx.patient.name }}</span>
+        &middot; MR No. {{ ctx.patient.mrn }} &middot; Accession {{ ctx.report_no }} &middot;
+        <span style="letter-spacing: 0.6px;">{{ ctx.status_chip }}</span>
+      </td>
+      <td class="cs-right">Page <span class="pagenum"></span> of <span class="pagecount"></span></td>
+    </tr>
   </table>
-</section>
-
-<!-- SECTION:signatory -->
-<section id="signatory-block">
-  <h2>Verified and authorised by</h2>
-  {% for s in ctx.signatories %}
-  <div class="kv"><b>{{ s.name }}</b> — {{ s.role }}, {{ s.approved_at }}</div>
-  {% endfor %}
-</section>
-
-{% if ctx.urdu %}
-<!-- SECTION:urdu -->
-<section id="urdu-block" class="urdu-block" dir="rtl" lang="ur">
-  <div>{{ ctx.urdu.lab_name }}</div>
-  <div>{{ ctx.urdu.patient_name }}</div>
-  <div><bdi class="ltr" dir="ltr">{{ ctx.urdu.accession_id }}</bdi></div>
-  <div>{{ ctx.urdu.ready_sentence }}</div>
-  <div><span class="ltr" dir="ltr">{{ ctx.urdu.phone }}</span></div>
-</section>
-{% endif %}
+</div>
 
 <!-- SECTION:footer -->
 <div id="report-footer">
   <table>
     <tr>
-      <td>{{ ctx.patient.name }} · {{ ctx.patient.mrn }}<br>{{ ctx.sample.accession_id }}</td>
-      <td style="text-align:center">Page <span class="pagenum"></span> of <span class="pagecount"></span><br>{{ ctx.report_id }} · v{{ ctx.version }}</td>
-      <td style="text-align:right"><img src="{{ ctx.qr_data_uri }}" width="52" height="52" alt="Verification QR"></td>
+      <td>
+        {{ ctx.lab.name }}{% if ctx.lab.branch_address %} &middot; {{ ctx.lab.branch_address }}{% endif %}{% if ctx.lab.uan %} &middot; UAN {{ ctx.lab.uan }}{% endif %}
+      </td>
+      <td class="foot-right">
+        Page <span class="pagenum"></span> of <span class="pagecount"></span>{% if ctx.printed_at %} &middot; Printed {{ ctx.printed_at }}{% endif %}<br>
+        <span class="credit">Software by LabFlow</span>
+      </td>
     </tr>
   </table>
 </div>
+
+<!-- SECTION:header -->
+<section id="lab-header">
+  <table class="lab-head">
+    <tr>
+      <td>
+        <table class="brand">
+          <tr>
+            <td style="width: 13mm;">
+              <div class="lab-mark" style="background: {{ ctx.lab.accent }};">
+                {% if ctx.lab.logo_url %}<img src="{{ ctx.lab.logo_url }}" alt="{{ ctx.lab.name }} logo">{% else %}{{ ctx.lab.mark }}{% endif %}
+              </div>
+            </td>
+            <td>
+              <div class="lab-name">{{ ctx.lab.name_lead }}{% if ctx.lab.name_descriptor %} <span class="thin">{{ ctx.lab.name_descriptor }}</span>{% endif %}</div>
+              {% if ctx.lab.urdu_name %}<div class="lab-urdu" dir="rtl" lang="ur">{{ ctx.lab.urdu_name }}</div>{% endif %}
+              {% if ctx.lab.branch_address or ctx.lab.uan or ctx.lab.whatsapp or ctx.lab.website %}
+              <div class="lab-addr">
+                {% if ctx.lab.branch_name %}{{ ctx.lab.branch_name }}{% if ctx.lab.branch_address %} &middot; {{ ctx.lab.branch_address }}{% endif %}<br>{% elif ctx.lab.branch_address %}{{ ctx.lab.branch_address }}<br>{% endif %}
+                {% if ctx.lab.uan %}UAN <b>{{ ctx.lab.uan }}</b>{% if ctx.lab.whatsapp %} &middot;{% endif %}{% endif %}
+                {% if ctx.lab.whatsapp %} WhatsApp <b>{{ ctx.lab.whatsapp }}</b>{% endif %}
+                {% if ctx.lab.website %} &middot; {{ ctx.lab.website }}{% endif %}
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+        </table>
+      </td>
+      {% if ctx.qr_data_uri %}
+      <td class="qr-cell">
+        <div class="qr-box">
+          <img src="{{ ctx.qr_data_uri }}" alt="Report verification QR">
+          <span class="qr-cap">Scan to verify</span>
+        </div>
+      </td>
+      {% endif %}
+    </tr>
+  </table>
+  <div class="head-rule" style="background: {{ ctx.lab.accent }};"></div>
+  <div class="head-rule-thin"></div>
+</section>
+
+<!-- SECTION:status -->
+<table class="status-row">
+  <tr>
+    <td>
+      <span class="status{% if ctx.status == 'amended' %} amended{% endif %}"
+            style="color: {% if ctx.status == 'amended' %}#8a5a00{% else %}{{ ctx.lab.accent_dark }}{% endif %}; border-color: {% if ctx.status == 'amended' %}#8a5a00{% else %}{{ ctx.lab.accent }}{% endif %};">{{ ctx.status_chip }}</span>
+    </td>
+    <td class="status-meta">Report No. <b>{{ ctx.report_no }}</b></td>
+  </tr>
+</table>
+
+<!-- SECTION:patient -->
+<table class="patient">
+  <tr>
+    <td>
+      <div class="pname">{{ ctx.patient.name }}</div>
+      {% if ctx.patient.age_display %}
+      <div class="fld"><label>Age / Sex</label><b>{{ ctx.patient.age_display }}{% if ctx.patient.sex %} / {{ ctx.patient.sex }}{% endif %}</b></div>
+      {% elif ctx.patient.dob_display %}
+      <div class="fld"><label>Date of birth</label><b>{{ ctx.patient.dob_display }}</b></div>
+      {% if ctx.patient.sex %}
+      <div class="fld"><label>Sex</label><b>{{ ctx.patient.sex }}</b></div>
+      {% endif %}
+      {% elif ctx.patient.sex %}
+      <div class="fld"><label>Sex</label><b>{{ ctx.patient.sex }}</b></div>
+      {% endif %}
+      {% if ctx.patient.mrn %}
+      <div class="fld"><label>MR No.</label><b>{{ ctx.patient.mrn }}</b></div>
+      {% endif %}
+    </td>
+    <td>
+      {% if ctx.patient.referred_by %}
+      <div class="fld"><label>Referred by</label><b>{{ ctx.patient.referred_by }}</b></div>
+      {% endif %}
+      {% if ctx.patient.branch %}
+      <div class="fld"><label>Branch</label><b>{{ ctx.patient.branch }}</b></div>
+      {% endif %}
+      {% if ctx.patient.specimen %}
+      <div class="fld"><label>Specimen</label><b>{{ ctx.patient.specimen }}</b></div>
+      {% endif %}
+    </td>
+    <td>
+      <div class="fld"><label>Accession</label><b>{{ ctx.report_no }}</b></div>
+      {% if ctx.patient.collected %}
+      <div class="fld"><label>Collected</label><b>{{ ctx.patient.collected }}</b></div>
+      {% endif %}
+      {% if ctx.patient.reported %}
+      <div class="fld"><label>{{ ctx.patient.reported_label }}</label><b>{{ ctx.patient.reported }}</b></div>
+      {% endif %}
+    </td>
+  </tr>
+</table>
+{% if ctx.timeline.legs %}
+<!-- SECTION:timeline -->
+<table class="timeline-table timeline">
+  <tr>
+    <td class="tl-left">
+      {% for leg in ctx.timeline.legs %}{% if not forloop.first %}<span class="arrow" style="color: {{ ctx.lab.accent }};">&rarr;</span> {% endif %}{{ leg.0 }} <b>{{ leg.1 }}</b> {% endfor %}
+    </td>
+    {% if ctx.timeline.turnaround %}
+    <td class="tl-right">Turnaround <b>{{ ctx.timeline.turnaround }}</b></td>
+    {% endif %}
+  </tr>
+</table>
+{% endif %}
+
+{% if ctx.amended %}
+<!-- SECTION:amended -->
+<div class="amended-banner">
+  <b style="color: #8a5a00;">What changed:</b>
+  {% for c in ctx.amended.changes %}{{ c.test_name }} corrected from <span class="old-val">{{ c.old_value }}</span> to <b>{{ c.new_value }}</b>{% if not forloop.last %}; {% endif %}{% endfor %}.
+  All other results are unchanged.
+  {% if ctx.amended.replaces_issued_at %}This report replaces the one issued {{ ctx.amended.replaces_issued_at }}.{% endif %}
+  {% if ctx.amended.clinician_informed_at %}The referring clinician was informed at {{ ctx.amended.clinician_informed_at }}.{% endif %}
+</div>
+{% endif %}
+
+{% if ctx.hero %}
+<!-- SECTION:results -->
+<table class="dept">
+  <tr>
+    <td class="dept-cell" style="border-left-color: {{ ctx.lab.accent }};"><h2>{{ ctx.hero.department }}</h2></td>
+    <td class="dept-note">Reporting time: {{ ctx.patient.reported }}</td>
+  </tr>
+</table>
+<div class="hero">
+  <div class="hero-test">{{ ctx.hero.test_name }}{% if ctx.hero.qualifier %} <span>&mdash; {{ ctx.hero.qualifier }}</span>{% endif %}</div>
+  <table class="hero-row">
+    <tr>
+      <td><span class="hero-value">{{ ctx.hero.value }}</span></td>
+      {% if ctx.hero.unit %}<td class="hero-unit">{{ ctx.hero.unit }}</td>{% endif %}
+      {% if ctx.hero.category %}
+      <td style="text-align: right;">
+        <span class="hero-cat" style="background: {% if ctx.hero.category_is_abnormal %}#b42318{% else %}{{ ctx.lab.accent_dark }}{% endif %};">{{ ctx.hero.category }}</span>
+      </td>
+      {% endif %}
+    </tr>
+  </table>
+  {% if ctx.hero.bands %}
+  <div class="scale">
+    <div class="scale-bar">
+      {% for band in ctx.hero.bands %}<span class="seg tone-{{ band.tone }}" style="width: {{ band.width_pct }}%;"></span>{% endfor %}
+      <span class="scale-marker" style="left: {{ ctx.hero.marker_pct }}%;"><span class="mv" {% if ctx.hero.marker_align == 'right' %}style="left: auto; right: -3mm;"{% endif %}>{{ ctx.hero.value }}</span></span>
+    </div>
+    <div class="scale-labels">
+      {% for band in ctx.hero.bands %}<span class="sl{% if forloop.first %}{% elif forloop.last %} r{% else %} c{% endif %}" style="width: {{ band.width_pct }}%;"><b>{{ band.label }}</b><br>{{ band.range_text }}</span>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% if ctx.hero.interpretation %}
+<div class="remarks" style="border-left-color: {{ ctx.lab.accent }};">
+  <h3 style="color: {{ ctx.lab.accent_dark }};">Interpretation</h3>
+  {{ ctx.hero.interpretation }}
+</div>
+{% endif %}
+{% if ctx.hero.details %}
+<table class="detail-grid">
+  {% for detail in ctx.hero.details %}{% if forloop.counter0|divisibleby:2 %}<tr>{% endif %}<td class="fld"><label>{{ detail.0 }}</label><b>{{ detail.1 }}</b></td>{% if forloop.counter|divisibleby:2 %}</tr>{% elif forloop.last %}<td></td></tr>{% endif %}{% endfor %}
+</table>
+{% endif %}
+{% if ctx.hero.urdu_summary %}
+<div class="urdu-summary">
+  <h3 style="color: {{ ctx.lab.accent_dark }};">Patient Summary &mdash; Easy Urdu</h3>
+  <p dir="rtl" lang="ur">{{ ctx.hero.urdu_summary }}</p>
+</div>
+{% endif %}
+{% else %}
+{% for dept in ctx.departments %}
+<!-- SECTION:results -->
+<table class="dept">
+  <tr>
+    <td class="dept-cell" style="border-left-color: {{ ctx.lab.accent }};"><h2>{{ dept.title }}</h2></td>
+    {% if dept.note %}<td class="dept-note">{{ dept.note }}</td>{% endif %}
+  </tr>
+</table>
+{% if dept.panel_title or dept.panel_subtitle %}
+<div class="panel-title">{{ dept.panel_title }}{% if dept.panel_subtitle %} <span>&mdash; {{ dept.panel_subtitle }}</span>{% endif %}</div>
+{% endif %}
+<table class="results">
+  <thead>
+    <tr>
+      <th style="background: {{ ctx.lab.accent_dark }}; width: {% if dept.prev_dates %}34%{% else %}40%{% endif %};">Test</th>
+      <th class="r" style="background: {{ ctx.lab.accent_dark }}; width: {% if dept.show_flag_col %}15%{% else %}22%{% endif %};">Result</th>
+      {% if dept.show_flag_col %}<th class="c" style="background: {{ ctx.lab.accent_dark }}; width: 9%;">Flag</th>{% endif %}
+      <th style="background: {{ ctx.lab.accent_dark }}; width: 14%;">Unit</th>
+      {% if dept.show_ref_col %}<th style="background: {{ ctx.lab.accent_dark }}; width: {% if dept.prev_dates %}16%{% else %}20%{% endif %};">Reference Range</th>{% endif %}
+      {% for pd in dept.prev_dates %}<th class="r" style="background: {{ ctx.lab.accent_dark }}; width: 12%;">Prev. {{ pd }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for group in dept.groups %}
+      {% if group.band %}
+      <tr class="group"><td colspan="{{ dept.col_count }}" style="color: {{ ctx.lab.accent_dark }};">{{ group.band }}</td></tr>
+      {% endif %}
+      {% for row in group.rows %}
+      <tr{% if row.state == 'critical' %} class="critical"{% elif row.old_value %} class="changed"{% endif %}>
+        <td>{{ row.test_name }}{% if row.state == 'critical' %}<span class="crit-tag">CRITICAL</span>{% endif %}</td>
+        {% if row.state == 'pending' %}
+        <td class="result pending">Pending</td>
+        {% elif row.state == 'positive' %}
+        <td><span class="qual-pos">{{ row.value }}</span></td>
+        {% elif row.state == 'negative' %}
+        <td><span class="qual-neg">{{ row.value }}</span></td>
+        {% else %}
+        <td class="result{% if row.state == 'high' or row.state == 'low' or row.state == 'critical' %} abn{% endif %}">{% if row.old_value %}<span class="old-val">{{ row.old_value }}</span> {% endif %}{{ row.value }}</td>
+        {% endif %}
+        {% if dept.show_flag_col %}
+        <td class="c">
+          {% if row.state == 'high' %}<span class="flag">&#9650; H</span>
+          {% elif row.state == 'low' %}<span class="flag">&#9660; L</span>
+          {% elif row.state == 'critical' and row.crit_direction == 'high' %}<span class="flag">&#9650; H</span>
+          {% elif row.state == 'critical' and row.crit_direction == 'low' %}<span class="flag">&#9660; L</span>{% endif %}
+        </td>
+        {% endif %}
+        <td class="unit">{{ row.unit }}</td>
+        {% if dept.show_ref_col %}<td class="ref">{{ row.reference }}</td>{% endif %}
+        {% for prev in row.previous %}<td class="prev">{{ prev }}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% endif %}
+
+{% for note in ctx.critical_notes %}
+<!-- SECTION:critical -->
+<div class="crit-note">
+  <b>Critical value:</b> {{ note.test_name }} {{ note.value_text }}{% if note.notified_name %} was telephoned to {{ note.notified_name }} on {{ note.notified_at }}{% if note.read_back %} and read back{% endif %}.{% else %} &mdash; notification not yet recorded.{% endif %}
+</div>
+{% endfor %}
+
+{% for block in ctx.remarks %}
+<!-- SECTION:remarks -->
+<div class="remarks" style="border-left-color: {{ ctx.lab.accent }};">
+  <h3 style="color: {{ ctx.lab.accent_dark }};">{{ block.heading }}</h3>
+  {{ block.text }}
+</div>
+{% endfor %}
+
+<!-- SECTION:verification -->
+<table class="verify">
+  <tr>
+    <td class="e-verified">
+      {% if ctx.status == 'preliminary' %}
+      <b>Preliminary report &mdash; final verified report will follow.</b><br>
+      {% else %}
+      <b>Electronically verified report &mdash; no signature required.</b><br>
+      {% endif %}
+      {% if ctx.qr_data_uri %}{% if ctx.lab.website %}Verify authenticity by scanning the QR code or entering Report No. {{ ctx.report_no }} at <span style="white-space: nowrap;">{{ ctx.lab.website }}/verify</span>.{% else %}Verify authenticity by scanning the QR code or quoting Report No. {{ ctx.report_no }} to the laboratory.{% endif %}{% elif ctx.lab.website %}Verify the final report by entering Report No. {{ ctx.report_no }} at <span style="white-space: nowrap;">{{ ctx.lab.website }}/verify</span>.{% endif %}
+      {% if ctx.status == 'amended' %}The verification page always shows the current report.{% endif %}
+    </td>
+    {% if ctx.verifier %}
+    <td class="verifier">
+      <div class="vname">{{ ctx.verifier.name }}</div>
+      {% if ctx.verifier.qualification %}<div class="vqual">{{ ctx.verifier.qualification }}{% if ctx.verifier.registration_no %} &middot; Reg. {{ ctx.verifier.registration_no }}{% endif %}</div>
+      {% elif ctx.verifier.role %}<div class="vqual">{{ ctx.verifier.role }}</div>{% endif %}
+      {% if ctx.verifier.verified_at %}<div class="vqual">{% if ctx.status == 'amended' %}Amended &amp; verified{% else %}Verified{% endif %}: {{ ctx.verifier.verified_at }}</div>{% endif %}
+    </td>
+    {% endif %}
+  </tr>
+</table>
 
 </body>
 </html>

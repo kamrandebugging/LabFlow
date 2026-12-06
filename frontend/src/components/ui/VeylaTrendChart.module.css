@@ -25,9 +25,43 @@
 
 .prevLine {
   fill: none;
-  stroke: var(--color-text-subtle);
+  stroke: var(--color-text-muted);
   stroke-width: 2;
   stroke-dasharray: 5 5;
+}
+
+/* Light halo under the dashed line so a flat-at-zero previous period stays
+   distinguishable from the axis (G-04). Tokens only. */
+.prevHalo {
+  fill: none;
+  stroke: var(--color-bg-card);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.legendPrev {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legendSwatch {
+  inline-size: 22px;
+  block-size: 6px;
+}
+
+.legendLine {
+  stroke: var(--color-text-muted);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
 }
 
 .curArea {
@@ -45,4 +79,10 @@
 
 .curDot {
   fill: var(--color-brand);
+}
+
+.prevDot {
+  fill: var(--color-surface);
+  stroke: var(--color-text-muted);
+  stroke-width: 1.75;
 }

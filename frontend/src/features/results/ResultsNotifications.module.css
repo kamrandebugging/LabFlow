@@ -4,45 +4,47 @@
    dark theme arrives through token flips rather than per-component overrides. */
 
 /* ------------------------------------------------------------------ */
-/* Toast stack — non-blocking, top trailing corner                    */
+/* Toast stack — non-blocking, bottom-centre Veyla pill (inverts with   */
+/* theme: black pill in light, white in dark). Never covers the header. */
 /* ------------------------------------------------------------------ */
 
 .toastRegion {
   position: fixed;
-  top: 4.5rem;
-  /* Logical property: the stack moves to the correct corner in Urdu. */
-  inset-inline-end: 1.25rem;
+  inset-block-end: 1.5rem;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
   z-index: 200;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 0.5rem;
-  width: min(24rem, calc(100vw - 2rem));
+  width: min(28rem, calc(100vw - 2rem));
   pointer-events: none;
 }
 
 .toast {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.625rem;
-  padding: 0.75rem 0.875rem;
-  border-radius: var(--radius-panel);
-  background-color: var(--color-surface);
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-pill);
+  /* Veyla inversion: worst-state token pair flips per theme, so the pill
+     is near-black on light and white on dark without extra rules. */
+  background-color: var(--color-veyla-worst-bg);
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow-veyla-dropdown);
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--color-veyla-worst-text);
   pointer-events: auto;
 }
 
 .toastSuccess {
-  border-inline-start: 3px solid var(--color-success);
+  border-inline-start: none;
 }
 
 .toastError {
-  /* Veyla worst-state flip: near-black in light, white in dark. The decline and
-     error zone never inverts to a light band on a dark surface. */
-  border-inline-start: 3px solid var(--color-veyla-worst-bg);
+  border-inline-start: none;
 }
 
 .toastIcon {
@@ -53,11 +55,11 @@
 }
 
 .toastIconSuccess {
-  color: var(--color-success);
+  color: var(--color-toast-success-icon);
 }
 
 .toastIconError {
-  color: var(--color-danger);
+  color: var(--color-toast-error-icon);
 }
 
 .toastBody {
@@ -101,7 +103,8 @@
   border: none;
   border-radius: var(--radius-pill);
   background-color: transparent;
-  color: var(--color-text-muted);
+  color: inherit;
+  opacity: 0.7;
   cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--ease-out),
@@ -109,8 +112,9 @@
 }
 
 .toastClose:hover {
-  background-color: var(--color-well);
-  color: var(--color-text);
+  background-color: var(--color-overlay);
+  color: inherit;
+  opacity: 1;
 }
 
 .toastClose:focus-visible {
@@ -599,11 +603,6 @@
 /* alone is not enough: the unread badge ring must match the dark      */
 /* surface, and the worst-state band needs its explicit white.         */
 /* ------------------------------------------------------------------ */
-
-:global([data-theme="dark"]) .toast,
-:global(.dark) .toast {
-  background-color: var(--color-surface-raised);
-}
 
 :global([data-theme="dark"]) .bellPanel,
 :global(.dark) .bellPanel {

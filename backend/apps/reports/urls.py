@@ -15,6 +15,7 @@ from apps.reports.views_query import (
     ExceptionsListView,
     ReportDetailView,
     ReportListView,
+    ReportPdfDownloadView,
     ReportsAnalyticsCsvView,
     ReportsAnalyticsView,
 )
@@ -46,16 +47,26 @@ urlpatterns = [
     # Exceptions triage list
     path("exceptions", ExceptionsListView.as_view(), name="exceptions-list"),
     path("exceptions/", ExceptionsListView.as_view(), name="exceptions-list-slash"),
-    # Staff report detail
+    # Staff report detail (uuid or readable accession id — G-25)
     path(
-        "reports/<uuid:report_id>",
+        "reports/<str:report_id>",
         ReportDetailView.as_view(),
         name="report-detail",
     ),
     path(
-        "reports/<uuid:report_id>/",
+        "reports/<str:report_id>/",
         ReportDetailView.as_view(),
         name="report-detail-slash",
+    ),
+    path(
+        "reports/<str:report_id>/pdf",
+        ReportPdfDownloadView.as_view(),
+        name="report-pdf-download",
+    ),
+    path(
+        "reports/<str:report_id>/pdf/",
+        ReportPdfDownloadView.as_view(),
+        name="report-pdf-download-slash",
     ),
     path(
         "reports/<uuid:report_id>/regenerate",

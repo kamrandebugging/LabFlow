@@ -540,6 +540,15 @@ html[lang="ur"] .text-slate-400 {
   }
 }
 
+/* Urdu / RTL headings need extra line-height and vertical breathing room so
+   tall Nastaliq/Naskh ascenders and descenders never clip (G-88). */
+[dir="rtl"] h1,
+[dir="rtl"] h2,
+[dir="rtl"] h3 {
+  line-height: 1.55;
+  padding-block: 0.12em;
+}
+
 /* ============================================================
    Reduced motion — one global override. Every transition, reveal,
    stagger and blur is removed, not merely shortened.

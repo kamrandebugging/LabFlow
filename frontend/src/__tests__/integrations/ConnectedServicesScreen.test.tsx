@@ -192,7 +192,7 @@ describe("ConnectedServicesScreen (locked Veyla Sources design)", () => {
     expect(
       await screen.findByText("WhatsApp Business Cloud"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Coming soon")).toBeInTheDocument();
+    expect(screen.getAllByText("Coming soon").length).toBeGreaterThanOrEqual(1);
 
     const n8nCard = screen.getByText("n8n Automations").closest("article")!;
     const n8nBtn = n8nCard.querySelector("button")!;

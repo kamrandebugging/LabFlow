@@ -329,6 +329,12 @@
   background-color: var(--color-brand);
 }
 
+.statScale {
+  margin: 0.25rem 0 0;
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+}
+
 /* "..." menu */
 
 .menuWrap {
@@ -485,7 +491,7 @@
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: 150;
   background-color: var(--color-overlay);
   display: flex;
 }
@@ -502,15 +508,138 @@
 
 .drawerPanel {
   inline-size: min(30rem, 100vw);
-  block-size: 100%;
+  /* G-17a: the drawer ends where its content ends — never a full-height
+     dead band. max-height keeps it scrollable when content is long. */
+  block-size: auto;
+  max-block-size: 100%;
+  align-self: flex-start;
   overflow-y: auto;
   background-color: var(--color-surface);
-  border-inline-start: 1px solid var(--color-border);
-  box-shadow: var(--shadow-veyla-hover);
+  /* G-17c: a visible edge against the page in BOTH themes. */
+  border-inline-start: 1px solid var(--color-border-strong);
+  border-end-start-radius: 0;
+  box-shadow:
+    var(--shadow-veyla-hover),
+    inset 1px 0 0 var(--color-card-border);
   padding: 1.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+}
+
+.drawerIdentity {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.factGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.factGrid dt {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  margin-block-end: 0.2rem;
+}
+
+.factGrid dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.drawerSectionTitle {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border-inline-start: 2px solid var(--color-border);
+  margin-inline-start: 0.4rem;
+  padding-inline-start: 1rem;
+}
+
+.timeline li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.timelineDot {
+  position: absolute;
+  inset-inline-start: -1.45rem;
+  inset-block-start: 0.35rem;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-border-strong);
+}
+
+.timelineDone p:first-child {
+  color: var(--color-text);
+  font-weight: 650;
+  margin: 0;
+}
+
+.timelineDone .timelineDot {
+  background-color: var(--color-leaf, var(--color-success));
+}
+
+.timelinePending p:first-child {
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.drawerActions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-block-start: auto;
+}
+
+.dangerBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 1rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-danger-border);
+  background-color: transparent;
+  color: var(--color-danger);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.thEnd,
+.tdEnd {
+  text-align: end;
+}
+
+.skeletonLine {
+  block-size: 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-well);
 }
 
 .modalPanel {

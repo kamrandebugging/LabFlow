@@ -1,8 +1,11 @@
 """
-LAB-29 (KAN-154): Diagnostic report generation — WeasyPrint bilingual PDF + QR.
+LAB-29 (KAN-154) + Locked report design (2026-12-05 implementation pack):
+diagnostic report generation — WeasyPrint PDF + QR.
 
 T-34 (render failure is clean), T-38 (page-limit fixtures), T-48 (Urdu RTL)
-+ DoD: golden files green; Urdu RTL with Latin digits unreversed.
++ the pack's QA gates: flag system (H/L/critical/qualitative), empty-field
+hiding, previous-column collapse, amended banner content, status-chip
+derivation, multi-page header repetition.
 
 The render boundary is pure: render_report_pdf takes a plain-data
 ReportContext (no Django models), so these tests need no database.
@@ -13,23 +16,34 @@ from __future__ import annotations
 import io
 import pathlib
 import re
+from zoneinfo import ZoneInfo
 
 import pytest
 from pypdf import PdfReader
 
-from apps.reports.pdf.builder import build_report_context
+from apps.reports.pdf.builder import (
+    _fmt_turnaround,
+    _result_state,
+    _split_lab_name,
+    build_report_context,
+    fmt_dt,
+    format_age,
+)
 from apps.reports.pdf.context import (
-    AmendedTestLine,
+    AmendedBanner,
+    AmendedChange,
+    CriticalNote,
+    DepartmentBlock,
+    HeroBlock,
     LabInfo,
-    OrderInfo,
     PatientInfo,
+    RemarkBlock,
     ReportContext,
     ResultGroup,
     ResultRow,
-    SampleInfo,
-    Signatory,
-    UrduBlock,
-    VersionHistoryEntry,
+    ScaleBand,
+    Timeline,
+    Verifier,
 )
 from apps.reports.pdf.qr import make_qr_data_uri, qr_payload_for_report
 from apps.reports.pdf.rendering import render_report_html, render_report_pdf
@@ -37,104 +51,118 @@ from apps.reports.pdf.rendering import render_report_html, render_report_pdf
 URDU_RE = re.compile(r"[\u0600-\u06FF]")
 
 
+def _cbc_dept(
+    rows: list[ResultRow], prev: tuple[str, ...] = ("28-Nov",)
+) -> DepartmentBlock:
+    return DepartmentBlock(
+        title="Department of Haematology",
+        note="Reporting time: 03-Nov-2026, 14:30",
+        panel_title="Complete Blood Count (CBC)",
+        prev_dates=prev,
+        show_flag_col=True,
+        show_ref_col=True,
+        col_count=7 if prev else 6,
+        groups=(ResultGroup(band="Red Cell Indices", rows=tuple(rows)),),
+    )
+
+
 def make_context(**overrides: object) -> ReportContext:
     """Fixed deterministic fixture — the golden-file source of truth."""
     lab = LabInfo(
         name="City Diagnostic Lab",
+        name_lead="City",
+        name_descriptor="Diagnostic Lab",
+        mark="CDL",
+        urdu_name="سٹی ڈائگناسٹک لیب",
         branch_name="Gulberg Branch",
         branch_address="14-B Main Boulevard, Gulberg III, Lahore",
-        phone="+92 42 3577 1234",
+        uan="042-111-3577-000",
+        whatsapp="0320-1112233",
+        website="citylab.pk",
+        logo_url="",
+        accent="#0c5b4c",
+        accent_dark="#083f34",
     )
     patient = PatientInfo(
         name="Ahmed Raza",
         mrn="MRN-000123",
         age_display="34 years",
         sex="Male",
-        dob="1991-05-20",
-        phone="+92 300 1234567",
-    )
-    order = OrderInfo(clinician="Dr. Sana Malik", invoice_number="INV-2026-0042")
-    sample = SampleInfo(
-        accession_id="CDL20261103000123",
-        collected_at="03 Nov 2026, 09:15 PKT",
-        received_at="03 Nov 2026, 10:02 PKT",
-        status_notes="Specimen accepted in good condition.",
+        referred_by="Dr. Sana Malik",
+        branch="Gulberg Branch",
+        specimen="EDTA Whole Blood",
+        collected="03-Nov-2026, 09:15",
+        reported="03-Nov-2026, 15:00",
     )
     rows = [
         ResultRow(
             test_name="Hemoglobin",
-            panel_name="Complete Blood Count",
             value="13.2",
             unit="g/dL",
-            flag_display="",
-            reference_interval="13.0 – 17.0",
-            comments="",
-            is_changed=False,
+            state="normal",
+            reference="13.0 – 17.0",
+            previous=("13.5",),
         ),
         ResultRow(
             test_name="WBC",
-            panel_name="Complete Blood Count",
             value="14.5",
-            unit="x10^9/L",
-            flag_display="H",
-            reference_interval="4.0 – 11.0",
-            comments="",
-            is_changed=False,
+            unit="x10³/µL",
+            state="high",
+            reference="4.0 – 11.0",
+            previous=("11.0",),
         ),
         ResultRow(
-            test_name="Glucose (Fasting)",
-            panel_name=None,
-            value="210",
-            unit="mg/dL",
-            flag_display="CRITICAL",
-            reference_interval="70 – 100",
-            comments="Critical value — clinician notified.",
-            is_changed=False,
+            test_name="Platelet Count",
+            value="42",
+            unit="x10³/µL",
+            state="critical",
+            reference="150 – 400",
+            previous=("96",),
+            crit_direction="low",
         ),
     ]
-    groups = [
-        ResultGroup(panel_name="Complete Blood Count", rows=[rows[0], rows[1]]),
-        ResultGroup(panel_name=None, rows=[rows[2]]),
-    ]
-    signatories = [
-        Signatory(
-            name="dr.ayesha@citylab.pk",
-            role="Pathologist",
-            approved_at="03 Nov 2026, 14:30 PKT",
-        )
-    ]
-    urdu = UrduBlock(
-        lab_name="City Diagnostic Lab",
-        patient_name="Ahmed Raza",
-        accession_id="CDL20261103000123",
-        ready_sentence="آپ کی رپورٹ تیار ہے",
-        phone="+92 42 3577 1234",
-    )
-    token = "tok_test_0001"
-    access_url = qr_payload_for_report(token)
     ctx = ReportContext(
         lab=lab,
-        report_id="9f3a2b1c-0000-4000-8000-000000000001",
-        version=1,
-        version_label="Version 1",
-        status="Final",
-        finalised_at="03 Nov 2026, 15:00 PKT",
+        report_no="CDL20261103000123",
+        status="final",
         patient=patient,
-        order=order,
-        sample=sample,
-        is_amended=False,
-        corrects_version=None,
-        amended_lines=[],
-        version_history=[
-            VersionHistoryEntry(
-                version=1, status="Final", finalised_at="03 Nov 2026, 15:00 PKT"
-            )
-        ],
-        result_groups=groups,
-        signatories=signatories,
-        urdu=urdu,
-        qr_data_uri=make_qr_data_uri(access_url),
-        access_url=access_url,
+        timeline=Timeline(
+            legs=(
+                ("Collected", "09:15"),
+                ("Received in lab", "10:02"),
+                ("Verified", "14:30"),
+                ("Reported", "15:00"),
+            ),
+            turnaround="5 h 45 min",
+        ),
+        departments=(_cbc_dept(rows),),
+        remarks=(
+            RemarkBlock(
+                heading="Remarks",
+                text="Specimen accepted in good condition. "
+                "Please correlate with the clinical picture.",
+            ),
+        ),
+        critical_notes=(
+            CriticalNote(
+                test_name="Platelet Count",
+                value_text="42 x10³/µL",
+                notified_name="Dr. Sana Malik (referring clinician)",
+                notified_at="03-Nov-2026, 14:10",
+                read_back=True,
+            ),
+        ),
+        verifier=Verifier(
+            name="Dr. Ayesha Khan",
+            role="Pathologist",
+            qualification="MBBS, FCPS (Haematology)",
+            verified_at="03-Nov-2026, 14:30",
+        ),
+        qr_data_uri=make_qr_data_uri(
+            qr_payload_for_report("tok_test_0001", "https://citylab.pk")
+        ),
+        verify_url=qr_payload_for_report("tok_test_0001", "https://citylab.pk"),
+        printed_at="03-Nov-2026, 15:05",
     )
     for key, value in overrides.items():
         object.__setattr__(ctx, key, value)
@@ -146,96 +174,120 @@ def make_amended_context() -> ReportContext:
     amended_rows = [
         ResultRow(
             test_name="Hemoglobin",
-            panel_name="Complete Blood Count",
             value="12.8",
             unit="g/dL",
-            flag_display="L",
-            reference_interval="13.0 – 17.0",
-            comments="",
-            is_changed=True,
+            state="low",
+            reference="13.0 – 17.0",
+            old_value="13.2 g/dL",
         ),
         ResultRow(
             test_name="WBC",
-            panel_name="Complete Blood Count",
             value="14.5",
-            unit="x10^9/L",
-            flag_display="H",
-            reference_interval="4.0 – 11.0",
-            comments="",
-            is_changed=False,
+            unit="x10³/µL",
+            state="high",
+            reference="4.0 – 11.0",
         ),
     ]
-    groups = [
-        ResultGroup(panel_name="Complete Blood Count", rows=amended_rows),
-        ResultGroup(panel_name=None, rows=[base.result_groups[1].rows[0]]),
-    ]
-    object.__setattr__(base, "version", 2)
-    object.__setattr__(base, "version_label", "Version 2 — Amended report")
-    object.__setattr__(base, "status", "Amended")
-    object.__setattr__(base, "is_amended", True)
-    object.__setattr__(base, "corrects_version", 1)
+    object.__setattr__(base, "status", "amended")
     object.__setattr__(
         base,
-        "amended_lines",
-        [
-            AmendedTestLine(
-                test_name="Hemoglobin",
-                previous_value="13.2",
-                previous_unit="g/dL",
-                corrected_value="12.8",
-                corrected_unit="g/dL",
-                amendment_date="04 Nov 2026, 11:00 PKT",
-                approving_pathologist="dr.ayesha@citylab.pk",
-            )
-        ],
+        "departments",
+        (_cbc_dept(amended_rows, prev=()),),
     )
     object.__setattr__(
         base,
-        "version_history",
-        [
-            VersionHistoryEntry(
-                version=1, status="Final", finalised_at="03 Nov 2026, 15:00 PKT"
+        "amended",
+        AmendedBanner(
+            changes=(
+                AmendedChange(
+                    test_name="Hemoglobin",
+                    old_value="13.2 g/dL",
+                    new_value="12.8 g/dL",
+                ),
             ),
-            VersionHistoryEntry(
-                version=2, status="Amended", finalised_at="04 Nov 2026, 11:30 PKT"
-            ),
-        ],
+            replaces_issued_at="03-Nov-2026, 15:00",
+            clinician_informed_at="04-Nov-2026, 11:20",
+        ),
     )
-    object.__setattr__(base, "result_groups", groups)
+    object.__setattr__(
+        base,
+        "patient",
+        PatientInfo(
+            name=base.patient.name,
+            mrn=base.patient.mrn,
+            age_display=base.patient.age_display,
+            sex=base.patient.sex,
+            referred_by=base.patient.referred_by,
+            branch=base.patient.branch,
+            specimen=base.patient.specimen,
+            collected=base.patient.collected,
+            reported="04-Nov-2026, 11:30",
+            reported_label="Amended",
+        ),
+    )
     return base
 
 
 # ---------------------------------------------------------------------------
-# Golden file + section order (DoD)
+# Golden file + page anatomy order (pack: header/status/patient/results/...
+# /verification/footer)
 # ---------------------------------------------------------------------------
 
 
 def _section_markers(html: str) -> list[str]:
-    return re.findall(r"<!-- SECTION:([a-z-]+) -->", html)
+    seen: list[str] = []
+    for marker in re.findall(r"<!-- SECTION:([a-z-]+) -->", html):
+        if marker not in seen:
+            seen.append(marker)
+    return seen
+
+
+def _visible(html: str) -> str:
+    """Document minus the <style> block — assertions target printed content,
+    not CSS selectors/comments."""
+    return re.sub(r"<style>.*?</style>", "", html, flags=re.S)
+
+
+_QR_B64_RE = re.compile(r"(data:image/png;base64,)[A-Za-z0-9+/=]+")
+
+
+def normalize_qr(html: str) -> str:
+    """Replace the QR PNG payload with a stable marker.
+
+    The base64 blob depends on the installed qrcode library version
+    (identical payload bytes, different PNG encoding), so the golden
+    comparison normalizes it; the QR's presence and validity are asserted
+    byte-exactly in the dedicated qr tests instead.
+    """
+    return _QR_B64_RE.sub(r"\1<QRNORM>", html)
 
 
 def test_golden_html_sections_present_in_order() -> None:
-    html = render_report_html(make_context())
-    markers = _section_markers(html)
+    markers = _section_markers(render_report_html(make_context()))
+    # "footer" is first by design: the running-element page furniture is
+    # declared at the top of the body so WeasyPrint activates the strip and
+    # footer from page 1 (a running element only prints from the page where
+    # its source element sits).
     assert markers == [
-        "header",
-        "meta",
-        "patient",
-        "order",
-        "sample",
-        "results",
-        "signatory",
-        "urdu",
         "footer",
+        "header",
+        "status",
+        "patient",
+        "timeline",
+        "results",
+        "critical",
+        "remarks",
+        "verification",
     ], f"section order wrong: {markers}"
 
 
 def test_golden_html_matches_checked_in_file() -> None:
-    """Byte-stable HTML for the fixed fixture (timestamps/IDs are fixed)."""
-    html = render_report_html(make_context())
+    """Byte-stable HTML for the fixed fixture (timestamps/IDs are fixed;
+    the QR PNG blob is normalized — see normalize_qr)."""
+    html = normalize_qr(render_report_html(make_context()))
     golden_path = pathlib.Path(__file__).parent / "golden" / "lab29_report_v1.html"
     assert golden_path.exists(), "golden file missing — generate it, do not skip"
-    assert html == golden_path.read_text(encoding="utf-8")
+    assert html == normalize_qr(golden_path.read_text(encoding="utf-8"))
 
 
 def test_render_produces_valid_pdf() -> None:
@@ -245,24 +297,30 @@ def test_render_produces_valid_pdf() -> None:
     assert len(reader.pages) >= 1
 
 
-def test_pdf_contains_all_ten_sections_in_order() -> None:
+def test_pdf_page_anatomy_in_order() -> None:
     pdf = render_report_pdf(make_context())
-    text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(pdf)).pages)
+    first = PdfReader(io.BytesIO(pdf)).pages[0].extract_text() or ""
     anchors = [
-        "City Diagnostic Lab",  # header
-        "Version 1",  # meta
-        "Ahmed Raza",  # patient
-        "Dr. Sana Malik",  # order
-        "CDL20261103000123",  # sample
+        "City",  # header
+        "FINAL REPORT",  # status row
+        "Ahmed Raza",  # patient strip
+        "Turnaround",  # timeline
         "Hemoglobin",  # results
-        "Verified and authorised by",  # signatory
-        "Page 1 of",  # footer
+        "CRITICAL",  # critical tag
+        "Dr. Ayesha Khan",  # verification
     ]
-    positions = [text.find(a) for a in anchors]
+    positions = [first.find(a) for a in anchors]
     assert all(p >= 0 for p in positions), (
         f"missing: {[a for a, p in zip(anchors, positions, strict=True) if p < 0]}"
     )
     assert positions == sorted(positions), "sections out of order in PDF text"
+    # footer furniture may extract before the flow; assert presence only
+    assert "Page 1 of 1" in first
+
+
+# ---------------------------------------------------------------------------
+# Footer / continuation on every page (pack p.6 print rules, R-13)
+# ---------------------------------------------------------------------------
 
 
 def test_footer_page_numbers_on_every_page() -> None:
@@ -274,116 +332,327 @@ def test_footer_page_numbers_on_every_page() -> None:
         assert "CDL20261103000123" in text, f"accession missing in footer on page {i}"
 
 
-def test_two_identifiers_minimum() -> None:
+def test_labflow_appears_only_as_footer_credit() -> None:
     html = render_report_html(make_context())
-    assert "Ahmed Raza" in html and "MRN-000123" in html
+    assert html.count("Software by LabFlow") == 1
+    # strip <style> blocks (font names legitimately say "LabFlow Sans"),
+    # then no LabFlow branding may appear anywhere in the rendered document.
+    visible = re.sub(r"<style>.*?</style>", "", html, flags=re.S)
+    assert "LabFlow" not in visible.replace("Software by LabFlow", "")
 
 
 # ---------------------------------------------------------------------------
-# Results table rules (§9.1)
+# Status chip — derived from exactly one state (no contradictions)
 # ---------------------------------------------------------------------------
 
 
-def test_results_table_flags_and_intervals() -> None:
+@pytest.mark.parametrize(
+    "status,chip",
+    [
+        ("final", "FINAL REPORT"),
+        ("preliminary", "PRELIMINARY REPORT"),
+        ("amended", "AMENDED REPORT"),
+    ],
+)
+def test_status_chip_derivation(status: str, chip: str) -> None:
+    html = render_report_html(make_context(status=status))
+    assert chip in html
+    # one chip only — the other two never appear
+    others = {c for c in ("FINAL REPORT", "PRELIMINARY REPORT", "AMENDED REPORT")} - {
+        chip
+    }
+    assert not any(c in html for c in others)
+
+
+def test_no_version_numbers_on_report_face() -> None:
+    html = render_report_html(make_amended_context())
+    assert "Version" not in html
+
+
+# ---------------------------------------------------------------------------
+# Flag system (pack: "get this exactly right"; B/W-safe)
+# ---------------------------------------------------------------------------
+
+
+def test_flag_states_render_correctly() -> None:
     html = render_report_html(make_context())
-    assert ">H<" in html or '"H"' in html or ">H</" in html
+    # normal: black bold result, empty flag cell
+    hb = re.search(
+        r"<tr>\s*<td>Hemoglobin</td>\s*<td[^>]*>13\.2</td>\s*<td class=\"c\">", html
+    )
+    assert hb and "flag" not in hb.group(0)
+    # abnormal high: red bold + up arrow + H (B/W survives via bold + arrow + H)
+    assert "&#9650; H" in html
+    assert "abn" in html
+    # critical: tinted row + tag + footnote naming who/when from data
+    assert 'class="critical"' in html
     assert "CRITICAL" in html
-    assert "4.0 – 11.0" in html
-    # normal value has blank flag cell — Hemoglobin row has no L/H/CRITICAL
-    assert "13.2" in html
+    assert (
+        "was telephoned to Dr. Sana Malik (referring clinician) "
+        "on 03-Nov-2026, 14:10 and read back" in html
+    )
 
 
-def test_results_table_value_verbatim() -> None:
-    """RS-2: value stored exactly as entered — template must not reformat."""
-    ctx = make_context()
+def test_critical_footnote_without_notification_is_explicit() -> None:
+    ctx = make_context(
+        critical_notes=(
+            CriticalNote(
+                test_name="Platelet Count",
+                value_text="42 x10³/µL",
+            ),
+        )
+    )
     html = render_report_html(ctx)
+    assert "notification not yet recorded" in html
+    assert "Dr. Sana Malik (referring" not in html.split("Critical value:")[1][:200]
+
+
+def test_qualitative_boxed_positive_and_negative() -> None:
+    rows = [
+        ResultRow(
+            "Anti-HCV", "Reactive", "S/CO 8.40", "positive", "Non-Reactive < 0.90"
+        ),
+        ResultRow(
+            "HBsAg", "Non-Reactive", "S/CO 0.32", "negative", "Non-Reactive < 0.90"
+        ),
+    ]
+    dept = DepartmentBlock(
+        title="Department of Immunology",
+        note="Method: Electrochemiluminescence (ECLIA)",
+        show_flag_col=False,
+        col_count=4,
+        groups=(ResultGroup(band="", rows=tuple(rows)),),
+    )
+    html = render_report_html(make_context(departments=(dept,)))
+    assert 'class="qual-pos">Reactive<' in html
+    assert 'class="qual-neg">Non-Reactive<' in html  # colour + bold via class
+    assert ">Flag<" not in html  # qualitative tables drop the flag column
+
+
+def test_result_state_mapping() -> None:
+    assert _result_state("high", "14.5") == "high"
+    assert _result_state("low", "3.1") == "low"
+    assert _result_state("critical", "42") == "critical"
+    assert _result_state(None, "Reactive") == "positive"
+    assert _result_state(None, "Non-Reactive") == "negative"
+    assert _result_state(None, "Positive") == "positive"
+    assert _result_state(None, "Not Detected") == "negative"
+    assert _result_state("normal", "13.2") == "normal"
+    assert _result_state(None, "0.5") == "normal"
+
+
+def test_values_verbatim_no_reformatting() -> None:
+    """RS-2: value stored exactly as entered — template must not reformat."""
+    html = render_report_html(make_context())
     assert "14.5" in html  # not "14.50"
 
 
-def test_panel_grouping() -> None:
-    html = render_report_html(make_context())
-    cbc_pos = html.find("Complete Blood Count")
-    hb_pos = html.find("Hemoglobin")
-    wbc_pos = html.find("WBC")
-    glu_pos = html.find("Glucose (Fasting)")
-    assert cbc_pos < hb_pos < wbc_pos < glu_pos
-
-
-def test_signatory_block_names_each_pathologist_once() -> None:
-    html = render_report_html(make_context())
-    assert html.count("dr.ayesha@citylab.pk") == 1
-    assert "Verified and authorised by" in html
-    assert "Pathologist" in html
-
-
-# ---------------------------------------------------------------------------
-# Urdu block (T-48, §9.2)
-# ---------------------------------------------------------------------------
-
-
-def test_urdu_block_is_rtl_isolated() -> None:
-    html = render_report_html(make_context())
-    m = re.search(r'<section[^>]*dir="rtl"[^>]*>.*?</section>', html, re.S)
-    assert m, "no dir=rtl Urdu section found"
-    assert "Noto Nastaliq Urdu" in html
-
-
-def test_urdu_block_latin_digits_wrapped() -> None:
-    """Accession/MRN/phone stay Latin and bidi-safe (T-48)."""
-    html = render_report_html(make_context())
-    m = re.search(r'<section[^>]*dir="rtl"[^>]*>(.*?)</section>', html, re.S)
-    assert m
-    block = m.group(1)
-    assert "CDL20261103000123" in block
-    # digits must be wrapped so bidi cannot reorder them
-    assert re.search(r'<(bdi|span)[^>]*dir="ltr"[^>]*>CDL20261103000123</', block)
-
-
-def test_no_urdu_in_results_table() -> None:
-    html = render_report_html(make_context())
-    m = re.search(r'<table[^>]*id="results-table"[^>]*>(.*?)</table>', html, re.S)
-    assert m, "results table not found"
-    assert not URDU_RE.search(m.group(1)), "Urdu leaked into results table"
-
-
-def test_urdu_digits_unreversed_in_pdf() -> None:
-    """T-48: accession ID and phone digits appear unreversed in the PDF."""
-    pdf = render_report_pdf(make_context())
-    text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(pdf)).pages)
-    assert "CDL20261103000123" in text
+def test_pending_rows_render_pending() -> None:
+    dept = DepartmentBlock(
+        title="Department of Haematology",
+        groups=(
+            ResultGroup(
+                band="",
+                rows=(ResultRow("Hemoglobin", "", "g/dL", "pending", "13.0 – 17.0"),),
+            ),
+        ),
+        col_count=5,
+    )
+    html = render_report_html(make_context(status="preliminary", departments=(dept,)))
+    assert 'class="result pending">Pending</td>' in html
 
 
 # ---------------------------------------------------------------------------
-# Amended notice (§9.4)
+# Empty-field hiding + privacy (pack: never print blank fields / phone / CNIC)
 # ---------------------------------------------------------------------------
 
 
-def test_amended_notice_box() -> None:
+def test_empty_optional_fields_are_hidden_not_blank() -> None:
+    ctx = make_context(
+        patient=PatientInfo(
+            name="Ahmed Raza",
+            mrn="MRN-000123",
+            age_display="34 years",
+            sex="Male",
+            referred_by="",
+            branch="Gulberg Branch",
+            specimen="",
+            collected="03-Nov-2026, 09:15",
+            reported="03-Nov-2026, 15:00",
+        ),
+        lab=LabInfo(name="City Diagnostic Lab", name_lead="City", mark="CDL"),
+        critical_notes=(),
+        remarks=(),
+    )
+    html = render_report_html(ctx)
+    v = _visible(html).upper()
+    assert "SPECIMEN" not in v
+    assert "REFERRED BY" not in v
+    assert "UAN" not in v
+    assert "WHATSAPP" not in v
+    assert 'class="lab-urdu"' not in html  # header Urdu line hidden when unset
+    # the whole critical footnote and remarks block disappear with no data
+    assert "CRITICAL VALUE" not in v
+    assert "REMARKS" not in v
+    assert "Software by LabFlow" in html  # the one constant footer line
+
+
+def test_age_or_dob_never_both() -> None:
+    with_age = make_context()
+    html = render_report_html(with_age)
+    assert "Age / Sex" in html
+    assert "Date of birth" not in html
+    ctx = make_context(
+        patient=PatientInfo(
+            name="Ahmed Raza",
+            mrn="MRN-000123",
+            dob_display="20-May-1991",
+            sex="Male",
+        )
+    )
+    html2 = render_report_html(ctx)
+    assert "Date of birth" in html2
+    assert "Age / Sex" not in html2
+
+
+def test_no_phone_or_cnic_on_report_face() -> None:
+    """PatientInfo carries no phone and no CNIC — structurally impossible
+    to print them."""
+    from dataclasses import fields as dc_fields
+
+    names = {f.name for f in dc_fields(PatientInfo)}
+    assert "phone" not in names and "cnic" not in names
+
+
+def test_dates_are_dd_mmm_yyyy_24h() -> None:
+    ctx = make_context()
+    html = _visible(render_report_html(ctx))
+    assert "03-Nov-2026, 09:15" in html
+    assert not re.search(r"\b\d{4}-\d{2}-\d{2}\b", html)  # no ISO dates
+
+
+# ---------------------------------------------------------------------------
+# Previous-result columns (pack: dated, max 2, collapse when empty)
+# ---------------------------------------------------------------------------
+
+
+def test_previous_column_present_when_data_exists() -> None:
+    html = render_report_html(make_context())
+    assert "Prev. 28-Nov" in html
+    assert "13.5" in html  # the previous Hemoglobin value
+
+
+def test_previous_column_collapses_when_empty() -> None:
+    ctx = make_context()
+    dept = ctx.departments[0]
+    rows_no_prev = [
+        ResultRow(r.test_name, r.value, r.unit, r.state, r.reference, ())
+        for r in dept.groups[0].rows
+    ]
+    object.__setattr__(
+        ctx,
+        "departments",
+        (_cbc_dept(rows_no_prev, prev=()),),
+    )
+    html = render_report_html(ctx)
+    assert "Prev." not in html
+
+
+def test_previous_columns_capped_at_two() -> None:
+    """The template prints exactly the (max two) dated columns the builder
+    hands it; a third column is structurally impossible because
+    builder._dept_prev_date_keys slices to two — verified end-to-end here
+    with the capped payload."""
+    dept = DepartmentBlock(
+        title="Department of Haematology",
+        prev_dates=("28-Nov", "14-Oct"),
+        col_count=7,
+        groups=(
+            ResultGroup(
+                band="",
+                rows=(
+                    ResultRow(
+                        "Hemoglobin",
+                        "13.2",
+                        "g/dL",
+                        "normal",
+                        "13.0 – 17.0",
+                        ("13.5", "13.1"),
+                    ),
+                ),
+            ),
+        ),
+    )
+    html = render_report_html(make_context(departments=(dept,)))
+    assert html.count("Prev.") == 2
+    assert "01-Sep" not in html
+
+
+# ---------------------------------------------------------------------------
+# Amended state (pack p.5)
+# ---------------------------------------------------------------------------
+
+
+def test_amended_banner_content() -> None:
     html = render_report_html(make_amended_context())
-    assert "Amended report — this version corrects version 1." in html
-    assert "Hemoglobin" in html
-    assert "13.2" in html and "12.8" in html
-    assert "dr.ayesha@citylab.pk" in html
+    assert "AMENDED REPORT" in html
+    assert "What changed:" in html
+    assert "Hemoglobin corrected from" in html
+    assert "All other results are unchanged." in html
+    assert "This report replaces the one issued 03-Nov-2026, 15:00." in html
+    assert "The referring clinician was informed at 04-Nov-2026, 11:20." in html
 
 
-def test_amended_version_history() -> None:
+def test_amended_changed_row_struck_through() -> None:
     html = render_report_html(make_amended_context())
-    assert "Version 1" in html and "Version 2" in html
+    assert 'class="changed"' in html
+    assert 'class="old-val"' in html
+    assert "12.8" in html and "13.2" in html
 
 
-def test_amended_dagger_marks_changed_rows() -> None:
+def test_amended_reports_never_print_version_history_or_audit_tables() -> None:
     html = render_report_html(make_amended_context())
-    assert "†" in html
-
-
-def test_v1_has_no_amended_notice() -> None:
-    html = render_report_html(make_context())
-    assert "Amended report" not in html
-    assert "†" not in html
+    lowered = html.lower()
+    assert "version history" not in lowered
+    assert "distribution" not in lowered
+    assert "<table" in lowered  # sanity: tables still exist
 
 
 # ---------------------------------------------------------------------------
-# Page limits (T-38, §9.6)
+# Single-test hero (pack p.4): renders only from catalog bands
+# ---------------------------------------------------------------------------
+
+
+def test_hero_renders_with_bands_and_marker() -> None:
+    hero = HeroBlock(
+        test_name="Anti-Cyclic Citrullinated Peptide (Anti-CCP)",
+        department="Department of Immunology",
+        qualifier="IgG antibody",
+        value="16",
+        unit="U/mL",
+        category="Positive",
+        category_is_abnormal=True,
+        bands=(
+            ScaleBand("Negative", "< 7 U/mL", 28.0),
+            ScaleBand("Equivocal", "7 – 10", 12.0, "watch"),
+            ScaleBand("Positive", "> 10 U/mL", 60.0, "abnormal"),
+        ),
+        marker_pct=64.0,
+        interpretation="Anti-CCP antibodies are associated with rheumatoid arthritis.",
+        urdu_summary="آپ کی رپورٹ میں Anti-CCP مثبت آیا ہے۔",
+        details=(("Method", "Electrochemiluminescence (ECLIA)"),),
+    )
+    ctx = make_context(departments=(), hero=hero)
+    html = render_report_html(ctx)
+    assert "hero-value" in html and ">16<" in html
+    assert 'class="hero-cat" style="background: #b42318;">Positive</span>' in html
+    assert "scale-marker" in html and "left: 64.0%" in html
+    assert "Patient Summary" in html and URDU_RE.search(html)
+    assert "Electrochemiluminescence (ECLIA)" in html
+
+
+# ---------------------------------------------------------------------------
+# Multi-page: 40+ analytes (pack state 5)
 # ---------------------------------------------------------------------------
 
 
@@ -391,61 +660,117 @@ def _page_count(pdf: bytes) -> int:
     return len(PdfReader(io.BytesIO(pdf)).pages)
 
 
-def test_single_panel_report_fits_one_page() -> None:
-    ctx = make_context()
+def test_multipage_repeats_strip_and_table_header() -> None:
     rows = [
         ResultRow(
-            test_name=f"Test {i}",
-            panel_name="Panel A",
+            test_name=f"Test {i:02d}",
             value="1.0",
             unit="u",
-            flag_display="",
-            reference_interval="0 – 2",
-            comments="",
-            is_changed=False,
+            state="high" if i % 3 == 0 else "normal",
+            reference="0 – 2",
+            previous=("0.9",) if i % 2 else ("",),
         )
-        for i in range(5)
+        for i in range(45)
     ]
-    object.__setattr__(
-        ctx, "result_groups", [ResultGroup(panel_name="Panel A", rows=rows)]
+    dept = DepartmentBlock(
+        title="Department of Chemistry",
+        panel_title="Large Panel",
+        prev_dates=("28-Nov",),
+        col_count=6,
+        groups=(ResultGroup(band="Chemistry", rows=tuple(rows)),),
+    )
+    ctx = make_context(departments=(dept,), critical_notes=(), remarks=())
+    pdf = render_report_pdf(ctx)
+    pages = PdfReader(io.BytesIO(pdf)).pages
+    assert _page_count(pdf) >= 2
+    second = pages[1].extract_text() or ""
+    # continuation identification strip + repeated table header
+    assert "Ahmed Raza" in second
+    assert "MRN-000123" in second
+    assert "TEST" in second.upper()
+    # correct Page X of Y on every page
+    for i, page in enumerate(pages, start=1):
+        assert f"Page {i} of {len(pages)}" in (page.extract_text() or "")
+
+
+def test_single_panel_report_fits_one_page() -> None:
+    rows = [ResultRow(f"Test {i}", "1.0", "u", "normal", "0 – 2") for i in range(5)]
+    ctx = make_context(
+        departments=(_cbc_dept(rows, prev=()),),
+        critical_notes=(),
+        remarks=(),
     )
     assert _page_count(render_report_pdf(ctx)) == 1
 
 
 def test_full_catalogue_report_fits_three_pages() -> None:
-    ctx = make_context()
     rows = [
         ResultRow(
             test_name=f"Test {i:02d}",
-            panel_name=f"Panel {i // 10}",
             value="1.0",
             unit="u",
-            flag_display="H" if i % 3 == 0 else "",
-            reference_interval="0 – 2",
-            comments="",
-            is_changed=False,
+            state="high" if i % 3 == 0 else "normal",
+            reference="0 – 2",
         )
         for i in range(40)
     ]
-    groups = [
-        ResultGroup(
-            panel_name=f"Panel {p}",
-            rows=[r for r in rows if r.panel_name == f"Panel {p}"],
-        )
-        for p in range(4)
-    ]
-    object.__setattr__(ctx, "result_groups", groups)
+    dept = DepartmentBlock(
+        title="Department of Chemistry",
+        prev_dates=(),
+        col_count=5,
+        groups=(ResultGroup(band="", rows=tuple(rows)),),
+    )
+    ctx = make_context(departments=(dept,), critical_notes=(), remarks=())
     assert _page_count(render_report_pdf(ctx)) <= 3
 
 
 # ---------------------------------------------------------------------------
-# QR (§9.3)
+# Urdu (T-48, §9.2)
 # ---------------------------------------------------------------------------
 
 
-def test_qr_payload_is_access_url() -> None:
-    url = qr_payload_for_report("tok_abc123")
-    assert url == "/api/v1/report-access/tok_abc123"
+def test_urdu_name_is_rtl_isolated_with_nastaliq() -> None:
+    html = render_report_html(make_context())
+    m = re.search(r'<div class="lab-urdu"[^>]*dir="rtl"[^>]*>', html)
+    assert m, "no dir=rtl Urdu line found"
+    assert "LabFlow Nastaliq" in html
+
+
+def test_urdu_empty_setting_hides_the_line() -> None:
+    ctx = make_context()
+    object.__setattr__(ctx.lab, "urdu_name", "")
+    html = render_report_html(ctx)
+    assert '<div class="lab-urdu"' not in html
+
+
+def test_urdu_and_latin_digits_unreversed_in_pdf() -> None:
+    """T-48: accession digits appear unreversed in the PDF text."""
+    pdf = render_report_pdf(make_context())
+    text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(pdf)).pages)
+    assert "CDL20261103000123" in text
+
+
+def test_no_urdu_leaks_into_results_table() -> None:
+    html = render_report_html(make_context())
+    m = re.search(r'(<table class="results">.*?</table>)', html, re.S)
+    assert m, "results table not found"
+    assert not URDU_RE.search(m.group(1)), "Urdu leaked into results table"
+
+
+# ---------------------------------------------------------------------------
+# QR (§9.3 + pack: existing public verification URL)
+# ---------------------------------------------------------------------------
+
+
+def test_qr_payload_is_access_url_relative() -> None:
+    assert qr_payload_for_report("tok_abc123") == "/api/v1/report-access/tok_abc123"
+
+
+def test_qr_payload_absolute_with_base() -> None:
+    assert (
+        qr_payload_for_report("tok_abc123", "https://ahadlab.pk")
+        == "https://ahadlab.pk/api/v1/report-access/tok_abc123"
+    )
 
 
 def test_qr_data_uri_is_png() -> None:
@@ -462,6 +787,12 @@ def test_qr_embedded_in_html() -> None:
     assert "data:image/png;base64," in html
 
 
+def test_preliminary_pdf_prints_no_qr_until_release() -> None:
+    ctx = make_context(status="preliminary", qr_data_uri="", verify_url="")
+    html = render_report_html(ctx)
+    assert '<div class="qr-box">' not in html  # cleanly absent, no broken image box
+
+
 # ---------------------------------------------------------------------------
 # Failure behaviour (T-34)
 # ---------------------------------------------------------------------------
@@ -471,6 +802,189 @@ def test_render_failure_is_clean() -> None:
     """A forced render error raises cleanly — no partial PDF bytes escape."""
     with pytest.raises((ValueError, TypeError)):
         render_report_pdf(None)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# Pure builder helpers (format rules from the pack)
+# ---------------------------------------------------------------------------
+
+
+def test_format_age_never_prints_not_recorded() -> None:
+    from datetime import date
+
+    assert format_age(date(1990, 1, 1), date(2026, 12, 5)) == "37 years"
+    assert format_age(date(2026, 11, 1), date(2026, 12, 5)) == "34 days"
+    assert format_age(None, date(2026, 12, 5)) == ""
+
+
+def test_fmt_dt_dd_mmm_yyyy_24h() -> None:
+    from datetime import datetime
+
+    dt = datetime(2026, 12, 5, 9, 14, tzinfo=ZoneInfo("UTC"))
+    assert re.match(r"^\d{2}-Dec-2026, \d{2}:\d{2}$", fmt_dt(dt)), fmt_dt(dt)
+
+
+def test_fmt_turnaround() -> None:
+    from datetime import datetime
+
+    a = datetime(2026, 12, 5, 9, 14, tzinfo=ZoneInfo("Asia/Karachi"))
+    b = datetime(2026, 12, 5, 14, 32, tzinfo=ZoneInfo("Asia/Karachi"))
+    assert _fmt_turnaround(a, b) == "5 h 18 min"
+    assert _fmt_turnaround(None, b) == ""
+
+
+def test_split_lab_name() -> None:
+    assert _split_lab_name("Ahad Diagnostic Laboratory") == (
+        "Ahad",
+        "Diagnostic Laboratory",
+    )
+    assert _split_lab_name("SoloLab") == ("SoloLab", "")
+
+
+# ---------------------------------------------------------------------------
+# Fix round 1 regressions (owner visual verification, 05-Dec-2026)
+# ---------------------------------------------------------------------------
+
+
+def test_critical_row_carries_direction_flag() -> None:
+    """Item 6: CRITICAL rows also print the ▼ L / ▲ H arrow (prototype)."""
+    html = render_report_html(make_context())
+    plt_row = re.search(r'<tr class="critical">.*?</tr>', html, re.S)
+    assert plt_row, "critical row not found"
+    seg = plt_row.group(0)
+    assert "CRITICAL" in seg and "&#9660; L" in seg
+
+
+def test_crit_direction_derivation() -> None:
+    from decimal import Decimal
+
+    from apps.reports.pdf.builder import _crit_direction, _Range
+
+    rng = _Range(
+        "150 – 400", Decimal("150"), Decimal("400"), Decimal("50"), Decimal("1000")
+    )
+    assert _crit_direction(Decimal("42"), rng) == "low"
+    assert _crit_direction(Decimal("1200"), rng) == "high"
+    normal_only = _Range("4.0 – 11.0", Decimal("4.0"), Decimal("11.0"))
+    assert _crit_direction(Decimal("1.2"), normal_only) == "low"
+    assert _crit_direction(Decimal("14.5"), normal_only) == "high"
+    assert _crit_direction(None, rng) == ""
+
+
+def test_unit_display_formatting_is_presentation_only() -> None:
+    """Item 8: raw `10^3/uL` -> `x10³/µL` on every surface; stored unit
+    never changes."""
+    from apps.reports.pdf.builder import _fmt_unit
+
+    assert _fmt_unit("10^6/uL") == "x10⁶/µL"
+    assert _fmt_unit("10^3/uL") == "x10³/µL"
+    assert _fmt_unit("x10^12/L") == "x10¹²/L"
+    assert _fmt_unit("g/dL") == "g/dL"
+    assert _fmt_unit("") == ""
+    html = render_report_html(make_context())
+    assert "x10³/µL" in html
+    assert "10^3/uL" not in html
+    # footnote uses the same formatted unit
+    assert "Platelet Count 42 x10³/µL was telephoned" in html
+
+
+def test_blank_reference_column_drops() -> None:
+    """Item 2: a table whose rows carry no range prints no Reference Range
+    column at all."""
+    rows = [
+        ResultRow("Anti-HCV", "Reactive", "S/CO 8.40", "positive", ""),
+        ResultRow("HBsAg", "Non-Reactive", "S/CO 0.32", "negative", ""),
+    ]
+    dept = DepartmentBlock(
+        title="Department of Immunology",
+        note="Method: Electrochemiluminescence (ECLIA)",
+        show_flag_col=False,
+        show_ref_col=False,
+        col_count=3,
+        groups=(ResultGroup(band="", rows=tuple(rows)),),
+    )
+    html = render_report_html(make_context(departments=(dept,)))
+    assert "Reference Range" not in html
+    assert "S/CO 8.40" in html
+
+
+def test_panel_title_and_group_band_render() -> None:
+    """Item 7: panel title under the department heading + group band row."""
+    html = render_report_html(make_context())
+    assert 'class="panel-title"' in html
+    assert "Complete Blood Count (CBC)" in html
+    assert 'class="group"' in html
+    assert "Red Cell Indices" in html
+
+
+def test_preliminary_wording_is_honest_and_has_no_qr_claim() -> None:
+    """Item 5: preliminary prints no 'electronically verified' / QR wording."""
+    ctx = make_context(
+        status="preliminary",
+        qr_data_uri="",
+        verify_url="",
+        critical_notes=(),
+        amended=None,
+    )
+    html = render_report_html(ctx)
+    assert "Preliminary report" in html
+    assert "final verified report will follow" in html
+    assert "Electronically verified" not in html
+    assert "scanning the QR" not in html
+
+
+def test_hero_marker_label_never_clips_at_right_edge() -> None:
+    """Item 4b: near the right edge the value label anchors inwards."""
+    from apps.reports.pdf.builder import _build_hero
+
+    row = ResultRow("Anti-CCP", "60", "U/mL", "critical", "")
+
+    class _B:
+        def __init__(
+            self,
+            label: str,
+            lower: Decimal | None,
+            upper: Decimal | None,
+            abnormal: bool = False,
+        ) -> None:
+            self.label, self.lower, self.upper = label, lower, upper
+            self.is_abnormal = abnormal
+
+        def covers(self, value: Decimal) -> bool:
+            return (self.lower is None or value >= self.lower) and (
+                self.upper is None or value < self.upper
+            )
+
+    from decimal import Decimal
+
+    bands = [
+        _B("Negative", None, Decimal("10")),
+        _B("Equivocal", Decimal("10"), Decimal("20")),
+        _B("Positive", Decimal("20"), None, True),
+    ]
+    hero = _build_hero(row, object(), bands, [], "Department of Immunology")
+    assert hero is not None
+    assert hero.marker_align == "right"
+    html = render_report_html(make_context(departments=(), hero=hero))
+    assert "right: -3mm" in html  # label sits left of the tick, fully visible
+
+
+def test_urdu_summary_contains_no_accession_injection() -> None:
+    """Item 4a: the Urdu paragraph is pure template text."""
+    hero = HeroBlock(
+        test_name="Anti-CCP",
+        department="Department of Immunology",
+        value="16",
+        unit="U/mL",
+        category="Positive",
+        category_is_abnormal=True,
+        urdu_summary="آپ کی رپورٹ میں Anti-CCP مثبت آیا ہے۔",
+    )
+    html = render_report_html(
+        make_context(departments=(), hero=hero, critical_notes=())
+    )
+    m = re.search(r'<div class="urdu-summary">.*?</div>', html, re.S)
+    assert m and "CDL20261103000123" not in m.group(0)
 
 
 # ---------------------------------------------------------------------------

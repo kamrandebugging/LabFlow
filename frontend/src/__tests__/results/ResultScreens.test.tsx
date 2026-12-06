@@ -233,8 +233,8 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     );
 
     expect(
-      screen.getByText(/Live Telemetry Synchronized/i),
-    ).toBeInTheDocument();
+      screen.queryByText(/Live Telemetry Synchronized/i),
+    ).not.toBeInTheDocument();
     expect(await screen.findByText("CDL20261020000041")).toBeInTheDocument();
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
     expect(screen.getByText("2h 5m")).toBeInTheDocument();
@@ -1237,7 +1237,7 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
       within(pendingCard as HTMLElement).getByText("2"),
     ).toBeInTheDocument();
 
-    const tatCard = screen.getByText("TAT Breach").parentElement;
+    const tatCard = screen.getAllByText("TAT Breach")[0]?.parentElement;
     expect(tatCard).not.toBeNull();
     expect(within(tatCard as HTMLElement).getByText("2")).toBeInTheDocument();
 

@@ -447,6 +447,7 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
           id="dateOfBirth"
           name="dateOfBirth"
           type="date"
+          lang="en-GB"
           readOnly={isLoading}
           value={dateOfBirth}
           onChange={(e) => setDateOfBirth(e.target.value)}
