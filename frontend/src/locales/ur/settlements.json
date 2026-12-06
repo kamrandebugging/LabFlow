@@ -97,7 +97,7 @@
     "title": "تصفیہ ادا شدہ قرار دیں",
     "body_prefix": "تصفیے کی رقم کے لیے بینک ٹرانسفر یا ادائیگی کی تفصیلات درج کریں:",
     "body_suffix": "۔",
-    "payment_reference": "ادائیگی کا حوالہ (اختیاری)",
+    "payment_reference": "ادائیگی کا حوالہ",
     "payment_reference_placeholder": "مثلاً چیک #49129، بینک ریفرنس TRF-8910"
   },
   "confirm": {

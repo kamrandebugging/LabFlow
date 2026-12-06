@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, Printer } from "lucide-react";
@@ -16,6 +16,7 @@ import { VeylaDrawer } from "../patients/VeylaDrawer";
 import record from "../patients/PatientRecord.module.css";
 import styles from "./InvoiceDetailScreen.module.css";
 import { PaymentSuccessModal } from "./components";
+import { HoldToConfirm } from "../../components/ui/HoldToConfirm";
 
 interface InvoiceRecordDrawerProps {
   invoiceId: string;
@@ -74,6 +75,9 @@ export function InvoiceRecordDrawer({
   const [creditReason, setCreditReason] = useState("");
   const [creditMethod, setCreditMethod] = useState("cash");
   const [voidReason, setVoidReason] = useState("");
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const cancelReasonId = useId();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -200,16 +204,16 @@ export function InvoiceRecordDrawer({
   };
 
   const cancelInvoice = async () => {
-    if (!invoice) return;
+    if (!invoice || !cancelReason.trim()) return;
     setBusy(true);
     setActionError(null);
     try {
-      await service.cancelInvoice(
-        invoice.id,
-        "Cancelled from the record drawer",
-      );
+      await service.cancelInvoice(invoice.id, cancelReason.trim());
+      setShowCancelModal(false);
+      setCancelReason("");
       reload();
     } catch (err: unknown) {
+      setShowCancelModal(false);
       const raw = messageForError(err, t);
       setActionError(
         /^[a-z_]+\.[a-z_]+/i.test(raw) || /conflict/i.test(raw)
@@ -329,7 +333,8 @@ export function InvoiceRecordDrawer({
             setTab("credit");
             return;
           }
-          void cancelInvoice();
+          setCancelReason("");
+          setShowCancelModal(true);
         }}
         className={record.secondaryButton}
         style={{
@@ -998,6 +1003,56 @@ export function InvoiceRecordDrawer({
           )}
         </div>
       </VeylaDrawer>
+
+      {showCancelModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="drawer-cancel-dialog-title"
+          className={styles.scrim}
+        >
+          <div className={styles.modal}>
+            <h3 id="drawer-cancel-dialog-title" className={styles.modalTitle}>
+              {t("billing:detail.cancel_modal_title")}
+            </h3>
+            <p className={styles.modalText}>
+              {t("billing:detail.cancel_modal_body")}
+            </p>
+            <div className={styles.field}>
+              <label htmlFor={cancelReasonId} className={styles.label}>
+                {t("billing:detail.cancel_reason_label")}{" "}
+                <span className={styles.required}>*</span>
+              </label>
+              <textarea
+                id={cancelReasonId}
+                rows={3}
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder={t("billing:detail.cancel_reason_placeholder")}
+                className={styles.textarea}
+              />
+            </div>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                disabled={busy}
+                className={styles.textButton}
+              >
+                {t("billing:detail.keep_invoice")}
+              </button>
+              <HoldToConfirm
+                label={t("billing:detail.confirm_cancel")}
+                confirmingLabel={t("billing:detail.cancelling")}
+                onConfirm={cancelInvoice}
+                disabled={!cancelReason.trim()}
+                isConfirming={busy}
+                fallbackClassName={styles.confirmDanger}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {lastPayment && invoice && (
         <PaymentSuccessModal

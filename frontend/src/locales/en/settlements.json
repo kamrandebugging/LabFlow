@@ -97,7 +97,7 @@
     "title": "Mark Settlement Paid",
     "body_prefix": "Record bank transfer or disbursement details for settlement of",
     "body_suffix": ".",
-    "payment_reference": "Payment Reference (optional)",
+    "payment_reference": "Payment Reference",
     "payment_reference_placeholder": "e.g. Cheque #49129, Bank Ref TRF-8910"
   },
   "confirm": {

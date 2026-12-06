@@ -541,6 +541,7 @@ export const SettlementDetailScreen: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  required
                   placeholder={t(
                     "settlements:modal.payment_reference_placeholder",
                   )}
@@ -560,7 +561,7 @@ export const SettlementDetailScreen: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !paymentReference.trim()}
                   className={styles.primaryBtn}
                 >
                   {isSubmitting
