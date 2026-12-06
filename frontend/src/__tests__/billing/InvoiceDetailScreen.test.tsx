@@ -225,7 +225,7 @@ describe("Screen 15: Invoice Detail (15-invoice-detail.html & Doc 03 §5.3, §6.
     });
 
     const confirmBtn = screen.getByRole("button", {
-      name: "Confirm Cancellation",
+      name: "Press and Hold to Cancel",
     });
 
     // Releasing early does not trigger cancellation.
@@ -276,14 +276,14 @@ describe("Screen 15: Invoice Detail (15-invoice-detail.html & Doc 03 §5.3, §6.
     });
 
     const holdBtn = screen.getByRole("button", {
-      name: "Confirm Cancellation",
+      name: "Press and Hold to Cancel",
     });
     holdBtn.focus();
     fireEvent.keyDown(holdBtn, { key: "Enter" });
     expect(billingService.cancelInvoice).not.toHaveBeenCalled();
 
     const fallbackBtn = screen.getByRole("button", {
-      name: "Confirm Cancellation",
+      name: "Press and Hold to Cancel",
     });
     expect(fallbackBtn).toHaveFocus();
     fireEvent.click(fallbackBtn);

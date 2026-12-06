@@ -168,7 +168,7 @@
     "cancel_reason_label": "منسوخی کی وجہ",
     "cancel_reason_placeholder": "مثلاً مریض نہیں آیا، ٹیسٹ غلطی سے تجویز ہوا...",
     "keep_invoice": "بل برقرار رکھیں",
-    "confirm_cancel": "منسوخی کی تصدیق کریں",
+    "confirm_cancel": "منسوخ کرنے کے لیے دبا کر رکھیں",
     "cancelling": "منسوخی ہو رہی ہے...",
     "error_invalid_payment": "براہ کرم صفر سے زیادہ درست ادائیگی کی رقم درج کریں۔",
     "error_reference_required": "غیر نقد ادائیگی کے لیے حوالہ / ٹرانزیکشن نوٹ لازمی ہے۔",

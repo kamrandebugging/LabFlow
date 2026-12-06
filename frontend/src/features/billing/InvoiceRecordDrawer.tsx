@@ -1033,6 +1033,15 @@ export function InvoiceRecordDrawer({
               />
             </div>
             <div className={styles.modalActions}>
+              <HoldToConfirm
+                label={t("billing:detail.confirm_cancel")}
+                confirmingLabel={t("billing:detail.cancelling")}
+                onConfirm={cancelInvoice}
+                disabled={!cancelReason.trim()}
+                isConfirming={busy}
+                className="w-full"
+                fallbackClassName={`${styles.confirmDanger} w-full`}
+              />
               <button
                 type="button"
                 onClick={() => setShowCancelModal(false)}
@@ -1041,14 +1050,6 @@ export function InvoiceRecordDrawer({
               >
                 {t("billing:detail.keep_invoice")}
               </button>
-              <HoldToConfirm
-                label={t("billing:detail.confirm_cancel")}
-                confirmingLabel={t("billing:detail.cancelling")}
-                onConfirm={cancelInvoice}
-                disabled={!cancelReason.trim()}
-                isConfirming={busy}
-                fallbackClassName={styles.confirmDanger}
-              />
             </div>
           </div>
         </div>

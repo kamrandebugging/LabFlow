@@ -168,7 +168,7 @@
     "cancel_reason_label": "Cancellation Reason",
     "cancel_reason_placeholder": "e.g. Patient did not arrive, test ordered in error...",
     "keep_invoice": "Keep Invoice",
-    "confirm_cancel": "Confirm Cancellation",
+    "confirm_cancel": "Press and Hold to Cancel",
     "cancelling": "Cancelling...",
     "error_invalid_payment": "Please enter a valid positive payment amount.",
     "error_reference_required": "Reference / Transaction note is required for non-cash payments.",

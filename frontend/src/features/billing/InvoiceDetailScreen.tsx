@@ -1108,6 +1108,15 @@ export function InvoiceDetailScreen({
               />
             </div>
             <div className={styles.modalActions}>
+              <HoldToConfirm
+                label={t("billing:detail.confirm_cancel")}
+                confirmingLabel={t("billing:detail.cancelling")}
+                onConfirm={handleConfirmCancel}
+                disabled={!cancelReason.trim()}
+                isConfirming={submittingCancel}
+                className="w-full"
+                fallbackClassName={`${styles.confirmDanger} w-full`}
+              />
               <button
                 type="button"
                 onClick={() => setShowCancelModal(false)}
@@ -1116,14 +1125,6 @@ export function InvoiceDetailScreen({
               >
                 {t("billing:detail.keep_invoice")}
               </button>
-              <HoldToConfirm
-                label={t("billing:detail.confirm_cancel")}
-                confirmingLabel={t("billing:detail.cancelling")}
-                onConfirm={handleConfirmCancel}
-                disabled={!cancelReason.trim()}
-                isConfirming={submittingCancel}
-                fallbackClassName={styles.confirmDanger}
-              />
             </div>
           </div>
         </div>
