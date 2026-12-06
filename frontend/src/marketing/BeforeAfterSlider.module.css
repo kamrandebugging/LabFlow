@@ -1,0 +1,228 @@
+/* BeforeAfterSlider.module.css — Paper register vs LabFlow interactive comparison.
+   No images, no gradients, no animations; split follows pointer directly. */
+
+.container {
+  position: relative;
+  width: 100%;
+  height: 260px;
+  border-radius: 16px;
+  border: 1px solid rgba(18, 16, 17, 0.12);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  margin-top: 2.5rem;
+  box-shadow: var(--shadow-veyla-card);
+}
+
+@media (min-width: 768px) {
+  .container {
+    height: 320px;
+  }
+}
+
+.panel {
+  position: absolute;
+  inset: 0;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Left panel: warm paper register */
+.paperPanel {
+  background-color: #f7f3e8;
+}
+
+.ruledLayer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 31px;
+  padding-top: 32px;
+  pointer-events: none;
+}
+
+.ruledLine {
+  width: 100%;
+  height: 1px;
+  background-color: rgba(18, 16, 17, 0.08);
+  flex-shrink: 0;
+}
+
+.chipTopLeft {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  background-color: rgba(18, 16, 17, 0.08);
+  color: #121011;
+}
+
+.chipTopRight {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  background-color: #cae2e0;
+  color: #133835;
+}
+
+.paperRows {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 1.5rem;
+}
+
+.paperRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.paperBarPrimary {
+  height: 12px;
+  width: 42%;
+  border-radius: 4px;
+  background-color: rgba(18, 16, 17, 0.16);
+}
+
+.paperBarSecondary {
+  height: 10px;
+  width: 24%;
+  border-radius: 4px;
+  background-color: rgba(18, 16, 17, 0.1);
+}
+
+/* Right panel: LabFlow digital card */
+.digitalPanel {
+  background-color: #feffff;
+  z-index: 2;
+}
+
+.digitalRows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 1.5rem;
+}
+
+.digitalRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background-color: #f4f6f6;
+  border: 1px solid rgba(18, 16, 17, 0.06);
+}
+
+.digitalBarGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.digitalBarLong {
+  height: 10px;
+  width: 58%;
+  border-radius: 4px;
+  background-color: rgba(18, 16, 17, 0.14);
+}
+
+.digitalBarShort {
+  height: 8px;
+  width: 34%;
+  border-radius: 4px;
+  background-color: rgba(18, 16, 17, 0.08);
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  background-color: #cae2e0;
+  color: #133835;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.statusPillReady {
+  background-color: #e6f4ea;
+  color: #0e6b3a;
+}
+
+/* Drag Handle */
+.handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 4;
+  width: 40px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.handle:focus-visible {
+  outline: none;
+}
+
+.handle:focus-visible .handleCircle {
+  outline: 2px solid #0e6b3a;
+  outline-offset: 2px;
+}
+
+.handleLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background-color: #121011;
+  pointer-events: none;
+}
+
+.handleCircle {
+  position: relative;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  background-color: #feffff;
+  border: 1px solid rgba(18, 16, 17, 0.16);
+  box-shadow: 0 2px 8px rgba(18, 16, 17, 0.16);
+  color: #121011;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

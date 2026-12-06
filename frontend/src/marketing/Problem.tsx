@@ -1,4 +1,5 @@
 import { FileSearch, ReceiptText, PhoneCall, NotebookPen } from "lucide-react";
+import BeforeAfterSlider from "./BeforeAfterSlider";
 
 const PAIN_CARDS = [
   {
@@ -93,6 +94,8 @@ export default function Problem() {
             </li>
           ))}
         </ul>
+
+        <BeforeAfterSlider />
 
         {/* Bridge line */}
         <p
