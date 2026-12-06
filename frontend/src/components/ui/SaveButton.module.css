@@ -1,0 +1,98 @@
+/* SaveButton.module.css — Morphing idle/saving/saved button (Veyla Light/Dark/RTL/Reduced Motion). */
+
+@keyframes saveBtnSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes saveBtnCheckIn {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 148px;
+  min-block-size: 2.5rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-brand-fill);
+  background-color: var(--color-brand-fill);
+  color: var(--color-on-brand-fill);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-out),
+    border-color var(--motion-fast, 150ms) var(--ease-out),
+    opacity var(--motion-fast, 150ms) var(--ease-out);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.buttonSaving {
+  opacity: 0.85;
+}
+
+.buttonSaved {
+  background-color: var(--color-leaf, #357c6b);
+  border-color: var(--color-leaf, #357c6b);
+  color: #ffffff;
+}
+
+:global([data-theme="dark"]) .buttonSaved,
+:global(.dark) .buttonSaved {
+  background-color: var(--color-success, #0e6b3a);
+  border-color: var(--color-success, #0e6b3a);
+  color: var(--color-on-brand-fill, #111213);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  flex-shrink: 0;
+  animation: saveBtnSpin 700ms linear infinite;
+}
+
+.checkIcon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  animation: saveBtnCheckIn 200ms
+    var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) 1 forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+  .spinner {
+    animation: saveBtnSpin 700ms linear infinite !important;
+  }
+  .checkIcon {
+    animation: none;
+  }
+}

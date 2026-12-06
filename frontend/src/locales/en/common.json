@@ -42,6 +42,7 @@
   "actions": {
     "save": "Save",
     "saving": "Saving...",
+    "saved": "Saved",
     "cancel": "Cancel",
     "back": "Back",
     "next": "Next",

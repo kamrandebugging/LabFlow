@@ -29,6 +29,7 @@ import {
 
 import { useAuthStore } from "../auth/authStore";
 import { useModalContract } from "../controls/modalContract";
+import { SaveButton, type SaveButtonState } from "../../components/ui/SaveButton";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import {
   pushErrorToast,
@@ -869,8 +870,17 @@ function BranchFormModal({
   const [isCollection, setIsCollection] = useState(
     branch?.is_collection_centre ?? false,
   );
-  const [saving, setSaving] = useState(false);
+  const [saveState, setSaveState] = useState<SaveButtonState>("idle");
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -892,7 +902,11 @@ function BranchFormModal({
       return;
     }
 
-    setSaving(true);
+    if (savedTimerRef.current !== null) {
+      clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = null;
+    }
+    setSaveState("saving");
     try {
       if (isEdit && branch) {
         const updated = await settingsService.updateBranch(branch.id, {
@@ -902,6 +916,10 @@ function BranchFormModal({
           phone: phone.trim() || null,
           is_collection_centre: isCollection,
         });
+        setSaveState("saved");
+        savedTimerRef.current = setTimeout(() => {
+          setSaveState("idle");
+        }, 1600);
         onSaved(updated, false);
       } else {
         const created = await settingsService.createBranch({
@@ -911,9 +929,14 @@ function BranchFormModal({
           phone: phone.trim() || null,
           is_collection_centre: isCollection,
         });
+        setSaveState("saved");
+        savedTimerRef.current = setTimeout(() => {
+          setSaveState("idle");
+        }, 1600);
         onSaved(created, true);
       }
     } catch (err) {
+      setSaveState("idle");
       if (err instanceof SettingsApiError) {
         if (err.code === "plan_limit_reached") {
           const det = err.details as PlanLimitDetails | null;
@@ -937,8 +960,6 @@ function BranchFormModal({
       } else {
         setError(t("common:errors.generic"));
       }
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -1069,17 +1090,17 @@ function BranchFormModal({
             >
               {t("common:actions.cancel")}
             </button>
-            <button
+            <SaveButton
               type="submit"
-              disabled={saving}
-              className={styles.primaryBtn}
-            >
-              {saving
-                ? t("common:actions.saving")
-                : isEdit
+              state={saveState}
+              label={
+                isEdit
                   ? t("settings:branches.save_changes")
-                  : t("settings:branches.create")}
-            </button>
+                  : t("settings:branches.create")
+              }
+              savingLabel={t("common:actions.saving")}
+              savedLabel={t("common:actions.saved")}
+            />
           </div>
         </form>
       </div>
