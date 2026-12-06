@@ -18,31 +18,10 @@
 
 **Author:** Muhammad Kamran — Lahore, Pakistan ·
 [GitHub](https://github.com/kamrandebugging) ·
-[LinkedIn](https://www.linkedin.com/in/kamran-debug) ·
-Planned domain: **labflow.pk** (locked 1 Dec 2026 — see [Domain](#domain--costs-planned))
+[LinkedIn](https://www.linkedin.com/in/kamran-debug)
 
----
-
-## ⚠️ Read this first — honest status (Dec 2026)
-
-LabFlow is **in active development and pre-pilot**. It is not a live production
-system yet, and this README does not pretend otherwise.
-
-| Item | State on `main` (head `464d7cd`, 2 Dec 2026) |
-|---|---|
-| Codebase | `main` after PR #75 merged (`ca38205`) + CI fix (`464d7cd`) — the biggest merge of the build so far (189 files, +40,168 lines). |
-| Pilot deployment | **Deferred.** Pilot + demo video wait for manual testing of all dashboards and credential rotation to finish. See `labflow-manual-test-checklist-pre-deploy.md`. |
-| Round 2 live fixes | A 94-defect fix run (G-01–G-94, from a second localhost walkthrough) was reported 89/94 fixed with a new Verification Lab, and pushed to branch `labs/sampleslab-critical-fixes` (`2b1cbc108`, 101 files). **It is not merged to `main` yet and its claims are not independently verified.** Nothing in that run is counted as done here until a live re-check passes. |
-| Domain | `labflow.pk` is locked as the domain; `labflow.app` is owned by someone else (registered 2019, expires Oct 2027) and cannot be used. `labflow.pk` is **not yet registered** — final availability and price are confirmed at purchase time. |
-| FBR / tax invoicing | **Explicitly out of the December 2026 scope.** Do not expect FBR features in this codebase. |
-| WhatsApp patient bot | Locked design, in the December final scope — **planned, not shipped on `main`**. See [Automation & WhatsApp](#automation--whatsapp-patient-reports). |
-| Demo data | Demo tenants are seeded with synthetic fixtures only. Real lab data must never be seeded. |
-
-If you are evaluating this project — a recruiter, a lab owner, or a future
-contributor — the numbers in [At a glance](#at-a-glance) were counted from
-this repository on 3 Dec 2026, and every count says how it was counted.
-Where the code and the old docs disagree, this README follows the code and
-says so in [Known drift & limitations](#known-drift--limitations).
+> **Status:** pre-pilot, in active development. Not a live production
+> system, no production customers. Demo tenants use synthetic data only.
 
 ---
 
@@ -67,13 +46,9 @@ says so in [Known drift & limitations](#known-drift--limitations).
 - [Local development](#local-development)
 - [Configuration](#configuration)
 - [Deployment](#deployment)
-- [Domain & costs (planned)](#domain--costs-planned)
 - [Testing & CI](#testing--ci)
 - [Repository map](#repository-map)
 - [Documentation index](#documentation-index)
-- [Decisions log — what is locked](#decisions-log--what-is-locked)
-- [Roadmap — what is next, what is not](#roadmap--what-is-next-what-is-not)
-- [Known drift & limitations](#known-drift--limitations)
 - [FAQ](#faq)
 - [Glossary](#glossary)
 
@@ -111,7 +86,7 @@ and watches platform health — without ever seeing inside a tenant's clinical d
 ### What LabFlow is not
 
 - Not a hospital system. No admissions, no wards, no pharmacy.
-- Not a FBR tax system. FBR invoicing is out of scope (see status box).
+- Not a FBR tax system. FBR invoicing is out of scope.
 - Not a medical-advice system. The AI/automation layer never interprets a
   result and never gives medical advice — status, PDF, timings and location
   only. That is a locked guardrail, not a suggestion.
@@ -123,7 +98,7 @@ and watches platform health — without ever seeing inside a tenant's clinical d
 
 ## At a glance
 
-Counts below were taken from `main` (`464d7cd`) on 3 Dec 2026. Re-count them
+Counts below were taken from `main` on 3 Dec 2026. Re-count them
 with the command in the right-hand column before quoting them anywhere else.
 
 | Fact | Value | How it was counted |
@@ -158,8 +133,7 @@ pie title Code files by area (counted 3 Dec 2026)
 > **A note on the Django version.** Doc 01 still says "Django 5" and
 > `backend/README.md` still says "Django 5". The code moved on: LAB-49
 > Phase 3.5 pinned Django **6.1.x** in `backend/pyproject.toml`, and that pin
-> is what this README reports. The old docs are stale on this point — see
-> [Known drift](#known-drift--limitations).
+> is what this README reports.
 
 ---
 
@@ -201,9 +175,7 @@ not tenant staff, and tenant staff cannot reach platform routes.
 - **Billing / Invoices** — one invoice per patient per branch, with line
   items per test/panel, discount with a reason, partial and full payments,
   credit notes, line cancellations, voids, and a printable invoice. Invoice
-  numbers are `INV-…` on the printed document; the list view must show that
-  number, not a UUID prefix (a known gap — see
-  [Known drift](#known-drift--limitations)). Idempotency keys guard against
+  numbers are `INV-…` on the printed document. Idempotency keys guard against
   double-charging on retries.
 - **Samples** — full-page detail, never a drawer (a locked UX decision for
   this module). Collect in two steps, accession with a Code128 ID, print a
@@ -236,9 +208,7 @@ not tenant staff, and tenant staff cannot reach platform routes.
   critical values, missing reference ranges, and other exceptions, in the
   Veyla design language. A critical threshold that was never configured shows
   as "Not configured" — which is a data gap to fix, not a UI bug to hide
-  (across the three seeded tenants checked — sampleslab / ahad /
-  demo_lhr — all 150 tests have a reference range and none has a
-  critical threshold configured).
+ .
 
 ### For the money
 
@@ -760,7 +730,7 @@ i18next (English + Urdu). The build fails if i18n keys are missing
 | `features/auth` | Staff login, 2FA, tenant enrolment, forced password change |
 | `features/billing` | Invoice list/detail/new, invoice print, Day Close |
 | `features/catalog` | Test catalog, test panels |
-| `features/controls` | Controls desk (see note below) |
+| `features/controls` | Controls desk |
 | `features/dashboard` | The five role dashboards |
 | `features/help` | Help — Guides / Contact us / What's new |
 | `features/integrations` | Connected Services |
@@ -800,11 +770,6 @@ Platform routes live under `/platform/*`: `/platform`, `/platform/overview`,
 `/platform/audit`, `/platform/health`, `/platform/settings`,
 `/platform/enroll`, `/platform/login`, `/platform/login/2fa`.
 
-> **Controls — a rejected design, honestly labelled.** The 15 Controls
-> screens were built to a "Controls Desk" design and the owner rejected
-> that design outright (Dec 2026). The code exists on `main`, the design
-> does not have approval, and a replacement direction is still owed. Do
-> not present Controls screenshots as the approved product.
 
 ### Internationalisation
 
@@ -877,78 +842,48 @@ the mechanism and where it lives, so they can be checked.
 | Second factor | TOTP with QR enrolment, Fernet-encrypted secret at rest, hashed backup codes | `backend/apps/accounts/models.py`, `frontend/.../TwoFactorAuthScreen.tsx` |
 | Step-up auth | Sensitive actions re-challenge the user | `backend/apps/accounts/step_up.py` |
 | Passwords | Policy + HIBP check (opt-in), forced change on temporary passwords | `backend/apps/accounts/password_policy.py` |
-| Secrets | Zero secrets committed; fail-fast env validation — a missing required variable aborts `docker compose up` by name, never a silent default | `docker-compose.yml` header, `.env.example`, `.gitleaks.toml` |
+| Secrets | Secrets come from the environment only (`.env` is git-ignored), Gitleaks scans every PR; fail-fast env validation — a missing required variable aborts `docker compose up` by name, never a silent default | `docker-compose.yml` header, `.env.example`, `.gitleaks.toml` |
 | Network | Two Docker networks; n8n cannot reach Postgres directly | `docker-compose.yml` (Doc 01 §15) |
 | Webhooks | HMAC-SHA256 signatures on Django → n8n; signed callbacks back, with key rotation (`N8N_CALLBACK_KEY_NEXT`) | `backend/apps/automation/`, Doc 06 §5 |
 | Audit | Append-only audit log (tenant + platform) | `backend/apps/audit/`, `backend/apps/platform/` |
 | Error tracking | Sentry, with a scrubber wired in | `backend/apps/core/observability.py` |
 | Supply chain | Gitleaks secrets scan + `pip-audit` / `npm audit` in CI | `.github/workflows/ci.yml`, `.gitleaks.toml` |
-| API hardening | OWASP API Top 10 (2023) audit completed 10 Nov 2026 — API2 + API8 rated Critical; the full report is `docs/security/api-security-10-report.md` and the fix prompt is `docs/security/api-security-10-prompt.md` | `docs/security/` |
-
-### Known security gaps — stated plainly
-
-An honest README lists what is still open. These are recorded findings,
-not rumours; fix order is the owner's call, one small step at a time,
-and credential rotation is the owner's alone — never handed to an agent
-and never pasted in chat.
-
-- **Committed secrets in history** (including a real Fernet TOTP key in
-  the public repo at one point). Rotation of leaked test credentials must
-  complete before any production use.
-- **TOTP enrolment bypass** and **cross-branch BOLA** were among the top
-  gaps in the API security audit. Do not assume 2FA or branch scoping is
-  airtight until the fix prompt's phases are run and re-verified.
-- **`/admin/` is gated by a Caddy allowlist that is NOT enabled by
-  default** (`docs/api-inventory.json`). Enabling it is an operator step.
-- **OpenAPI docs are gated by `DOCS_ENABLED`** — off in production.
+| API hardening | OWASP API Top 10 (2023) review; reports in `docs/security/` | `docs/security/` |
 
 ---
 
 ## Automation & WhatsApp patient reports
 
-### What is locked
+> **Status: planned, not yet shipped on `main`.** `n8n/workflows/` holds only
+> a `.gitkeep` today. What *is* in the repo is the signed-callback plumbing
+> (`backend/apps/automation/`), the settlement-delivery webhook
+> (`N8N_WEBHOOK_URL`), and the n8n service in Docker Compose.
 
-Locked 9 Nov 2026, and moved into the **December 2026 final scope** on
-1 Dec 2026 (build it and live-check it inside December — no longer
-deferred past pilot/demo):
-
-> A patient messages the lab on WhatsApp and asks for a report — status
-> or the ready PDF — in **English, Urdu, or Roman Urdu**. The bot matches
-> the sender's WhatsApp number to the number stored for that patient, and
-> only then answers.
-
-**Guardrail (locked, non-negotiable):** the AI never interprets a result
-and never gives medical advice. Status + PDF + timings / location only.
-
-**How it works (build plan: `~/workspace/n8n/whatsapp-patient-reports-build-plan.md`, Phases 0–6):**
+The planned design is a two-way WhatsApp loop: a patient messages the lab and
+gets the report status or the approved PDF without calling the counter.
 
 ```mermaid
 flowchart LR
-    P["Patient WhatsApp"] --> WA["Meta WhatsApp<br/>Business Cloud API"]
-    WA --> N8N["n8n webhook<br/>(public URL)"]
-    N8N --> AI["OpenAI<br/>intent + language<br/>status / send_pdf / general"]
-    AI --> DB["LabFlow Postgres<br/>READ-ONLY user<br/>n8n never writes"]
-    DB -->|number matches<br/>Patient.phone| OK["Reply: status or<br/>PDF via signed link"]
-    DB -->|no match| NO["Reply: clarification<br/>no report disclosed"]
+    P["Patient WhatsApp"] --> WA["Meta WhatsApp<br/>Cloud API"]
+    WA --> N8N["n8n webhook"]
+    N8N --> CL["Classify intent + language<br/>English / Urdu / Roman Urdu"]
+    CL --> API["LabFlow API<br/>signed callback"]
+    API -->|number matches patient| BOT["Bot reply: status, approved PDF<br/>(signed link), timings, location"]
+    API -->|anything else| INBOX["Staff Inbox"]
 ```
 
-- Needs: a WhatsApp Business Cloud account + number, a public webhook
-  URL, and OpenAI for intent/language detection. Estimated running cost
-  in the plan: ~PKR 0–400/month.
-- n8n gets a **read-only** Postgres user (`SELECT` only). It never writes
-  to LabFlow tables.
-- Signed 7-day report links already exist in the product; the bot hands
-  the patient that link, it does not invent a new delivery channel.
+- The sender's WhatsApp number must match the patient's registered number
+  before anything is disclosed. Delivery needs the patient's consent.
+- Anything the bot does not handle goes to a staff **Inbox**: conversation
+  list, chat with quick replies and templates, and a patient panel. A
+  24-hour-window warning applies (after 24 h only template messages), and
+  a human takeover silences the bot. Access: Reception and Owner/Manager.
+- n8n talks to LabFlow through signed API callbacks only, consistent with
+  the security invariant above: it never reaches Postgres directly.
 
-### What is actually in the repo today
-
-Be precise here: the WhatsApp bot is **not shipped on `main`**. In the
-repo, `n8n/workflows/` contains only a `.gitkeep` — the workflows live in
-the build plan and in the local n8n workspace, not in this repository yet.
-The automation that *is* in the repo is the signed-callback plumbing
-(`backend/apps/automation/`), the settlement-delivery webhook
-(`N8N_WEBHOOK_URL`), and the n8n service in Docker Compose. Do not demo
-the WhatsApp bot from this checkout and claim it is live.
+**Guardrail:** the bot never interprets a result and never gives medical
+advice. Status, approved PDF, timings and location only; everything else
+goes to staff.
 
 ---
 
@@ -1130,7 +1065,7 @@ Named volumes only — no anonymous volumes, no host bind-mounts for data:
 ### Deployment shape (planned)
 
 - **First deployment is a pilot lab, not a public launch.** It waits for
-  the manual-test checklist and credential rotation (see status box).
+  manual testing of all dashboards.
 - **Production host:** a VPS (the WhatsApp build plan names a Hetzner VPS
   for production; the local stack is Docker Compose on any host that can
   run it).
@@ -1158,23 +1093,6 @@ flowchart TB
     B --> R
     B --> M
 ```
-
----
-
-## Domain & costs (planned)
-
-Checked 1 Dec 2026 — **re-check at purchase time; prices move.**
-
-| Item | Checked price | Notes |
-|---|---|---|
-| `labflow.pk` | **Rs 4,200 for 2 years** (PKNIC direct, Rs 2,100/yr; `.pk` is sold in 2-year terms only) | Local resellers quoted Rs 4,149–5,499 for 2 years. Cloudflare does **not** sell `.pk` — register via PKNIC direct or a local reseller, then point nameservers to Cloudflare. |
-| `labflow.app` | Not available | Registered 2019-10-17, expires 2027-10-17, registrar Squarespace Domains II LLC. Do not plan around it. |
-| Backups (if needed) | `labflow.com.pk` (likely available, checked 1 Dec 2026) | Also checked likely available: `getlabflow.app`, `labflowlabs.app`, `mylabflow.app`, `labflow.io`, `labflow.co`, `labflowlabs.pk`, `uselabflow.app`, `labflowpakistan.com`. |
-| VPS, first month | ~Rs 1,383 (Dec 2026 estimate) | Revised first-time total with domain + WhatsApp: **~Rs 6,000** (domain Rs 4,200 + VPS ~Rs 1,383 + WhatsApp max Rs 400). |
-| WhatsApp bot running cost | ~PKR 0–400/month | Per the WhatsApp build plan. |
-
-PKNIC account already exists (`kamrandebugging`, User Id 226197, created
-1 Dec 2026). Purchase is deferred until LabFlow is complete.
 
 ---
 
@@ -1211,9 +1129,7 @@ CI passing is not verification. Verification in this project means a
 **live browser walkthrough against a fresh seeded lab** — real clicks,
 real data, screenshots, console/network logs — compared screen by
 screen against the locked Veyla designs. An agent reporting "gates
-pass" is labelled **unverified** until that walkthrough is re-run. The
-second walkthrough (3 Dec 2026) is the reason the Round 2 prompt
-exists: CI was green and the product still had 94 defects.
+pass" is labelled **unverified** until that walkthrough is re-run.
 
 Playwright end-to-end tests exist (`make test-e2e`, `frontend` Playwright
 config, `scripts/verify_modal_and_buttons_e2e.py`) — they supplement the
@@ -1270,8 +1186,7 @@ LabFlow/
 
 The authoritative spec series is **Docs 01–10** in `docs/` (HTML).
 If code and a Doc disagree, the code wins and the Doc is stale until
-updated — several such cases are listed in
-[Known drift](#known-drift--limitations).
+updated.
 
 | Doc | Title | What it decides |
 |---|---|---|
@@ -1295,111 +1210,14 @@ audit report + fix prompt, edge hardening, n8n audit),
 
 ---
 
-## Decisions log — what is locked
-
-"Locked" here means the owner decided it and it does not change without
-his explicit say-so. Dates are PKT.
-
-| Date | Decision |
-|---|---|
-| 23 Oct 2026 | LabFlow's purpose: portfolio proof-of-skill to land a web/software developer job — showcase first, business second. |
-| 9 Nov 2026 | WhatsApp patient reports locked (status + PDF, EN/UR/Roman Urdu, number-matched; AI never interprets results or gives medical advice). |
-| 15 Nov 2026 | **Veyla look locked** for all tenant dashboards (full same-to-same conversion; platform untouched). Replaces the 14 Nov neumorphism lock. Standing rule from the same day: no self-initiated work — only what is asked. |
-| 16 Nov 2026 | Motion parity demanded at 100% — same Veyla animations, not generic slides. Agent-reported PASS ≠ owner-accepted. |
-| 19 Nov 2026 | Samples module uses full-page detail, never the Patient/Invoice drawer UI. PR #72 merged (68 files, CI 10/10). |
-| 1 Dec 2026 | LabFlow FULL FINAL within December 2026 (hard end date); IEC Agentic AI course runs in parallel, LabFlow is not paused for it. WhatsApp + automations + live check move into the December final scope. |
-| 1 Dec 2026 | **Domain locked: `labflow.pk`** (`labflow.app` unavailable). PKNIC account created; purchase deferred until LabFlow is complete. |
-| 1 Dec 2026 | Pathologist desk redesigned verdict-first (Approvals / Detail / Amend + toast / critical modal / bell + Urdu + dark mode). |
-| 1 Dec 2026 | Exceptions + Test Catalog converted to full Veyla; 15 Veyla screens locked screen-by-screen (incl. Connected Services, Reports, Settings, Help, Staff, Settlements, Day Close, Referral Partners, Branches). |
-| 1 Dec 2026 | **Controls Desk design rejected outright** — needs a new direction, not a polish pass. |
-| 1 Dec 2026 | FBR explicitly out of December scope. |
-| 2 Dec 2026 | PR #75 merged to `main` (189 files, +40,168 lines) + CI fix `464d7cd`. |
-| 3 Dec 2026 | Round 2 (94 defects, G-01–G-94) fix + new Verification Lab reported on branch `labs/sampleslab-critical-fixes` — pushed, **not merged, not independently verified**. |
-
----
-
-## Roadmap — what is next, what is not
-
-**In December 2026 (hard end date — LabFlow FULL FINAL):**
-
-- [ ] Round 2 fixes merged to `main` **only after** a live re-check in
-      the Verification Lab passes — code-done is not verified-done.
-- [ ] Manual testing of all dashboards + credential rotation, then pilot
-      deployment (P2) + demo video (OpenScreen, transcript-first).
-- [ ] WhatsApp patient reports built and live-checked inside December.
-- [ ] Invoice list shows the `INV-…` number (one-field fix, prompt
-      ready, awaiting an explicit go).
-- [ ] New design direction for the Controls screens (the rejected desk
-      is not polished, it is replaced).
-- [ ] Critical thresholds configured for seeded tests (currently none
-      set — a data gap, not a UI bug).
-
-**Not in December:**
-
-- FBR / tax invoicing.
-- Any feature invented to make a demo look busy. Real data only.
-
-**After December:** pilot lab live, demo video, then inbound leads
-engine (lab owners finding LabFlow) and the WhatsApp outreach that was
-already decided for Lahore labs — in that order, and only on the owner's
-word.
-
----
-
-## Known drift & limitations
-
-Things a careful reader will spot, listed here so nobody has to discover
-them by surprise. Each item says where it lives.
-
-1. **Django version in docs is stale.** Doc 01 and `backend/README.md`
-   say Django 5; the code pins Django 6.1 (LAB-49 Phase 3.5). This README
-   reports 6.1.
-2. **`make up` points at a file that does not exist.**
-   `infra/docker-compose.yml` is referenced by the Makefile but the repo
-   has no such file; the compose file is at the root. Use
-   `docker compose up -d` from the root until the Makefile is fixed.
-3. **Invoice list shows a UUID prefix, not the `INV-…` number.** The list
-   serializer omits `invoice_number`. One-field fix, prompt ready, not
-   yet run (owner's go owed). The printed invoice itself is correct.
-4. **No critical thresholds on seeded data.** Across the three seeded
-   tenants checked (sampleslab / ahad / demo_lhr), all 150 tests have
-   a reference range; none has a critical/panic threshold, and patients
-   under 18 match no ACTH range (age band 18+ only). "Not configured" is
-   a data gap to fix in the catalog, not a rendering bug.
-5. **Second walkthrough defects (3 Dec 2026, on `main` after PR #75).**
-   Analytics numbers contradicting each other, new template/i18n leaks
-   (raw keys, `{{…}}` placeholders), toggle OFF invisible in light mode,
-   drawers with ~60% dead space, Partner Dashboard / Rules / Ledger still
-   on the old rejected design, TOTP secret shown as plain text with no QR
-   code, print opening a browser dialog instead of generating a PDF.
-   The Round 2 branch claims fixes for 89/94 — **unmerged and
-   unverified** at the time of writing.
-6. **Controls design rejected.** The 15 Controls screens exist on `main`
-   in a design the owner rejected. Do not screenshot them as the product.
-7. **n8n workflows are not in the repo.** `n8n/workflows/` holds only a
-   `.gitkeep`; the WhatsApp bot and other workflows live in the build
-   plan and local n8n workspace.
-8. **No LICENSE file.** There is no license in the repo — do not assume
-   one. Add one before treating this as open source.
-9. **No backup automation in the repo.** Postgres + object storage are
-   the backup units; automating that is pre-pilot work.
-10. **Demo data is synthetic and often zero.** Analytics on a fresh
-    tenant will show zeros. That is correct behaviour — never "fix" it
-    by inventing numbers.
-
----
-
 ## FAQ
 
 **Is LabFlow live?**
-Not yet. It is pre-pilot, in active development, with a December 2026
-final-build deadline. The pilot deployment waits for manual testing and
-credential rotation.
+Not yet. It is pre-pilot and in active development.
 
 **Can I use it for my lab today?**
-Not from this repository alone. Provisioning, seeding and the platform
-console exist, but the pilot has not run and the security gaps in
-[Security](#security) are still open. Talk to the author first.
+Not yet. Provisioning, seeding and the platform console exist, but the
+pilot has not run. Talk to the author first.
 
 **Why schema-per-tenant instead of one shared schema with a `tenant_id`?**
 Because a query bug in a shared schema can leak another lab's patients.
@@ -1408,9 +1226,8 @@ more in migrations (`migrate_schemas --shared` then `--tenant`) and it is
 worth it for clinical data.
 
 **Why is there no FBR integration?**
-It was explicitly scoped out of December 2026. It is a real requirement
-for Pakistani labs and a real piece of work — it is not a weekend add-on,
-so it is not pretended into this README.
+It is out of the current scope. It is a real requirement for Pakistani
+labs and a real piece of work, so it is not pretended into this README.
 
 **What does the WhatsApp bot actually do?**
 Status + ready PDF, in English, Urdu or Roman Urdu, after matching the
@@ -1451,13 +1268,9 @@ the spec that decision came from.
 | Settlement | A monthly statement paying a partner from the share ledger. |
 | Veyla | The design language of the tenant dashboards (tokens in `DESIGN.md`). |
 | Platform | LabFlow itself — the owner console that provisions and bills tenants. |
-| Round 2 | The 94-defect fix run (G-01–G-94) from the second localhost walkthrough, Dec 2026. |
 | PKR | Pakistani Rupee. |
 
 ---
 
-*README written 3 Dec 2026 from `main` (`464d7cd`). Counts were taken from
-the repository that day and say how they were counted; where code and docs
-disagree, the code is reported. If you find a number in here that is wrong,
-open an issue with the recount command — a README that invents shipped
-numbers is worse than a short one.*
+*Counts in this README were taken from the repository and say how they
+were counted; where code and docs disagree, the code is reported.*
