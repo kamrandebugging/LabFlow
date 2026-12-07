@@ -158,20 +158,23 @@
     left: 36px;
   }
   .entries {
-    left: 48px;
+    left: 44px;
+    top: 58px;
     max-width: none;
-    font-size: 21px;
+    font-size: 19px;
+    line-height: 38px;
   }
   .stickyNote {
-    left: 16px;
-    bottom: 84px;
-    font-size: 20px;
+    left: 12px;
+    bottom: 78px;
+    font-size: 18px;
+    padding: 9px 12px;
   }
   .missedCalls {
-    left: 16px;
-    bottom: 20px;
-    font-size: 12px;
-    padding: 8px 12px;
+    left: 12px;
+    bottom: 16px;
+    font-size: 11.5px;
+    padding: 8px 11px;
   }
 }
 
@@ -197,26 +200,26 @@
 
 @media (max-width: 640px) {
   .dashboardCard {
-    left: 16px;
-    right: 16px;
-    width: auto;
+    left: auto;
+    right: 12px;
+    width: 64%;
     top: 52px;
-    padding: 14px;
+    padding: 12px;
   }
   .statusRow {
     padding: 9px 10px;
   }
   .rowTitle {
-    font-size: 12.5px;
+    font-size: 12px;
   }
   .rowSub {
-    font-size: 11px;
+    font-size: 10.5px;
   }
   .pillPaid,
   .pillCollected,
   .pillReady {
-    font-size: 10px;
-    padding: 4px 8px;
+    font-size: 9.5px;
+    padding: 3px 7px;
   }
 }
 
