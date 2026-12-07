@@ -23,6 +23,7 @@ import type {
   DayCloseTotals,
 } from "./types";
 import styles from "./DayCloseScreen.module.css";
+import { businessTodayIso, defaultDayCloseBranchId } from "./dayCloseDefaults";
 
 const METHOD_ORDER = [
   "cash",
@@ -33,21 +34,18 @@ const METHOD_ORDER = [
   "other",
 ] as const;
 
-function todayIso(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
-}
-
 export function DayCloseScreen(): JSX.Element {
   const { t } = useTranslation(["billing", "common"]);
   const user = useAuthStore((state) => state.user);
   const role = user?.role;
   const isOwner = role === "owner";
+  const userBranchIds = user?.branch_ids;
 
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [branchId, setBranchId] = useState("");
-  const [date, setDate] = useState(todayIso());
+  // Empty until the user picks one; until then the default follows the
+  // session's own branch, even when the branch list arrives first.
+  const [pickedBranchId, setPickedBranchId] = useState("");
+  const [date, setDate] = useState(businessTodayIso());
   const [data, setData] = useState<DayCloseResponse | null>(null);
   const [history, setHistory] = useState<DayCloseHistoryRow[]>([]);
 
@@ -70,7 +68,6 @@ export function DayCloseScreen(): JSX.Element {
       .then((rows) => {
         if (!active) return;
         setBranches(rows);
-        setBranchId((current) => current || rows[0]?.id || "");
       })
       .catch((err: unknown) => {
         if (active) setError(messageForError(err, t));
@@ -79,6 +76,9 @@ export function DayCloseScreen(): JSX.Element {
       active = false;
     };
   }, [t]);
+
+  const branchId =
+    pickedBranchId || defaultDayCloseBranchId(branches, userBranchIds);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -118,7 +118,7 @@ export function DayCloseScreen(): JSX.Element {
   const counted = countedCashRaw.trim() === "" ? null : Number(countedCashRaw);
   const difference = counted === null ? null : counted - expectedCash;
   const closed = Boolean(data?.closed);
-  const isTodayOrFuture = date >= todayIso();
+  const isTodayOrFuture = date >= businessTodayIso();
 
   const methodRows = METHOD_ORDER.filter((method) =>
     Boolean(methodTotals[method]),
@@ -331,7 +331,7 @@ export function DayCloseScreen(): JSX.Element {
           <select
             id="dc-branch"
             value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            onChange={(e) => setPickedBranchId(e.target.value)}
             className={styles.fieldSelect}
           >
             {branches.map((b) => (
