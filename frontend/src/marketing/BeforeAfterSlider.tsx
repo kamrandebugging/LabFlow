@@ -23,7 +23,7 @@ function easeInOutQuad(t: number): number {
 
 function getDefaultSplit(): number {
   if (typeof window === "undefined") return 46;
-  return window.matchMedia?.("(max-width: 640px)")?.matches ? 38 : 46;
+  return window.matchMedia?.("(max-width: 640px)")?.matches ? 24 : 46;
 }
 
 export default function BeforeAfterSlider(): JSX.Element {

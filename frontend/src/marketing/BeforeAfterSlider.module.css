@@ -17,7 +17,7 @@
 
 @media (max-width: 640px) {
   .container {
-    height: 420px;
+    height: 440px;
   }
 }
 
@@ -202,24 +202,62 @@
   .dashboardCard {
     left: auto;
     right: 12px;
-    width: 64%;
-    top: 52px;
+    width: 72%;
+    top: 46px;
     padding: 12px;
   }
+  .cardHeader {
+    margin-bottom: 10px;
+  }
+  .cardTitle {
+    font-size: 13.5px;
+    white-space: nowrap;
+  }
+  .cardMeta {
+    display: none;
+  }
   .statusRow {
+    position: relative;
     padding: 9px 10px;
+    margin-bottom: 7px;
+  }
+  .rowText {
+    width: 100%;
   }
   .rowTitle {
-    font-size: 12px;
+    font-size: 12.5px;
+    white-space: nowrap;
   }
   .rowSub {
     font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 58%;
   }
   .pillPaid,
   .pillCollected,
   .pillReady {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
     font-size: 9.5px;
     padding: 3px 7px;
+    white-space: nowrap;
+  }
+  .whatsappStrip {
+    font-size: 11px;
+    padding: 8px 10px;
+    margin-top: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .whatsappStrip > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
