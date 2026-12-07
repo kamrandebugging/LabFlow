@@ -320,12 +320,18 @@ export const partnersService = {
    * POST /api/v1/settlements/:id/cancel
    * Cancels a settlement (Owner only; requires If-Match version header).
    */
-  async cancelSettlement(id: string, version: string): Promise<Settlement> {
+  async cancelSettlement(
+    id: string,
+    version: string,
+    reason: string,
+  ): Promise<Settlement> {
     const res = await fetch(`/api/v1/settlements/${id}/cancel`, {
       method: "POST",
       headers: getAuthHeaders({
         "If-Match": version,
+        "Content-Type": "application/json",
       }),
+      body: JSON.stringify({ reason }),
     });
     return handleResponse<Settlement>(res);
   },

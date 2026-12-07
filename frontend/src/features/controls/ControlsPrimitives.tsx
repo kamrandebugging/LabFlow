@@ -183,6 +183,7 @@ export function ControlsConfirmModal({
   cancelLabel,
   closeAriaLabel,
   busy = false,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
   triggerRef,
@@ -194,6 +195,8 @@ export function ControlsConfirmModal({
   cancelLabel: string;
   closeAriaLabel: string;
   busy?: boolean;
+  /** Keeps the confirm button off until required input (e.g. a reason) is valid. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   triggerRef?: React.RefObject<HTMLElement | null>;
@@ -237,7 +240,7 @@ export function ControlsConfirmModal({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             onClick={onConfirm}
             className={styles.dangerBtn}
           >

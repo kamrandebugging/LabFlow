@@ -37,7 +37,7 @@ def _run(action: str, actor: Any, tenant: Tenant, sid: Any, etag: str) -> None:
     if action == "approve":
         SettlementService.approve(actor, tenant, sid, etag)
     elif action == "cancel":
-        SettlementService.cancel(actor, tenant, sid, etag)
+        SettlementService.cancel(actor, tenant, sid, etag, reason="race test")
     else:
         SettlementService.mark_paid(actor, tenant, sid, etag, reference="TRX-1")
 

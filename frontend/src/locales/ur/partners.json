@@ -460,7 +460,7 @@
     "toast_approved": "تصفیہ منظور ہو گیا۔",
     "toast_sent": "اسٹیٹمنٹ بھیج دیا گیا۔",
     "toast_drafted": "{{count}} ڈرافٹ تصفیے بن گئے۔",
-    "toast_no_pending": "ڈرافٹ کے لیے کوئی زیر التوا اندراج نہیں۔",
+    "toast_no_pending": "اس مہینے ڈرافٹ کے لیے کچھ نیا نہیں۔ ہر اندراج پہلے سے کسی settlement میں ہے۔ Outstanding وہ رقم ہے جو ان settlements میں ابھی ادا نہیں ہوئی۔",
     "step_drafted": "ڈرافٹ تیار",
     "step_approved": "منظور شدہ",
     "step_sent": "بھیجا گیا",

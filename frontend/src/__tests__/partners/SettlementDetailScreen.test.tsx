@@ -155,6 +155,42 @@ describe("SettlementDetailScreen (Screen 42)", () => {
     ).toBeInTheDocument();
   });
 
+  it("requires a reason before a settlement can be cancelled (task 5)", async () => {
+    vi.mocked(partnersService.cancelSettlement).mockResolvedValue({
+      ...mockSettlement,
+      status: "CANCELLED",
+    });
+
+    renderComponent();
+    await screen.findAllByText(/Dr. Farhan Qureshi/i);
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /cancel settlement/i })[0]!,
+    );
+    const modal = await screen.findByTestId("controls-confirm-modal");
+    const confirm = Array.from(modal.querySelectorAll("button")).find((b) =>
+      /cancel settlement/i.test(b.textContent ?? ""),
+    )!;
+
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(partnersService.cancelSettlement).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId("settlement-cancel-reason"), {
+      target: { value: "  Drafted for the wrong month " },
+    });
+    expect(confirm).not.toBeDisabled();
+    fireEvent.click(confirm);
+
+    await waitFor(() => {
+      expect(partnersService.cancelSettlement).toHaveBeenCalledWith(
+        "set-uuid-001",
+        mockSettlement.version,
+        "Drafted for the wrong month",
+      );
+    });
+  });
+
   it("handles version conflict 409/412 by re-fetching latest state", async () => {
     vi.mocked(partnersService.approveSettlement).mockRejectedValue(
       new PartnerApiError("Version conflict", "version_conflict", 409),

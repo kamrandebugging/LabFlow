@@ -102,6 +102,17 @@ class ValidationError(SettlementError):
     status_code = 422
 
 
+class CancelReasonRequiredError(SettlementError):
+    """Task 5: cancelling money owed must say why (kept in the audit row)."""
+
+    error_code = "cancel_reason_required"
+    status_code = 422
+
+
+CANCEL_REASON_MIN = 3
+CANCEL_REASON_MAX = 500
+
+
 def settlement_etag(settlement: Settlement) -> str:
     """Version token for If-Match (Doc 05 AP-2: updated_at-derived ETag)."""
     return settlement.updated_at.isoformat()
@@ -325,11 +336,21 @@ class SettlementService:
         if_match: str | None,
         ip: str | None = None,
         user_agent: str | None = None,
+        reason: str | None = None,
     ) -> Settlement:
         _require_owner(actor)
         _require_writable(actor, tenant)
         if not if_match:
             raise IfMatchRequiredError("The If-Match header is required.")
+        clean_reason = " ".join(str(reason or "").split())
+        if len(clean_reason) < CANCEL_REASON_MIN:
+            raise CancelReasonRequiredError(
+                "A reason is required to cancel a settlement."
+            )
+        if len(clean_reason) > CANCEL_REASON_MAX:
+            raise CancelReasonRequiredError(
+                f"Reason must be at most {CANCEL_REASON_MAX} characters."
+            )
         with transaction.atomic():
             settlement = cls._lock_for_update(settlement_id, if_match)
             if settlement.status != Settlement.Status.DRAFT:
@@ -345,7 +366,7 @@ class SettlementService:
                 "settlement.cancelled",
                 settlement,
                 before,
-                {"status": "CANCELLED"},
+                {"status": "CANCELLED", "reason": clean_reason},
                 ip,
                 user_agent,
             )
