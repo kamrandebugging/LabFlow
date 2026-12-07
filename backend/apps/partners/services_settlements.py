@@ -199,6 +199,23 @@ class SettlementService:
             raise SettlementNotFoundError("Settlement not found.") from exc
 
     @staticmethod
+    def _lock_for_update(settlement_id: uuid.UUID, if_match: str | None) -> Settlement:
+        """Re-read the row under SELECT ... FOR UPDATE and check If-Match on it.
+
+        Must run inside ``transaction.atomic()``. Checking the version and the
+        state on the locked row (not on a read taken before the transaction)
+        means two concurrent approve/cancel/mark-paid requests serialize: the
+        second one sees the first one's write and gets 409, instead of both
+        passing the check and the last write winning.
+        """
+        try:
+            settlement = Settlement.objects.select_for_update().get(id=settlement_id)
+        except Settlement.DoesNotExist as exc:
+            raise SettlementNotFoundError("Settlement not found.") from exc
+        _check_if_match(settlement, if_match)
+        return settlement
+
+    @staticmethod
     def list_settlements(
         partner_id: uuid.UUID | None = None,
         period: str | None = None,
@@ -253,15 +270,15 @@ class SettlementService:
     ) -> Settlement:
         _require_owner(actor)
         _require_writable(actor, tenant)
-        settlement = cls.get_settlement(settlement_id)
-        _check_if_match(settlement, if_match)
-        if settlement.status != Settlement.Status.DRAFT:
-            raise InvalidStateTransitionError(
-                "Only a DRAFT settlement can be approved."
-            )
-
-        before = {"status": settlement.status}
+        if not if_match:
+            raise IfMatchRequiredError("The If-Match header is required.")
         with transaction.atomic():
+            settlement = cls._lock_for_update(settlement_id, if_match)
+            if settlement.status != Settlement.Status.DRAFT:
+                raise InvalidStateTransitionError(
+                    "Only a DRAFT settlement can be approved."
+                )
+            before = {"status": settlement.status}
             settlement.status = Settlement.Status.APPROVED
             settlement.approved_by = actor
             settlement.approved_at = timezone.now()
@@ -311,16 +328,16 @@ class SettlementService:
     ) -> Settlement:
         _require_owner(actor)
         _require_writable(actor, tenant)
-        settlement = cls.get_settlement(settlement_id)
-        _check_if_match(settlement, if_match)
-        if settlement.status != Settlement.Status.DRAFT:
-            # ST-16: money promised or paid is not un-promised by a button.
-            raise SettlementNotCancellableError(
-                "Only a DRAFT settlement can be cancelled."
-            )
-
-        before = {"status": settlement.status}
+        if not if_match:
+            raise IfMatchRequiredError("The If-Match header is required.")
         with transaction.atomic():
+            settlement = cls._lock_for_update(settlement_id, if_match)
+            if settlement.status != Settlement.Status.DRAFT:
+                # ST-16: money promised or paid is not un-promised by a button.
+                raise SettlementNotCancellableError(
+                    "Only a DRAFT settlement can be cancelled."
+                )
+            before = {"status": settlement.status}
             settlement.status = Settlement.Status.CANCELLED
             settlement.save(update_fields=["status", "updated_at"])
             _audit(
@@ -354,17 +371,17 @@ class SettlementService:
     ) -> Settlement:
         _require_owner(actor)
         _require_writable(actor, tenant)
-        settlement = cls.get_settlement(settlement_id)
-        _check_if_match(settlement, if_match)
-        if settlement.status != Settlement.Status.SENT:
-            raise InvalidStateTransitionError(
-                "Only a SENT settlement can be marked paid."
-            )
-        if not reference or not reference.strip():
-            raise ValidationError("A payment reference is required.")
-
-        before = {"status": settlement.status}
+        if not if_match:
+            raise IfMatchRequiredError("The If-Match header is required.")
         with transaction.atomic():
+            settlement = cls._lock_for_update(settlement_id, if_match)
+            if settlement.status != Settlement.Status.SENT:
+                raise InvalidStateTransitionError(
+                    "Only a SENT settlement can be marked paid."
+                )
+            if not reference or not reference.strip():
+                raise ValidationError("A payment reference is required.")
+            before = {"status": settlement.status}
             settlement.status = Settlement.Status.PAID
             settlement.save(update_fields=["status", "updated_at"])
             # ST-14: the reference, actor and time live in the audit row
