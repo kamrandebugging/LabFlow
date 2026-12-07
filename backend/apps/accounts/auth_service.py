@@ -425,8 +425,8 @@ class AuthService:
         )
 
         session_roles = session_enabled_roles()
-        with schema_context(tenant_slug):
-            refreshed_branch_ids = session_branch_ids(user)
+        # Same schema the user row was just read from (the request's tenant).
+        refreshed_branch_ids = session_branch_ids(user)
         return (
             True,
             {
