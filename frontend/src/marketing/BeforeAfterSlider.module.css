@@ -77,6 +77,7 @@
   top: 64px;
   left: 84px;
   right: 16px;
+  max-width: 46%;
   font-family: "Caveat", "Segoe Script", cursive;
   font-weight: 600;
   font-size: 27px;
@@ -85,7 +86,7 @@
 }
 
 .entryRow {
-  white-space: pre;
+  white-space: pre-wrap;
 }
 
 .strike {
@@ -116,8 +117,8 @@
 
 .stickyNote {
   position: absolute;
-  bottom: 34px;
-  left: 30%;
+  bottom: 92px;
+  left: 22%;
   background-color: #ffe98a;
   padding: 12px 16px;
   transform: rotate(-5deg);
@@ -158,11 +159,12 @@
   }
   .entries {
     left: 48px;
+    max-width: none;
     font-size: 21px;
   }
   .stickyNote {
     left: 16px;
-    bottom: 76px;
+    bottom: 84px;
     font-size: 20px;
   }
   .missedCalls {
@@ -183,9 +185,9 @@
 
 .dashboardCard {
   position: absolute;
-  right: 34px;
+  right: 28px;
   top: 58px;
-  width: 430px;
+  width: 400px;
   background-color: #ffffff;
   border: 1px solid rgba(18, 16, 17, 0.08);
   border-radius: 16px;
@@ -200,6 +202,21 @@
     width: auto;
     top: 52px;
     padding: 14px;
+  }
+  .statusRow {
+    padding: 9px 10px;
+  }
+  .rowTitle {
+    font-size: 12.5px;
+  }
+  .rowSub {
+    font-size: 11px;
+  }
+  .pillPaid,
+  .pillCollected,
+  .pillReady {
+    font-size: 10px;
+    padding: 4px 8px;
   }
 }
 

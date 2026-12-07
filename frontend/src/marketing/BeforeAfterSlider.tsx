@@ -21,8 +21,13 @@ function easeInOutQuad(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
+function getDefaultSplit(): number {
+  if (typeof window === "undefined") return 46;
+  return window.matchMedia?.("(max-width: 640px)")?.matches ? 38 : 46;
+}
+
 export default function BeforeAfterSlider(): JSX.Element {
-  const [split, setSplit] = useState(50);
+  const [split, setSplit] = useState<number>(getDefaultSplit);
   const [dragging, setDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const introFrameRef = useRef<number | null>(null);
@@ -38,6 +43,9 @@ export default function BeforeAfterSlider(): JSX.Element {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const baseSplit = getDefaultSplit();
+    setSplit(baseSplit);
+
     const reduced = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     )?.matches;
@@ -63,13 +71,13 @@ export default function BeforeAfterSlider(): JSX.Element {
             progress < 0.5
               ? easeInOutQuad(progress * 2)
               : easeInOutQuad((1 - progress) * 2);
-          setSplit(50 + 18 * half);
+          setSplit(baseSplit + 18 * half);
 
           if (progress < 1) {
             introFrameRef.current = requestAnimationFrame(step);
           } else {
             introFrameRef.current = null;
-            setSplit(50);
+            setSplit(baseSplit);
           }
         };
         introFrameRef.current = requestAnimationFrame(step);
