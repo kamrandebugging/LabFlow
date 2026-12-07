@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -37,6 +38,63 @@ PKT = ZoneInfo("Asia/Karachi")
 def _dt(day: int, hour: int, minute: int, month: int = 12) -> datetime:
     """Fixed Dec-2026 PKT timestamps for reproducible reports."""
     return datetime(2026, month, day, hour, minute, tzinfo=PKT)
+
+
+@dataclass(frozen=True)
+class DemoInvoicePlan:
+    """Billed lines for one demo invoice.
+
+    ``test_to_panel`` maps each ordered test that an ordered panel already
+    covers to that panel's id; those tests get no line of their own.
+    ``standalone_test_ids`` are billed one line each. ``subtotal`` is the sum
+    of every line, so the invoice header always equals its lines.
+    """
+
+    test_to_panel: dict[Any, Any]
+    standalone_test_ids: list[Any]
+    subtotal: Decimal
+
+
+def _plan_demo_invoice(
+    *,
+    panel_ids: list[Any],
+    test_ids: list[Any],
+    panel_members: dict[Any, set[Any]],
+    unit_price: Decimal,
+) -> DemoInvoicePlan:
+    """Decide which demo lines to bill, mirroring BillingService semantics.
+
+    A panel is one line at ``unit_price``; a test inside an ordered panel is
+    not billed again; any other test is one line at ``unit_price``.
+    """
+    test_to_panel: dict[Any, Any] = {}
+    for panel_id in panel_ids:
+        for test_id in panel_members.get(panel_id, set()):
+            test_to_panel.setdefault(test_id, panel_id)
+    standalone: list[Any] = []
+    for test_id in test_ids:
+        if test_id not in test_to_panel and test_id not in standalone:
+            standalone.append(test_id)
+    subtotal = unit_price * (len(panel_ids) + len(standalone))
+    return DemoInvoicePlan(
+        test_to_panel={t: test_to_panel[t] for t in test_ids if t in test_to_panel},
+        standalone_test_ids=standalone,
+        subtotal=subtotal,
+    )
+
+
+def _panel_members(panel_ids: list[Any]) -> dict[Any, set[Any]]:
+    """{panel_id: {test_id, ...}} for the given panels, in one query."""
+    if not panel_ids:
+        return {}
+    from apps.catalog.models import PanelTest
+
+    members: dict[Any, set[Any]] = {pid: set() for pid in panel_ids}
+    for panel_id, test_id in PanelTest.objects.filter(
+        panel_id__in=panel_ids
+    ).values_list("panel_id", "test_id"):
+        members[panel_id].add(test_id)
+    return members
 
 
 # Synthetic demo results per report state. Values were chosen against the
@@ -885,22 +943,33 @@ class Command(BaseCommand):
         if existing is not None:
             return existing
         unit_price = Decimal("1500.00")
+        tests = [single_test] if single_test is not None else list(extra_tests or [])
+        tests = [t for t in tests if t is not None]
+        panels = list(ordered_panels or [])
+        plan = _plan_demo_invoice(
+            panel_ids=[p.pk for p in panels],
+            test_ids=[t.pk for t in tests],
+            panel_members=_panel_members([p.pk for p in panels]),
+            unit_price=unit_price,
+        )
         invoice = Invoice.objects.create(
             branch=branch,
             patient=patient,
             referral_partner=partner,
             status=Invoice.Status.UNPAID,
-            subtotal=unit_price,
+            subtotal=plan.subtotal,
             discount_amount=Decimal("0.00"),
-            total=unit_price,
+            total=plan.subtotal,
             idempotency_key=f"pack-demo-inv-{accession}",
         )
         Invoice.objects.filter(pk=invoice.pk).update(
             created_at=collected - timedelta(minutes=10)
         )
-        tests = [single_test] if single_test is not None else list(extra_tests or [])
-        for panel_obj in ordered_panels or []:
-            InvoiceItem.objects.create(
+        # One billed line per ordered panel, exactly as BillingService does;
+        # the panel's member tests ride on that line and are never billed again.
+        panel_items: dict[Any, Any] = {}
+        for panel_obj in panels:
+            panel_items[panel_obj.pk] = InvoiceItem.objects.create(
                 invoice=invoice,
                 panel=panel_obj,
                 description=panel_obj.name,
@@ -917,16 +986,18 @@ class Command(BaseCommand):
         )
         Sample.objects.filter(pk=sample.pk).update(created_at=collected)
         for test_obj in tests:
-            if test_obj is None:
-                continue
-            item = InvoiceItem.objects.create(
-                invoice=invoice,
-                test=test_obj,
-                description=test_obj.name,
-                unit_price=unit_price,
-                quantity=1,
-                line_total=unit_price,
-            )
+            covering_panel = plan.test_to_panel.get(test_obj.pk)
+            if covering_panel is not None:
+                item = panel_items[covering_panel]
+            else:
+                item = InvoiceItem.objects.create(
+                    invoice=invoice,
+                    test=test_obj,
+                    description=test_obj.name,
+                    unit_price=unit_price,
+                    quantity=1,
+                    line_total=unit_price,
+                )
             SampleTest.objects.get_or_create(
                 sample=sample, test=test_obj, defaults={"invoice_item": item}
             )
