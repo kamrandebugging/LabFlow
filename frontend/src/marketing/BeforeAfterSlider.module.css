@@ -1,178 +1,312 @@
-/* BeforeAfterSlider.module.css — Paper register vs LabFlow interactive comparison.
-   No images, no gradients, no animations; split follows pointer directly. */
+/* BeforeAfterSlider.module.css — Concept A Paper Register vs LabFlow comparison. */
 
 .container {
   position: relative;
   width: 100%;
-  height: 260px;
-  border-radius: 16px;
-  border: 1px solid rgba(18, 16, 17, 0.12);
+  height: 380px;
+  border-radius: 20px;
+  border: 1px solid rgba(18, 16, 17, 0.1);
+  box-shadow: 0 24px 60px rgba(18, 16, 17, 0.1);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
   margin-top: 2.5rem;
-  box-shadow: var(--shadow-veyla-card);
+  font-family: var(--font-body, "Inter", system-ui, sans-serif);
 }
 
-@media (min-width: 768px) {
+@media (max-width: 640px) {
   .container {
-    height: 320px;
+    height: 420px;
   }
 }
 
-.panel {
+/* Top corner chips */
+.chipLeft,
+.chipRight {
   position: absolute;
-  inset: 0;
-  padding: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-/* Left panel: warm paper register */
-.paperPanel {
-  background-color: #f7f3e8;
-}
-
-.ruledLayer {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 31px;
-  padding-top: 32px;
+  top: 16px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
   pointer-events: none;
 }
 
-.ruledLine {
-  width: 100%;
-  height: 1px;
-  background-color: rgba(18, 16, 17, 0.08);
-  flex-shrink: 0;
+.chipLeft {
+  left: 16px;
+  background-color: #3d2f1d;
+  color: #f7ead2;
 }
 
-.chipTopLeft {
+.chipRight {
+  right: 16px;
+  background-color: #0e6b3a;
+  color: #ffffff;
+}
+
+/* LEFT PANEL — Paper register (full-size underlayer) */
+.paperPanel {
   position: absolute;
-  top: 16px;
-  left: 16px;
+  inset: 0;
+  z-index: 1;
+  background-color: #f8f1de;
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 43px,
+    rgba(90, 70, 40, 0.18) 44px
+  );
+}
+
+.redMargin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 64px;
+  width: 2px;
+  background-color: rgba(200, 80, 70, 0.45);
+  pointer-events: none;
+}
+
+.entries {
+  position: absolute;
+  top: 64px;
+  left: 84px;
+  right: 16px;
+  font-family: "Caveat", "Segoe Script", cursive;
+  font-weight: 600;
+  font-size: 27px;
+  line-height: 44px;
+  color: #33302a;
+}
+
+.entryRow {
+  white-space: pre;
+}
+
+.strike {
+  position: relative;
+  display: inline-block;
+}
+
+.strike::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 54%;
+  height: 3px;
+  background-color: #c0392b;
+  transform: translateY(-50%);
+}
+
+.circled {
+  display: inline-block;
+  border: 3px solid #c0392b;
+  border-radius: 50%;
+  padding: 0 14px;
+  transform: rotate(-3deg);
+  color: #c0392b;
+  line-height: 1.2;
+}
+
+.stickyNote {
+  position: absolute;
+  bottom: 34px;
+  left: 30%;
+  background-color: #ffe98a;
+  padding: 12px 16px;
+  transform: rotate(-5deg);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
+  font-family: "Caveat", "Segoe Script", cursive;
+  font-weight: 700;
+  font-size: 25px;
+  line-height: 1.15;
+  color: #4a3d12;
   z-index: 2;
+}
+
+.missedCalls {
+  position: absolute;
+  left: 28px;
+  bottom: 26px;
+  background-color: #121011;
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  transform: rotate(-2deg);
   display: inline-flex;
   align-items: center;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 600;
-  background-color: rgba(18, 16, 17, 0.08);
+  gap: 7px;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.missedCount {
+  color: #ffd166;
+}
+
+@media (max-width: 640px) {
+  .redMargin {
+    left: 36px;
+  }
+  .entries {
+    left: 48px;
+    font-size: 21px;
+  }
+  .stickyNote {
+    left: 16px;
+    bottom: 76px;
+    font-size: 20px;
+  }
+  .missedCalls {
+    left: 16px;
+    bottom: 20px;
+    font-size: 12px;
+    padding: 8px 12px;
+  }
+}
+
+/* RIGHT PANEL — LabFlow (clipped overlay) */
+.digitalPanel {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(135deg, #eef6f2, #ffffff 55%);
+}
+
+.dashboardCard {
+  position: absolute;
+  right: 34px;
+  top: 58px;
+  width: 430px;
+  background-color: #ffffff;
+  border: 1px solid rgba(18, 16, 17, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 18px 44px rgba(14, 107, 58, 0.14);
+  padding: 18px;
+}
+
+@media (max-width: 640px) {
+  .dashboardCard {
+    left: 16px;
+    right: 16px;
+    width: auto;
+    top: 52px;
+    padding: 14px;
+  }
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cardTitle {
+  font-size: 15px;
+  font-weight: 700;
   color: #121011;
 }
 
-.chipTopRight {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 600;
-  background-color: #cae2e0;
-  color: #133835;
+.cardMeta {
+  font-size: 11px;
+  color: #5b6660;
+  white-space: nowrap;
 }
 
-.paperRows {
-  position: relative;
-  z-index: 1;
+.statusRow {
   display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding-top: 1.5rem;
-}
-
-.paperRow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.paperBarPrimary {
-  height: 12px;
-  width: 42%;
-  border-radius: 4px;
-  background-color: rgba(18, 16, 17, 0.16);
-}
-
-.paperBarSecondary {
-  height: 10px;
-  width: 24%;
-  border-radius: 4px;
-  background-color: rgba(18, 16, 17, 0.1);
-}
-
-/* Right panel: LabFlow digital card */
-.digitalPanel {
-  background-color: #feffff;
-  z-index: 2;
-}
-
-.digitalRows {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 1.5rem;
-}
-
-.digitalRow {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background-color: #f4f6f6;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
   border: 1px solid rgba(18, 16, 17, 0.06);
+  border-radius: 12px;
+  background-color: #fbfcfb;
+  margin-bottom: 9px;
 }
 
-.digitalBarGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
+.statusRow:last-of-type {
+  margin-bottom: 0;
+}
+
+.rowText {
   min-width: 0;
 }
 
-.digitalBarLong {
-  height: 10px;
-  width: 58%;
-  border-radius: 4px;
-  background-color: rgba(18, 16, 17, 0.14);
+.rowTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #121011;
+  line-height: 1.25;
 }
 
-.digitalBarShort {
-  height: 8px;
-  width: 34%;
-  border-radius: 4px;
-  background-color: rgba(18, 16, 17, 0.08);
+.rowSub {
+  font-size: 11.5px;
+  color: #5b6660;
+  line-height: 1.3;
 }
 
-.statusPill {
+.pillPaid,
+.pillCollected,
+.pillReady {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 600;
-  background-color: #cae2e0;
-  color: #133835;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.statusPillReady {
-  background-color: #e6f4ea;
+.pillPaid {
+  background-color: #dcf2e4;
   color: #0e6b3a;
+}
+
+.pillCollected {
+  background-color: #cae2e0;
+  color: #14532d;
+}
+
+.pillReady {
+  background-color: #0e6b3a;
+  color: #ffffff;
+}
+
+.whatsappStrip {
+  margin-top: 14px;
+  background-color: #e7f6ec;
+  border: 1px solid #bfe6cc;
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 13px;
+  color: #121011;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.whatsappBrand {
+  font-weight: 700;
+  color: #0e6b3a;
+}
+
+.doubleTick {
+  color: #1da1f2;
+  font-weight: 800;
+  flex-shrink: 0;
 }
 
 /* Drag Handle */
@@ -181,7 +315,7 @@
   top: 0;
   bottom: 0;
   z-index: 4;
-  width: 40px;
+  width: 48px;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -196,7 +330,7 @@
   outline: none;
 }
 
-.handle:focus-visible .handleCircle {
+.handle:focus-visible .handleKnob {
   outline: 2px solid #0e6b3a;
   outline-offset: 2px;
 }
@@ -206,23 +340,33 @@
   top: 0;
   bottom: 0;
   left: 50%;
-  width: 2px;
+  width: 3px;
   transform: translateX(-50%);
   background-color: #121011;
   pointer-events: none;
 }
 
-.handleCircle {
+.handleKnob {
   position: relative;
   z-index: 1;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border-radius: 9999px;
-  background-color: #feffff;
-  border: 1px solid rgba(18, 16, 17, 0.16);
-  box-shadow: 0 2px 8px rgba(18, 16, 17, 0.16);
-  color: #121011;
+  background-color: #121011;
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.handleKnobDragging {
+  transform: scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .handleKnob {
+    transition: none;
+  }
 }
