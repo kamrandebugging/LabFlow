@@ -460,7 +460,7 @@
     "toast_approved": "Settlement approved.",
     "toast_sent": "Statement sent.",
     "toast_drafted": "{{count}} draft settlement(s) created.",
-    "toast_no_pending": "No pending ledger entries to draft.",
+    "toast_no_pending": "Nothing new to draft for this month. Every ledger entry is already in a settlement. Outstanding is money in those settlements that hasn't been paid yet.",
     "step_drafted": "Drafted",
     "step_approved": "Approved",
     "step_sent": "Sent",

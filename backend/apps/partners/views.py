@@ -28,7 +28,6 @@ from apps.notifications.models import Notification
 from apps.partners.delivery import (
     SettlementDeliveryError,
     SettlementNotFoundError,
-    handle_delivery_callback,
 )
 from apps.partners.models import Settlement
 from apps.partners.serializers import (
@@ -451,11 +450,18 @@ class SettlementStatementPdfView(APIView):
 
 
 class SettlementDeliveryCallbackView(APIView):
-    """POST /api/v1/settlements/delivery-callback — n8n callback (DL-2, DL-3).
+    """POST /api/v1/settlements/delivery-callback — RETIRED (task 4, Dec 2026).
 
-    Unauthenticated: the HMAC-SHA256 signature over the canonical body is
-    the credential, and the body's tenant_slug must match the tenant
-    resolved from the callback's subdomain.
+    This route verified callbacks with the OUTBOUND webhook secret over the
+    same body Django sends to n8n, so the signature on the outbound request
+    was itself a valid callback: anyone who saw that payload (n8n execution
+    log, the webhook_delivery row, the wire) could replay it and mark a
+    settlement SENT without any email going out. It had no timestamp
+    window, no nonce, no callback key, and ignored the body's status.
+
+    n8n must call ``POST /api/v1/webhooks/n8n/settlement-delivery`` (Doc 06
+    §10): callback key, HMAC over ``<timestamp>.<raw body>`` with its own
+    secret, 5-minute window, one-time nonce, both rows locked.
     """
 
     permission_classes = [permissions.AllowAny]
@@ -463,18 +469,14 @@ class SettlementDeliveryCallbackView(APIView):
     throttle_classes = [CallbackThrottle]
 
     def post(self, request: Request) -> Response:
-        from django.db import connection
-
-        resolved_slug = str(connection.schema_name)  # type: ignore[attr-defined]  # django-tenants
-        signature = request.headers.get("X-LabFlow-Signature", "") or request.META.get(
-            "HTTP_X_LABFLOW_SIGNATURE", ""
+        return Response(
+            _format_error(
+                "gone",
+                "This callback route is retired. Use "
+                "/api/v1/webhooks/n8n/settlement-delivery.",
+            ),
+            status=status.HTTP_410_GONE,
         )
-        body = request.data if isinstance(request.data, dict) else {}
-        try:
-            result = handle_delivery_callback(resolved_slug, body, signature=signature)
-        except SettlementDeliveryError as exc:
-            return _delivery_error_response(exc)
-        return Response(result, status=status.HTTP_200_OK)
 
 
 class SettlementExceptionsView(APIView):

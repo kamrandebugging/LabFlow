@@ -101,7 +101,9 @@
     "payment_reference_placeholder": "e.g. Cheque #49129, Bank Ref TRF-8910"
   },
   "confirm": {
-    "cancel": "Are you sure you want to cancel this settlement batch?"
+    "cancel": "Are you sure you want to cancel this settlement batch?",
+    "cancel_reason_label": "Reason for cancelling",
+    "cancel_reason_placeholder": "e.g. Drafted for the wrong month"
   },
   "toast": {
     "approved": "Settlement approved successfully.",

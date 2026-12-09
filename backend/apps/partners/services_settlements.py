@@ -102,6 +102,17 @@ class ValidationError(SettlementError):
     status_code = 422
 
 
+class CancelReasonRequiredError(SettlementError):
+    """Task 5: cancelling money owed must say why (kept in the audit row)."""
+
+    error_code = "cancel_reason_required"
+    status_code = 422
+
+
+CANCEL_REASON_MIN = 3
+CANCEL_REASON_MAX = 500
+
+
 def settlement_etag(settlement: Settlement) -> str:
     """Version token for If-Match (Doc 05 AP-2: updated_at-derived ETag)."""
     return settlement.updated_at.isoformat()
@@ -199,6 +210,23 @@ class SettlementService:
             raise SettlementNotFoundError("Settlement not found.") from exc
 
     @staticmethod
+    def _lock_for_update(settlement_id: uuid.UUID, if_match: str | None) -> Settlement:
+        """Re-read the row under SELECT ... FOR UPDATE and check If-Match on it.
+
+        Must run inside ``transaction.atomic()``. Checking the version and the
+        state on the locked row (not on a read taken before the transaction)
+        means two concurrent approve/cancel/mark-paid requests serialize: the
+        second one sees the first one's write and gets 409, instead of both
+        passing the check and the last write winning.
+        """
+        try:
+            settlement = Settlement.objects.select_for_update().get(id=settlement_id)
+        except Settlement.DoesNotExist as exc:
+            raise SettlementNotFoundError("Settlement not found.") from exc
+        _check_if_match(settlement, if_match)
+        return settlement
+
+    @staticmethod
     def list_settlements(
         partner_id: uuid.UUID | None = None,
         period: str | None = None,
@@ -253,15 +281,15 @@ class SettlementService:
     ) -> Settlement:
         _require_owner(actor)
         _require_writable(actor, tenant)
-        settlement = cls.get_settlement(settlement_id)
-        _check_if_match(settlement, if_match)
-        if settlement.status != Settlement.Status.DRAFT:
-            raise InvalidStateTransitionError(
-                "Only a DRAFT settlement can be approved."
-            )
-
-        before = {"status": settlement.status}
+        if not if_match:
+            raise IfMatchRequiredError("The If-Match header is required.")
         with transaction.atomic():
+            settlement = cls._lock_for_update(settlement_id, if_match)
+            if settlement.status != Settlement.Status.DRAFT:
+                raise InvalidStateTransitionError(
+                    "Only a DRAFT settlement can be approved."
+                )
+            before = {"status": settlement.status}
             settlement.status = Settlement.Status.APPROVED
             settlement.approved_by = actor
             settlement.approved_at = timezone.now()
@@ -308,19 +336,29 @@ class SettlementService:
         if_match: str | None,
         ip: str | None = None,
         user_agent: str | None = None,
+        reason: str | None = None,
     ) -> Settlement:
         _require_owner(actor)
         _require_writable(actor, tenant)
-        settlement = cls.get_settlement(settlement_id)
-        _check_if_match(settlement, if_match)
-        if settlement.status != Settlement.Status.DRAFT:
-            # ST-16: money promised or paid is not un-promised by a button.
-            raise SettlementNotCancellableError(
-                "Only a DRAFT settlement can be cancelled."
+        if not if_match:
+            raise IfMatchRequiredError("The If-Match header is required.")
+        clean_reason = " ".join(str(reason or "").split())
+        if len(clean_reason) < CANCEL_REASON_MIN:
+            raise CancelReasonRequiredError(
+                "A reason is required to cancel a settlement."
             )
-
-        before = {"status": settlement.status}
+        if len(clean_reason) > CANCEL_REASON_MAX:
+            raise CancelReasonRequiredError(
+                f"Reason must be at most {CANCEL_REASON_MAX} characters."
+            )
         with transaction.atomic():
+            settlement = cls._lock_for_update(settlement_id, if_match)
+            if settlement.status != Settlement.Status.DRAFT:
+                # ST-16: money promised or paid is not un-promised by a button.
+                raise SettlementNotCancellableError(
+                    "Only a DRAFT settlement can be cancelled."
+                )
+            before = {"status": settlement.status}
             settlement.status = Settlement.Status.CANCELLED
             settlement.save(update_fields=["status", "updated_at"])
             _audit(
@@ -328,7 +366,7 @@ class SettlementService:
                 "settlement.cancelled",
                 settlement,
                 before,
-                {"status": "CANCELLED"},
+                {"status": "CANCELLED", "reason": clean_reason},
                 ip,
                 user_agent,
             )
@@ -354,17 +392,17 @@ class SettlementService:
     ) -> Settlement:
         _require_owner(actor)
         _require_writable(actor, tenant)
-        settlement = cls.get_settlement(settlement_id)
-        _check_if_match(settlement, if_match)
-        if settlement.status != Settlement.Status.SENT:
-            raise InvalidStateTransitionError(
-                "Only a SENT settlement can be marked paid."
-            )
-        if not reference or not reference.strip():
-            raise ValidationError("A payment reference is required.")
-
-        before = {"status": settlement.status}
+        if not if_match:
+            raise IfMatchRequiredError("The If-Match header is required.")
         with transaction.atomic():
+            settlement = cls._lock_for_update(settlement_id, if_match)
+            if settlement.status != Settlement.Status.SENT:
+                raise InvalidStateTransitionError(
+                    "Only a SENT settlement can be marked paid."
+                )
+            if not reference or not reference.strip():
+                raise ValidationError("A payment reference is required.")
+            before = {"status": settlement.status}
             settlement.status = Settlement.Status.PAID
             settlement.save(update_fields=["status", "updated_at"])
             # ST-14: the reference, actor and time live in the audit row

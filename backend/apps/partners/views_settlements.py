@@ -194,6 +194,9 @@ def _mutate_view(
                 user_agent=user_agent,
             )
         elif action == "cancel":
+            reason = (
+                request.data.get("reason") if isinstance(request.data, dict) else None
+            )
             settlement = SettlementService.cancel(
                 actor=user,
                 tenant=tenant,
@@ -201,6 +204,7 @@ def _mutate_view(
                 if_match=if_match,
                 ip=ip,
                 user_agent=user_agent,
+                reason=reason,
             )
         else:  # mark-paid
             reference = (

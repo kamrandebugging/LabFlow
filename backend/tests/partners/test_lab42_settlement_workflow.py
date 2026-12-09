@@ -303,6 +303,8 @@ class TestSettlementCancel:
 
         resp = api_client.post(
             f"/api/v1/settlements/{settlement.id}/cancel",
+            {"reason": "Drafted for the wrong month"},
+            format="json",
             HTTP_IF_MATCH=_etag(settlement),
         )
         assert resp.status_code == 200, resp.content[:500]
@@ -330,6 +332,8 @@ class TestSettlementCancel:
 
         resp = api_client.post(
             f"/api/v1/settlements/{settlement.id}/cancel",
+            {"reason": "Drafted for the wrong month"},
+            format="json",
             HTTP_IF_MATCH=_etag(settlement),
         )
         assert resp.status_code == 422
@@ -344,6 +348,8 @@ class TestSettlementCancel:
 
         resp = api_client.post(
             f"/api/v1/settlements/{settlement.id}/cancel",
+            {"reason": "Drafted for the wrong month"},
+            format="json",
             HTTP_IF_MATCH=_etag(settlement),
         )
         assert resp.status_code == 422
@@ -358,6 +364,8 @@ class TestSettlementCancel:
 
         resp = api_client.post(
             f"/api/v1/settlements/{settlement.id}/cancel",
+            {"reason": "Drafted for the wrong month"},
+            format="json",
             HTTP_IF_MATCH=_etag(settlement),
         )
         assert resp.status_code == 422
@@ -375,6 +383,8 @@ class TestSettlementCancel:
 
         resp = api_client.post(
             f"/api/v1/settlements/{settlement.id}/cancel",
+            {"reason": "Drafted for the wrong month"},
+            format="json",
             HTTP_IF_MATCH=_etag(settlement),
         )
         assert resp.status_code == 200

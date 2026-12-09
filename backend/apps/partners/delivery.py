@@ -103,12 +103,33 @@ def _sign_payload(body: dict[str, Any]) -> str:
     ).hexdigest()
 
 
-def _tenant_slug() -> str:
+def _tenant_schema() -> str:
     # Delivery always runs inside an explicit schema_context, so the
     # connection's schema is unambiguous (Doc 04 §13.2).
     from django.db import connection
 
     return str(connection.schema_name)  # type: ignore[attr-defined]  # django-tenants
+
+
+def _slug_for_schema(schema_name: str) -> str:
+    """The tenant's public slug (what n8n echoes back as ``tenant_slug``).
+
+    The hardened callback compares the body's tenant_slug with
+    ``request.tenant.slug``; real tenants have slug != schema_name
+    (``demo-isb`` vs ``tenant_demo_isb``), so the payload must carry the slug.
+    """
+    from apps.core.models import Tenant
+
+    slug = (
+        Tenant.objects.filter(schema_name=schema_name)
+        .values_list("slug", flat=True)
+        .first()
+    )
+    return str(slug or schema_name)
+
+
+def _tenant_slug() -> str:
+    return _slug_for_schema(_tenant_schema())
 
 
 def _audit(
@@ -245,15 +266,20 @@ def dispatch_settlement_delivery(
     # Enqueue outside the transaction so a rollback never orphans a task.
     from apps.partners.tasks import deliver_settlement_task
 
-    deliver_settlement_task.delay(_tenant_slug(), str(notif.id))
+    deliver_settlement_task.delay(_tenant_schema(), str(notif.id))
     return notif
+
+
+# Doc 06 §10: the hardened callback (callback key + timestamped HMAC with its
+# own secret + nonce). The old /settlements/delivery-callback is retired.
+CALLBACK_PATH = "/api/v1/webhooks/n8n/settlement-delivery"
 
 
 def _callback_url() -> str:
     base = str(getattr(settings, "APP_BASE_URL", "") or "").rstrip("/")
     if base:
-        return f"{base}/api/v1/settlements/delivery-callback"
-    return "/api/v1/settlements/delivery-callback"
+        return f"{base}{CALLBACK_PATH}"
+    return CALLBACK_PATH
 
 
 def handle_delivery_callback(
@@ -262,7 +288,10 @@ def handle_delivery_callback(
     *,
     signature: str,
 ) -> dict[str, Any]:
-    """Process n8n's delivery callback (DL-2, DL-3).
+    """Complete a delivery in SETTLEMENT_DELIVERY_STUB mode (tests/rehearsal).
+
+    Internal only: no HTTP route reaches this any more (task 4). Real n8n
+    callbacks go through apps.automation's settlement-delivery endpoint.
 
     Verifies HMAC-SHA256 and that the body's tenant_slug matches the tenant
     resolved from the callback's subdomain. On success the notification row
@@ -272,7 +301,10 @@ def handle_delivery_callback(
     expected = _sign_payload(body)
     if not hmac.compare_digest(expected, signature or ""):
         raise InvalidSignatureError("Callback signature mismatch.")
-    if body.get("tenant_slug") != resolved_tenant_slug:
+    if body.get("tenant_slug") not in (
+        resolved_tenant_slug,
+        _slug_for_schema(resolved_tenant_slug),
+    ):
         raise TenantMismatchError("Callback tenant_slug mismatch.")
     try:
         notif = Notification.objects.get(
@@ -324,7 +356,9 @@ def _settlement_for_notification(
     if not settlement_id:
         return None
     try:
-        return Settlement.objects.get(pk=settlement_id)
+        # Lock the row: the APPROVED -> SENT move must not race approve,
+        # cancel or another callback (task 3/4).
+        return Settlement.objects.select_for_update().get(pk=settlement_id)
     except (Settlement.DoesNotExist, ValueError):
         return None
 

@@ -27,6 +27,9 @@ import { PartnerApiError, partnersService } from "./partnersService";
 import type { ReferralPartner, Settlement } from "./types";
 import styles from "./SettlementDetailScreen.module.css";
 
+// Mirrors backend CANCEL_REASON_MIN (services_settlements.py).
+const CANCEL_REASON_MIN = 3;
+
 export const SettlementDetailScreen: React.FC = () => {
   const { t, i18n } = useTranslation(["settlements", "common"]);
   const lang = i18n.resolvedLanguage === "ur" ? "ur" : "en";
@@ -46,6 +49,8 @@ export const SettlementDetailScreen: React.FC = () => {
     useState<boolean>(false);
   const [paymentReference, setPaymentReference] = useState<string>("");
   const [confirmCancelOpen, setConfirmCancelOpen] = useState<boolean>(false);
+  const [cancelReason, setCancelReason] = useState<string>("");
+  const cancelReasonValid = cancelReason.trim().length >= CANCEL_REASON_MIN;
 
   const markPaidRef = useRef<HTMLDivElement>(null);
   useModalContract(
@@ -132,9 +137,12 @@ export const SettlementDetailScreen: React.FC = () => {
   };
 
   const handleConfirmCancel = () => {
+    if (!cancelReasonValid) return;
+    const reason = cancelReason.trim();
     setConfirmCancelOpen(false);
+    setCancelReason("");
     void executeMutation(
-      (version) => partnersService.cancelSettlement(id!, version),
+      (version) => partnersService.cancelSettlement(id!, version, reason),
       t("settlements:toast.cancelled"),
     );
   };
@@ -574,13 +582,38 @@ export const SettlementDetailScreen: React.FC = () => {
       <ControlsConfirmModal
         isOpen={confirmCancelOpen}
         title={t("settlements:actions.cancel_settlement")}
-        body={t("settlements:confirm.cancel")}
+        body={
+          <div>
+            <p className="m-0">{t("settlements:confirm.cancel")}</p>
+            <label
+              htmlFor="settlement-cancel-reason"
+              className={styles.fieldLabel}
+            >
+              {t("settlements:confirm.cancel_reason_label")} *
+            </label>
+            <textarea
+              id="settlement-cancel-reason"
+              data-testid="settlement-cancel-reason"
+              value={cancelReason}
+              maxLength={500}
+              rows={3}
+              required
+              placeholder={t("settlements:confirm.cancel_reason_placeholder")}
+              onChange={(e) => setCancelReason(e.target.value)}
+              className={styles.formInput}
+            />
+          </div>
+        }
         confirmLabel={t("settlements:actions.cancel_settlement")}
         cancelLabel={t("common:actions.cancel")}
         closeAriaLabel={t("common:actions.close")}
         busy={isSubmitting}
+        confirmDisabled={!cancelReasonValid}
         onConfirm={handleConfirmCancel}
-        onCancel={() => setConfirmCancelOpen(false)}
+        onCancel={() => {
+          setConfirmCancelOpen(false);
+          setCancelReason("");
+        }}
       />
     </div>
   );
