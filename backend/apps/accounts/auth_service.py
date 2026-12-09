@@ -78,6 +78,17 @@ def _ua_family(user_agent: str) -> str:
     return "other"
 
 
+def session_branch_ids(user: StaffUser) -> list[str]:
+    """Branch ids a session carries: assigned branches plus the home branch.
+
+    Runs in the tenant schema the caller is already in.
+    """
+    branch_ids = [str(sb.branch_id) for sb in user.staff_branches.all()]
+    if user.branch_id and str(user.branch_id) not in branch_ids:
+        branch_ids.append(str(user.branch_id))
+    return branch_ids
+
+
 class AuthService:
     """Authentication, token rotation, and session management service."""
 
@@ -226,10 +237,8 @@ class AuthService:
         )
 
         with schema_context(target_schema):
-            branch_ids = [str(sb.branch_id) for sb in user.staff_branches.all()]
+            branch_ids = session_branch_ids(user)
             enabled_roles = session_enabled_roles()
-        if user.branch_id and str(user.branch_id) not in branch_ids:
-            branch_ids.append(str(user.branch_id))
 
         register_session(
             tenant_id=tenant_slug,
@@ -416,6 +425,8 @@ class AuthService:
         )
 
         session_roles = session_enabled_roles()
+        # Same schema the user row was just read from (the request's tenant).
+        refreshed_branch_ids = session_branch_ids(user)
         return (
             True,
             {
@@ -429,6 +440,11 @@ class AuthService:
                     "email": user.email,
                     "display_name": user.display_name or "",
                     "role": user.role,
+                    # A reload rebuilds the session from this payload, so it
+                    # must carry the same branch scope as login; without it
+                    # every branch default (new invoice, Day Close) fell back
+                    # to the first branch by code after a page refresh.
+                    "branch_ids": refreshed_branch_ids,
                     **(
                         {"enabled_roles": session_roles}
                         if session_roles is not None
