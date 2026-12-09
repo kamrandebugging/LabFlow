@@ -114,29 +114,6 @@ class JWTAuthentication(authentication.BaseAuthentication):
         # D2 (2026-11-14): missing TOTP enrolment is optional and never limits
         # the session; the client shows a dismissible notice after landing.
 
-        # Task 10 (9 Dec 2026 audit): a temp password must be changed before
-        # any other authenticated action. This was previously surfaced only
-        # as a `must_change_password` flag in the login response and never
-        # enforced here, so a client that ignored the flag kept full API
-        # access on the temp credential indefinitely. TOTP stays optional
-        # per D2 above — only the password-change requirement is enforced.
-        if user.password_is_temporary:
-            url_name = getattr(
-                getattr(request, "resolver_match", None), "url_name", None
-            )
-            onboarding_allowlist = {
-                "auth-password-change",
-                "auth-password-change-slash",
-                "auth-logout",
-                "auth-logout-slash",
-                "auth-me",
-                "auth-me-slash",
-            }
-            if url_name not in onboarding_allowlist:
-                from apps.core.exceptions import OnboardingIncomplete
-
-                raise OnboardingIncomplete("password_change_required")
-
         # Central deny-by-default role policy (LAB-49 Phase 1.3, API5 BFLA).
         # Runs for every authenticated tenant request, independent of the
         # view's permission_classes, so a forgotten inline check still denies.
