@@ -397,10 +397,14 @@ def test_enqueue_failure_resets_status_instead_of_stuck_running(
         _ready_sample_for_task(s)
         report = ReportService.ensure_report_for_sample(sample_id=s["sample"].id)
 
-    with patch(
-        "apps.reports.tasks.generate_pdf_task.delay",
-        side_effect=RuntimeError("broker unreachable"),
-    ), TestCase.captureOnCommitCallbacks(execute=True), tenant_context(tenant_a):
+    with (
+        patch(
+            "apps.reports.tasks.generate_pdf_task.delay",
+            side_effect=RuntimeError("broker unreachable"),
+        ),
+        TestCase.captureOnCommitCallbacks(execute=True),
+        tenant_context(tenant_a),
+    ):
         ReportService.enqueue_generation_for_sample(
             sample_id=s["sample"].id, actor=s["manager"]
         )

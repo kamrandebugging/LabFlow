@@ -536,26 +536,42 @@ class TestOneSidedRangeIsNumeric:
     def test_high_only_flags_high_and_normal(self) -> None:
         row = _row(low=None, high=Decimal("10"), critical_low=None, critical_high=None)
         high_ev = evaluate_result(
-            "15", range_row=row, patient_sex="M", age_in_days=100,
-            collection_date=date(2026, 6, 15), qualitative_values=None,
+            "15",
+            range_row=row,
+            patient_sex="M",
+            age_in_days=100,
+            collection_date=date(2026, 6, 15),
+            qualitative_values=None,
         )
         assert high_ev.flag is Flag.HIGH
         normal_ev = evaluate_result(
-            "5", range_row=row, patient_sex="M", age_in_days=100,
-            collection_date=date(2026, 6, 15), qualitative_values=None,
+            "5",
+            range_row=row,
+            patient_sex="M",
+            age_in_days=100,
+            collection_date=date(2026, 6, 15),
+            qualitative_values=None,
         )
         assert normal_ev.flag is Flag.NORMAL
 
     def test_low_only_flags_low_and_normal(self) -> None:
         row = _row(low=Decimal("5"), high=None, critical_low=None, critical_high=None)
         low_ev = evaluate_result(
-            "1", range_row=row, patient_sex="M", age_in_days=100,
-            collection_date=date(2026, 6, 15), qualitative_values=None,
+            "1",
+            range_row=row,
+            patient_sex="M",
+            age_in_days=100,
+            collection_date=date(2026, 6, 15),
+            qualitative_values=None,
         )
         assert low_ev.flag is Flag.LOW
         normal_ev = evaluate_result(
-            "99", range_row=row, patient_sex="M", age_in_days=100,
-            collection_date=date(2026, 6, 15), qualitative_values=None,
+            "99",
+            range_row=row,
+            patient_sex="M",
+            age_in_days=100,
+            collection_date=date(2026, 6, 15),
+            qualitative_values=None,
         )
         assert normal_ev.flag is Flag.NORMAL
 
@@ -565,8 +581,12 @@ class TestOneSidedRangeIsNumeric:
         was routed to the qualitative branch and compute_flag never ran."""
         row = _row(low=None, high=None, critical_low=None, critical_high=Decimal("20"))
         ev = evaluate_result(
-            "25", range_row=row, patient_sex="M", age_in_days=100,
-            collection_date=date(2026, 6, 15), qualitative_values=None,
+            "25",
+            range_row=row,
+            patient_sex="M",
+            age_in_days=100,
+            collection_date=date(2026, 6, 15),
+            qualitative_values=None,
         )
         assert ev.flag is Flag.CRITICAL
         assert ev.matched_range is True
@@ -574,8 +594,12 @@ class TestOneSidedRangeIsNumeric:
     def test_critical_low_only_catches_critical(self) -> None:
         row = _row(low=None, high=None, critical_low=Decimal("2"), critical_high=None)
         ev = evaluate_result(
-            "1", range_row=row, patient_sex="M", age_in_days=100,
-            collection_date=date(2026, 6, 15), qualitative_values=None,
+            "1",
+            range_row=row,
+            patient_sex="M",
+            age_in_days=100,
+            collection_date=date(2026, 6, 15),
+            qualitative_values=None,
         )
         assert ev.flag is Flag.CRITICAL
 
@@ -583,8 +607,12 @@ class TestOneSidedRangeIsNumeric:
         """No regression on the ordinary two-sided case."""
         row = _row()
         ev = evaluate_result(
-            "99", range_row=row, patient_sex="M", age_in_days=100,
-            collection_date=date(2026, 6, 15), qualitative_values=None,
+            "99",
+            range_row=row,
+            patient_sex="M",
+            age_in_days=100,
+            collection_date=date(2026, 6, 15),
+            qualitative_values=None,
         )
         assert ev.flag is Flag.CRITICAL
 
@@ -593,8 +621,12 @@ class TestOneSidedRangeIsNumeric:
         flag is always None, never NORMAL, and never flagged from a number."""
         row = _row(low=None, high=None, critical_low=None, critical_high=None)
         ev = evaluate_result(
-            "99", range_row=row, patient_sex="M", age_in_days=100,
-            collection_date=date(2026, 6, 15), qualitative_values=None,
+            "99",
+            range_row=row,
+            patient_sex="M",
+            age_in_days=100,
+            collection_date=date(2026, 6, 15),
+            qualitative_values=None,
         )
         assert ev.flag is None
         assert ev.matched_range is True
