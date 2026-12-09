@@ -126,6 +126,15 @@ class ReportNotFinalError(ReportError):
     status_code = 409
 
 
+class ReportPdfMissingError(ReportError):
+    """Task 8: a FINAL/AMENDED version's file is missing from storage. A GET
+    never re-renders it under the old pdf_key — regenerate for a new version.
+    """
+
+    error_code = "pdf_missing"
+    status_code = 409
+
+
 class AccessTokenNotFoundError(ReportError):
     """Public portal: presented token matches no stored hash."""
 
@@ -333,12 +342,16 @@ class ReportService:
         - If a finalised/amended ReportVersion row exists whose file is missing
           from storage (e.g. seeded metadata or wiped media volume), renders and
           persists the PDF under that version's pdf_key.
-        - If the report is still DRAFT but its sample is READY with no ENTERED
-          results, renders v1 synchronously (idempotent with Celery) so staff
-          clicking download never hits a dead end.
+        - If the report is still DRAFT, or a FINAL/AMENDED version's file is
+          missing from storage, raises so the caller gets a 409 — a GET
+          NEVER renders, NEVER overwrites a historical version's file, and
+          NEVER changes report status (task 8, 9 Dec 2026 audit; was: a GET
+          rendered in the request thread and silently flipped DRAFT -> FINAL,
+          and re-rendered a missing historical file under its old pdf_key).
+          When the sample is ready for generation, kicks the normal async
+          Celery pipeline (same race-safe claim as enqueue_generation_for_sample)
+          so a following request succeeds — it does not render here.
         """
-        from apps.reports.pdf.builder import build_report_context
-        from apps.reports.pdf.rendering import render_report_pdf
         from apps.results.models import Result
         from apps.samples.models import Sample
 
@@ -359,64 +372,21 @@ class ReportService:
         ):
             if storage.pdf_exists(latest_version.pdf_key):
                 return latest_version.pdf_key, filename
-            ctx = build_report_context(
-                report,
-                latest_version.version,
-                finalised_at=report.finalised_at or latest_version.created_at,
+            raise ReportPdfMissingError(
+                "The PDF for this report version is missing; regenerate it."
             )
-            storage.save_pdf(latest_version.pdf_key, render_report_pdf(ctx))
-            return latest_version.pdf_key, filename
 
         if (
-            report.sample.status != Sample.Status.READY
-            or Result.objects.filter(
+            actor is not None
+            and report.sample.status == Sample.Status.READY
+            and not Result.objects.filter(
                 sample_id=report.sample_id, status=Result.Status.ENTERED
             ).exists()
         ):
-            raise ReportNotFinalError("Report is not ready for PDF download yet.")
-
-        finalised_at = timezone.now()
-        pdf_key = f"reports/{report.id}/1.pdf"
-        ctx = build_report_context(report, 1, finalised_at=finalised_at)
-        pdf_bytes = render_report_pdf(ctx)
-        storage.save_pdf(pdf_key, pdf_bytes)
-
-        with transaction.atomic():
-            locked = Report.objects.select_for_update().get(pk=report.pk)
-            if locked.status == Report.Status.VOID:
-                raise ReportVoidError("Report is void and has no downloadable PDF.")
-            existing = (
-                ReportVersion.objects.filter(report=locked).order_by("-version").first()
+            ReportService.enqueue_generation_for_sample(
+                sample_id=report.sample_id, actor=actor
             )
-            if existing is not None and storage.pdf_exists(existing.pdf_key):
-                return existing.pdf_key, filename
-            version_row, created = ReportVersion.objects.get_or_create(
-                report=locked,
-                version=1,
-                defaults={
-                    "pdf_key": pdf_key,
-                    "generated_by": actor,
-                },
-            )
-            if not created and not storage.pdf_exists(version_row.pdf_key):
-                storage.save_pdf(version_row.pdf_key, pdf_bytes)
-            if locked.current_version < 1:
-                locked.current_version = 1
-                locked.status = Report.Status.FINAL
-                locked.finalised_at = finalised_at
-                locked.generation_status = Report.GenerationStatus.IDLE
-                locked.generation_error = None
-                locked.save(
-                    update_fields=[
-                        "current_version",
-                        "status",
-                        "finalised_at",
-                        "generation_status",
-                        "generation_error",
-                        "updated_at",
-                    ]
-                )
-            return version_row.pdf_key, filename
+        raise ReportNotFinalError("Report is not ready for PDF download yet.")
 
 
 class ReportAccessService:

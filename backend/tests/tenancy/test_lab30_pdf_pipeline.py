@@ -309,7 +309,14 @@ def test_task_upload_failure_leaves_no_version_row(
 def test_regenerate_happy_path(
     tenant_a: Any, lab30_setup: dict[str, Any], auth_headers: Any
 ) -> None:
-    """POST /reports/{id}/regenerate (O/M/P) -> 202, new version enqueued."""
+    """POST /reports/{id}/regenerate (O/M/P) -> 202, enqueued, audited.
+
+    Task 8 (9 Dec 2026 audit): no result changed between v1 and this
+    regenerate, so it must dedupe to the EXISTING version/status, not bump
+    to "Amended v2" (the old, buggy "happy path" this test used to assert).
+    See test_regenerate_after_real_amendment_creates_new_version below for
+    the case where a result genuinely changed.
+    """
     from apps.reports.tasks import generate_pdf_task
 
     s = lab30_setup
@@ -326,9 +333,9 @@ def test_regenerate_happy_path(
     assert body["id"] == str(report.id)
     with tenant_context(tenant_a):
         report.refresh_from_db()
-        # Eager: the new version already generated.
-        assert report.current_version == 2
-        assert report.status == Report.Status.AMENDED
+        # Unchanged: nothing in the results changed since v1.
+        assert report.current_version == 1
+        assert report.status == Report.Status.FINAL
         actions = list(
             AuditLog.objects.filter(entity_id=report.id).values_list(
                 "action", flat=True
@@ -340,6 +347,39 @@ def test_regenerate_happy_path(
         )
         assert regen.after_jsonb is not None
         assert regen.after_jsonb.get("generated_by") == str(s["manager"].id)
+
+
+def test_regenerate_task_dedupes_unchanged_but_bumps_on_real_change(
+    tenant_a: Any, lab30_setup: dict[str, Any]
+) -> None:
+    """Direct generate_pdf_task calls (task 8, 9 Dec 2026 audit): calling it
+    again for the next version with NO result change dedupes to v1/FINAL;
+    once a result genuinely changed (auto_now bumps updated_at, as a real
+    amendment approval would), the same call creates v2/AMENDED."""
+    from apps.reports.tasks import generate_pdf_task
+
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        _ready_sample_for_task(s)
+        report = ReportFactory(sample=s["sample"])
+        generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
+        report.refresh_from_db()
+        assert report.current_version == 1
+
+        # No result changed — regenerating must dedupe, not bump.
+        generate_pdf_task(_schema(tenant_a), str(report.id), None, 2)
+        report.refresh_from_db()
+        assert report.current_version == 1
+        assert report.status == Report.Status.FINAL
+
+        # Now a real change (auto_now bumps updated_at past v1's created_at).
+        result = Result.objects.get(pk=s["result_a"].id)
+        result.save(update_fields=["updated_at"])
+
+        generate_pdf_task(_schema(tenant_a), str(report.id), None, 2)
+        report.refresh_from_db()
+        assert report.current_version == 2
+        assert report.status == Report.Status.AMENDED
 
 
 def test_regenerate_roles(
@@ -538,11 +578,14 @@ def test_pending_pdf_render_skips_when_sample_amended_to_in_process(
         assert ReportVersion.objects.filter(report=report).count() == 0
 
 
-def test_staff_pdf_download_serves_and_recovers_missing_file(
+def test_staff_pdf_download_serves_and_409s_on_missing_file(
     tenant_a: Any, lab30_setup: dict[str, Any], auth_headers: Any
 ) -> None:
-    """GET /api/v1/reports/{id_or_accession}/pdf serves existing PDFs and
-    renders on-demand if a finalised ReportVersion is missing from storage."""
+    """GET /api/v1/reports/{id_or_accession}/pdf serves an existing PDF, and
+    on a missing finalised file returns 409 pdf_missing WITHOUT re-rendering
+    or rewriting it (task 6/8, 9 Dec 2026 audit). Previously a GET silently
+    re-rendered a missing historical version's file from CURRENT data under
+    its OLD immutable pdf_key — a GET must never write."""
     from apps.reports.storage import ReportStorage
     from apps.reports.tasks import generate_pdf_task
 
@@ -572,15 +615,18 @@ def test_staff_pdf_download_serves_and_recovers_missing_file(
         default_storage.delete(pdf_key)
         assert not ReportStorage().pdf_exists(pdf_key)
 
-    recover_resp = Client().get(
+    missing_resp = Client().get(
         f"/api/v1/reports/{report.id}/pdf",
         headers=auth_headers(s["manager"]),
     )
-    assert recover_resp.status_code == 200
-    assert recover_resp["Content-Type"] == "application/pdf"
-    assert b"%PDF-" in b"".join(recover_resp.streaming_content)[:16]
+    assert missing_resp.status_code == 409
+    assert missing_resp.json()["error"]["code"] == "pdf_missing"
     with tenant_context(tenant_a):
-        assert ReportStorage().pdf_exists(pdf_key)
+        # Never rewritten: the file stays absent and the version row/status
+        # are untouched by the GET.
+        assert not ReportStorage().pdf_exists(pdf_key)
+        unchanged = ReportVersion.objects.get(report=report, version=1)
+        assert unchanged.pdf_key == pdf_key
 
 
 def test_staff_pdf_download_draft_not_ready_409_and_branch_404(
