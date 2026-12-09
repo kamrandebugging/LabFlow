@@ -32,6 +32,7 @@ Public portal (LAB-31) token design (RP-8):
 from __future__ import annotations
 
 import base64
+import logging
 import secrets
 import uuid
 from datetime import date, datetime, time, timedelta
@@ -44,6 +45,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import Prefetch, Q
 from django.urls import reverse
 from django.utils import timezone
+from django_tenants.utils import schema_context
 
 from apps.accounts.models import AuditLog, Role, StaffUser, TenantSetting
 from apps.billing.models import Invoice
@@ -56,6 +58,8 @@ from apps.reports.models import (
     ReportVersion,
 )
 from apps.reports.storage import ReportStorage
+
+logger = logging.getLogger(__name__)
 
 KARACHI = ZoneInfo("Asia/Karachi")
 
@@ -203,7 +207,26 @@ def _enqueue_generate_pdf(
     def _enqueue() -> None:
         from apps.reports.tasks import generate_pdf_task
 
-        generate_pdf_task.delay(schema_name, report_pk, actor_pk, target_version)
+        try:
+            generate_pdf_task.delay(schema_name, report_pk, actor_pk, target_version)
+        except Exception:
+            # Task 9 (9 Dec 2026 audit): the claim already committed
+            # generation_status=RUNNING before this on_commit callback runs.
+            # If the broker is unreachable, .delay() raises here — with
+            # nothing to roll back (the claiming transaction already
+            # committed), the report would stay stuck RUNNING forever. Reset
+            # it to FAILED in a fresh transaction so a retry is possible.
+            logger.exception(
+                "reports.generate_pdf: failed to enqueue report %s v%s",
+                report_pk,
+                target_version,
+            )
+            with schema_context(schema_name), transaction.atomic():
+                Report.objects.filter(pk=report_id).update(
+                    generation_status=Report.GenerationStatus.FAILED,
+                    generation_error="Failed to enqueue PDF generation.",
+                    updated_at=timezone.now(),
+                )
 
     transaction.on_commit(_enqueue)
 

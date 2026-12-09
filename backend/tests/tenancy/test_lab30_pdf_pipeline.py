@@ -382,6 +382,35 @@ def test_regenerate_task_dedupes_unchanged_but_bumps_on_real_change(
         assert report.status == Report.Status.AMENDED
 
 
+def test_enqueue_failure_resets_status_instead_of_stuck_running(
+    tenant_a: Any, lab30_setup: dict[str, Any]
+) -> None:
+    """Task 9 (9 Dec 2026 audit): generation_status is claimed (-> RUNNING)
+    and committed before the on_commit enqueue callback runs. If .delay()
+    raises there (e.g. broker unreachable), nothing rolled the claim back —
+    the report stayed RUNNING forever, forever blocking any retry. It must
+    reset to FAILED instead."""
+    from apps.reports.services import ReportService
+
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        _ready_sample_for_task(s)
+        report = ReportService.ensure_report_for_sample(sample_id=s["sample"].id)
+
+    with patch(
+        "apps.reports.tasks.generate_pdf_task.delay",
+        side_effect=RuntimeError("broker unreachable"),
+    ), TestCase.captureOnCommitCallbacks(execute=True), tenant_context(tenant_a):
+        ReportService.enqueue_generation_for_sample(
+            sample_id=s["sample"].id, actor=s["manager"]
+        )
+
+    with tenant_context(tenant_a):
+        report.refresh_from_db()
+        assert report.generation_status == Report.GenerationStatus.FAILED
+        assert report.generation_status != Report.GenerationStatus.RUNNING
+
+
 def test_regenerate_roles(
     tenant_a: Any, lab30_setup: dict[str, Any], auth_headers: Any
 ) -> None:
