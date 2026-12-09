@@ -294,9 +294,13 @@ class TestQualitative:
         assert res.needs_review is False
 
     def test_qualitative_flag_always_none(self) -> None:
+        # Task 6 (9 Dec 2026 audit): a genuinely qualitative row has ALL
+        # FOUR bounds null, not just low/high — _row()'s default critical
+        # bounds would otherwise make this row numeric-kind (correctly, per
+        # the fix) and this test would stop exercising the qualitative path.
         ev = evaluate_result(
             "Positive",
-            range_row=_row(low=None, high=None),
+            range_row=_row(low=None, high=None, critical_low=None, critical_high=None),
             patient_sex="M",
             age_in_days=100,
             collection_date=date(2026, 6, 15),
@@ -309,7 +313,7 @@ class TestQualitative:
     def test_qualitative_outside_set_needs_review(self) -> None:
         ev = evaluate_result(
             "Mystery",
-            range_row=_row(low=None, high=None),
+            range_row=_row(low=None, high=None, critical_low=None, critical_high=None),
             patient_sex="M",
             age_in_days=100,
             collection_date=date(2026, 6, 15),
@@ -519,6 +523,81 @@ class TestNoMatchedRange:
         assert ev.needs_review is True
         assert ev.matched_range is False
         assert ev.value == Decimal("5.0")
+
+
+# ---------------------------------------------------------------------------
+# Task 6 (9 Dec 2026 audit): one-sided and critical-only ranges must be
+# treated as numeric, not qualitative — compute_flag already tolerates None
+# bounds; evaluate_result's numeric/qualitative gate was the bug.
+# ---------------------------------------------------------------------------
+
+
+class TestOneSidedRangeIsNumeric:
+    def test_high_only_flags_high_and_normal(self) -> None:
+        row = _row(low=None, high=Decimal("10"), critical_low=None, critical_high=None)
+        high_ev = evaluate_result(
+            "15", range_row=row, patient_sex="M", age_in_days=100,
+            collection_date=date(2026, 6, 15), qualitative_values=None,
+        )
+        assert high_ev.flag is Flag.HIGH
+        normal_ev = evaluate_result(
+            "5", range_row=row, patient_sex="M", age_in_days=100,
+            collection_date=date(2026, 6, 15), qualitative_values=None,
+        )
+        assert normal_ev.flag is Flag.NORMAL
+
+    def test_low_only_flags_low_and_normal(self) -> None:
+        row = _row(low=Decimal("5"), high=None, critical_low=None, critical_high=None)
+        low_ev = evaluate_result(
+            "1", range_row=row, patient_sex="M", age_in_days=100,
+            collection_date=date(2026, 6, 15), qualitative_values=None,
+        )
+        assert low_ev.flag is Flag.LOW
+        normal_ev = evaluate_result(
+            "99", range_row=row, patient_sex="M", age_in_days=100,
+            collection_date=date(2026, 6, 15), qualitative_values=None,
+        )
+        assert normal_ev.flag is Flag.NORMAL
+
+    def test_critical_high_only_catches_critical(self) -> None:
+        """Bug: an upper-limit-only test (troponin, CRP, LDL) with only
+        critical_high set never flagged critical before this fix — the row
+        was routed to the qualitative branch and compute_flag never ran."""
+        row = _row(low=None, high=None, critical_low=None, critical_high=Decimal("20"))
+        ev = evaluate_result(
+            "25", range_row=row, patient_sex="M", age_in_days=100,
+            collection_date=date(2026, 6, 15), qualitative_values=None,
+        )
+        assert ev.flag is Flag.CRITICAL
+        assert ev.matched_range is True
+
+    def test_critical_low_only_catches_critical(self) -> None:
+        row = _row(low=None, high=None, critical_low=Decimal("2"), critical_high=None)
+        ev = evaluate_result(
+            "1", range_row=row, patient_sex="M", age_in_days=100,
+            collection_date=date(2026, 6, 15), qualitative_values=None,
+        )
+        assert ev.flag is Flag.CRITICAL
+
+    def test_both_bounds_still_works(self) -> None:
+        """No regression on the ordinary two-sided case."""
+        row = _row()
+        ev = evaluate_result(
+            "99", range_row=row, patient_sex="M", age_in_days=100,
+            collection_date=date(2026, 6, 15), qualitative_values=None,
+        )
+        assert ev.flag is Flag.CRITICAL
+
+    def test_truly_qualitative_row_stays_qualitative(self) -> None:
+        """All four bounds NULL (e.g. AFB smear) is still qualitative:
+        flag is always None, never NORMAL, and never flagged from a number."""
+        row = _row(low=None, high=None, critical_low=None, critical_high=None)
+        ev = evaluate_result(
+            "99", range_row=row, patient_sex="M", age_in_days=100,
+            collection_date=date(2026, 6, 15), qualitative_values=None,
+        )
+        assert ev.flag is None
+        assert ev.matched_range is True
 
 
 # ---------------------------------------------------------------------------

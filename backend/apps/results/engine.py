@@ -280,19 +280,23 @@ def evaluate_result(
 ) -> ResultEvaluation:
     """Orchestrate §8.1: parse → flag → review decision.
 
-    Kind is picked from the matched row: ``low``/``high`` both NOT NULL →
-    numeric, else qualitative. With no matched row, a numeric-looking raw is
-    evaluated with flag NULL; otherwise qualitative free text. ``needs_review``
-    when the numeric parse failed, the qualitative value is outside its set,
-    or no range matched. (``patient_sex`` / ``age_in_days`` /
-    ``collection_date`` are accepted for API stability — kind and flag derive
-    from the pre-selected ``range_row``.)
+    Kind is picked from the matched row: ANY bound (``low``, ``high``,
+    ``critical_low`` or ``critical_high``) set → numeric; all four NULL →
+    qualitative (task 6, 9 Dec 2026 audit). A one-sided or critical-only
+    range is numeric, not qualitative — ``compute_flag`` already tolerates
+    ``None`` bounds (§8.3), so this only widens which rows are routed to it.
+    With no matched row, a numeric-looking raw is evaluated with flag NULL;
+    otherwise qualitative free text. ``needs_review`` when the numeric parse
+    failed, the qualitative value is outside its set, or no range matched.
+    (``patient_sex`` / ``age_in_days`` / ``collection_date`` are accepted for
+    API stability — kind and flag derive from the pre-selected ``range_row``.)
     """
     matched = range_row is not None
-    numeric_kind = (
-        range_row is not None
-        and range_row.low is not None
-        and range_row.high is not None
+    numeric_kind = range_row is not None and (
+        range_row.low is not None
+        or range_row.high is not None
+        or range_row.critical_low is not None
+        or range_row.critical_high is not None
     )
 
     if numeric_kind or not matched:

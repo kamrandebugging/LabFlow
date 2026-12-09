@@ -13,7 +13,7 @@ from datetime import date, datetime
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from apps.accounts.models import AuditLog, Role, StaffUser
@@ -1293,13 +1293,19 @@ def _winner_details(result: Result) -> dict[str, Any] | None:
 def _is_numeric_unparseable(result: Result) -> bool:
     """RS-10: True when the test is numeric-kind but the value is unparseable.
 
-    Numeric-kind follows the engine (§8.1): a reference range row with low
-    and high NOT NULL. parse_result decides unparseability.
+    Numeric-kind follows the engine (§8.1, task 6): a reference range row
+    with ANY bound set (low, high, critical_low or critical_high) — a
+    one-sided or critical-only range is numeric too. parse_result decides
+    unparseability.
     """
     if parse_result(result.value).value is not None:
         return False
     return ReferenceRange.objects.filter(
-        test_id=result.test_id, low__isnull=False, high__isnull=False
+        Q(low__isnull=False)
+        | Q(high__isnull=False)
+        | Q(critical_low__isnull=False)
+        | Q(critical_high__isnull=False),
+        test_id=result.test_id,
     ).exists()
 
 
