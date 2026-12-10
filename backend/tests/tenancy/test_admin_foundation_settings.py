@@ -35,6 +35,7 @@ def settings_owner(tenant_a: Any) -> StaffUser:
             password_hash=make_password("OwnerSecretPass123!"),
             role=Role.OWNER,
             is_active=True,
+            totp_enabled=True,
         )
 
 

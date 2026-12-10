@@ -101,6 +101,8 @@ class TestReportModelsSchemaAndConstraints:
                 "id",
                 "report_id",
                 "token_hash",
+                # Task 12: indexed, non-secret prefix for the token lookup.
+                "token_prefix",
                 "expires_at",
                 "revoked_at",
                 "last_accessed_at",

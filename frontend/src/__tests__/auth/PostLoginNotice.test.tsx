@@ -10,13 +10,17 @@ import {
   isNoticeDismissed,
 } from "@/features/auth/postLoginNotice";
 
-describe("PostLoginNotice (D1 temporary password)", () => {
+// 10 Dec 2026 decision (replaces old D1): a temp password is now a hard
+// block (ForcedPasswordChangeScreen in TenantLayout), not a dismissible
+// notice. PostLoginNotice itself is still a generic, reusable component —
+// these tests exercise its props directly, not the removed password usage.
+describe("PostLoginNotice (generic notice component)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearNoticeDismissals();
   });
 
-  it("renders the password notice with exactly two options", async () => {
+  it("renders with exactly two options when given a primary and dismiss action", async () => {
     const user = userEvent.setup();
     const onPrimary = vi.fn();
     const onDismiss = vi.fn();

@@ -22,7 +22,11 @@ class StaffUserFactory(TenantModelFactory):
     )
     totp_secret_encrypted = None
     totp_backup_codes_hash = None
-    totp_enabled = False
+    # 10 Dec 2026 decision: TOTP is mandatory for Owner/Manager before any
+    # other route works. Default enrolled so existing tests that don't care
+    # about onboarding aren't blocked; tests exercising the enrolment flow
+    # itself pass totp_enabled=False explicitly.
+    totp_enabled = True
     is_active = True
 
     class Params:

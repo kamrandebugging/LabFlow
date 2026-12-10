@@ -1016,27 +1016,37 @@ function App(): JSX.Element {
           }
         />
 
-        <Route path="/screens" element={<ScreenCatalogViewer />} />
-        <Route path="/screens/:screenId" element={<ScreenCatalogViewer />} />
-        {/* TEMPORARY: Hero + TrustStrip + Problem + HowItWorks + Features + Security + FoundingOffer + Pricing + Faq + FinalCta + Footer preview route — will be removed when full marketing page is built */}
-        <Route
-          path="/hero-preview"
-          element={
-            <>
-              <Hero />
-              <TrustStrip />
-              <Problem />
-              <HowItWorks />
-              <Features />
-              <Security />
-              <FoundingOffer />
-              <Pricing />
-              <Faq />
-              <FinalCta />
-              <Footer />
-            </>
-          }
-        />
+        {/* Task 14 (10 Dec 2026 audit): these are dev-only preview routes —
+            import.meta.env.DEV is false in a production build, so they
+            don't register and the catch-all below serves instead. */}
+        {import.meta.env.DEV && (
+          <>
+            <Route path="/screens" element={<ScreenCatalogViewer />} />
+            <Route
+              path="/screens/:screenId"
+              element={<ScreenCatalogViewer />}
+            />
+            {/* TEMPORARY: Hero + TrustStrip + Problem + HowItWorks + Features + Security + FoundingOffer + Pricing + Faq + FinalCta + Footer preview route — will be removed when full marketing page is built */}
+            <Route
+              path="/hero-preview"
+              element={
+                <>
+                  <Hero />
+                  <TrustStrip />
+                  <Problem />
+                  <HowItWorks />
+                  <Features />
+                  <Security />
+                  <FoundingOffer />
+                  <Pricing />
+                  <Faq />
+                  <FinalCta />
+                  <Footer />
+                </>
+              }
+            />
+          </>
+        )}
         <Route path="*" element={<NotFoundScreen />} />
       </Routes>
     </BrowserRouter>

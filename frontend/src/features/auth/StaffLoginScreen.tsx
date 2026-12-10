@@ -92,7 +92,10 @@ export function StaffLoginScreen({
       }
 
       if (result.session) {
-        // D2: TOTP is optional. A missing enrolment never blocks login.
+        // 10 Dec 2026 decision (replaces old D2): login itself still
+        // succeeds even with mandatory TOTP pending — TenantLayout's gate
+        // blocks every other route and sends the user to enrol, once
+        // TenantLayout mounts with this session.
         onSuccess?.(result.session);
         return;
       }
