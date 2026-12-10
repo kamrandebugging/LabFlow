@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import type { PatientSex } from "./types";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -39,7 +40,7 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
   const [patient, setPatient] = useState<PatientDetail | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [sex, setSex] = useState<"M" | "F">("M");
+  const [sex, setSex] = useState<PatientSex>("M");
   const [dateOfBirth, setDateOfBirth] = useState("");
 
   const [isLoading, setIsLoading] = useState(true);
@@ -56,7 +57,7 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
       setPatient(data);
       setName(data.name || "");
       setPhone(data.phone || "");
-      setSex(data.sex === "F" ? "F" : "M");
+      setSex((data.sex as PatientSex) ?? "M");
       setDateOfBirth(data.date_of_birth ? data.date_of_birth.slice(0, 10) : "");
     } catch (err) {
       setError(
@@ -175,6 +176,8 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
               id="editPhone"
               name="phone"
               type="tel"
+              // Task 22: this is the patient's phone, not the staff member's.
+              autoComplete="off"
               dir="ltr"
               required
               value={phone}
@@ -224,6 +227,38 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
                 />
                 <span className={styles.radioDot} aria-hidden="true" />
                 <span>{t("patients:sex.female")}</span>
+              </label>
+              <label
+                className={`${styles.radioOption} ${
+                  sex === "O" ? styles.radioOptionSelected : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="editSex"
+                  value="O"
+                  checked={sex === "O"}
+                  onChange={() => setSex("O")}
+                  className={styles.radioInput}
+                />
+                <span className={styles.radioDot} aria-hidden="true" />
+                <span>{t("patients:sex.other")}</span>
+              </label>
+              <label
+                className={`${styles.radioOption} ${
+                  sex === "U" ? styles.radioOptionSelected : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="editSex"
+                  value="U"
+                  checked={sex === "U"}
+                  onChange={() => setSex("U")}
+                  className={styles.radioInput}
+                />
+                <span className={styles.radioDot} aria-hidden="true" />
+                <span>{t("patients:sex.unknown")}</span>
               </label>
             </div>
           </div>

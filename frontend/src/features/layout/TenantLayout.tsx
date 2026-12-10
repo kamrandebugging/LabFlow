@@ -213,6 +213,9 @@ export function TenantLayout(): ReactElement {
       return { section: desk, page: t("nav.samples") };
     if (p.startsWith("/worklist"))
       return { section: desk, page: t("nav.worklist") };
+    // Task 21: result entry belongs to the worklist, not Approvals.
+    if (p.startsWith("/results/entry"))
+      return { section: desk, page: t("nav.worklist") };
     if (p.startsWith("/results"))
       return { section: desk, page: t("nav.approvals") };
     if (p.startsWith("/exceptions"))

@@ -10,6 +10,7 @@
   "sex_male": "Male",
   "sex_female": "Female",
   "age_short": "{{age}}y",
+  "age_not_recorded": "Age not recorded",
   "columns": {
     "accession": "Accession ID",
     "patient": "Patient",

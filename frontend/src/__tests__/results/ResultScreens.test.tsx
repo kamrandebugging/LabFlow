@@ -293,7 +293,8 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
 
     const totalCard = screen.getByText("Total Pending").parentElement;
     expect(totalCard).not.toBeNull();
-    expect(within(totalCard as HTMLElement).getByText("5")).toBeInTheDocument();
+    // Task 21: the rejected sample is not pending work.
+    expect(within(totalCard as HTMLElement).getByText("4")).toBeInTheDocument();
 
     // Awaiting Receipt 1 · Pending Entry 2 · In Process 1 · Rejected 1
     const tabFor = (name: RegExp) => screen.getByRole("tab", { name });
@@ -313,7 +314,8 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     expect(screen.queryByText("ACC-101")).not.toBeInTheDocument();
 
     // ...but the counts still describe the full queue, not the visible slice.
-    expect(within(totalCard as HTMLElement).getByText("5")).toBeInTheDocument();
+    // Task 21: the rejected sample is not pending work.
+    expect(within(totalCard as HTMLElement).getByText("4")).toBeInTheDocument();
     expect(within(tabFor(/^All/)).getByText("5")).toBeInTheDocument();
     expect(
       within(tabFor(/^Awaiting Receipt/)).getByText("1"),
@@ -522,6 +524,32 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
     await user.type(hbInput, "10.2"); // Low
     expect(await screen.findByText(/^Low$/i)).toBeInTheDocument();
     expect(hbInput.closest('[data-flag="low"]')).not.toBeNull();
+  });
+
+  it("shows Age not recorded and a visible no-range note (task 21)", async () => {
+    const base = await sampleService.getSample("smp-001");
+    vi.mocked(sampleService.getSample).mockResolvedValueOnce({
+      ...base,
+      patient_age_years: null as unknown as number,
+      sample_tests: [{ ...base.sample_tests![0]!, reference_range: null }],
+    } as never);
+
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Age not recorded/)).toBeInTheDocument();
+    expect(screen.queryByText(/\b0y\b/)).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText("No reference range configured").length,
+    ).toBeGreaterThan(0);
   });
 
   it("submits valid results payload and triggers success callback", async () => {

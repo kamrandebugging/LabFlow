@@ -188,7 +188,8 @@ function ReferenceBar({ p }: ReferenceBarProps): JSX.Element {
           title={t("results:entry.no_range")}
         >
           <Info className={styles.refEmptyIcon} aria-hidden="true" />
-          <span>—</span>
+          {/* Task 21: say it next to the input, not only in a tooltip. */}
+          <span>{rangeLabel}</span>
         </span>
       </div>
     );
@@ -873,14 +874,16 @@ export function ResultEntryScreen(): JSX.Element {
             <span className={styles.patientDivider}>·</span>
             <span className={styles.patientMeta}>
               {patientSex},{" "}
-              {sample.patient_age_years !== undefined ? (
+              {/* Task 21: a missing DOB is "Age not recorded", never "0y". */}
+              {sample.patient_age_years !== undefined &&
+              sample.patient_age_years !== null ? (
                 <Trans
                   i18nKey="results:age_short"
                   values={{ age: sample.patient_age_years }}
                   components={BDI}
                 />
               ) : (
-                "—"
+                t("results:age_not_recorded")
               )}
             </span>
             <span className={styles.patientDivider}>·</span>

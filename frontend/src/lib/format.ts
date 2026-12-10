@@ -226,3 +226,17 @@ export function humanizeDuration(seconds: number): string {
   if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
   return `${minutes}m ${String(secs).padStart(2, "0")}s`;
 }
+
+/**
+ * Task 22: a percentage over a tiny baseline ("↑ 11,350% vs 8") is noise.
+ * Above this many percent, screens show the absolute change instead.
+ */
+export const TINY_BASELINE_PCT = 500;
+
+export function deltaIsNoise(deltaPct: number | null | undefined): boolean {
+  return (
+    deltaPct !== null &&
+    deltaPct !== undefined &&
+    Math.abs(deltaPct) > TINY_BASELINE_PCT
+  );
+}

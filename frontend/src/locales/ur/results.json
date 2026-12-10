@@ -10,6 +10,7 @@
   "sex_male": "مرد",
   "sex_female": "خاتون",
   "age_short": "<bdi>{{age}}</bdi> سال",
+  "age_not_recorded": "عمر درج نہیں",
   "columns": {
     "accession": "Accession ID",
     "patient": "مریض",

@@ -8,6 +8,7 @@
  * switching tabs is an instant re-render instead of a refetch.
  */
 
+import { formatCollected } from "./worklistFormat";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -188,8 +189,10 @@ export function WorklistScreen(): JSX.Element {
     return true;
   });
 
-  // KPI counts derived from the full list.
-  const totalCount = items.length;
+  // KPI counts derived from the full list. Task 21: rejected samples need no
+  // work, so they never count as pending or as a long wait.
+  const pendingItems = items.filter((i) => i.status !== "rejected");
+  const totalCount = pendingItems.length;
   const awaitingReceiptCount = items.filter(
     (i) => i.status === "awaiting_receipt",
   ).length;
@@ -197,7 +200,7 @@ export function WorklistScreen(): JSX.Element {
     (i) => i.status === "pending_entry" || i.status === "ready",
   ).length;
   const inProcessCount = items.filter((i) => i.status === "in_process").length;
-  const longWaitCount = items.filter((i) => {
+  const longWaitCount = pendingItems.filter((i) => {
     const hours = parseInt(i.waiting_time, 10);
     return i.waiting_time.includes("h") && hours >= 2;
   }).length;
@@ -493,6 +496,7 @@ export function WorklistScreen(): JSX.Element {
               <tbody>
                 {filteredItems.map((item) => {
                   const isLongWaiting =
+                    item.status !== "rejected" &&
                     item.waiting_time.includes("h") &&
                     parseInt(item.waiting_time, 10) >= 2;
 
@@ -526,14 +530,7 @@ export function WorklistScreen(): JSX.Element {
                         <span className="font-mono text-xs text-slate-500">
                           {item.collected_at ? (
                             <bdi dir="ltr">
-                              {new Date(item.collected_at).toLocaleTimeString(
-                                [],
-                                {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                  hour12: false,
-                                },
-                              )}
+                              {formatCollected(item.collected_at)}
                             </bdi>
                           ) : (
                             "—"
@@ -548,7 +545,11 @@ export function WorklistScreen(): JSX.Element {
                           ].join(" ")}
                         >
                           <Clock className="w-3 h-3" aria-hidden="true" />
-                          <bdi dir="ltr">{item.waiting_time}</bdi>
+                          <bdi dir="ltr">
+                            {item.status === "rejected"
+                              ? "—"
+                              : item.waiting_time}
+                          </bdi>
                         </span>
                       </td>
                       <td className={styles.td}>{statusPill(item.status)}</td>
