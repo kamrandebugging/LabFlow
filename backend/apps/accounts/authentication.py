@@ -111,8 +111,45 @@ class JWTAuthentication(authentication.BaseAuthentication):
                 if user.role not in enabled:
                     raise RoleDenied()
 
-        # D2 (2026-11-14): missing TOTP enrolment is optional and never limits
-        # the session; the client shows a dismissible notice after landing.
+        # Onboarding enforcement (Kamran decision, 10 Dec 2026 — replaces the
+        # old D1/D2 login-onboarding rules below; other D1/D2 labels in this
+        # codebase, e.g. for patient-read roles or owner self-approval, are
+        # unrelated decisions and are untouched):
+        # - a temp password (must_change_password) blocks every route except
+        #   password change, logout, refresh and /auth/me;
+        # - for Owner/Manager, missing TOTP enrolment additionally blocks
+        #   every route except TOTP enrolment plus the same baseline. Other
+        #   roles keep TOTP optional.
+        url_name = getattr(getattr(request, "resolver_match", None), "url_name", None)
+        onboarding_baseline = {
+            "auth-password-change",
+            "auth-password-change-slash",
+            "auth-logout",
+            "auth-logout-slash",
+            "auth-refresh",
+            "auth-refresh-slash",
+            "auth-me",
+            "auth-me-slash",
+        }
+        if user.password_is_temporary and url_name not in onboarding_baseline:
+            from apps.core.exceptions import OnboardingIncomplete
+
+            raise OnboardingIncomplete("password_change_required")
+        if (
+            user.role in {Role.OWNER, Role.MANAGER}
+            and not user.totp_enabled
+            and url_name
+            not in onboarding_baseline
+            | {
+                "auth-totp-enroll",
+                "auth-totp-enroll-slash",
+                "auth-totp-enroll-confirm",
+                "auth-totp-enroll-confirm-slash",
+            }
+        ):
+            from apps.core.exceptions import OnboardingIncomplete
+
+            raise OnboardingIncomplete("totp_enrollment_required")
 
         # Central deny-by-default role policy (LAB-49 Phase 1.3, API5 BFLA).
         # Runs for every authenticated tenant request, independent of the

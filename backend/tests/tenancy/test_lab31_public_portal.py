@@ -345,6 +345,30 @@ class TestMintAccessToken:
         )
         assert resp.status_code == 404
 
+    def test_reissue_revokes_the_old_live_link(
+        self, client: Client, auth_headers: Any, lab31_setup: dict[str, Any]
+    ) -> None:
+        """Task 12 (10 Dec 2026 audit): a fresh link must revoke the report's
+        previously issued, still-live link(s) — otherwise an old leaked link
+        keeps working forever alongside the new one."""
+        headers = auth_headers(lab31_setup["owner"])
+        with tenant_context(lab31_setup["tenant"]):
+            report_id = lab31_setup["report"].id
+        first = _mint_token(client, headers, report_id)
+        second = _mint_token(client, headers, report_id)
+        assert first["token_id"] != second["token_id"]
+
+        with tenant_context(lab31_setup["tenant"]):
+            old_row = ReportAccessToken.objects.get(pk=first["token_id"])
+            new_row = ReportAccessToken.objects.get(pk=second["token_id"])
+            assert old_row.revoked_at is not None
+            assert new_row.revoked_at is None
+
+        old_plain = first["link"].rsplit("/report-access/", 1)[1]
+        host = auth_headers()["Host"]
+        resp = client.get(ACCESS_URL.format(token=old_plain), HTTP_HOST=host)
+        assert resp.status_code == 410
+
 
 class TestRedeemAccessToken:
     def test_valid_token_302_and_follow(
@@ -617,6 +641,9 @@ class TestRevokeAccessToken:
             report_id = lab31_setup["report"].id
         headers = auth_headers(lab31_setup["owner"])
         first = _mint_token(client, headers, report_id)
+        # Task 12 (10 Dec 2026 audit): reissuing a link now revokes the
+        # report's previous live link, so only `second` is live by this
+        # point — revoke_all has exactly one live row left to revoke.
         second = _mint_token(client, headers, report_id)
         resp = client.post(
             REVOKE_URL.format(report_id=report_id),
@@ -626,7 +653,7 @@ class TestRevokeAccessToken:
             HTTP_AUTHORIZATION=headers["Authorization"],
         )
         assert resp.status_code == 200
-        assert resp.json()["revoked_count"] == 2
+        assert resp.json()["revoked_count"] == 1
         with tenant_context(lab31_setup["tenant"]):
             assert (
                 ReportAccessToken.objects.filter(revoked_at__isnull=True).count() == 0

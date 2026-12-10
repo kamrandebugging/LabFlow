@@ -179,10 +179,10 @@ describe("Themed patient + invoice form and detail screens", () => {
     expect(screen.getByText("CBC (Complete Blood Count)")).toBeInTheDocument();
     expect(screen.getByText("HbA1c (Glycated Hemoglobin)")).toBeInTheDocument();
     expect(screen.getAllByText("PKR 800.00").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("PKR 1200.00").length).toBeGreaterThan(0);
-    expect(screen.getByText("PKR 2000.00")).toBeInTheDocument();
-    expect(screen.getByText("PKR 1800.00")).toBeInTheDocument();
-    expect(screen.getByText("PKR 1000.00")).toBeInTheDocument();
+    expect(screen.getAllByText("PKR 1,200.00").length).toBeGreaterThan(0);
+    expect(screen.getByText("PKR 2,000.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 1,800.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 1,000.00")).toBeInTheDocument();
     expect(
       screen.getByText(i18n.t("status.invoice.partial")),
     ).toBeInTheDocument();

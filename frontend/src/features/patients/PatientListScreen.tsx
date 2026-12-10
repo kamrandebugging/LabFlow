@@ -594,7 +594,7 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
             })}
           </span>
           <span className="font-mono text-xs">
-            {t("patients:list.iso_compliant", "ISO 15189 demographics vault")}
+            {t("patients:list.iso_compliant", "Patient records")}
           </span>
         </footer>
       </div>

@@ -50,11 +50,12 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
   });
 
   describe("UI Rendering and Compliance Elements", () => {
-    it("renders LabFlow branding, version, and portal badge", () => {
+    it("renders LabFlow branding and portal badge, with no invented version", () => {
       renderLogin();
 
       expect(screen.getByText("LabFlow")).toBeInTheDocument();
-      expect(screen.getByText(/LIS v4\.2/i)).toBeInTheDocument();
+      // Task 17: no invented "LIS v4.2" version label.
+      expect(screen.queryByText(/LIS v4\.2/i)).not.toBeInTheDocument();
       expect(screen.getByText(/Portal/i)).toBeInTheDocument();
       // The locked Light/Dark switcher ships on the login screen.
       expect(
@@ -65,16 +66,16 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
       ).toBeInTheDocument();
     });
 
-    it("renders lab name and node badge", () => {
+    it("renders lab name without an invented node badge", () => {
       renderLogin({
         tenantName: "City Diagnostic Lab — Lahore",
-        nodeId: "PK-LHE-01",
       });
 
       expect(
         screen.getByText("City Diagnostic Lab — Lahore"),
       ).toBeInTheDocument();
-      expect(screen.getByText("PK-LHE-01")).toBeInTheDocument();
+      // Task 17: node IDs like PK-LHE-01 were made up; none is shown.
+      expect(screen.queryByText(/PK-[A-Z]{3}-0\d/)).not.toBeInTheDocument();
       expect(screen.getByText("Staff sign in")).toBeInTheDocument();
     });
 
@@ -96,14 +97,13 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
       ).toBeInTheDocument();
     });
 
-    it("renders ISO 15189 compliance footer text and secured node status", () => {
+    it("renders the access footer without an ISO 15189 claim", () => {
       renderLogin();
 
-      expect(screen.getByText(/ISO 15189 compliance/i)).toBeInTheDocument();
+      // Task 17: no unverified ISO 15189 compliance claim.
+      expect(screen.queryByText(/ISO 15189/i)).not.toBeInTheDocument();
       expect(
-        screen.getByText(
-          /Authorized staff access only\. Activity is monitored and logged/i,
-        ),
+        screen.getByText(/Authorized staff access only\. Activity is logged/i),
       ).toBeInTheDocument();
       expect(screen.getByText(/Secured Clinical Node/i)).toBeInTheDocument();
     });
@@ -228,7 +228,7 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
       expect(mockOnTotpRequired).not.toHaveBeenCalled();
     });
 
-    it("does not block login when the backend flags missing TOTP enrolment (D2)", async () => {
+    it("still succeeds the login call when TOTP enrolment is missing (mandatory-TOTP blocking is TenantLayout's job, not login's — 10 Dec 2026 decision, replaces old D2)", async () => {
       const user = userEvent.setup();
       vi.mocked(mockAuthService.login).mockResolvedValueOnce({
         totpRequired: false,

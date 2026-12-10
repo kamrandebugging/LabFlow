@@ -225,7 +225,7 @@ export function AuditLogScreen() {
                   >
                     <td className="px-3 py-2 font-code-sm text-xs text-outline whitespace-nowrap">
                       {a.at
-                        ? new Date(a.at).toLocaleString("en-PK", {
+                        ? new Date(a.at).toLocaleString("en-GB", {
                             day: "numeric",
                             month: "short",
                             year: "numeric",
@@ -284,7 +284,6 @@ export function AuditLogScreen() {
             Audit entries are immutable. Direct writes and updates are
             prohibited by database security triggers.
           </span>
-          <span>Ledger Node: PK-ISB-01</span>
         </div>
       </div>
     </div>

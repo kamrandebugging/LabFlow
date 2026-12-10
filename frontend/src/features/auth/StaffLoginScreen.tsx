@@ -17,7 +17,6 @@ import styles from "./StaffLoginScreen.module.css";
 
 export interface StaffLoginScreenProps {
   tenantName?: string;
-  nodeId?: string;
   authService?: AuthService;
   onSuccess?: (session: LoginSuccessSession) => void;
   onTotpRequired?: (email: string, challengeToken?: string) => void;
@@ -29,7 +28,6 @@ export interface StaffLoginScreenProps {
 
 export function StaffLoginScreen({
   tenantName,
-  nodeId,
   authService = defaultAuthService,
   onSuccess,
   onTotpRequired,
@@ -94,7 +92,10 @@ export function StaffLoginScreen({
       }
 
       if (result.session) {
-        // D2: TOTP is optional. A missing enrolment never blocks login.
+        // 10 Dec 2026 decision (replaces old D2): login itself still
+        // succeeds even with mandatory TOTP pending — TenantLayout's gate
+        // blocks every other route and sends the user to enrol, once
+        // TenantLayout mounts with this session.
         onSuccess?.(result.session);
         return;
       }
@@ -121,7 +122,6 @@ export function StaffLoginScreen({
             <img src="/logo.svg" alt="LabFlow" className={styles.logo} />
             <div className={styles.brandText}>
               <span className={styles.brandName}>LabFlow</span>
-              <span className={styles.version}>LIS v4.2</span>
             </div>
           </div>
           <span className={styles.portalBadge}>{t("auth:login.portal")}</span>
@@ -140,12 +140,6 @@ export function StaffLoginScreen({
                   {t("auth:login.staff_sign_in")}
                 </p>
               </div>
-              {nodeId && (
-                <span className={styles.nodeBadge}>
-                  <span className={styles.nodeDot} aria-hidden="true" />
-                  {nodeId}
-                </span>
-              )}
             </div>
           </section>
         )}

@@ -299,7 +299,7 @@ export function SubscriptionDetailScreen() {
                 className={`font-title-sm text-title-sm font-semibold ${isOverdue ? "text-error" : "text-on-surface"}`}
               >
                 {sub.next_due
-                  ? new Date(sub.next_due).toLocaleDateString("en-PK", {
+                  ? new Date(sub.next_due).toLocaleDateString("en-GB", {
                       day: "numeric",
                       month: "long",
                       year: "numeric",

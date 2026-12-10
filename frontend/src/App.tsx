@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { NotFoundScreen } from "./components/NotFoundScreen";
 import {
   BrowserRouter,
   Routes,
@@ -162,7 +163,6 @@ export function StaffLoginWrapper(): JSX.Element {
   return (
     <StaffLoginScreen
       tenantName={tenantInfo?.name}
-      nodeId={tenantInfo?.nodeId}
       currentUser={accessToken && user ? user : null}
       onContinue={() => navigate(roleHome(user?.role))}
       onLogInAsSomeoneElse={async () => {
@@ -210,7 +210,6 @@ function TwoFactorAuthWrapper(): JSX.Element {
       email={emailParam}
       challengeToken={challengeParam}
       tenantName={tenantInfo?.name}
-      terminalId={tenantInfo?.terminalId}
       onBack={() => navigate("/login")}
       onSuccess={(session) => {
         clearNoticeDismissals();
@@ -1017,28 +1016,38 @@ function App(): JSX.Element {
           }
         />
 
-        <Route path="/screens" element={<ScreenCatalogViewer />} />
-        <Route path="/screens/:screenId" element={<ScreenCatalogViewer />} />
-        {/* TEMPORARY: Hero + TrustStrip + Problem + HowItWorks + Features + Security + FoundingOffer + Pricing + Faq + FinalCta + Footer preview route — will be removed when full marketing page is built */}
-        <Route
-          path="/hero-preview"
-          element={
-            <>
-              <Hero />
-              <TrustStrip />
-              <Problem />
-              <HowItWorks />
-              <Features />
-              <Security />
-              <FoundingOffer />
-              <Pricing />
-              <Faq />
-              <FinalCta />
-              <Footer />
-            </>
-          }
-        />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        {/* Task 14 (10 Dec 2026 audit): these are dev-only preview routes —
+            import.meta.env.DEV is false in a production build, so they
+            don't register and the catch-all below serves instead. */}
+        {import.meta.env.DEV && (
+          <>
+            <Route path="/screens" element={<ScreenCatalogViewer />} />
+            <Route
+              path="/screens/:screenId"
+              element={<ScreenCatalogViewer />}
+            />
+            {/* TEMPORARY: Hero + TrustStrip + Problem + HowItWorks + Features + Security + FoundingOffer + Pricing + Faq + FinalCta + Footer preview route — will be removed when full marketing page is built */}
+            <Route
+              path="/hero-preview"
+              element={
+                <>
+                  <Hero />
+                  <TrustStrip />
+                  <Problem />
+                  <HowItWorks />
+                  <Features />
+                  <Security />
+                  <FoundingOffer />
+                  <Pricing />
+                  <Faq />
+                  <FinalCta />
+                  <Footer />
+                </>
+              }
+            />
+          </>
+        )}
+        <Route path="*" element={<NotFoundScreen />} />
       </Routes>
     </BrowserRouter>
   );

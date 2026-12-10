@@ -8,6 +8,7 @@ import {
   canAccessPath,
   isRoleEnabled,
   navForRole,
+  needsTotpEnrolment,
   roleHome,
   type NavItem,
 } from "../auth/access";
@@ -17,6 +18,7 @@ import {
   type PostLoginNoticeKind,
 } from "../auth/postLoginNotice";
 import { fetchTenantContext, getSubdomainTenant } from "../auth/tenantContext";
+import { ForcedPasswordChangeScreen } from "../auth/ForcedPasswordChangeScreen";
 import { PostLoginNotice } from "../../components/ui/PostLoginNotice";
 import { useTheme } from "../../theme/themeContext";
 import { partnersService } from "../partners/partnersService";
@@ -59,6 +61,10 @@ export function TenantLayout(): ReactElement {
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
   const logout = useAuthStore((state) => state.logout);
+  const canCreateInvoice =
+    user?.role === "owner" ||
+    user?.role === "manager" ||
+    user?.role === "reception";
   const { resolved, setPreference } = useTheme();
 
   const [tenantName, setTenantName] = useState<string | null>(null);
@@ -271,16 +277,27 @@ export function TenantLayout(): ReactElement {
     return <Navigate to={roleHome(user.role)} replace />;
   }
 
+  // 10 Dec 2026 decision (replaces old D1/D2): a temp password and, for
+  // Owner/Manager, missing TOTP enrolment are hard blocks, not a dismissible
+  // notice — the backend rejects every other route while either is true.
+  if (user.must_change_password) {
+    return <ForcedPasswordChangeScreen />;
+  }
+  if (needsTotpEnrolment(user.role, user.totp_enabled)) {
+    return <Navigate to="/login/enroll" replace />;
+  }
+
   const handleLogout = () => {
     logout();
     navigate("/login", { replace: true });
   };
 
-  const noticeKind: PostLoginNoticeKind | null = user.must_change_password
-    ? "password"
-    : !user.totp_enabled
-      ? "totp"
-      : null;
+  // Reaching here means must_change_password is false and, if TOTP is
+  // mandatory for this role, it's already enrolled — so a remaining missing
+  // enrolment is for an optional-TOTP role and stays a dismissible reminder.
+  const noticeKind: PostLoginNoticeKind | null = !user.totp_enabled
+    ? "totp"
+    : null;
   const showNotice =
     noticeKind !== null &&
     !noticeDismissedLocally &&
@@ -610,15 +627,21 @@ export function TenantLayout(): ReactElement {
               </div>
             ) : null}
 
-            {/* Global "+ New" Quick-Create Button */}
-            <button
-              type="button"
-              onClick={() => navigate("/invoices/new")}
-              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full font-bold text-xs bg-[var(--veyla-black)] text-[var(--color-surface)] dark:bg-[var(--color-surface)] dark:text-[var(--veyla-black)] shadow-[var(--shadow-veyla-pill)] hover:opacity-90 active:scale-95 transition-all"
-            >
-              <span className="text-base leading-none">+</span>
-              <span>{t("topbar.new")}</span>
-            </button>
+            {/* Global "+ New" Quick-Create Button. Task 19: only roles that
+                can create invoices (owner, manager, reception) see it, and it
+                opens the New Invoice drawer instead of a dead route. */}
+            {canCreateInvoice ? (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate("/invoices", { state: { openNewInvoice: true } })
+                }
+                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full font-bold text-xs bg-[var(--veyla-black)] text-[var(--color-surface)] dark:bg-[var(--color-surface)] dark:text-[var(--veyla-black)] shadow-[var(--shadow-veyla-pill)] hover:opacity-90 active:scale-95 transition-all"
+              >
+                <span className="text-base leading-none">+</span>
+                <span>{t("topbar.new")}</span>
+              </button>
+            ) : null}
           </div>
         </header>
 
@@ -635,25 +658,8 @@ export function TenantLayout(): ReactElement {
         </main>
       </div>
 
-      {/* Dismissible Post-Login Notices */}
-      {showNotice && noticeKind === "password" && (
-        <PostLoginNotice
-          title={t("topbar.notice_password_title")}
-          body={t("auth:modal.body")}
-          primaryLabel={t("topbar.notice_password_action")}
-          onPrimary={() => {
-            dismissNotice("password", user.id);
-            setNoticeDismissedLocally(true);
-            // Account & Security merged into Settings > Security (locked 1.7).
-            navigate("/settings/tenant?tab=security");
-          }}
-          onDismiss={() => {
-            dismissNotice("password", user.id);
-            setNoticeDismissedLocally(true);
-          }}
-        />
-      )}
-
+      {/* Dismissible Post-Login Notice: optional-TOTP role reminder only.
+          must_change_password and mandatory-TOTP are hard blocks above. */}
       {showNotice && noticeKind === "totp" && (
         <PostLoginNotice
           title={t("topbar.notice_totp_title")}

@@ -138,15 +138,10 @@ class PlatformSubscriptionListView(APIView):
             "total"
         ] or Decimal("0.00")
 
-        lifetime_subs = Subscription.objects.filter(plan__name__icontains="lifetime")
-        lifetime_sold_count = lifetime_subs.count()
-        lifetime_revenue = SubscriptionPayment.objects.aggregate(total=Sum("amount"))[
-            "total"
-        ] or Decimal("0.00")
+        # Task 17: same source as the Overview metrics (no literals).
+        from apps.platform.views_metrics import revenue_summary
 
-        founding_slots_used = Subscription.objects.filter(
-            plan__name__icontains="founding"
-        ).count()
+        revenue = revenue_summary()
 
         return Response(
             {
@@ -155,10 +150,10 @@ class PlatformSubscriptionListView(APIView):
                     "mrr": _money(mrr),
                     "overdue_count": overdue_count,
                     "overdue_amount": _money(overdue_amount),
-                    "lifetime_sold_count": lifetime_sold_count,
-                    "lifetime_revenue": _money(lifetime_revenue),
-                    "founding_slots_used": founding_slots_used,
-                    "founding_slots_total": 10,
+                    "lifetime_sold_count": revenue["lifetime_sold"],
+                    "lifetime_revenue": revenue["lifetime_revenue"],
+                    "founding_slots_used": revenue["founding_slots_used"],
+                    "founding_slots_total": revenue["founding_slots_total"],
                 },
             },
             status=status.HTTP_200_OK,

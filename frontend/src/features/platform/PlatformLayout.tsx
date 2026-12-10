@@ -128,7 +128,7 @@ export function PlatformLayout({
         {/* Sidebar Footer */}
         <div className="p-space-md border-t border-white/10 bg-inverse-surface">
           <div className="flex items-center justify-between text-outline-variant font-code-sm text-code-sm">
-            <span className="uppercase tracking-wider">Node: PK-ISB-01</span>
+            <span className="uppercase tracking-wider">Platform</span>
             <span className="flex h-2.5 w-2.5 rounded-full bg-primary-fixed-dim shadow-[0_0_8px_rgba(133,216,156,0.8)]"></span>
           </div>
         </div>

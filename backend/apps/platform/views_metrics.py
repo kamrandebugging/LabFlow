@@ -11,13 +11,13 @@ from typing import Any, Final
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.core.models import Subscription, Tenant
+from apps.core.models import Subscription, SubscriptionPayment, Tenant
 from apps.platform.access import is_in_grace_period, tenant_access_mode
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
@@ -32,6 +32,38 @@ def _money(value: Decimal | None) -> str:
     """Money is always a 2-decimal string in PKR (never a JSON number)."""
     amount = value if value is not None else Decimal("0.00")
     return f"{amount.quantize(Decimal('0.01'))}"
+
+
+def revenue_summary() -> dict[str, Any]:
+    """Single source for revenue cards on Overview and Subscriptions (task 17).
+
+    - ``lifetime_revenue``: money actually collected, i.e. the sum of every
+      recorded SubscriptionPayment (not plan list prices).
+    - ``lifetime_sold``: subscriptions on a lifetime billing cycle or plan.
+    - Founding slots: ACTIVE subscriptions on the configured founding plan,
+      out of the configured total. Nothing hard-coded.
+    """
+    collected = SubscriptionPayment.objects.aggregate(total=Sum("amount"))["total"]
+    lifetime_sold = Subscription.objects.filter(
+        Q(billing_cycle__iexact="lifetime") | Q(plan__name__icontains="lifetime")
+    ).count()
+    founding_plan_name = str(
+        getattr(settings, "PLATFORM_FOUNDING_PLAN_NAME", "Founding")
+    )
+    founding_used = Subscription.objects.filter(
+        status=Subscription.Status.ACTIVE,
+        plan__name__iexact=founding_plan_name,
+    ).count()
+    return {
+        "lifetime_revenue": _money(
+            collected if isinstance(collected, Decimal) else Decimal("0.00")
+        ),
+        "lifetime_sold": lifetime_sold,
+        "founding_slots_used": founding_used,
+        "founding_slots_total": int(
+            getattr(settings, "PLATFORM_FOUNDING_SLOTS_TOTAL", 0) or 0
+        ),
+    }
 
 
 def compute_overview() -> dict[str, Any]:
@@ -54,20 +86,7 @@ def compute_overview() -> dict[str, Any]:
         total=Sum("plan__price")
     )["total"]
 
-    lifetime_total = Subscription.objects.aggregate(total=Sum("plan__price"))["total"]
-    lifetime_revenue_pkr = _money(
-        lifetime_total
-        if isinstance(lifetime_total, Decimal)
-        else (mrr if isinstance(mrr, Decimal) else Decimal("0.00"))
-    )
-
-    founding_plan_name = str(
-        getattr(settings, "PLATFORM_FOUNDING_PLAN_NAME", "Founding")
-    )
-    founding_used = Subscription.objects.filter(
-        status=Subscription.Status.ACTIVE,
-        plan__name__iexact=founding_plan_name,
-    ).count()
+    revenue = revenue_summary()
 
     census = {"full": 0, "read_only": 0, "grace": 0}
     for tenant in tenants:
@@ -197,7 +216,7 @@ def compute_overview() -> dict[str, Any]:
         "suspended_labs": status_counts.get(Tenant.Status.SUSPENDED, 0),
         "provisioning_labs": status_counts.get(Tenant.Status.PROVISIONING, 0),
         "mrr_pkr": _money(mrr if isinstance(mrr, Decimal) else None),
-        "lifetime_revenue_pkr": lifetime_revenue_pkr,
+        "lifetime_revenue_pkr": revenue["lifetime_revenue"],
         "overdue_count": len(overdue_list),
         "overdue_subscriptions": {
             "count": len(overdue_list),
@@ -206,11 +225,9 @@ def compute_overview() -> dict[str, Any]:
         "labs_growth_6months": labs_growth_6months,
         "needs_attention": needs_attention,
         "recent_audits": recent_audits,
-        "lifetime_sold": Subscription.objects.count(),
-        "founding_slots_used": founding_used,
-        "founding_slots_total": int(
-            getattr(settings, "PLATFORM_FOUNDING_SLOTS_TOTAL", 0) or 0
-        ),
+        "lifetime_sold": revenue["lifetime_sold"],
+        "founding_slots_used": revenue["founding_slots_used"],
+        "founding_slots_total": revenue["founding_slots_total"],
         "access_mode_census": census,
         "generated_at": timezone.now().isoformat(),
     }

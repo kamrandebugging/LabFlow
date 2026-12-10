@@ -251,7 +251,7 @@ export interface PublicReportAccessError {
 export type ReportsAnalyticsMetric =
   "checks" | "pass_rate" | "median_time" | "declined";
 
-export type ReportsAnalyticsPeriod = "7d" | "14d";
+export type ReportsAnalyticsPeriod = "7d" | "14d" | "30d";
 
 export interface ReportsAnalyticsPoint {
   date: string;
@@ -271,6 +271,8 @@ export interface ReportsAnalyticsByDayRow {
   date: string;
   label: string;
   checks: number;
+  /** Count of passed results that day (task 18). */
+  passed?: number;
   passed_pct: number | null;
   review: number;
   declined: number;

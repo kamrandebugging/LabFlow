@@ -277,10 +277,7 @@ export function ProvisionScreen(): JSX.Element {
           <div className="flex items-center gap-space-sm">
             <span className="inline-flex items-center gap-space-xs px-space-sm py-space-2xs rounded bg-surface-container-high text-on-surface-variant font-code-sm text-code-sm font-semibold">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
-              INFRA READY: REGION PK-ISB-01
-            </span>
-            <span className="font-code-sm text-code-sm text-outline">
-              SCHEMA ENGINE v4.2
+              READY
             </span>
           </div>
         </div>
@@ -1028,14 +1025,6 @@ export function ProvisionScreen(): JSX.Element {
             <div className="space-y-space-xs text-body-sm font-body-sm divide-y divide-outline-variant/20">
               <div className="flex items-center justify-between py-space-2xs">
                 <span className="text-outline font-label-sm text-label-sm uppercase">
-                  Datacenter
-                </span>
-                <span className="text-on-surface font-semibold font-code-sm text-code-sm">
-                  PK-ISB-01 (Islamabad)
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-space-2xs">
-                <span className="text-outline font-label-sm text-label-sm uppercase">
                   Location
                 </span>
                 <span className="text-on-surface font-medium truncate max-w-[170px]">
@@ -1112,7 +1101,7 @@ export function ProvisionScreen(): JSX.Element {
           <div className="flex items-center gap-space-sm text-body-sm font-body-sm text-on-surface-variant">
             <span className="w-2.5 h-2.5 rounded-full bg-primary animate-ping"></span>
             <span className="font-medium text-on-surface">
-              CLUSTER PK-ISB-01 // TENANT SCHEMA:{" "}
+              TENANT SCHEMA:{" "}
               <strong className="text-primary font-code-sm font-bold">
                 tenant_{slug || "slug"}
               </strong>

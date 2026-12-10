@@ -161,7 +161,7 @@ describe("Screen 32: Diagnostic Panels (TestPanelsScreen)", () => {
     expect(screen.getByText("Liver Function Tests")).toBeInTheDocument();
     expect(screen.getByText("LFT")).toBeInTheDocument();
     expect(screen.getByText("Lipid Profile")).toBeInTheDocument();
-    expect(screen.getByText("PKR 2200.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 2,200.00")).toBeInTheDocument();
   });
 
   it("expands panel details to show all component tests", async () => {

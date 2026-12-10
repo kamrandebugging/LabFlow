@@ -35,7 +35,7 @@ export function SampleCollectionSuccessModal({
   onCollectAnother,
   onClose,
 }: SampleCollectionSuccessModalProps): JSX.Element | null {
-  const { t, i18n } = useTranslation(["samples", "common"]);
+  const { t } = useTranslation(["samples", "common"]);
   const [copied, setCopied] = useState(false);
   const panelRef = useDialogFocus<HTMLDivElement>(isOpen, onClose);
 
@@ -51,10 +51,8 @@ export function SampleCollectionSuccessModal({
     }
   };
 
-  const isRtl = i18n.language === "ur";
-
   const formattedCollectedAt = sample.collected_at
-    ? new Date(sample.collected_at).toLocaleString(isRtl ? "ur-PK" : "en-GB", {
+    ? new Date(sample.collected_at).toLocaleString("en-GB", {
         day: "2-digit",
         month: "short",
         year: "numeric",
@@ -62,7 +60,7 @@ export function SampleCollectionSuccessModal({
         minute: "2-digit",
         timeZone: "Asia/Karachi",
       })
-    : new Date().toLocaleString(isRtl ? "ur-PK" : "en-GB", {
+    : new Date().toLocaleString("en-GB", {
         day: "2-digit",
         month: "short",
         year: "numeric",

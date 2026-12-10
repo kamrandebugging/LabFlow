@@ -8,35 +8,6 @@ export interface TenantContextInfo {
   name: string;
   slug: string;
   city?: string;
-  nodeId?: string;
-  terminalId?: string;
-}
-
-const CITY_CODE_MAP: Record<string, string> = {
-  islamabad: "PK-ISB-01",
-  lahore: "PK-LHE-01",
-  karachi: "PK-KHI-01",
-  rawalpindi: "PK-RWP-01",
-  peshawar: "PK-PEW-01",
-  multan: "PK-MUX-01",
-  faisalabad: "PK-FSD-01",
-  gujranwala: "PK-GUJ-01",
-  quetta: "PK-UET-01",
-};
-
-export function resolveNodeId(city?: string, slug?: string): string {
-  if (city && CITY_CODE_MAP[city.toLowerCase()]) {
-    return CITY_CODE_MAP[city.toLowerCase()] ?? "PK-ISB-01";
-  }
-  const cleanSlug = (slug || "").toLowerCase();
-  if (cleanSlug.includes("isb")) return "PK-ISB-01";
-  if (cleanSlug.includes("lhr") || cleanSlug.includes("lhe"))
-    return "PK-LHE-01";
-  if (cleanSlug.includes("khi")) return "PK-KHI-01";
-  if (cleanSlug.length >= 3) {
-    return `PK-${cleanSlug.slice(0, 3).toUpperCase()}-01`;
-  }
-  return "PK-ISB-01";
 }
 
 export function getSubdomainTenant(): TenantContextInfo | null {
@@ -61,8 +32,6 @@ export function getSubdomainTenant(): TenantContextInfo | null {
         name: "Randex",
         slug: "randex",
         city: "",
-        nodeId: "PK-RAN-01",
-        terminalId: "PK-RAN-04",
       };
     }
     if (slug === "demo-isb") {
@@ -70,8 +39,6 @@ export function getSubdomainTenant(): TenantContextInfo | null {
         name: "Capital Diagnostic Centre",
         slug: "demo-isb",
         city: "Islamabad",
-        nodeId: "PK-ISB-01",
-        terminalId: "PK-ISB-04",
       };
     }
     if (slug === "demo-lhr") {
@@ -79,20 +46,15 @@ export function getSubdomainTenant(): TenantContextInfo | null {
         name: "Punjab Clinical Labs",
         slug: "demo-lhr",
         city: "Lahore",
-        nodeId: "PK-LHE-01",
-        terminalId: "PK-LHE-04",
       };
     }
     const derivedName = slug
       .split("-")
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
       .join(" ");
-    const node = resolveNodeId(undefined, slug);
     return {
       name: derivedName,
       slug,
-      nodeId: node,
-      terminalId: node.replace("-01", "-04"),
     };
   }
   return null;
@@ -109,8 +71,6 @@ export async function fetchTenantContext(): Promise<TenantContextInfo | null> {
           name: data.tenant.name,
           slug: data.tenant.slug,
           city: data.tenant.city,
-          nodeId: data.tenant.node_id,
-          terminalId: data.tenant.terminal_id,
         };
       }
     }
