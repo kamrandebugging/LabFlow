@@ -33,9 +33,7 @@ import {
   Clock,
   FlaskConical,
   Info,
-  MessageSquare,
   RefreshCw,
-  RotateCcw,
   Save,
   ShieldAlert,
   User,
@@ -61,9 +59,7 @@ interface TestParamEntry {
   criticalHigh: number | null;
   rangeDisplay: string;
   value: string;
-  comment?: string;
   unableToPerform?: boolean;
-  requestRecollect?: boolean;
 }
 
 type Flag = "low" | "high" | "normal" | null;
@@ -254,9 +250,7 @@ function ReferenceBar({ p }: ReferenceBarProps): JSX.Element {
 interface ParameterRowProps {
   p: TestParamEntry;
   onValueChange: (id: string, value: string) => void;
-  onCommentChange: (id: string, comment: string) => void;
   onToggleUnable: (id: string) => void;
-  onToggleRecollect: (id: string) => void;
   registerInput: (id: string, el: HTMLInputElement | null) => void;
   onInputKeyDown: (
     event: ReactKeyboardEvent<HTMLInputElement>,
@@ -267,14 +261,11 @@ interface ParameterRowProps {
 const ParameterRow = memo(function ParameterRow({
   p,
   onValueChange,
-  onCommentChange,
   onToggleUnable,
-  onToggleRecollect,
   registerInput,
   onInputKeyDown,
 }: ParameterRowProps): JSX.Element {
   const { t } = useTranslation(["results", "common"]);
-  const [commentOpen, setCommentOpen] = useState(false);
 
   const flag = calculateFlag(p);
   const critical = isCriticalValue(p);
@@ -312,12 +303,6 @@ const ParameterRow = memo(function ParameterRow({
             <span className={styles.warnBadge}>
               <Ban className={styles.warnIcon} aria-hidden="true" />
               {t("results:entry.unable_badge")}
-            </span>
-          )}
-          {p.requestRecollect && (
-            <span className={styles.recollectBadge}>
-              <RotateCcw className={styles.warnIcon} aria-hidden="true" />
-              {t("results:entry.recollect_badge")}
             </span>
           )}
         </div>
@@ -380,22 +365,14 @@ const ParameterRow = memo(function ParameterRow({
 
       <ReferenceBar p={p} />
 
+      {/* Task 7 (9 Dec 2026 audit): the comment box and recollect toggle
+          are hidden, not wired to a dropped field. Neither the Result
+          model nor the batch-entry API has a comment field, and
+          recollect_sample requires a REJECTED sample (different semantics
+          from an in-entry request) — showing these controls let a user
+          believe the note was saved when it was silently discarded on
+          submit. Re-enable once the backend actually persists them. */}
       <div className={styles.rowActions}>
-        <button
-          type="button"
-          className={[
-            styles.iconButton,
-            commentOpen ? styles.iconButtonActive : "",
-          ].join(" ")}
-          aria-label={t("results:entry.comment_action_aria", {
-            test: p.name,
-          })}
-          aria-pressed={commentOpen}
-          title={t("results:entry.add_comment")}
-          onClick={() => setCommentOpen((open) => !open)}
-        >
-          <MessageSquare className={styles.rowActionIcon} aria-hidden="true" />
-        </button>
         <button
           type="button"
           className={[
@@ -409,44 +386,7 @@ const ParameterRow = memo(function ParameterRow({
         >
           <Ban className={styles.rowActionIcon} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          className={[
-            styles.iconButton,
-            p.requestRecollect ? styles.iconButtonWarning : "",
-          ].join(" ")}
-          aria-label={t("results:entry.recollect_aria", { test: p.name })}
-          aria-pressed={Boolean(p.requestRecollect)}
-          title={t("results:entry.recollect_action")}
-          onClick={() => onToggleRecollect(p.id)}
-        >
-          <RotateCcw className={styles.rowActionIcon} aria-hidden="true" />
-        </button>
       </div>
-
-      {commentOpen && (
-        <div className={styles.commentBox}>
-          <textarea
-            className={styles.commentInput}
-            aria-label={t("results:entry.comment_aria", { test: p.name })}
-            value={p.comment ?? ""}
-            onChange={(event) => onCommentChange(p.id, event.target.value)}
-            placeholder={t("results:entry.comment_placeholder", {
-              test: p.name,
-            })}
-            rows={2}
-          />
-          <div className={styles.commentActions}>
-            <button
-              type="button"
-              className={styles.textButton}
-              onClick={() => setCommentOpen(false)}
-            >
-              {t("results:entry.comment_save")}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 });
@@ -484,6 +424,16 @@ export function ResultEntryScreen(): JSX.Element {
   const saveRef = useRef<() => void>(() => {});
   const dirtyRef = useRef(false);
   const showCriticalRef = useRef(false);
+  const navTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Task 7 (9 Dec 2026 audit): clear the pending navigate on unmount so a
+  // late timeout never fires setState / navigate against an unmounted
+  // screen (e.g. the user navigates away manually right after saving).
+  useEffect(() => {
+    return () => {
+      if (navTimeoutRef.current) clearTimeout(navTimeoutRef.current);
+    };
+  }, []);
 
   /** API errors map through the catalogue; anything else uses screen text. */
   const describeError = (err: unknown, fallbackKey: string): string =>
@@ -552,22 +502,10 @@ export function ResultEntryScreen(): JSX.Element {
     setParams((prev) => prev.map((p) => (p.id === id ? { ...p, value } : p)));
   }, []);
 
-  const handleCommentChange = useCallback((id: string, comment: string) => {
-    setParams((prev) => prev.map((p) => (p.id === id ? { ...p, comment } : p)));
-  }, []);
-
   const handleToggleUnable = useCallback((id: string) => {
     setParams((prev) =>
       prev.map((p) =>
         p.id === id ? { ...p, unableToPerform: !p.unableToPerform } : p,
-      ),
-    );
-  }, []);
-
-  const handleToggleRecollect = useCallback((id: string) => {
-    setParams((prev) =>
-      prev.map((p) =>
-        p.id === id ? { ...p, requestRecollect: !p.requestRecollect } : p,
       ),
     );
   }, []);
@@ -658,11 +596,7 @@ export function ResultEntryScreen(): JSX.Element {
   );
 
   const isDirty = params.some(
-    (p) =>
-      p.value.trim().length > 0 ||
-      Boolean(p.comment?.trim()) ||
-      Boolean(p.unableToPerform) ||
-      Boolean(p.requestRecollect),
+    (p) => p.value.trim().length > 0 || Boolean(p.unableToPerform),
   );
 
   dirtyRef.current = isDirty;
@@ -688,8 +622,9 @@ export function ResultEntryScreen(): JSX.Element {
       setSubmitting(true);
       setErrorMessage(null);
 
-      // TODO(results): include `comment` and `request_recollect` in the
-      // payload once the batch-results API accepts those optional fields.
+      // Comment and recollect-request controls were removed (task 7, 9 Dec
+      // 2026 audit): neither field exists on the backend, so collecting
+      // them here would silently drop data on submit.
       const rows: ResultRowInput[] = params
         .filter((p) => p.value.trim().length > 0)
         .map((p) => ({
@@ -700,7 +635,7 @@ export function ResultEntryScreen(): JSX.Element {
 
       await resultsService.submitResults(sampleId, rows);
       setSuccessMessage(t("results:entry.save_success"));
-      setTimeout(() => {
+      navTimeoutRef.current = setTimeout(() => {
         navigate("/worklist");
       }, 1200);
     } catch (err) {
@@ -1251,9 +1186,7 @@ export function ResultEntryScreen(): JSX.Element {
                             key={p.id}
                             p={p}
                             onValueChange={handleValueChange}
-                            onCommentChange={handleCommentChange}
                             onToggleUnable={handleToggleUnable}
-                            onToggleRecollect={handleToggleRecollect}
                             registerInput={registerInput}
                             onInputKeyDown={handleInputKeyDown}
                           />

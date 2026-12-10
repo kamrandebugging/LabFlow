@@ -259,6 +259,39 @@ def generate_pdf_task(
                         ]
                     )
                 return {"status": "skipped", "reason": "sample_not_ready"}
+
+            # Task 8 (9 Dec 2026 audit): regenerate must not bump the
+            # version/status (Draft/Final -> "Amended v2") unless a result
+            # actually changed since the previous version was rendered. No
+            # approved result updated since then (an amendment's approval
+            # bumps updated_at) means nothing changed — dedupe to the
+            # existing version instead of creating a new one.
+            if next_version > 1:
+                previous_version = ReportVersion.objects.filter(
+                    report=locked, version=next_version - 1
+                ).first()
+                if previous_version is not None and (
+                    post_render_latest_approval is None
+                    or post_render_latest_approval <= previous_version.created_at
+                ):
+                    if locked.generation_status != Report.GenerationStatus.IDLE:
+                        locked.generation_status = Report.GenerationStatus.IDLE
+                        locked.generation_error = None
+                        locked.save(
+                            update_fields=[
+                                "generation_status",
+                                "generation_error",
+                                "updated_at",
+                            ]
+                        )
+                    return {
+                        "status": "ok",
+                        "report_id": str(report.id),
+                        "version": previous_version.version,
+                        "pdf_key": previous_version.pdf_key,
+                        "unchanged": True,
+                    }
+
             version_row, created = ReportVersion.objects.get_or_create(
                 report=locked,
                 version=next_version,

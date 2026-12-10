@@ -576,6 +576,24 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
     });
   });
 
+  it("hides the comment and recollect controls instead of silently dropping them (task 6)", async () => {
+    render(
+      <MemoryRouter initialEntries={["/results/entry/smp-001"]}>
+        <Routes>
+          <Route
+            path="/results/entry/:sampleId"
+            element={<ResultEntryScreen />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("Muhammad Imran");
+
+    expect(screen.queryByLabelText(/add comment/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/recollect/i)).not.toBeInTheDocument();
+  });
+
   it("blocks submission and shows error if required values are missing", async () => {
     const user = userEvent.setup();
 

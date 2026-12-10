@@ -19,7 +19,11 @@ import { sampleService } from "./sampleService";
 import { useAuthStore } from "../auth/authStore";
 import { settingsService } from "../settings/settingsService";
 import type { Branch } from "../settings/types";
-import type { RejectionReasonCode, SampleDetail } from "./types";
+import type {
+  RejectionReasonCode,
+  SampleDetail,
+  SampleReferenceRange,
+} from "./types";
 import { SampleStatusPill, SampleTimeline } from "./components";
 import styles from "./SampleDetailScreen.module.css";
 
@@ -43,6 +47,25 @@ const REJECTION_REASON_CODES: RejectionReasonCode[] = [
   "barcode_issue",
   "other",
 ];
+
+/**
+ * Mirrors the backend's _range_display (results/services.py): both bounds,
+ * one-sided, or neither (never "— – —" for a qualitative/no-range row).
+ * null when there is nothing to print, so the caller falls back to the
+ * "not configured" text (task 6, 9 Dec 2026 audit).
+ */
+function formatReferenceRange(
+  range: SampleReferenceRange | null | undefined,
+): string | null {
+  if (!range) return null;
+  const unit = range.unit ? ` ${range.unit}` : "";
+  if (range.low !== null && range.high !== null) {
+    return `${range.low} – ${range.high}${unit}`;
+  }
+  if (range.low !== null) return `>= ${range.low}${unit}`;
+  if (range.high !== null) return `<= ${range.high}${unit}`;
+  return null;
+}
 
 function formatPkt(dateStr?: string | null): string {
   if (!dateStr) return "—";
@@ -619,19 +642,22 @@ export function SampleDetailScreen({
                     </div>
                   </div>
                   <div className="text-slate-600 font-mono">
-                    {tItem.reference_range ? (
-                      <span>
-                        {t("samples:detail_page.reference", {
-                          value: `${tItem.reference_range.low ?? "—"} – ${
-                            tItem.reference_range.high ?? "—"
-                          } ${tItem.reference_range.unit || ""}`,
-                        })}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400 italic">
-                        {t("samples:detail_page.not_configured")}
-                      </span>
-                    )}
+                    {(() => {
+                      const rangeText = formatReferenceRange(
+                        tItem.reference_range,
+                      );
+                      return rangeText ? (
+                        <span>
+                          {t("samples:detail_page.reference", {
+                            value: rangeText,
+                          })}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic">
+                          {t("samples:detail_page.not_configured")}
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
               ))}

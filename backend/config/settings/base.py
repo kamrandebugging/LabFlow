@@ -499,11 +499,11 @@ CELERY_TASK_ANNOTATIONS = {
     },
     "reports.deliver": {"time_limit": 120, "rate_limit": "60/m"},
     "notifications.send_notification": {"time_limit": 60, "rate_limit": "60/m"},
-    "referral_partners.deliver_settlement": {
+    "partners.deliver_settlement": {
         "time_limit": 120,
         "rate_limit": "30/m",
     },
-    "tenants.export": {"time_limit": 600, "soft_time_limit": 540},
+    "tenants.export_tenant": {"time_limit": 600, "soft_time_limit": 540},
 }
 
 # Celery Beat Scheduled Tasks (Doc 02 §5.11, Doc 04 §13.2, Doc 08 §4.5)
