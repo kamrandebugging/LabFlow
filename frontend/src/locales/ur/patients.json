@@ -54,7 +54,7 @@
     "newest_first": "سب سے نیا پہلے",
     "oldest_first": "سب سے پرانا پہلے",
     "showing": "{{total}} مریض دکھائے جا رہے ہیں",
-    "iso_compliant": "ISO 15189 ڈیموگرافکس والٹ",
+    "iso_compliant": "مریضوں کا ریکارڈ",
     "no_visits_title": "کسی مریض کا وزٹ نہیں",
     "no_cross_branch_title": "کوئی کros برانچ مریض نہیں",
     "errors": {
@@ -64,7 +64,7 @@
   "register": {
     "breadcrumb_new": "نئی رجسٹریشن",
     "title": "مریض رجسٹر کریں",
-    "iso_badge": "ISO 15189 مریض کی معلومات",
+    "iso_badge": "مریض کی معلومات",
     "duplicate": {
       "title": "ممکنہ دہرے مریض کی نشاندہی",
       "body": "اسی نام اور فون نمبر والا مریض پہلے ہی لیب کے ریکارڈ میں رجسٹرڈ ہے:",
@@ -114,7 +114,7 @@
     "consent_granted": "رضامندی دی گئی",
     "consent_none": "کوئی رضامندی درج نہیں",
     "whatsapp_channel": "WhatsApp چینل",
-    "compliance_note": "ISO 15189 کی تعمیل کی تصدیق ہو چکی ہے۔ رضامندی ضابطہ جاتی تقاضوں کے مطابق آڈٹ کے قابل ہے۔",
+    "compliance_note": "رضامندی میں تبدیلی آڈٹ لاگ میں درج ہوتی ہے۔",
     "errors": {
       "load": "مریض لوڈ نہیں ہو سکا",
       "delete": "مریض حذف نہیں ہو سکا"
@@ -148,7 +148,7 @@
     "event_registration": "مریض کی رجسٹریشن اور بنیادی معلومات کا اندراج",
     "system_mrn": "سسٹم MRN",
     "home_branch": "ہوم برانچ",
-    "iso_status": "ISO 15189 کی حیثیت",
+    "iso_status": "ریکارڈ کی حیثیت",
     "verified_active": "تصدیق شدہ اور فعال",
     "event_visit": "تشخیصی وزٹ",
     "recent_visit": "حالیہ وزٹ",

@@ -55,7 +55,7 @@
     "empty": "منتخب کردہ فلٹرز سے کوئی نمونہ نہیں ملتا۔",
     "recent": "حالیہ",
     "showing": "{{n}} accession ریکارڈز دکھائے جا رہے ہیں",
-    "iso_compliant": "ISO 15189 کے مطابق"
+    "iso_compliant": "آڈٹ لاگ میں درج"
   },
   "collect": {
     "branch_label": "برانچ:",
@@ -145,13 +145,13 @@
     "rack_slot_fallback": "ریک 04 / سلاٹ 12",
     "event_timeline": "واقعات کی ٹائم لائن",
     "event_timeline_desc": "تحویل اور حیثیت کے واقعات کی زمانی ترتیب (سب سے پرانا پہلے)",
-    "audit_trail": "ISO 15189 آڈٹ ٹریل",
+    "audit_trail": "آڈٹ ٹریل",
     "event_by": "بذریعہ",
     "system_automated": "سسٹم کی طرف سے خودکار",
     "event_note_default": "واقعہ نمونہ تحویل کے نظام میں درج ہو گیا۔",
     "main_lab": "مرکزی لیب",
     "no_events": "اس accession کے لیے پہلے کوئی تحویل کا واقعہ درج نہیں ہے۔",
-    "custody_sealed": "chain of custody ISO 15189 کی تعمیل میں ڈیجیٹل طور پر محفوظ ہے",
+    "custody_sealed": "chain of custody آڈٹ لاگ میں درج ہے",
     "reject_title": "نمونہ مسترد کریں",
     "reject_desc_pre": "مسترد کرنے سے اس نمونے پر ٹیسٹنگ مستقل بند ہو جائے گی اور مریض",
     "reject_desc_post": " کے لیے دوبارہ نمونہ لینے کی درخواست بن جائے گی۔",
@@ -197,10 +197,10 @@
     "collected_by": "نمونہ لینے والا",
     "accessioning_branch": "accession کرنے والی برانچ",
     "audit_note": "پرنٹ اور دوبارہ پرنٹ آڈٹ لاگ میں درج ہوتے ہیں۔",
-    "footer": "لیب فلو LIMS · ISO 15189 نمونے کی شناخت اور تحویل کا معیار",
+    "footer": "لیب فلو · نمونے کی شناخت اور تحویل",
     "print_dispatched": "پرنٹ بھیج دیا گیا",
     "print_dispatched_desc": "{{accession}} کے لیے تھرمل پرنٹر کو پرنٹ جاب بھیج دی گئی ہے۔",
-    "reprint_logged": "دوبارہ پرنٹ #{{n}} ISO 15189 کے تحت آڈٹ لاگ میں درج ہو گیا۔",
+    "reprint_logged": "دوبارہ پرنٹ #{{n}} آڈٹ لاگ میں درج ہو گیا۔",
     "close_notification": "اطلاع بند کریں"
   },
   "toast": {
@@ -242,7 +242,7 @@
     "refresh": "تازہ کریں",
     "dismiss": "خرابی بند کریں",
     "showing_records": "{{n}} ریکارڈز دکھائے جا رہے ہیں",
-    "iso_compliant": "ISO 15189 کے مطابق"
+    "iso_compliant": "آڈٹ لاگ میں درج"
   },
   "kpi": {
     "awaiting_collection": "نمونے کے منتظر",
@@ -368,7 +368,7 @@
     "reference": "حوالہ: {{value}}",
     "not_configured": "ترتیب نہیں دی گئی",
     "timeline_title": "تحویل کی ٹائم لائن",
-    "timeline_log": "ISO 15189 ناقابل تبدیل لاگ",
+    "timeline_log": "سرگرمی کا لاگ",
     "transfer_in_transit": "منتقلی راستے میں",
     "dispatched": "روانہ کیا گیا:",
     "receive_at_destination": "منزل پر موصول کریں",

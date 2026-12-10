@@ -498,11 +498,11 @@ export interface DemoRequestListResponse {
 }
 
 export interface HealthTelemetrySignal {
-  status: "operational" | "degraded" | "outage";
-  failed_count: number;
-  pending_count: number;
-  avg_render_ms?: number;
-  active_workers?: number;
+  status: "operational" | "degraded" | "outage" | "unknown";
+  failed_count?: number | null;
+  pending_count: number | null;
+  avg_render_ms?: number | null;
+  active_workers?: number | null;
 }
 
 export interface HealthFailureItem {
@@ -526,7 +526,7 @@ export interface PlatformHealthResponse {
   deliveries: HealthTelemetrySignal;
   webhooks: HealthTelemetrySignal;
   celery_queue: HealthTelemetrySignal;
-  storage_used_pct: number;
+  storage_used_pct: number | null;
   database: {
     engine: string;
     status: "operational" | "unreachable";

@@ -284,7 +284,6 @@ export function AuditLogScreen() {
             Audit entries are immutable. Direct writes and updates are
             prohibited by database security triggers.
           </span>
-          <span>Ledger Node: PK-ISB-01</span>
         </div>
       </div>
     </div>

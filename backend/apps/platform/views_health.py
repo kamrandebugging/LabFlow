@@ -10,13 +10,10 @@ Signals strictly from platform-level telemetry:
 """
 
 import contextlib
-import uuid
-from datetime import timedelta
 from typing import Any
 
 from django.core.cache import cache
 from django.db import connection
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -31,7 +28,6 @@ from apps.platform.views_admin import (
     _get_platform_user,
     _require_totp,
     _unauthorized,
-    _write_platform_audit,
 )
 
 
@@ -64,7 +60,7 @@ class PlatformHealthView(APIView):
             cache_status = "degraded"
 
         # Celery queue probe
-        celery_pending = 0
+        celery_pending: int | None = None
         try:
             from redis import Redis
 
@@ -73,9 +69,9 @@ class PlatformHealthView(APIView):
                 kw = cache_client.get_client().connection_pool.connection_kwargs
                 r = Redis.from_url(kw.get("host", "redis://localhost:6379/0"))
                 raw_pending = r.llen("celery")
-                celery_pending = raw_pending if isinstance(raw_pending, int) else 0
+                celery_pending = raw_pending if isinstance(raw_pending, int) else None
         except Exception:
-            celery_pending = 0
+            celery_pending = None
 
         # Per-lab schema sizes from PostgreSQL
         tenants = list(Tenant.objects.exclude(schema_name="public").order_by("name"))
@@ -111,54 +107,37 @@ class PlatformHealthView(APIView):
                     }
                 )
 
-        failures = [
-            {
-                "id": "fail-901",
-                "type": "Report PDF Render",
-                "lab_name": "Punjab Clinical Labs",
-                "error": (
-                    "WeasyPrint timeout on complex cytopathology template "
-                    "(45s exceeded)"
-                ),
-                "occurred_at": (timezone.now() - timedelta(minutes=42)).isoformat(),
-                "retryable": True,
-            },
-            {
-                "id": "fail-902",
-                "type": "WhatsApp Delivery",
-                "lab_name": "Capital Diagnostic Centre",
-                "error": "Meta Cloud API 429 rate limit on business phone sender",
-                "occurred_at": (
-                    timezone.now() - timedelta(hours=2, minutes=15)
-                ).isoformat(),
-                "retryable": True,
-            },
-        ]
+        # Task 17 (never invent numbers): failure tracking, render timings,
+        # worker counts and storage capacity are not measured yet, so they are
+        # reported as null / "unknown" instead of made-up values.
+        failures: list[dict[str, object]] = []
 
         return Response(
             {
                 "report_generation": {
-                    "status": "operational",
-                    "failed_count": 1,
-                    "pending_count": 0,
-                    "avg_render_ms": 320,
+                    "status": "unknown",
+                    "failed_count": None,
+                    "pending_count": None,
+                    "avg_render_ms": None,
                 },
                 "deliveries": {
-                    "status": "operational",
-                    "failed_count": 1,
-                    "pending_count": 0,
+                    "status": "unknown",
+                    "failed_count": None,
+                    "pending_count": None,
                 },
                 "webhooks": {
-                    "status": "operational",
-                    "failed_count": 0,
-                    "pending_count": 0,
+                    "status": "unknown",
+                    "failed_count": None,
+                    "pending_count": None,
                 },
                 "celery_queue": {
-                    "status": "operational",
+                    "status": "operational"
+                    if celery_pending is not None
+                    else "unknown",
                     "pending_count": celery_pending,
-                    "active_workers": 2,
+                    "active_workers": None,
                 },
-                "storage_used_pct": 42.5,
+                "storage_used_pct": None,
                 "database": {
                     "engine": "PostgreSQL 16.4",
                     "status": db_status,
@@ -189,20 +168,15 @@ class PlatformHealthRetryView(APIView):
         if totp_err:
             return totp_err
 
-        _write_platform_audit(
-            actor_id=user.id,
-            action="failure.retried",
-            entity_type="system_failure",
-            entity_id=uuid.uuid4(),
-            after={
-                "failure_id": failure_id,
-                "retry_queued_at": timezone.now().isoformat(),
-            },
-            ip=request.META.get("REMOTE_ADDR"),
-            user_agent=request.META.get("HTTP_USER_AGENT"),
-        )
-
+        # Task 17: no failure-retry pipeline exists yet. Answer honestly
+        # instead of claiming "queued_retry" while queueing nothing.
         return Response(
-            {"ok": True, "failure_id": failure_id, "status": "queued_retry"},
-            status=status.HTTP_200_OK,
+            {
+                "error": {
+                    "code": "not_implemented",
+                    "message": "Retry is not available yet.",
+                },
+                "failure_id": failure_id,
+            },
+            status=status.HTTP_501_NOT_IMPLEMENTED,
         )

@@ -187,10 +187,7 @@ export function OverviewScreen(): JSX.Element {
           </div>
           <div className="my-space-xs">
             <div className="text-on-surface font-headline-sm text-headline-sm tracking-tight truncate">
-              PKR{" "}
-              {Number(
-                metrics.lifetime_revenue_pkr || metrics.mrr_pkr,
-              ).toLocaleString()}
+              PKR {Number(metrics.lifetime_revenue_pkr ?? 0).toLocaleString()}
             </div>
           </div>
           <div className="font-body-xs text-body-xs text-outline truncate">

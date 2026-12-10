@@ -3,6 +3,18 @@ import { Link, useNavigate } from "react-router-dom";
 import { platformService } from "./platformService";
 import type { SubscriptionListItem, SubscriptionListSummary } from "./types";
 
+// Task 17: no invented default. Total comes from the API (configured value).
+function foundingPct(
+  summary:
+    | { founding_slots_used?: number; founding_slots_total?: number }
+    | null
+    | undefined,
+): number {
+  const total = summary?.founding_slots_total ?? 0;
+  if (total <= 0) return 0;
+  return Math.round(((summary?.founding_slots_used ?? 0) / total) * 100);
+}
+
 export function SubscriptionsScreen() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -278,27 +290,17 @@ export function SubscriptionsScreen() {
             <div className="flex items-baseline justify-between mb-1">
               <span className="font-headline-md text-headline-md text-inverse-surface tabular-nums font-bold">
                 {summary?.founding_slots_used ?? 0} of{" "}
-                {summary?.founding_slots_total ?? 10}
+                {summary?.founding_slots_total ?? 0}
               </span>
               <span className="font-code-sm text-code-sm text-primary font-bold">
-                {Math.round(
-                  ((summary?.founding_slots_used ?? 0) /
-                    (summary?.founding_slots_total ?? 10)) *
-                    100,
-                )}
-                %
+                {foundingPct(summary)}%
               </span>
             </div>
             <div className="w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden">
               <div
                 className="bg-primary h-full rounded-full transition-all duration-300"
                 style={{
-                  width: `${Math.min(
-                    100,
-                    ((summary?.founding_slots_used ?? 0) /
-                      (summary?.founding_slots_total ?? 10)) *
-                      100,
-                  )}%`,
+                  width: `${Math.min(100, foundingPct(summary))}%`,
                 }}
               />
             </div>
@@ -306,7 +308,7 @@ export function SubscriptionsScreen() {
           <div className="font-body-xs text-body-xs text-outline">
             {Math.max(
               0,
-              (summary?.founding_slots_total ?? 10) -
+              (summary?.founding_slots_total ?? 0) -
                 (summary?.founding_slots_used ?? 0),
             )}{" "}
             subsidized slots remaining

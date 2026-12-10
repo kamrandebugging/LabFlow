@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { platformService } from "./platformService";
 import type { PlatformHealthResponse } from "./types";
 
+// Task 17: unmeasured values arrive as null and render as a dash, never a
+// made-up fallback number.
+function show(value: number | null | undefined, suffix = ""): string {
+  return value === null || value === undefined ? "—" : `${value}${suffix}`;
+}
+
 export function HealthScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -64,18 +70,13 @@ export function HealthScreen() {
             </h1>
             <p className="font-body-sm text-body-sm text-on-surface-variant max-w-3xl">
               Real-time multi-tenant health, background task brokers, WhatsApp
-              webhook latencies, and PostgreSQL schema volumes across Pakistani
-              availability zones.
+              webhook latencies, and PostgreSQL schema volumes.
             </p>
           </div>
           <div className="flex items-center gap-space-sm bg-surface-container-lowest px-space-md py-space-xs shadow-sm rounded border border-outline-variant/30">
             <div className="flex items-center gap-space-2xs text-on-surface font-code-sm text-code-sm">
               <span className="material-symbols-outlined text-primary text-[16px]">
                 dns
-              </span>
-              <span className="font-bold text-primary">PK-ISB-01</span>
-              <span className="text-on-surface-variant">
-                (Islamabad Primary)
               </span>
             </div>
             <button
@@ -141,7 +142,7 @@ export function HealthScreen() {
               <div className="my-space-xs">
                 <div className="flex items-baseline gap-1">
                   <span className="font-headline-md text-headline-md text-on-surface font-extrabold tabular-nums">
-                    {health.report_generation.avg_render_ms ?? 320}
+                    {show(health.report_generation.avg_render_ms)}
                   </span>
                   <span className="font-body-xs text-body-xs text-outline">
                     ms avg
@@ -150,16 +151,16 @@ export function HealthScreen() {
               </div>
               <div className="flex items-center justify-between font-code-sm text-xs">
                 <span className="text-primary font-bold uppercase">
-                  Operational
+                  {health.report_generation.status}
                 </span>
                 <span
                   className={
-                    health.report_generation.failed_count > 0
+                    (health.report_generation.failed_count ?? 0) > 0
                       ? "text-error font-bold"
                       : "text-outline"
                   }
                 >
-                  {health.report_generation.failed_count} errors
+                  {show(health.report_generation.failed_count)} errors
                 </span>
               </div>
             </div>
@@ -190,12 +191,12 @@ export function HealthScreen() {
                 </span>
                 <span
                   className={
-                    health.deliveries.failed_count > 0
+                    (health.deliveries.failed_count ?? 0) > 0
                       ? "text-error font-bold"
                       : "text-outline"
                   }
                 >
-                  {health.deliveries.failed_count} failed
+                  {show(health.deliveries.failed_count)} failed
                 </span>
               </div>
             </div>
@@ -213,7 +214,7 @@ export function HealthScreen() {
               <div className="my-space-xs">
                 <div className="flex items-baseline gap-1">
                   <span className="font-headline-md text-headline-md text-on-surface font-extrabold tabular-nums">
-                    {health.webhooks.pending_count}
+                    {show(health.webhooks.pending_count)}
                   </span>
                   <span className="font-body-xs text-body-xs text-outline">
                     pending
@@ -241,7 +242,7 @@ export function HealthScreen() {
               <div className="my-space-xs">
                 <div className="flex items-baseline gap-1">
                   <span className="font-headline-md text-headline-md text-on-surface font-extrabold tabular-nums">
-                    {health.celery_queue.pending_count}
+                    {show(health.celery_queue.pending_count)}
                   </span>
                   <span className="font-body-xs text-body-xs text-outline">
                     queued
@@ -250,7 +251,7 @@ export function HealthScreen() {
               </div>
               <div className="flex items-center justify-between font-code-sm text-xs">
                 <span className="text-primary font-bold uppercase">
-                  {health.celery_queue.active_workers ?? 2} Workers Live
+                  {show(health.celery_queue.active_workers)} Workers
                 </span>
                 <span className="text-outline">Redis broker</span>
               </div>
@@ -269,7 +270,7 @@ export function HealthScreen() {
               <div className="my-space-xs">
                 <div className="flex items-baseline gap-1">
                   <span className="font-headline-md text-headline-md text-on-surface font-extrabold tabular-nums">
-                    {health.storage_used_pct}%
+                    {show(health.storage_used_pct, "%")}
                   </span>
                   <span className="font-body-xs text-body-xs text-outline">
                     capacity
