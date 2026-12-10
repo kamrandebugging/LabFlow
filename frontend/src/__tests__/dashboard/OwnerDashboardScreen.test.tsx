@@ -33,7 +33,10 @@ vi.mock("../../features/partners/partnersService", () => ({
   partnersService: { getSettlements: vi.fn() },
 }));
 vi.mock("../../features/reports/reportsService", () => ({
-  reportsService: { getExceptions: vi.fn() },
+  reportsService: {
+    getExceptions: vi.fn(),
+    getAnalytics: vi.fn().mockResolvedValue({ by_day: [] }),
+  },
 }));
 
 const owner = {

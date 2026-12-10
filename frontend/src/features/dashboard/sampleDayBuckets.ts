@@ -1,104 +1,52 @@
-import { sampleService } from "../samples/sampleService";
-
-const PKT_TIME_ZONE = "Asia/Karachi";
-const PKT_DAY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  timeZone: PKT_TIME_ZONE,
-});
-const DAY_LABEL = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  timeZone: PKT_TIME_ZONE,
-});
-
-const MAX_SAMPLE_PAGES = 20;
-const SAMPLE_PAGE_SIZE = 100;
+import { reportsService } from "../reports/reportsService";
+import type { ReportsAnalyticsPeriod } from "../reports/types";
 
 export interface SampleDayBucket {
   date: string;
   label: string;
-  /** Real samples collected that day. Never fabricated. */
+  /** Real checks (results) that day. Never fabricated. */
   total: number;
-  /** Ready + Collected -> Veyla "Passed" (teal). */
+  /** Passed -> Veyla "Passed" (teal). */
   ready: number;
-  /** In Process + Received -> Veyla "Review" (grey). */
+  /** Awaiting review -> Veyla "Review" (grey). */
   review: number;
-  /** Rejected -> Veyla "Declined" (near-black). */
+  /** Declined -> Veyla "Declined" (near-black). */
   declined: number;
 }
 
-/** Day key in the tenant timezone, e.g. "2026-11-16". */
-function pktDayKey(value: string | Date): string {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return PKT_DAY_FORMATTER.format(date);
-}
+const PERIOD_BY_DAYS: Record<number, ReportsAnalyticsPeriod> = {
+  7: "7d",
+  14: "14d",
+  30: "30d",
+};
 
 /**
- * Per-day sample buckets for the "Checks per day" waffle.
+ * Per-day buckets for the "Checks per day" waffle.
  *
- * There is no server-side per-day aggregate, so this derives the buckets from
- * the samples the existing GET /samples endpoint already returns. It pages
- * newest-first and stops as soon as it walks past the requested window: no new
- * endpoint, no backend change, and no fabricated counts.
+ * Task 18: the Overview waffle and the Reports day-by-day table must show the
+ * same number for the same day, so both read the one server aggregate
+ * (GET /reports/analytics). The old version paged /samples in the browser,
+ * counted samples (not checks) and stopped at 20 pages, which is why the two
+ * screens disagreed and a range could come back empty.
  */
 export async function fetchSampleDayBuckets(
   days: number,
   signal?: AbortSignal,
 ): Promise<SampleDayBucket[]> {
-  const buckets = new Map<string, SampleDayBucket>();
-
-  // Seed the window oldest -> newest so empty days still render as Capacity.
-  const today = new Date();
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    const key = pktDayKey(d);
-    buckets.set(key, {
-      date: key,
-      label: DAY_LABEL.format(d),
-      total: 0,
-      ready: 0,
-      review: 0,
-      declined: 0,
-    });
-  }
-
-  const oldestKey = Array.from(buckets.keys())[0];
-
-  for (let page = 1; page <= MAX_SAMPLE_PAGES; page++) {
-    const { results } = await sampleService.listSamples(
-      { page, limit: SAMPLE_PAGE_SIZE, order: "newest" },
-      signal,
-    );
-    if (!results.length) break;
-
-    for (const sample of results) {
-      const key = pktDayKey(sample.collected_at);
-      const bucket = buckets.get(key);
-      if (!bucket) continue;
-      bucket.total += 1;
-      if (sample.status === "ready" || sample.status === "collected") {
-        bucket.ready += 1;
-      } else if (
-        sample.status === "in_process" ||
-        sample.status === "received"
-      ) {
-        bucket.review += 1;
-      } else if (sample.status === "rejected") {
-        bucket.declined += 1;
-      }
-      // Cancelled counts towards the day's total but renders as Capacity.
-    }
-
-    const last = results[results.length - 1];
-    if (!last) break;
-    const lastKey = pktDayKey(last.collected_at);
-    if (oldestKey && lastKey && lastKey < oldestKey) break;
-    if (results.length < SAMPLE_PAGE_SIZE) break;
-  }
-
-  return Array.from(buckets.values());
+  const period = PERIOD_BY_DAYS[days] ?? "14d";
+  const data = await reportsService.getAnalytics({
+    metric: "checks",
+    period,
+    compare: false,
+  });
+  if (signal?.aborted) return [];
+  // by_day comes newest first; the waffle draws oldest -> newest.
+  return [...data.by_day].reverse().map((row) => ({
+    date: row.date,
+    label: row.label,
+    total: row.checks,
+    ready: row.passed ?? 0,
+    review: row.review,
+    declined: row.declined,
+  }));
 }

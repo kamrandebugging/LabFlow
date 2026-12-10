@@ -36,7 +36,7 @@ from apps.reports.models import Report, ReportVersion
 from apps.results.models import Result
 
 VALID_METRICS = ("checks", "pass_rate", "median_time", "declined")
-VALID_PERIODS = ("7d", "14d")
+VALID_PERIODS = ("7d", "14d", "30d")
 
 # Result status buckets (G-02): every status maps to exactly one bucket so
 # passed + review + declined always accounts for every check of the day.
@@ -89,7 +89,7 @@ def compute_reports_analytics(
     if period not in VALID_PERIODS:
         period = "14d"
 
-    days = 7 if period == "7d" else 14
+    days = {"7d": 7, "14d": 14, "30d": 30}[period]
     tz = timezone.get_current_timezone()
     today = timezone.localdate()
 
@@ -282,6 +282,7 @@ def compute_reports_analytics(
             "date": r["date"],
             "label": r["label"],
             "checks": r["checks"],
+            "passed": r["_passed"],
             "passed_pct": r["passed_pct"],
             "review": r["review"],
             "declined": r["declined"],
