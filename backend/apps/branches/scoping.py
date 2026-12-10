@@ -40,13 +40,22 @@ _M = TypeVar("_M", bound=models.Model)
 def effective_branch_ids(user: StaffUser) -> set[uuid.UUID]:
     """All branches a branch-scoped caller may act in.
 
-    ``staff_branch`` rows are the documented scope source (SB-3); the home
+    ``staff_branch`` rows are the one source of truth (SB-3); the home
     ``staff_user.branch`` is accepted as a v1 fallback so accounts created by
-    Staff CRUD (one home branch + one assignment) behave identically.
+    Staff CRUD (one home branch + one assignment) behave identically — but
+    only while that branch is open. Task 13 (10 Dec 2026 audit): this
+    fallback used to add ``branch_id`` unconditionally, so closing a staff
+    member's home branch did not revoke it here even though
+    ``assigned_branch_ids()`` (and so ``scoped_to()``) already excludes a
+    closed branch — a second, inconsistent source of truth. Now both paths
+    agree: a closed home branch is never in scope.
     """
     ids = set(user.assigned_branch_ids())
     if user.branch_id:
-        ids.add(user.branch_id)
+        from apps.branches.models import Branch
+
+        if Branch.objects.filter(pk=user.branch_id, deleted_at__isnull=True).exists():
+            ids.add(user.branch_id)
     return ids
 
 

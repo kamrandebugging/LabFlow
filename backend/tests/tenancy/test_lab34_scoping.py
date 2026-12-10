@@ -507,6 +507,33 @@ class TestScopedTo:
             # …but the owner still sees everything (BS-1).
             assert Patient.objects.scoped_to(lab34_setup["owner"]).count() == 2
 
+    def test_closed_home_branch_fallback_is_also_revoked(
+        self, tenant_a: Any, lab34_setup: dict[str, Any]
+    ) -> None:
+        """Task 13 (10 Dec 2026 audit): effective_branch_ids()/in_branch_scope
+        must agree with assigned_branch_ids()/scoped_to() about a closed
+        branch. zero_manager has home branch=branch_a but no StaffBranch
+        row, so it exercises the home-branch fallback path, which used to
+        add branch_a unconditionally even after it closed."""
+        from django.utils import timezone
+
+        from apps.branches.scoping import effective_branch_ids, in_branch_scope
+
+        with tenant_context(tenant_a):
+            zero_manager = lab34_setup["zero_manager"]
+            branch_a = lab34_setup["branch_a"]
+            assert zero_manager.assigned_branch_ids() == set()
+            # Open: the fallback still grants it (matches the documented v1
+            # behaviour for an account with no staff_branch row).
+            assert branch_a.id in effective_branch_ids(zero_manager)
+            assert in_branch_scope(zero_manager, branch_a.id) is True
+
+            branch_a.deleted_at = timezone.now()
+            branch_a.save(update_fields=["deleted_at"])
+
+            assert branch_a.id not in effective_branch_ids(zero_manager)
+            assert in_branch_scope(zero_manager, branch_a.id) is False
+
     def test_zero_assignments_sees_nothing(
         self, tenant_a: Any, lab34_setup: dict[str, Any]
     ) -> None:
