@@ -21,6 +21,7 @@ def _user(tenant: Any, email: str, role: str) -> StaffUser:
         password_hash=make_password("SupportSecretPass123!"),
         role=role,
         is_active=True,
+        totp_enabled=True,
     )
 
 
