@@ -59,6 +59,10 @@ export function TenantLayout(): ReactElement {
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
   const logout = useAuthStore((state) => state.logout);
+  const canCreateInvoice =
+    user?.role === "owner" ||
+    user?.role === "manager" ||
+    user?.role === "reception";
   const { resolved, setPreference } = useTheme();
 
   const [tenantName, setTenantName] = useState<string | null>(null);
@@ -607,15 +611,21 @@ export function TenantLayout(): ReactElement {
               </div>
             ) : null}
 
-            {/* Global "+ New" Quick-Create Button */}
-            <button
-              type="button"
-              onClick={() => navigate("/invoices/new")}
-              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full font-bold text-xs bg-[var(--veyla-black)] text-[var(--color-surface)] dark:bg-[var(--color-surface)] dark:text-[var(--veyla-black)] shadow-[var(--shadow-veyla-pill)] hover:opacity-90 active:scale-95 transition-all"
-            >
-              <span className="text-base leading-none">+</span>
-              <span>{t("topbar.new")}</span>
-            </button>
+            {/* Global "+ New" Quick-Create Button. Task 19: only roles that
+                can create invoices (owner, manager, reception) see it, and it
+                opens the New Invoice drawer instead of a dead route. */}
+            {canCreateInvoice ? (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate("/invoices", { state: { openNewInvoice: true } })
+                }
+                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full font-bold text-xs bg-[var(--veyla-black)] text-[var(--color-surface)] dark:bg-[var(--color-surface)] dark:text-[var(--veyla-black)] shadow-[var(--shadow-veyla-pill)] hover:opacity-90 active:scale-95 transition-all"
+              >
+                <span className="text-base leading-none">+</span>
+                <span>{t("topbar.new")}</span>
+              </button>
+            ) : null}
           </div>
         </header>
 

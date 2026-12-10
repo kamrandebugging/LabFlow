@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { NotFoundScreen } from "./components/NotFoundScreen";
 import {
   BrowserRouter,
   Routes,
@@ -1036,7 +1037,7 @@ function App(): JSX.Element {
             </>
           }
         />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<NotFoundScreen />} />
       </Routes>
     </BrowserRouter>
   );

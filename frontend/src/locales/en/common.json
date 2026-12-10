@@ -415,5 +415,11 @@
       "pathologist_billing": "Invoicing, payments and partner settlements are not part of this role."
     }
   },
-  "timezone_pill": "Asia/Karachi (PKT, UTC+5)"
+  "timezone_pill": "Asia/Karachi (PKT, UTC+5)",
+  "not_found": {
+    "title": "Page not found",
+    "body": "This page does not exist or has moved.",
+    "home": "Go to your dashboard",
+    "login": "Go to sign in"
+  }
 }
