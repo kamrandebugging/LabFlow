@@ -94,6 +94,7 @@ def _mint_access_token_core(report: Report) -> tuple[ReportAccessToken, str]:
     row = ReportAccessToken.objects.create(
         report=report,
         token_hash=token_hash,
+        token_prefix=plain[:12],
         expires_at=expires_at,
     )
     return row, plain
@@ -452,23 +453,22 @@ class ReportAccessService:
     def _find_token(plain: str) -> tuple[ReportAccessToken | None, str | None]:
         """Locate the token row matching `plain` via argon2 verify.
 
+        Narrowed first by token_prefix (Task 12, 10 Dec 2026 audit): an
+        indexed exact-match filter on the first 12 chars of the plain
+        token, so the argon2 verify below runs against the handful of rows
+        sharing that prefix — statistically one, given 32 random bytes —
+        instead of scanning every live/dead token row in the tenant.
+
         Two passes: live tokens first (non-revoked, non-expired, newest
         first), then dead tokens so the caller can distinguish unknown
         (404) from expired/revoked (410). Returns (row, reason) where
         reason is None for a live token, else "expired" or "revoked".
-
-        Limits, by design: the scan is linear in the tenant's token rows
-        because salted argon2 hashes cannot be indexed or looked up
-        directly. This is acceptable because (a) the live set stays small —
-        tokens expire in days and dead rows are never re-scanned for
-        success, and (b) the public endpoint is rate-limited per IP (see
-        apps/reports/throttling.py) so the ~100ms-per-row verify cost
-        cannot be weaponised into a cheap DoS.
         """
+        prefix = plain[:12]
         now = timezone.now()
         live = (
             ReportAccessToken.objects.filter(
-                revoked_at__isnull=True, expires_at__gt=now
+                token_prefix=prefix, revoked_at__isnull=True, expires_at__gt=now
             )
             .order_by("-created_at")
             .iterator()
@@ -481,7 +481,8 @@ class ReportAccessService:
                 continue
         dead = (
             ReportAccessToken.objects.filter(
-                Q(revoked_at__isnull=False) | Q(expires_at__lte=now)
+                Q(revoked_at__isnull=False) | Q(expires_at__lte=now),
+                token_prefix=prefix,
             )
             .order_by("-created_at")
             .iterator()
@@ -523,6 +524,12 @@ class ReportAccessService:
                 raise ReportNotFinalError(
                     "Report is not finalised; no patient link may be issued."
                 )
+            # Task 12 (10 Dec 2026 audit): reissuing a link must revoke the
+            # old ones — otherwise every previously issued, still-live link
+            # keeps working forever alongside the new one.
+            ReportAccessToken.objects.filter(
+                report=report, revoked_at__isnull=True
+            ).update(revoked_at=timezone.now())
             row, plain = _mint_access_token_core(report)
             AuditLog.objects.create(
                 actor_id=actor.id,
