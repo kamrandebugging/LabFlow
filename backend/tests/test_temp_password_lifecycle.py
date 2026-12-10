@@ -116,6 +116,8 @@ def test_first_login_clears_stored_temp_credential(tenant_a: Tenant) -> None:
                 email=email,
                 password_hash=make_password(temp_password),
                 password_is_temporary=True,
+                # First login: not enrolled yet (the factory now enrols TOTP).
+                totp_enabled=False,
                 is_active=True,
             ),
         )

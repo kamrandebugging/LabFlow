@@ -324,6 +324,11 @@ class ReportAccessToken(models.Model):
         db_index=False,
     )
     token_hash = models.TextField()
+    # Task 12 (10 Dec 2026 audit): the first 12 chars of the plain token,
+    # stored unhashed and indexed so redemption can narrow to the handful of
+    # rows sharing a prefix before paying for an argon2 verify, instead of
+    # scanning every live token in the tenant (a cheap DoS otherwise).
+    token_prefix = models.CharField(max_length=12, db_index=True, default="")
     expires_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
     last_accessed_at = models.DateTimeField(null=True, blank=True)

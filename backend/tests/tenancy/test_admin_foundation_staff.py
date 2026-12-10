@@ -25,6 +25,9 @@ def _user(tenant: Any, email: str, role: str) -> StaffUser:
         password_hash=make_password("StatsSecretPass123!"),
         role=role,
         is_active=True,
+        # Task 10 (10 Dec 2026 decision): Owner/Manager need TOTP enrolled
+        # or every non-baseline route is blocked; harmless for other roles.
+        totp_enabled=True,
     )
 
 

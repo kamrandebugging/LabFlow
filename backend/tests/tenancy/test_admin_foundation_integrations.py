@@ -40,6 +40,10 @@ def owner(tenant_a: Any) -> StaffUser:
             password_hash=make_password("IntegrationsSecret123!"),
             role=Role.OWNER,
             is_active=True,
+            # Task 10 (10 Dec 2026 decision): TOTP is mandatory for Owner/
+            # Manager before any other route works — this fixture isn't
+            # exercising onboarding, so it's enrolled already.
+            totp_enabled=True,
         )
 
 
@@ -51,6 +55,7 @@ def manager(tenant_a: Any) -> StaffUser:
             password_hash=make_password("ManagerIntegrations1!"),
             role=Role.MANAGER,
             is_active=True,
+            totp_enabled=True,
         )
 
 
@@ -394,3 +399,30 @@ class TestMetricsAggregation:
             assert m["median_latency_ms"] == 400
             # Uptime is NOT tracked anywhere in the repo yet -> honest None.
             assert m["uptime"] is None
+
+
+class TestSmtpTesterSsrfGuard:
+    """Task 14 (10 Dec 2026 audit): the SMTP connection tester must not let
+    a tenant admin point it at a private/loopback/link-local/metadata
+    address — it used to connect with smtplib straight off, no validation
+    at all (unlike the n8n webhook tester, which already goes through
+    apps.core.safe_fetch)."""
+
+    def test_private_host_is_rejected_before_any_socket_connect(self) -> None:
+        from apps.integrations import services
+
+        ok, latency, error = services.test_connection_email(
+            {"host": "127.0.0.1", "port": "2525"}
+        )
+        assert ok is False
+        assert latency is None
+        assert error == "SMTP host is not allowed (private/invalid address)."
+
+    def test_metadata_host_is_rejected(self) -> None:
+        from apps.integrations import services
+
+        ok, _latency, error = services.test_connection_email(
+            {"host": "169.254.169.254", "port": "25"}
+        )
+        assert ok is False
+        assert error == "SMTP host is not allowed (private/invalid address)."

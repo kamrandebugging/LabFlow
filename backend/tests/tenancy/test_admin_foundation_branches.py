@@ -24,6 +24,7 @@ def owner(tenant_a: Any) -> StaffUser:
             password_hash=make_password("BranchesSecretPass123!"),
             role=Role.OWNER,
             is_active=True,
+            totp_enabled=True,
         )
 
 

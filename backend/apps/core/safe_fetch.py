@@ -91,6 +91,30 @@ def validate_url(url: str, *, resolve: bool = True) -> str:
     return url
 
 
+def validate_host(host: str, port: int) -> None:
+    """Resolve ``host`` and reject it unless every address is globally
+    routable (Task 14, 10 Dec 2026 audit): loopback, RFC1918, link-local
+    (metadata endpoints like 169.254.169.254 included), CGNAT, documentation
+    and multicast ranges are all rejected. For a non-HTTP destination (the
+    SMTP connection tester) that otherwise has no guard at all — ``post``
+    above calls ``validate_url`` instead, which covers the HTTP case.
+    """
+    host = (host or "").strip().lower()
+    if not host:
+        raise UnsafeURLError("host is required.")
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise UnsafeURLError(f"cannot resolve {host!r}: {exc}") from exc
+    addresses = {info[4][0] for info in infos}
+    if not addresses:
+        raise UnsafeURLError(f"{host!r} resolved to no addresses.")
+    for raw in addresses:
+        address = ipaddress.ip_address(raw)
+        if not address.is_global:
+            raise UnsafeURLError(f"{host!r} resolves to non-public address {raw!r}.")
+
+
 def post(
     url: str,
     *,

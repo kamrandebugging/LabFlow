@@ -228,7 +228,7 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
       expect(mockOnTotpRequired).not.toHaveBeenCalled();
     });
 
-    it("does not block login when the backend flags missing TOTP enrolment (D2)", async () => {
+    it("still succeeds the login call when TOTP enrolment is missing (mandatory-TOTP blocking is TenantLayout's job, not login's — 10 Dec 2026 decision, replaces old D2)", async () => {
       const user = userEvent.setup();
       vi.mocked(mockAuthService.login).mockResolvedValueOnce({
         totpRequired: false,

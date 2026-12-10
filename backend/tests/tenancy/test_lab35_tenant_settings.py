@@ -279,6 +279,7 @@ def manager_user(tenant_a: Any) -> Any:
             password_hash=make_password("ManagerSecretPass123!"),
             role=Role.MANAGER,
             is_active=True,
+            totp_enabled=True,
         )
 
 
