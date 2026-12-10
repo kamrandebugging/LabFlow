@@ -31,9 +31,13 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   pathologist: "Pathologist",
 };
 
-// 10 Dec 2026 decision: mandatory TOTP is Owner/Manager only. Other roles
-// (pathologist included) keep TOTP optional.
-export const MANDATORY_TOTP_ROLES: UserRole[] = ["owner", "manager"];
+// Must match backend auth_service.MANDATORY_TOTP_ROLES. The pathologist
+// signs reports, so TOTP stays mandatory there too (as on main).
+export const MANDATORY_TOTP_ROLES: UserRole[] = [
+  "owner",
+  "manager",
+  "pathologist",
+];
 
 const KNOWN_ROLES: readonly UserRole[] = [
   "owner",
