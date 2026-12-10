@@ -147,6 +147,10 @@ def test_connection_email(creds: dict[str, str]) -> tuple[bool, int | None, str 
         port = int(port_raw)
     except ValueError:
         return False, None, "SMTP port must be a number."
+    try:
+        safe_fetch.validate_host(host, port)
+    except safe_fetch.UnsafeURLError:
+        return False, None, "SMTP host is not allowed (private/invalid address)."
     started = time.monotonic()
     try:
         with smtplib.SMTP(host, port, timeout=10) as smtp:
