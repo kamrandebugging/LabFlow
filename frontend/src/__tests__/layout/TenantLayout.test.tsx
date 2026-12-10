@@ -170,6 +170,22 @@ describe("TenantLayout role sidebar and Veyla shell", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("redirects a manager with no TOTP enrolled to /login/enroll instead of the dashboard (10 Dec 2026 decision, replaces old D2)", async () => {
+    useAuthStore.getState().setSession("token", {
+      id: "m2",
+      email: "manager2@lab.pk",
+      role: "manager",
+      branch_ids: ["b1"],
+      totp_enabled: false,
+      enabled_roles: ["owner", "manager"],
+    });
+
+    renderShell();
+
+    expect(await screen.findByText("Enroll screen")).toBeInTheDocument();
+    expect(screen.queryByText("Dashboard outlet")).not.toBeInTheDocument();
+  });
+
   it("sends an unknown role back to login", async () => {
     useAuthStore.getState().setSession("token", {
       id: "x1",

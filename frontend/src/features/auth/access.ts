@@ -31,11 +31,9 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   pathologist: "Pathologist",
 };
 
-export const MANDATORY_TOTP_ROLES: UserRole[] = [
-  "owner",
-  "manager",
-  "pathologist",
-];
+// 10 Dec 2026 decision: mandatory TOTP is Owner/Manager only. Other roles
+// (pathologist included) keep TOTP optional.
+export const MANDATORY_TOTP_ROLES: UserRole[] = ["owner", "manager"];
 
 const KNOWN_ROLES: readonly UserRole[] = [
   "owner",

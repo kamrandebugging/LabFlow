@@ -542,7 +542,7 @@ class TestStaffCrud:
 @pytest.mark.django_db
 @pytest.mark.tenancy
 class TestOnboardingCannotBeBypassed:
-    def test_temp_password_session_is_not_blocked_from_business_endpoints(
+    def test_temp_password_session_is_blocked_from_business_endpoints(
         self, tenant_a: Any
     ) -> None:
         with tenant_context(tenant_a):
@@ -567,16 +567,18 @@ class TestOnboardingCannotBeBypassed:
         token = login.json()["access"]
         assert login.json()["user"]["must_change_password"] is True
 
-        allowed = client.get(
+        blocked = client.get(
             "/api/v1/branches",
             **{
                 "HTTP_HOST": "tenant-a.localhost",
                 "HTTP_AUTHORIZATION": f"Bearer {token}",
             },
         )
-        # D1: a temporary password never blocks the dashboard; the client shows
-        # a dismissible "Change Your Password" notice after landing.
-        assert allowed.status_code == 200
+        # 10 Dec 2026 decision (replaces old D1): a temporary password
+        # rejects every route except password change, logout, refresh and
+        # /auth/me.
+        assert blocked.status_code == 403
+        assert blocked.json()["error"]["code"] == "password_change_required"
 
         changed = client.post(
             "/api/v1/auth/password/change",
@@ -657,17 +659,19 @@ class TestOnboardingCannotBeBypassed:
         )
         assert login.status_code == 200
         token = login.json()["access"]
-        assert login.json().get("totp_enrollment_required") is None
 
-        allowed = client.get(
+        blocked = client.get(
             "/api/v1/branches",
             **{
                 "HTTP_HOST": "tenant-a.localhost",
                 "HTTP_AUTHORIZATION": f"Bearer {token}",
             },
         )
-        # D2: a missing enrolment never limits the session.
-        assert allowed.status_code == 200
+        # 10 Dec 2026 decision (replaces old D2): TOTP is mandatory for
+        # Owner/Manager — missing enrolment blocks every route except
+        # enrolment plus the baseline, until confirmed below.
+        assert blocked.status_code == 403
+        assert blocked.json()["error"]["code"] == "totp_enrollment_required"
 
         enroll = client.post(
             "/api/v1/auth/totp/enroll",
