@@ -596,8 +596,7 @@ export function ResultEntryScreen(): JSX.Element {
   );
 
   const isDirty = params.some(
-    (p) =>
-      p.value.trim().length > 0 || Boolean(p.unableToPerform),
+    (p) => p.value.trim().length > 0 || Boolean(p.unableToPerform),
   );
 
   dirtyRef.current = isDirty;

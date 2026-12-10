@@ -590,12 +590,8 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
 
     await screen.findAllByText("Muhammad Imran");
 
-    expect(
-      screen.queryByLabelText(/add comment/i),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByLabelText(/recollect/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/add comment/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/recollect/i)).not.toBeInTheDocument();
   });
 
   it("blocks submission and shows error if required values are missing", async () => {
