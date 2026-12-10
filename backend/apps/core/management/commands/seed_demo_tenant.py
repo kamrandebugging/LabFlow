@@ -357,6 +357,11 @@ class Command(BaseCommand):
             )
 
             today = date.today()
+            # Task 22: a partner must exist before its rules and referrals,
+            # so its history never reads "rule since 02 Nov, added 02 Dec".
+            ReferralPartner.objects.filter(pk__in=[p1.pk, p2.pk]).update(
+                created_at=datetime.now(UTC) - timedelta(days=60)
+            )
             # Tiered rules: category+branch, category, partner-wide
             RevenueShareRule.objects.get_or_create(
                 referral_partner=p1,

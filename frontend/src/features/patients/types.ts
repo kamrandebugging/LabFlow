@@ -2,7 +2,7 @@
  * Patient Management Types (Doc 03 §5.1, §6.2, Doc 04 §8.5, Screen 08 & 09).
  */
 
-export type PatientSex = "M" | "F" | "O";
+export type PatientSex = "M" | "F" | "O" | "U";
 
 export interface PatientCandidate {
   id: string;
@@ -102,7 +102,7 @@ export interface PatientHistoryResponse {
 export interface PatientCreateInput {
   name: string;
   phone: string;
-  sex: "M" | "F";
+  sex: PatientSex;
   date_of_birth?: string | null;
   branch_id: string;
   referral_partner_id?: string | null;
@@ -114,7 +114,7 @@ export interface PatientCreateInput {
 export interface PatientUpdateInput {
   name?: string;
   phone?: string;
-  sex?: "M" | "F";
+  sex?: PatientSex;
   date_of_birth?: string | null;
 }
 

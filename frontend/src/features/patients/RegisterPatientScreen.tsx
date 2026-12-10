@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { PatientSex } from "./types";
 import { createPortal } from "react-dom";
 import type { MutableRefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -72,7 +73,7 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
   const { t } = useTranslation(["patients", "common"]);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [sex, setSex] = useState<"M" | "F">("M");
+  const [sex, setSex] = useState<PatientSex>("M");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [consentReports, setConsentReports] = useState(false);
@@ -362,6 +363,8 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
           id="phoneNumber"
           name="phoneNumber"
           type="tel"
+          // Task 22: this is the patient's phone, not the staff member's.
+          autoComplete="off"
           dir="ltr"
           required
           ref={phoneInputRef}
@@ -435,6 +438,46 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
             <span className={styles.segmentedDot} aria-hidden="true" />
             <span>{t("patients:sex.female")}</span>
           </label>
+          <label
+            className={`${styles.segmentedOption} ${
+              sex === "O" ? styles.segmentedOptionSelected : ""
+            }`}
+          >
+            <input
+              type="radio"
+              name="sex"
+              value="O"
+              checked={sex === "O"}
+              aria-checked={sex === "O"}
+              readOnly={isLoading}
+              onChange={() => {
+                if (!isLoading) setSex("O");
+              }}
+              className={styles.segmentedInput}
+            />
+            <span className={styles.segmentedDot} aria-hidden="true" />
+            <span>{t("patients:sex.other")}</span>
+          </label>
+          <label
+            className={`${styles.segmentedOption} ${
+              sex === "U" ? styles.segmentedOptionSelected : ""
+            }`}
+          >
+            <input
+              type="radio"
+              name="sex"
+              value="U"
+              checked={sex === "U"}
+              aria-checked={sex === "U"}
+              readOnly={isLoading}
+              onChange={() => {
+                if (!isLoading) setSex("U");
+              }}
+              className={styles.segmentedInput}
+            />
+            <span className={styles.segmentedDot} aria-hidden="true" />
+            <span>{t("patients:sex.unknown")}</span>
+          </label>
         </div>
       </div>
 
@@ -507,6 +550,8 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
           id="whatsappNumber"
           name="whatsappNumber"
           type="tel"
+          // Task 22: this is the patient's phone, not the staff member's.
+          autoComplete="off"
           dir="ltr"
           readOnly={isLoading}
           value={whatsappNumber}

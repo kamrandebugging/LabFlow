@@ -22,7 +22,7 @@ import { useAuthStore } from "../auth/authStore";
 import { useModalContract } from "../controls/modalContract";
 import { VeylaToggle } from "../../components/ui/VeylaToggle";
 import { VeylaTrendChart } from "../../components/ui/VeylaTrendChart";
-import { formatDate, formatMoney } from "../../lib/format";
+import { deltaIsNoise, formatDate, formatMoney } from "../../lib/format";
 import { initialsFrom } from "../../lib/initials";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import {
@@ -416,7 +416,14 @@ export function SettlementsScreen(): ReactElement {
                 <span className={styles.tealKpiDelta}>
                   {analytics.delta_pct !== null && deltaArrow ? (
                     <bdi dir="ltr">
-                      {`${deltaArrow} ${Math.abs(analytics.delta_pct)}% `}
+                      {deltaIsNoise(analytics.delta_pct)
+                        ? `${deltaArrow} ${formatMoney(
+                            Math.abs(
+                              Number(analytics.total) -
+                                Number(analytics.previous_total),
+                            ).toFixed(2),
+                          )} `
+                        : `${deltaArrow} ${Math.abs(analytics.delta_pct)}% `}
                       {t("partners:settlements.vs_prev_6m", {
                         prev: formatMoney(analytics.previous_total),
                       })}

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import type { PatientSex } from "./types";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -78,7 +79,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
   const [isVersionConflict, setIsVersionConflict] = useState(false);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
-  const [editSex, setEditSex] = useState<"M" | "F">("M");
+  const [editSex, setEditSex] = useState<PatientSex>("M");
   const [editDob, setEditDob] = useState("");
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const deletePanelRef = useDialogFocus<HTMLDivElement>(
@@ -97,7 +98,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
       setPatient(data);
       setEditName(data.name || "");
       setEditPhone(data.phone || "");
-      setEditSex(data.sex === "F" ? "F" : "M");
+      setEditSex((data.sex as PatientSex) ?? "M");
       setEditDob(data.date_of_birth ? data.date_of_birth.slice(0, 10) : "");
     } catch (err) {
       setError(
@@ -137,7 +138,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
     if (!patient) return;
     setEditName(patient.name || "");
     setEditPhone(patient.phone || "");
-    setEditSex(patient.sex === "F" ? "F" : "M");
+    setEditSex((patient.sex as PatientSex) ?? "M");
     setEditDob(patient.date_of_birth ? patient.date_of_birth.slice(0, 10) : "");
     setSaveError(null);
     setIsEditing(true);
@@ -370,6 +371,38 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
                   <span className={formStyles.radioDot} aria-hidden="true" />
                   <span>{t("patients:sex.female")}</span>
                 </label>
+                <label
+                  className={`${formStyles.radioOption} ${
+                    editSex === "O" ? formStyles.radioOptionSelected : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="inlineSex"
+                    value="O"
+                    checked={editSex === "O"}
+                    onChange={() => setEditSex("O")}
+                    className={formStyles.radioInput}
+                  />
+                  <span className={formStyles.radioDot} aria-hidden="true" />
+                  <span>{t("patients:sex.other")}</span>
+                </label>
+                <label
+                  className={`${formStyles.radioOption} ${
+                    editSex === "U" ? formStyles.radioOptionSelected : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="inlineSex"
+                    value="U"
+                    checked={editSex === "U"}
+                    onChange={() => setEditSex("U")}
+                    className={formStyles.radioInput}
+                  />
+                  <span className={formStyles.radioDot} aria-hidden="true" />
+                  <span>{t("patients:sex.unknown")}</span>
+                </label>
               </div>
             ) : (
               <span className={styles.fieldValue}>
@@ -377,7 +410,9 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
                   ? t("patients:sex.male")
                   : patient.sex === "F"
                     ? t("patients:sex.female")
-                    : t("patients:sex.other")}
+                    : patient.sex === "U"
+                      ? t("patients:sex.unknown")
+                      : t("patients:sex.other")}
               </span>
             )}
           </div>
@@ -411,6 +446,8 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
                 <input
                   id="inlinePhone"
                   type="tel"
+                  // Task 22: this is the patient's phone, not the staff member's.
+                  autoComplete="off"
                   dir="ltr"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}

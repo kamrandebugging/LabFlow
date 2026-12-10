@@ -14,7 +14,7 @@ import {
   VeylaTrendChart,
   type TrendUnit,
 } from "../../components/ui/VeylaTrendChart";
-import { humanizeDuration } from "../../lib/format";
+import { deltaIsNoise, humanizeDuration } from "../../lib/format";
 import { reportsService } from "./reportsService";
 import type {
   ReportsAnalyticsMetric,
@@ -258,7 +258,15 @@ export function ReportsAnalyticsPanel(): ReactElement {
                 <span className={styles.tealKpiDelta}>
                   {data.delta_pct !== null && deltaArrow ? (
                     <bdi dir="ltr">
-                      {`${deltaArrow} ${Math.abs(data.delta_pct)}% `}
+                      {deltaIsNoise(data.delta_pct)
+                        ? `${deltaArrow} ${formatMetricValue(
+                            metric,
+                            Math.abs(
+                              Number(data.total ?? 0) -
+                                Number(data.previous_total ?? 0),
+                            ),
+                          )} `
+                        : `${deltaArrow} ${Math.abs(data.delta_pct)}% `}
                       {t("reports:analytics.vs_before", {
                         days: daysNum,
                         prev: formatMetricValue(metric, data.previous_total),

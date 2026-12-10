@@ -19,6 +19,10 @@ class Patient(models.Model):
     class Sex(models.TextChoices):
         MALE = "M", "Male"
         FEMALE = "F", "Female"
+        # Task 22: clinical systems need these. Only sex-neutral ("B")
+        # reference ranges match them (apps.results.engine.select_range).
+        OTHER = "O", "Other"
+        UNKNOWN = "U", "Unknown"
 
     id = models.UUIDField(
         primary_key=True,

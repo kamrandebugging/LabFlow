@@ -61,6 +61,24 @@ describe("Screen 09: Register Patient (09-register-patient.html & Doc 03 §6.2)"
     expect(screen.getByLabelText(/whatsapp number/i)).toBeInTheDocument();
   });
 
+  it("offers Other and Unknown sex and no phone autofill (task 22)", () => {
+    render(
+      <RegisterPatientScreen
+        service={mockService}
+        onSuccess={mockOnSuccess}
+        onCancel={mockOnCancel}
+      />,
+    );
+    expect(screen.getByRole("radio", { name: /^other$/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: /^unknown$/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^phone/i)).toHaveAttribute(
+      "autocomplete",
+      "off",
+    );
+  });
+
   it("submits valid patient data and calls onSuccess", async () => {
     const user = userEvent.setup();
     render(
