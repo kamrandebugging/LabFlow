@@ -45,6 +45,25 @@ _PERMISSIONS_POLICY = (
 )
 
 
+class HealthzMiddleware:
+    """Answer ``GET /healthz`` before host, SSL-redirect and tenant checks.
+
+    The container healthcheck calls ``http://127.0.0.1:8000/healthz``. Under
+    prod settings 127.0.0.1 is not an allowed host, ``SECURE_SSL_REDIRECT``
+    sends a 301 to https and no tenant domain matches the IP, so the probe
+    could never pass. Liveness only proves the process is up; it reads no
+    data, so it is safe to answer here (task 16).
+    """
+
+    def __init__(self, get_response: Any) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: Any) -> Any:
+        if request.path == "/healthz" and request.method in ("GET", "HEAD"):
+            return JsonResponse({"status": "ok"})
+        return self.get_response(request)
+
+
 class PayloadLimitMiddleware:
     """Reject bodies larger than ``DATA_UPLOAD_MAX_MEMORY_SIZE`` with 413."""
 

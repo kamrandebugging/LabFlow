@@ -2,6 +2,12 @@
 
 SHELL := /usr/bin/env bash
 
+# Task 16: root compose files (infra/docker-compose.yml never existed) plus
+# the local dev overlay. Django commands run inside the backend container,
+# where the database is reachable.
+COMPOSE := docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml
+MANAGE := $(COMPOSE) exec backend python manage.py
+
 help:
 	@echo "LabFlow Development Commands:"
 	@echo "  make up             Start Docker Compose development stack"
@@ -15,17 +21,17 @@ help:
 	@echo "  make migrate        Run shared then tenant schema migrations (Doc 02 §15)"
 
 up:
-	docker compose -f infra/docker-compose.yml up -d
+	$(COMPOSE) up -d
 
 down:
-	docker compose -f infra/docker-compose.yml down
+	$(COMPOSE) down
 
 migrate:
-	cd backend && poetry run python manage.py migrate_schemas --shared
-	cd backend && poetry run python manage.py migrate_schemas --tenant
+	$(MANAGE) migrate_schemas --shared
+	$(MANAGE) migrate_schemas --tenant
 
 seed:
-	cd backend && python manage.py seed_demo_tenant
+	$(MANAGE) seed_demo_tenant
 
 test-backend:
 	@echo "==> Running LabFlow backend test suite against PostgreSQL & Redis..."
@@ -54,4 +60,4 @@ test-e2e:
 	cd frontend && npx playwright test
 
 types:
-	cd backend && poetry run python manage.py spectacular --file schema.yml
+	cd backend && uv run python manage.py spectacular --file schema.yml

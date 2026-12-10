@@ -1,0 +1,27 @@
+# ==============================================================================
+# LabFlow: local development overlay (task 16)
+# ==============================================================================
+# `docker compose up` on the base file boots prod settings, which correctly
+# refuse localhost hosts, empty EMAIL_HOST and CHANGE_ME secrets. For local
+# work, `make up` layers this file on top: dev settings (plain HTTP, any host)
+# and Postgres published on loopback so host-side tools can connect.
+# Never use this file in production.
+# ==============================================================================
+
+x-dev-env: &dev-env
+  DJANGO_SETTINGS_MODULE: config.settings.dev
+  LABFLOW_LOCAL_DEV: "1"
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+  backend:
+    environment:
+      <<: *dev-env
+  worker:
+    environment:
+      <<: *dev-env
+  beat:
+    environment:
+      <<: *dev-env
