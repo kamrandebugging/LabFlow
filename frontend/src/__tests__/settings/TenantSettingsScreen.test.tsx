@@ -139,7 +139,9 @@ describe("TenantSettingsScreen (locked 6-tab Veyla design)", () => {
     renderSettings("/settings/tenant?tab=workspace");
 
     const nameInput = await screen.findByLabelText("Workspace name");
-    expect(nameInput).toHaveValue("City Diagnostic Lab");
+    // The field renders before the settings query resolves; wait for the
+    // loaded value instead of racing it (flaked on main CI, 11 Dec 2026).
+    await waitFor(() => expect(nameInput).toHaveValue("City Diagnostic Lab"));
     expect(screen.getByText("Pakistan")).toBeInTheDocument();
     expect(
       screen.getByRole("switch", { name: /Hand out results automatically/i }),
