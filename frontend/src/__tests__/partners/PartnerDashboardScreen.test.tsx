@@ -89,14 +89,14 @@ describe("PartnerDashboardScreen (Screen 40)", () => {
       }),
     ).toBeInTheDocument();
 
-    expect(screen.getByText("PKR 345000.00")).toBeInTheDocument();
-    expect(screen.getAllByText("PKR 45000.00").length).toBeGreaterThanOrEqual(
+    expect(screen.getByText("PKR 345,000.00")).toBeInTheDocument();
+    expect(screen.getAllByText("PKR 45,000.00").length).toBeGreaterThanOrEqual(
       1,
     );
-    expect(screen.getAllByText("PKR 52000.00").length).toBeGreaterThanOrEqual(
+    expect(screen.getAllByText("PKR 52,000.00").length).toBeGreaterThanOrEqual(
       1,
     );
-    expect(screen.getByText("PKR 55000.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 55,000.00")).toBeInTheDocument();
 
     // Settlements table
     expect(screen.getAllByText("01 Sep 2026").length).toBeGreaterThanOrEqual(1);

@@ -16,7 +16,6 @@ export interface TwoFactorAuthScreenProps {
   email?: string;
   challengeToken?: string;
   tenantName?: string;
-  terminalId?: string;
   authService?: AuthService;
   onSuccess?: (session: LoginSuccessSession) => void;
   onBack?: () => void;

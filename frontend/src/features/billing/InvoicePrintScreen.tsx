@@ -7,7 +7,12 @@ import { billingService } from "./billingService";
 import { settingsService } from "../settings/settingsService";
 import { fetchTenantContext } from "../auth/tenantContext";
 import type { InvoiceDetail } from "./types";
-import { formatDateTime, formatMoney, statusLabel } from "../../lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  statusLabel,
+  formatInvoiceId,
+} from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { useAuthStore } from "../auth/authStore";
 import { canAccessPath, roleHome } from "../auth/access";
@@ -229,7 +234,7 @@ export function InvoicePrintScreen({
         <X className="w-4 h-4" aria-hidden="true" />
       </button>
       <span className={styles.toolbarTitle} dir="ltr">
-        {invoice?.invoice_number || invoiceId.slice(0, 12)}
+        {formatInvoiceId(invoice ?? { id: invoiceId })}
       </span>
       <div
         className={styles.toggle}
@@ -335,7 +340,7 @@ export function InvoicePrintScreen({
 
             <div className={styles.invoiceRow}>
               <span className={styles.invoiceNo} dir="ltr">
-                {invoice.invoice_number || invoice.id.slice(0, 12)}
+                {formatInvoiceId(invoice)}
               </span>
               <span className={styles.statusPill}>
                 {statusLabel("invoice", invoice.status, (key) =>

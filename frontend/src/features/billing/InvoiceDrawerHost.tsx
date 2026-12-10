@@ -20,6 +20,7 @@ export function InvoiceDrawerProvider({
   children: ReactNode;
 }): JSX.Element {
   const location = useLocation();
+  const navigate = useNavigate();
   const [invoiceId, setInvoiceId] = useState<string | null>(null);
   const [isNewOpen, setIsNewOpen] = useState(false);
   const [newInvoicePatientId, setNewInvoicePatientId] = useState<
@@ -53,6 +54,15 @@ export function InvoiceDrawerProvider({
     setIsNewOpen(false);
     setNewInvoicePatientId(undefined);
   }, []);
+
+  // Task 19: the top-bar "+ New" button navigates here with this flag.
+  useEffect(() => {
+    const state = location.state as { openNewInvoice?: boolean } | null;
+    if (state?.openNewInvoice) {
+      openNew();
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate, openNew]);
 
   // Leaving the section must not leave a drawer over another screen.
   useEffect(() => {

@@ -1,9 +1,12 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "../../features/auth/authStore";
-import { ManagerDashboardScreen } from "../../features/dashboard/ManagerDashboardScreen";
+import {
+  DASHBOARD_TIMEOUT_MS,
+  ManagerDashboardScreen,
+} from "../../features/dashboard/ManagerDashboardScreen";
 import { billingService } from "../../features/billing/billingService";
 import { patientService } from "../../features/patients/patientService";
 import { reportsService } from "../../features/reports/reportsService";
@@ -287,5 +290,34 @@ describe("Manager dashboard", () => {
     expect(
       screen.getAllByRole("button", { name: /reset 2fa/i }).length,
     ).toBeGreaterThan(0);
+  });
+
+  // Task 19: one hanging request used to leave the dashboard loading forever.
+  it("stops loading when a request hangs past the timeout", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(resultsService.getApprovalsQueue).mockImplementation(
+        (signal?: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal?.addEventListener("abort", () =>
+              reject(new Error("aborted")),
+            );
+          }),
+      );
+      render(
+        <MemoryRouter>
+          <ManagerDashboardScreen />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText("Loading sample counts…")).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(DASHBOARD_TIMEOUT_MS + 10);
+      });
+      expect(
+        screen.queryByText("Loading sample counts…"),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

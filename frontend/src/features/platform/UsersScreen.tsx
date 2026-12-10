@@ -302,7 +302,7 @@ export function UsersScreen() {
                       <td className="px-3 py-2 font-code-sm text-outline">
                         {owner.last_active
                           ? new Date(owner.last_active).toLocaleString(
-                              "en-PK",
+                              "en-GB",
                               {
                                 day: "numeric",
                                 month: "short",
@@ -312,7 +312,7 @@ export function UsersScreen() {
                             )
                           : `Registered ${new Date(
                               owner.created_at,
-                            ).toLocaleDateString("en-PK", {
+                            ).toLocaleDateString("en-GB", {
                               day: "numeric",
                               month: "short",
                             })}`}
@@ -441,7 +441,7 @@ export function UsersScreen() {
                       )}
                     </td>
                     <td className="px-3 py-2 font-code-sm text-outline">
-                      {new Date(u.created_at).toLocaleDateString("en-PK", {
+                      {new Date(u.created_at).toLocaleDateString("en-GB", {
                         day: "numeric",
                         month: "short",
                         year: "numeric",

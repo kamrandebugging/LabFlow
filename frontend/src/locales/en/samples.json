@@ -55,7 +55,7 @@
     "empty": "No samples match the selected filters.",
     "recent": "Recent",
     "showing": "Showing {{n}} accession records",
-    "iso_compliant": "ISO 15189 Compliant"
+    "iso_compliant": "Audit logged"
   },
   "collect": {
     "branch_label": "BRANCH:",
@@ -145,13 +145,13 @@
     "rack_slot_fallback": "Rack 04 / Slot 12",
     "event_timeline": "Event timeline",
     "event_timeline_desc": "Chronological chain of custody and status events (oldest first)",
-    "audit_trail": "ISO 15189 Audit Trail",
+    "audit_trail": "Audit trail",
     "event_by": "by",
     "system_automated": "System Automated",
     "event_note_default": "Event recorded in specimen custody system.",
     "main_lab": "Main Lab",
     "no_events": "No previous custody events logged for this accession.",
-    "custody_sealed": "Chain of custody digitally sealed under ISO 15189 compliance",
+    "custody_sealed": "Chain of custody is recorded in the audit log",
     "reject_title": "Reject Specimen",
     "reject_desc_pre": "Rejection permanently stops testing on this specimen and prompts a recollection request for patient",
     "reject_desc_post": ".",
@@ -197,10 +197,10 @@
     "collected_by": "Collected By",
     "accessioning_branch": "Accessioning Branch",
     "audit_note": "Prints and reprints are audit-logged.",
-    "footer": "LabFlow LIMS · ISO 15189 Specimen Identification & Chain of Custody Standard",
+    "footer": "LabFlow · Specimen identification and chain of custody",
     "print_dispatched": "Print Dispatched",
     "print_dispatched_desc": "Print job dispatched to thermal printer for {{accession}}.",
-    "reprint_logged": "Reprint #{{n}} audit logged under ISO 15189.",
+    "reprint_logged": "Reprint #{{n}} recorded in the audit log.",
     "close_notification": "Close notification"
   },
   "toast": {
@@ -242,7 +242,7 @@
     "refresh": "Refresh",
     "dismiss": "Dismiss error",
     "showing_records": "Showing {{n}} records",
-    "iso_compliant": "ISO 15189 Compliant"
+    "iso_compliant": "Audit logged"
   },
   "kpi": {
     "awaiting_collection": "Awaiting collection",
@@ -368,7 +368,7 @@
     "reference": "Ref: {{value}}",
     "not_configured": "Not configured",
     "timeline_title": "Chain of Custody Timeline",
-    "timeline_log": "ISO 15189 Immutable Log",
+    "timeline_log": "Activity log",
     "transfer_in_transit": "Transfer in transit",
     "dispatched": "Dispatched:",
     "receive_at_destination": "Receive at Destination",

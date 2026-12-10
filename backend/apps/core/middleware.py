@@ -45,6 +45,40 @@ _PERMISSIONS_POLICY = (
 )
 
 
+def _apply_security_headers(response: Any) -> None:
+    """Headers Django does not emit by itself (shared with /healthz)."""
+    response.setdefault("Content-Security-Policy-Report-Only", _CSP_REPORT_ONLY)
+    response.setdefault("Permissions-Policy", _PERMISSIONS_POLICY)
+    response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    response.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+    response.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+
+
+class HealthzMiddleware:
+    """Answer ``GET /healthz`` before host, SSL-redirect and tenant checks.
+
+    The container healthcheck calls ``http://127.0.0.1:8000/healthz``. Under
+    prod settings 127.0.0.1 is not an allowed host, ``SECURE_SSL_REDIRECT``
+    sends a 301 to https and no tenant domain matches the IP, so the probe
+    could never pass. Liveness only proves the process is up; it reads no
+    data, so it is safe to answer here (task 16).
+    """
+
+    def __init__(self, get_response: Any) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: Any) -> Any:
+        if request.path == "/healthz" and request.method in ("GET", "HEAD"):
+            response = JsonResponse({"status": "ok"})
+            # This returns before SecurityMiddleware, SecurityHeadersMiddleware
+            # and XFrameOptionsMiddleware run, so set their headers here too.
+            response.setdefault("X-Content-Type-Options", "nosniff")
+            response.setdefault("X-Frame-Options", "DENY")
+            _apply_security_headers(response)
+            return response
+        return self.get_response(request)
+
+
 class PayloadLimitMiddleware:
     """Reject bodies larger than ``DATA_UPLOAD_MAX_MEMORY_SIZE`` with 413."""
 
@@ -85,11 +119,7 @@ class SecurityHeadersMiddleware:
 
     def __call__(self, request: Any) -> HttpResponse:
         response = self.get_response(request)
-        response.setdefault("Content-Security-Policy-Report-Only", _CSP_REPORT_ONLY)
-        response.setdefault("Permissions-Policy", _PERMISSIONS_POLICY)
-        response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
-        response.setdefault("Cross-Origin-Resource-Policy", "same-origin")
-        response.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        _apply_security_headers(response)
         path = getattr(request, "path", "")
         if path.startswith("/api/"):
             response.setdefault("Cache-Control", "no-store, no-cache")

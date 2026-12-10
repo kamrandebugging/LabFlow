@@ -9,7 +9,12 @@ import type {
   InvoiceHistoryEvent,
   InvoiceStatus,
 } from "./types";
-import { formatDateTime, formatMoney, statusLabel } from "../../lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  statusLabel,
+  formatInvoiceId,
+} from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { useAuthStore } from "../auth/authStore";
 import { VeylaDrawer } from "../patients/VeylaDrawer";
@@ -292,7 +297,7 @@ export function InvoiceRecordDrawer({
   const header = invoice ? (
     <div className={record.nameRow}>
       <h1 className={record.title} dir="ltr">
-        {invoice.invoice_number || invoice.id.slice(0, 12)}
+        {formatInvoiceId(invoice)}
       </h1>
       <span
         className={`${styles.statusBadge} ${STATUS_CLASS[invoice.status] ?? styles.statusUnknown}`}

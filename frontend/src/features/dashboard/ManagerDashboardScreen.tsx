@@ -35,6 +35,8 @@ interface ManagerData {
   samples: SampleStatusCounts | null;
 }
 
+export const DASHBOARD_TIMEOUT_MS = 15000;
+
 export function ManagerDashboardScreen(): ReactElement {
   const { t, i18n } = useTranslation("common");
   const lang = i18n.resolvedLanguage === "ur" ? "ur" : "en";
@@ -46,8 +48,16 @@ export function ManagerDashboardScreen(): ReactElement {
     let active = true;
     const controller = new AbortController();
 
+    // Task 19: a hanging request must not leave the dashboard loading forever.
+    const timeout = window.setTimeout(
+      () => controller.abort(),
+      DASHBOARD_TIMEOUT_MS,
+    );
+
     const load = async () => {
       if (!accessToken) {
+        // No session yet: show the empty state instead of an endless spinner.
+        setLoading(false);
         return;
       }
 
@@ -104,6 +114,7 @@ export function ManagerDashboardScreen(): ReactElement {
 
     return () => {
       active = false;
+      window.clearTimeout(timeout);
       controller.abort();
     };
   }, [accessToken]);

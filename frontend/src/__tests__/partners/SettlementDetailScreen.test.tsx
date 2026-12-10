@@ -108,14 +108,14 @@ describe("SettlementDetailScreen (Screen 42)", () => {
     ).toBeInTheDocument();
 
     expect(screen.getAllByText("Draft").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("PKR 22140.00").length).toBeGreaterThanOrEqual(
+    expect(screen.getAllByText("PKR 22,140.00").length).toBeGreaterThanOrEqual(
       1,
     );
     expect(screen.getByText("+92 300 1234567")).toBeInTheDocument();
 
     // Check line items
     expect(screen.getByText("PKR 486.00")).toBeInTheDocument();
-    expect(screen.getByText("PKR 21654.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 21,654.00")).toBeInTheDocument();
 
     // Check statement PDF link
     const pdfLink = screen.getByRole("link", {

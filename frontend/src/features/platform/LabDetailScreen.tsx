@@ -724,18 +724,6 @@ export function LabDetailScreen(): JSX.Element {
               <div className="flex items-center justify-between p-space-sm bg-surface-container-low/40 rounded">
                 <div className="flex items-center gap-space-xs">
                   <span className="material-symbols-outlined text-primary text-[18px]">
-                    security
-                  </span>
-                  <span>Encryption Standard</span>
-                </div>
-                <span className="font-code-sm font-bold text-on-surface">
-                  AES-256 / Argon2id
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-space-sm bg-surface-container-low/40 rounded">
-                <div className="flex items-center gap-space-xs">
-                  <span className="material-symbols-outlined text-primary text-[18px]">
                     speed
                   </span>
                   <span>API Rate Threshold</span>

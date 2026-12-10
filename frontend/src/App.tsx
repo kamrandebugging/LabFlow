@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { NotFoundScreen } from "./components/NotFoundScreen";
 import {
   BrowserRouter,
   Routes,
@@ -162,7 +163,6 @@ export function StaffLoginWrapper(): JSX.Element {
   return (
     <StaffLoginScreen
       tenantName={tenantInfo?.name}
-      nodeId={tenantInfo?.nodeId}
       currentUser={accessToken && user ? user : null}
       onContinue={() => navigate(roleHome(user?.role))}
       onLogInAsSomeoneElse={async () => {
@@ -210,7 +210,6 @@ function TwoFactorAuthWrapper(): JSX.Element {
       email={emailParam}
       challengeToken={challengeParam}
       tenantName={tenantInfo?.name}
-      terminalId={tenantInfo?.terminalId}
       onBack={() => navigate("/login")}
       onSuccess={(session) => {
         clearNoticeDismissals();
@@ -1048,7 +1047,7 @@ function App(): JSX.Element {
             />
           </>
         )}
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<NotFoundScreen />} />
       </Routes>
     </BrowserRouter>
   );

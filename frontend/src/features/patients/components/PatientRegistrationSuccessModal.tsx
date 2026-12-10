@@ -32,7 +32,7 @@ export function PatientRegistrationSuccessModal({
   onRegisterAnother,
   onClose,
 }: PatientRegistrationSuccessModalProps): JSX.Element | null {
-  const { t, i18n } = useTranslation(["patients", "common"]);
+  const { t } = useTranslation(["patients", "common"]);
   const [copied, setCopied] = useState(false);
   const panelRef = useDialogFocus<HTMLDivElement>(isOpen, onClose);
 
@@ -48,10 +48,8 @@ export function PatientRegistrationSuccessModal({
     }
   };
 
-  const isRtl = i18n.language === "ur";
-
   const formattedCreatedAt = patient.created_at
-    ? new Date(patient.created_at).toLocaleString(isRtl ? "ur-PK" : "en-GB", {
+    ? new Date(patient.created_at).toLocaleString("en-GB", {
         day: "2-digit",
         month: "short",
         year: "numeric",
@@ -59,7 +57,7 @@ export function PatientRegistrationSuccessModal({
         minute: "2-digit",
         timeZone: "Asia/Karachi",
       })
-    : new Date().toLocaleString(isRtl ? "ur-PK" : "en-GB", {
+    : new Date().toLocaleString("en-GB", {
         day: "2-digit",
         month: "short",
         year: "numeric",

@@ -889,10 +889,6 @@ export function ReportDetailScreen(): JSX.Element | null {
                   : t("reports:detail.not_generated")}
               </span>
             </div>
-            <div className={styles.auditRow}>
-              <span>{t("reports:detail.encryption")}</span>
-              <bdi dir="ltr">TLS 1.3 · AES-256</bdi>
-            </div>
           </div>
         </aside>
       </div>

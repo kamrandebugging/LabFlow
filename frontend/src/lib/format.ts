@@ -24,15 +24,32 @@ const MONTHS = [
   "Dec",
 ] as const;
 
-/** PKR 1250.00 in English, روپے 1250.00 in Urdu. Never regroups or rounds. */
+/**
+ * Group the integer part with thousands separators: "32200.00" -> "32,200.00".
+ * String-based, so it never rounds or changes the decimals (task 20).
+ * Anything that is not a plain number is returned unchanged.
+ */
+export function groupThousands(raw: string): string {
+  const match = /^(-?)(\d+)(\.\d+)?$/.exec(raw);
+  if (!match) return raw;
+  const sign = match[1] ?? "";
+  const int = (match[2] ?? "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${sign}${int}${match[3] ?? ""}`;
+}
+
+/** PKR 1,250.00 in English, روپے 1,250.00 in Urdu. Groups thousands, never rounds. */
 export function formatMoney(
   value: string | number | null | undefined,
   lang: Lang = "en",
 ): string {
   const raw = value === null || value === undefined ? "" : String(value).trim();
   if (!raw) return "—";
-  return lang === "ur" ? `روپے ${raw}` : `PKR ${raw}`;
+  const grouped = groupThousands(raw);
+  return lang === "ur" ? `روپے ${grouped}` : `PKR ${grouped}`;
 }
+
+/** The one money formatter (task 20); same as formatMoney. */
+export const formatPKR = formatMoney;
 
 interface DateParts {
   year: string;
@@ -150,6 +167,18 @@ export function formatPercent(
 ): string {
   const raw = value === null || value === undefined ? "" : String(value).trim();
   return raw ? `${raw}%` : "—";
+}
+
+/**
+ * One invoice ID format everywhere (task 20): the server's invoice_number, or
+ * INV-XXXXXXXX from the id. Never a raw UUID fragment.
+ */
+export function formatInvoiceId(invoice: {
+  id: string;
+  invoice_number?: string | null;
+}): string {
+  if (invoice.invoice_number) return invoice.invoice_number;
+  return `INV-${invoice.id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 }
 
 /** IDs are monospace and forced LTR wherever they appear. */

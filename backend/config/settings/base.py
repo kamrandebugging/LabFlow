@@ -153,6 +153,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # -----------------------------------------------------------------------------
 
 MIDDLEWARE = [
+    # Task 16: liveness probe answers before host/SSL/tenant resolution.
+    "apps.core.middleware.HealthzMiddleware",
     "apps.core.middleware.PayloadLimitMiddleware",
     "django_tenants.middleware.main.TenantMainMiddleware",
     "apps.core.middleware.InternalPathMiddleware",

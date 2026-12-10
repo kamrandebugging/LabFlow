@@ -208,9 +208,9 @@ describe("Patients + Invoices themed list screens", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
-      expect(screen.getByText("PKR 3850.00")).toBeInTheDocument();
+      expect(screen.getByText("PKR 3,850.00")).toBeInTheDocument();
     });
-    expect(screen.getByText("PKR 9999.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 9,999.00")).toBeInTheDocument();
 
     expect(
       screen.getAllByText(i18n.t("status.invoice.paid")).length,

@@ -54,7 +54,7 @@
     "newest_first": "Newest first",
     "oldest_first": "Oldest first",
     "showing": "Showing {{total}} patients",
-    "iso_compliant": "ISO 15189 demographics vault",
+    "iso_compliant": "Patient records",
     "no_visits_title": "No patients with visits",
     "no_cross_branch_title": "No cross-branch patients",
     "errors": {
@@ -64,7 +64,7 @@
   "register": {
     "breadcrumb_new": "New registration",
     "title": "Register patient",
-    "iso_badge": "ISO 15189 Demographics",
+    "iso_badge": "Patient details",
     "duplicate": {
       "title": "Possible Duplicate Patient Detected",
       "body": "A patient with a matching name and phone number is already registered in the laboratory records:",
@@ -114,7 +114,7 @@
     "consent_granted": "Consent Granted",
     "consent_none": "No Consent on File",
     "whatsapp_channel": "WhatsApp Channel",
-    "compliance_note": "ISO 15189 compliance verified. Consent auditable per regulatory requirements.",
+    "compliance_note": "Consent changes are recorded in the audit log.",
     "errors": {
       "load": "Failed to load patient",
       "delete": "Failed to delete patient"
@@ -148,7 +148,7 @@
     "event_registration": "Patient Registration & Demographic Enrolment",
     "system_mrn": "System MRN",
     "home_branch": "Home Branch",
-    "iso_status": "ISO 15189 Status",
+    "iso_status": "Record status",
     "verified_active": "Verified Active",
     "event_visit": "Diagnostic Visit Episode",
     "recent_visit": "Recent Visit",

@@ -102,8 +102,8 @@ describe("Screen 13: Invoices List (13-invoices.html & Doc 03 §5.3)", () => {
       expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
       expect(screen.getByText("Fatima Noor")).toBeInTheDocument();
       expect(screen.getByText("MRN-2026-00417")).toBeInTheDocument();
-      expect(screen.getByText("PKR 3850.00")).toBeInTheDocument();
-      expect(screen.getByText(/5650\.00/)).toBeInTheDocument();
+      expect(screen.getByText("PKR 3,850.00")).toBeInTheDocument();
+      expect(screen.getByText(/5,650\.00/)).toBeInTheDocument();
     });
   });
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatInvoiceId } from "../../../lib/format";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -37,15 +38,13 @@ export function PaymentSuccessModal({
   onViewInvoice,
   onClose,
 }: PaymentSuccessModalProps): JSX.Element | null {
-  const { t, i18n } = useTranslation(["billing", "common"]);
+  const { t } = useTranslation(["billing", "common"]);
   const [copied, setCopied] = useState(false);
   const panelRef = useDialogFocus<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
-  const receiptRef =
-    reference ||
-    `REC-${invoice.invoice_number || invoice.id.slice(0, 8).toUpperCase()}`;
+  const receiptRef = reference || `REC-${formatInvoiceId(invoice)}`;
 
   const handleCopyRef = async () => {
     try {
@@ -57,9 +56,7 @@ export function PaymentSuccessModal({
     }
   };
 
-  const isRtl = i18n.language === "ur";
-
-  const nowFormatted = new Date().toLocaleString(isRtl ? "ur-PK" : "en-GB", {
+  const nowFormatted = new Date().toLocaleString("en-GB", {
     day: "2-digit",
     month: "short",
     year: "numeric",

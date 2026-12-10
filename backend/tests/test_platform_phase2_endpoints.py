@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import Any, cast
 
 import pytest
+from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -82,7 +83,11 @@ def test_subscriptions_list_returns_summary_and_rows() -> None:
     assert "subscriptions" in data
     assert "summary" in data
     assert Decimal(data["summary"]["mrr"]) >= Decimal("5999.00")
-    assert data["summary"]["founding_slots_total"] == 10
+    # Task 17: configured value, never a literal.
+    assert (
+        data["summary"]["founding_slots_total"]
+        == settings.PLATFORM_FOUNDING_SLOTS_TOTAL
+    )
 
     matching = [s for s in data["subscriptions"] if s["id"] == str(sub.id)]
     assert len(matching) == 1
@@ -365,8 +370,9 @@ def test_system_health_signals_and_retry() -> None:
         "/api/v1/platform/health/failures/job-999/retry",
         HTTP_HOST="localhost",
     )
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "queued_retry"
+    # Task 17: no retry pipeline exists, so the endpoint must not claim one.
+    assert resp.status_code == 501
+    assert resp.json()["error"]["code"] == "not_implemented"
 
 
 # ==============================================================================
