@@ -161,7 +161,7 @@ export function DemoRequestDetailScreen() {
           </div>
           <p className="font-body-sm text-body-sm text-on-surface-variant">
             Contact Person: <strong>{lead.contact_person}</strong> • Received on{" "}
-            {new Date(lead.requested_at).toLocaleDateString("en-PK", {
+            {new Date(lead.requested_at).toLocaleDateString("en-GB", {
               day: "numeric",
               month: "long",
               year: "numeric",

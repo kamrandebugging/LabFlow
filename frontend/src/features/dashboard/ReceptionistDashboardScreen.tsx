@@ -367,7 +367,7 @@ export function ReceptionistDashboardScreen(): ReactElement {
                     </div>
                     <span className="text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded whitespace-nowrap">
                       <bdi dir="ltr">
-                        {new Date(item.ordered_at).toLocaleDateString("en-PK", {
+                        {new Date(item.ordered_at).toLocaleDateString("en-GB", {
                           day: "numeric",
                           month: "short",
                         })}

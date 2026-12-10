@@ -22,7 +22,7 @@ import { settingsService } from "../settings/settingsService";
 import type { Branch } from "../settings/types";
 import { useAuthStore } from "../auth/authStore";
 import { useNavigate } from "react-router-dom";
-import { formatMoney, statusLabel } from "../../lib/format";
+import { formatMoney, statusLabel, formatInvoiceId } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import type { InvoiceStatus, InvoiceSummary } from "./types";
 import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
@@ -482,7 +482,7 @@ export function InvoicesListScreen({
                     >
                       <td className={styles.td}>
                         <span dir="ltr" className={styles.mrn}>
-                          {inv.invoice_number || inv.id.slice(0, 12)}
+                          {formatInvoiceId(inv)}
                         </span>
                       </td>
                       <td className={styles.td}>

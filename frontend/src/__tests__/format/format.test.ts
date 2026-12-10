@@ -12,8 +12,8 @@ import {
 
 describe("shared formatting (Doc 07 §10)", () => {
   it("keeps money verbatim and only swaps the prefix", () => {
-    expect(formatMoney("1250.00", "en")).toBe("PKR 1250.00");
-    expect(formatMoney("1250.00", "ur")).toBe("روپے 1250.00");
+    expect(formatMoney("1250.00", "en")).toBe("PKR 1,250.00");
+    expect(formatMoney("1250.00", "ur")).toBe("روپے 1,250.00");
     expect(formatMoney("0.00", "ur")).toBe("روپے 0.00");
   });
 

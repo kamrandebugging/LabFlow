@@ -225,7 +225,7 @@ export function AuditLogScreen() {
                   >
                     <td className="px-3 py-2 font-code-sm text-xs text-outline whitespace-nowrap">
                       {a.at
-                        ? new Date(a.at).toLocaleString("en-PK", {
+                        ? new Date(a.at).toLocaleString("en-GB", {
                             day: "numeric",
                             month: "short",
                             year: "numeric",

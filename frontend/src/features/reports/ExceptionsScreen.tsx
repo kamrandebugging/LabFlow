@@ -326,7 +326,7 @@ function ExceptionGroupCard({
 }
 
 export function ExceptionsScreen(): JSX.Element {
-  const { t, i18n } = useTranslation(["reports", "common"]);
+  const { t } = useTranslation(["reports", "common"]);
   const [data, setData] = useState<ExceptionsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -389,12 +389,12 @@ export function ExceptionsScreen(): JSX.Element {
 
   const lastCheckedFormatted = useMemo(() => {
     if (!lastCheckedAt) return "—";
-    const locale = i18n.resolvedLanguage === "ur" ? "ur-PK" : "en-GB";
+    const locale = "en-GB";
     return lastCheckedAt.toLocaleTimeString(locale, {
       hour: "2-digit",
       minute: "2-digit",
     });
-  }, [i18n.resolvedLanguage, lastCheckedAt]);
+  }, [lastCheckedAt]);
 
   const oldestWaitingFormatted = useMemo(() => {
     if (!data?.results.length) return "—";

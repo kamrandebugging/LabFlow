@@ -578,7 +578,7 @@ export function SubscriptionsScreen() {
                             }
                           >
                             {new Date(sub.next_due).toLocaleDateString(
-                              "en-PK",
+                              "en-GB",
                               {
                                 day: "numeric",
                                 month: "short",

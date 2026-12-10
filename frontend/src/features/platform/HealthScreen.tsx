@@ -348,7 +348,7 @@ export function HealthScreen() {
                           {f.error}
                         </td>
                         <td className="px-3 py-2 font-code-sm text-xs text-outline">
-                          {new Date(f.occurred_at).toLocaleTimeString("en-PK", {
+                          {new Date(f.occurred_at).toLocaleTimeString("en-GB", {
                             hour: "2-digit",
                             minute: "2-digit",
                           })}

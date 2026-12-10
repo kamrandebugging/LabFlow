@@ -69,13 +69,13 @@ function formatAgeBandYears(
 function formatEffectiveHuman(
   effectiveFrom: string,
   effectiveTo: string | null,
-  locale: string,
+  _locale: string,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
   const fmtDate = (iso: string): string => {
     const parsed = new Date(`${iso}T00:00:00`);
     if (Number.isNaN(parsed.getTime())) return iso;
-    return parsed.toLocaleDateString(locale === "ur" ? "ur-PK" : "en-GB", {
+    return parsed.toLocaleDateString("en-GB", {
       day: "numeric",
       month: "short",
       year: "numeric",

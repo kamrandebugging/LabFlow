@@ -110,7 +110,7 @@ describe("Screen 37: PartnerDetailScreen (/partners/:id)", () => {
       expect(
         screen.getByRole("heading", { name: "Dr. Farhan Qureshi" }),
       ).toBeInTheDocument();
-      expect(screen.getByText("PKR 22140.00")).toBeInTheDocument();
+      expect(screen.getByText("PKR 22,140.00")).toBeInTheDocument();
       expect(screen.getByText("PKR 0.00")).toBeInTheDocument();
       expect(screen.getByText("Pathology")).toBeInTheDocument();
       expect(screen.getByText("12.00%")).toBeInTheDocument();

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatInvoiceId } from "../../../lib/format";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -36,14 +37,13 @@ export function InvoiceCreationSuccessModal({
   onCreateAnother,
   onClose,
 }: InvoiceCreationSuccessModalProps): JSX.Element | null {
-  const { t, i18n } = useTranslation(["billing", "common"]);
+  const { t } = useTranslation(["billing", "common"]);
   const [copied, setCopied] = useState(false);
   const panelRef = useDialogFocus<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
-  const invoiceNum =
-    invoice.invoice_number || `INV-${invoice.id.slice(0, 8).toUpperCase()}`;
+  const invoiceNum = formatInvoiceId(invoice);
 
   const handleCopyInvoiceNumber = async () => {
     try {
@@ -55,10 +55,8 @@ export function InvoiceCreationSuccessModal({
     }
   };
 
-  const isRtl = i18n.language === "ur";
-
   const formattedCreatedAt = invoice.created_at
-    ? new Date(invoice.created_at).toLocaleString(isRtl ? "ur-PK" : "en-GB", {
+    ? new Date(invoice.created_at).toLocaleString("en-GB", {
         day: "2-digit",
         month: "short",
         year: "numeric",
@@ -66,7 +64,7 @@ export function InvoiceCreationSuccessModal({
         minute: "2-digit",
         timeZone: "Asia/Karachi",
       })
-    : new Date().toLocaleString(isRtl ? "ur-PK" : "en-GB", {
+    : new Date().toLocaleString("en-GB", {
         day: "2-digit",
         month: "short",
         year: "numeric",

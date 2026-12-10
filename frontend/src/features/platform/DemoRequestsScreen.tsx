@@ -387,7 +387,7 @@ export function DemoRequestsScreen() {
                         </div>
                       </td>
                       <td className="px-3 py-2 font-code-sm text-outline">
-                        {new Date(req.requested_at).toLocaleString("en-PK", {
+                        {new Date(req.requested_at).toLocaleString("en-GB", {
                           day: "numeric",
                           month: "short",
                           hour: "2-digit",
