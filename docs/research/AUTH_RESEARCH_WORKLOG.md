@@ -123,7 +123,12 @@ Dropped as standalone strategies (folded in or insufficiently sourced): pure opa
 ## 8. Git and CI record
 
 - 2026-12-11 22:59 PKT: local branch `docs/auth-research` created from `main` @ `2fb9638bcdd7fc73dac185f57702517f08e3b4dc`; work log file created first.
-- Remote branch / push / PR / CI: recorded below as they happen. No push to `main`; no merge.
+- 2026-12-11 ~23:07 PKT: remote branch `docs/auth-research` confirmed absent (`list_commits` 404), then created from `main` via GitHub connector `create_branch` (user-approved write); branch head `2fb9638`. Selected paths confirmed absent remotely (`get_file_contents` not-found).
+- 2026-12-11 ~23:08–23:10 PKT: pushed only the two deliverable files via `github push-files` with an explicit NUL-delimited manifest containing exactly `docs/research/AUTH_PRODUCTION_RESEARCH.md` and `docs/research/AUTH_RESEARCH_WORKLOG.md` (user-approved write). Confirmed commit `c1ce63f230de40442f082fa2942f3165c82efea9`; snapshot sync record written adjacent to the clone. No code/config/test/migration files in the push.
+- 2026-12-11 ~23:10 PKT: PR opened — https://github.com/kamrandebugging/LabFlow/pull/87 (base `main`, head `docs/auth-research`). PR file list read back: only the two `.md` files added. Not merged.
+- CI on PR #87 head `c1ce63f`: all 10 check runs completed **success** by 23:24 PKT — Lint & Format, Type Checks, Unit & Integration Tests (1/5–5/5), Secrets Scan, Dependency Vulnerability Scan, Container & Artifact Build. No failures.
+- This §8 update itself is pushed as a follow-up docs-only commit on the same branch, which re-triggers CI; the rerun result is reported in the final task message (the all-green result above is for head `c1ce63f`).
+- No push to `main` at any point; no merge performed.
 
 ## 9. Limitations and honesty statement
 
