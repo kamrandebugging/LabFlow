@@ -15,7 +15,11 @@ describe("onboarding-incomplete 403 routing", () => {
     vi.clearAllMocks();
     useAuthStore.getState().clear();
     Object.defineProperty(window, "location", {
-      value: { pathname: "/patients", search: "", href: "http://localhost/patients" },
+      value: {
+        pathname: "/patients",
+        search: "",
+        href: "http://localhost/patients",
+      },
       writable: true,
       configurable: true,
     });
