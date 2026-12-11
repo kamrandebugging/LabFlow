@@ -15,6 +15,13 @@ export interface SessionBinding {
   refresh(): Promise<string | null>;
   /** Called once when a refresh fails: the store clears itself. */
   onExpired(): void;
+  /**
+   * Called when a request fails with the onboarding-incomplete 403 this
+   * session's own access token never surfaced (e.g. a long-lived tab, or a
+   * token minted before an onboarding rule existed). Lets the store patch
+   * the in-memory user so its existing onboarding gate applies.
+   */
+  onOnboardingIncomplete?(reason: string): void;
 }
 
 const bindings: Record<SessionKind, SessionBinding | null> = {

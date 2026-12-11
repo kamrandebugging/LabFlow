@@ -705,6 +705,37 @@ class TestOnboardingCannotBeBypassed:
         )
         assert allowed.status_code == 200
 
+    def test_me_reports_totp_enrollment_required_for_unenrolled_owner(
+        self, tenant_a: Any
+    ) -> None:
+        # Regression: /auth/me is the one route an onboarding-limited session
+        # can always reach, so a long-lived tab or a stale token needs it to
+        # expose live enrolment state rather than the bare profile fields.
+        with tenant_context(tenant_a):
+            owner = StaffUserFactory(
+                role=Role.OWNER,
+                branch=None,
+                email="metotp@staffcrud.test",
+                display_name="Me Owner",
+                password_hash=make_password("OwnerPassword123!"),
+                password_is_temporary=False,
+                totp_enabled=False,
+            )
+            token = _session(owner)
+
+        client = _client()
+        me = client.get(
+            "/api/v1/auth/me",
+            **{
+                "HTTP_HOST": "tenant-a.localhost",
+                "HTTP_AUTHORIZATION": f"Bearer {token}",
+            },
+        )
+        assert me.status_code == 200
+        body = me.json()
+        assert body["must_change_password"] is False
+        assert body["totp_enrollment_required"] is True
+
 
 @pytest.mark.django_db
 @pytest.mark.tenancy
