@@ -1105,6 +1105,17 @@ class ProfileSelfView(APIView):
                 "email": user.email,
                 "display_name": user.display_name,
                 "role": user.role,
+                # Computed live from the user row (never from the access
+                # token's onboarding claim), so a long-lived tab or a token
+                # minted before TOTP enforcement existed still learns the
+                # current state on its next /auth/me call.
+                "must_change_password": bool(user.password_is_temporary),
+                # Matches authentication.py's enforcement exactly: Owner and
+                # Manager only (pathologist is in MANDATORY_TOTP_ROLES for
+                # other purposes but isn't blocked by the 403 this mirrors).
+                "totp_enrollment_required": bool(
+                    user.role in {Role.OWNER, Role.MANAGER} and not user.totp_enabled
+                ),
             },
             status=status.HTTP_200_OK,
         )
