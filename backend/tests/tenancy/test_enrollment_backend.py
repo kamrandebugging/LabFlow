@@ -30,7 +30,9 @@ from apps.accounts.enrollment_service import (
     generate_code,
     normalize_code,
 )
+from apps.accounts.jwt_engine import decode_jwt
 from apps.accounts.models import EnrollmentCredential, Role, StaffUser
+from apps.accounts.session_registry import set_user_revocation_marker
 from tests.factories.staff_user import StaffUserFactory
 
 CODE_URL = "/api/v1/auth/enroll/redeem-code"
@@ -224,6 +226,85 @@ class TestEnrollmentApi:
             user = StaffUser.objects.get(email="flow@a.test")
             assert user.activation_pending is False
             assert EnrollmentCredential.objects.get(staff_user=user).used_at is not None
+
+    def test_login_right_after_completion_is_not_revoked(self, tenant_a: Any) -> None:
+        """Completion revokes prior sessions; the next login must survive.
+
+        Regression: the revocation marker carried sub-second precision while
+        JWT ``iat`` is whole seconds, so a login in the same wall-clock second
+        as completion was rejected with ``Session has been revoked``.
+        """
+        secret = self._issue_code(tenant_a, "fresh@a.test")
+        client = _client()
+        token = client.post(
+            CODE_URL, {"email": "fresh@a.test", "code": secret}, HTTP_HOST=HOST_A
+        ).json()["enrollment_session"]
+        client.post(
+            SETPW_URL,
+            {"password": "a-Strong-Passphrase-9"},
+            HTTP_HOST=HOST_A,
+            HTTP_X_ENROLLMENT_SESSION=token,
+        )
+        done = client.post(
+            COMPLETE_URL, {}, HTTP_HOST=HOST_A, HTTP_X_ENROLLMENT_SESSION=token
+        )
+        assert done.status_code == 200
+
+        login = client.post(
+            "/api/v1/auth/login",
+            {"email": "fresh@a.test", "password": "a-Strong-Passphrase-9"},
+            HTTP_HOST=HOST_A,
+        )
+        assert login.status_code == 200
+        me = client.get(
+            "/api/v1/auth/me",
+            HTTP_HOST=HOST_A,
+            HTTP_AUTHORIZATION=f"Bearer {login.json()['access']}",
+        )
+        assert me.status_code == 200
+
+    def test_revocation_marker_is_compared_at_whole_seconds(
+        self, tenant_a: Any
+    ) -> None:
+        """A token minted at ``iat=N`` must not be revoked by a marker at N.9."""
+        with tenant_context(tenant_a):
+            user = cast(
+                StaffUser,
+                StaffUserFactory(
+                    role=Role.RECEPTION,
+                    email="marker@a.test",
+                    password="a-Strong-Passphrase-9",
+                    totp_enabled=False,
+                ),
+            )
+        client = _client()
+        login = client.post(
+            "/api/v1/auth/login",
+            {"email": "marker@a.test", "password": "a-Strong-Passphrase-9"},
+            HTTP_HOST=HOST_A,
+        )
+        assert login.status_code == 200
+        access = login.json()["access"]
+        iat = decode_jwt(access, expected_type="access")["iat"]
+
+        # Same second as issuance (revocation of the enrollment flow lands
+        # here): the new token stays valid.
+        set_user_revocation_marker(user.id, timestamp=iat + 0.9)
+        me = client.get(
+            "/api/v1/auth/me",
+            HTTP_HOST=HOST_A,
+            HTTP_AUTHORIZATION=f"Bearer {access}",
+        )
+        assert me.status_code == 200
+
+        # A marker past the token's second revokes it as before.
+        set_user_revocation_marker(user.id, timestamp=iat + 1.5)
+        me = client.get(
+            "/api/v1/auth/me",
+            HTTP_HOST=HOST_A,
+            HTTP_AUTHORIZATION=f"Bearer {access}",
+        )
+        assert me.status_code == 401
 
     def test_complete_blocked_until_password_set(self, tenant_a: Any) -> None:
         secret = self._issue_code(tenant_a, "nopw@a.test")

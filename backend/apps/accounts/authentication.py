@@ -16,6 +16,7 @@ from apps.accounts.session_registry import (
     get_user_revocation_marker,
     is_access_jti_denylisted,
     is_session_revoked,
+    token_predates_marker,
 )
 from apps.core.authorization import enforce_role_policy
 
@@ -57,7 +58,7 @@ class JWTAuthentication(authentication.BaseAuthentication):
 
         # Check per-user revocation marker (auth:revoked_before:<user_id>)
         marker = get_user_revocation_marker(user_id)
-        if marker and payload.get("iat", 0) < marker:
+        if marker and token_predates_marker(payload.get("iat", 0), marker):
             raise exceptions.AuthenticationFailed("Session has been revoked")
 
         # Check per-session revocation marker

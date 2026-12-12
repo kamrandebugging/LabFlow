@@ -52,6 +52,7 @@ from apps.accounts.session_registry import (
     mark_session_revoked,
     register_session,
     set_user_revocation_marker,
+    token_predates_marker,
     update_session_refresh_jti,
 )
 
@@ -345,7 +346,7 @@ class AuthService:
 
         # Revocation marker check
         revocation_marker = get_user_revocation_marker(user_id)
-        if revocation_marker and payload["iat"] < revocation_marker:
+        if token_predates_marker(payload["iat"], revocation_marker):
             return False, None, "invalid_refresh_token"
 
         # Check per-session revocation marker
