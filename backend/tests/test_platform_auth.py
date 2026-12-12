@@ -17,6 +17,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.core.models import PlatformAudit, PlatformPasswordResetToken, PlatformUser
+from apps.platform.auth_service import PlatformAuthService
 from apps.platform.platform_jwt import platform_decode_jwt, platform_mint_access_token
 from apps.platform.platform_session_registry import platform_set_revocation_marker
 from apps.platform.tasks import send_platform_password_reset_email_task
@@ -413,6 +414,30 @@ def test_password_reset_confirm_rotates_password_and_revokes_sessions() -> None:
 
 
 @pytest.mark.django_db
+def test_password_reset_kills_earlier_access_and_refresh_tokens() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    client = APIClient()
+    access = _login(client, str(user.email)).json()["access"]
+    assert (
+        client.get(
+            TENANTS_URL, HTTP_HOST=HOST, HTTP_AUTHORIZATION=f"Bearer {access}"
+        ).status_code
+        == 200
+    )
+
+    _request_reset(APIClient(), str(user.email))
+    assert _confirm_reset(APIClient(), _emailed_reset_token()).status_code == 200
+
+    assert (
+        client.get(
+            TENANTS_URL, HTTP_HOST=HOST, HTTP_AUTHORIZATION=f"Bearer {access}"
+        ).status_code
+        == 401
+    )
+    assert client.post(REFRESH_URL, HTTP_HOST=HOST).status_code == 401
+
+
+@pytest.mark.django_db
 def test_password_reset_link_is_delivered_and_redeems_exactly_once() -> None:
     user = PlatformUserFactory(totp_enabled=False)
     client = APIClient()
@@ -557,19 +582,54 @@ def test_password_reset_link_ignores_the_request_host(settings: Any) -> None:
 
 
 @pytest.mark.django_db
-def test_platform_revocation_marker_is_compared_at_whole_seconds() -> None:
-    """A login in the same second as a revoke-all (e.g. a reset) stays valid."""
+def test_platform_revocation_separates_tokens_within_the_same_second() -> None:
+    """Minted before the revoke: rejected. Minted after it: accepted."""
     user = PlatformUserFactory(totp_enabled=True)
     token, _jti, _exp = platform_mint_access_token(user.id, "super_admin")
-    iat = platform_decode_jwt(token, expected_type="access")["iat"]
+    issued = platform_decode_jwt(token, expected_type="access")["iat_ms"] / 1000
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
 
-    platform_set_revocation_marker(user.id, timestamp=iat + 0.9)
+    platform_set_revocation_marker(user.id, timestamp=issued - 0.002)
     assert client.get(TENANTS_URL, HTTP_HOST=HOST).status_code == 200
 
-    platform_set_revocation_marker(user.id, timestamp=iat + 1.5)
+    platform_set_revocation_marker(user.id, timestamp=issued + 0.002)
     assert client.get(TENANTS_URL, HTTP_HOST=HOST).status_code == 401
+
+
+@pytest.mark.django_db
+def test_platform_reset_cancels_a_pending_totp_challenge() -> None:
+    secret = pyotp.random_base32()
+    user = _totp_user(secret)
+    client = APIClient()
+    challenge = _login(client, str(user.email)).json()["challenge_id"]
+
+    assert _request_reset(APIClient(), str(user.email)).status_code == 202
+    assert _confirm_reset(APIClient(), _emailed_reset_token()).status_code == 200
+
+    verify = client.post(
+        VERIFY_URL,
+        data={
+            "email": user.email,
+            "challenge_id": challenge,
+            "code": pyotp.TOTP(secret).now(),
+        },
+        format="json",
+        HTTP_HOST=HOST,
+    )
+    assert verify.status_code != 200
+
+
+@pytest.mark.django_db
+def test_slow_failed_delivery_does_not_invalidate_a_newer_link() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    older = PlatformAuthService.issue_password_reset_token(user.id)
+    newer = PlatformAuthService.issue_password_reset_token(user.id)
+    assert older and newer
+
+    PlatformAuthService.discard_password_reset_token(older[2])
+
+    assert _confirm_reset(APIClient(), newer[1]).status_code == 200
 
 
 @pytest.mark.django_db

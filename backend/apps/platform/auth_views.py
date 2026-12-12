@@ -395,7 +395,8 @@ class PlatformPasswordResetRequestView(APIView):
                 except Exception as exc:
                     # Same answer as every other path: no account disclosure.
                     logger.error(
-                        "Platform password-reset delivery not queued: %s",
+                        "Platform password-reset delivery not queued for user %s: %s",
+                        user_id,
                         type(exc).__name__,
                     )
 

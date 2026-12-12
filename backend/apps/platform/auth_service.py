@@ -31,6 +31,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.session_registry import token_predates_marker
 from apps.core.models import PlatformAudit, PlatformPasswordResetToken, PlatformUser
 from apps.platform.platform_jwt import (
     PLATFORM_ACCESS_LIFETIME_SECONDS,
@@ -387,7 +388,11 @@ class PlatformAuthService:
         try:
             cache.set(
                 f"platform:auth:challenge:{challenge_id}",
-                {"user_id": str(user_id), "attempts": 0},
+                {
+                    "user_id": str(user_id),
+                    "attempts": 0,
+                    "iat_ms": int(time.time() * 1000),
+                },
                 timeout=CHALLENGE_TTL_SECONDS,
             )
         except Exception as exc:
@@ -424,7 +429,12 @@ class PlatformAuthService:
 
         user_id = str(challenge.get("user_id", ""))
         user = PlatformUser.objects.filter(id=user_id, is_active=True).first()
-        if user is None or user.email.lower() != email.strip().lower():
+        # A revoke-all (password reset, disable) also cancels this half-login.
+        if (
+            user is None
+            or user.email.lower() != email.strip().lower()
+            or token_predates_marker(challenge, platform_get_revocation_marker(user.id))
+        ):
             cache.delete(key)
             return False, None, "invalid_credentials"
 
@@ -597,8 +607,7 @@ class PlatformAuthService:
             )
             return False, None, "refresh_reuse_detected"
 
-        marker = platform_get_revocation_marker(user_id)
-        if marker is not None and int(payload.get("iat", 0)) < marker:
+        if token_predates_marker(payload, platform_get_revocation_marker(user_id)):
             return False, None, "invalid_refresh_token"
 
         sid = payload.get("sid")
@@ -801,8 +810,8 @@ class PlatformAuthService:
     @classmethod
     def issue_password_reset_token(
         cls, platform_user_id: uuid.UUID | str
-    ) -> tuple[str, str] | None:
-        """Mint a 60-minute single-use token; return ``(email, raw_token)``.
+    ) -> tuple[str, str, uuid.UUID] | None:
+        """Mint a 60-minute single-use token; return (email, raw token, row id).
 
         Supersedes any earlier unused token. Only the hash is stored. For the
         delivery task only: the raw value must not leave that process except
@@ -823,18 +832,18 @@ class PlatformAuthService:
             PlatformPasswordResetToken.objects.filter(
                 platform_user=user, used_at__isnull=True
             ).update(used_at=now)
-            PlatformPasswordResetToken.objects.create(
+            row = PlatformPasswordResetToken.objects.create(
                 platform_user=user,
                 token_hash=make_password(raw_token),
                 expires_at=now + timedelta(seconds=PASSWORD_RESET_TTL_SECONDS),
             )
-        return str(user.email), raw_token
+        return str(user.email), raw_token, row.id
 
     @classmethod
-    def discard_password_reset_tokens(cls, platform_user_id: uuid.UUID | str) -> None:
-        """Invalidate unused tokens, e.g. when the link could not be delivered."""
+    def discard_password_reset_token(cls, token_id: uuid.UUID) -> None:
+        """Invalidate one undelivered token, leaving any newer one usable."""
         PlatformPasswordResetToken.objects.filter(
-            platform_user__id=platform_user_id, used_at__isnull=True
+            id=token_id, used_at__isnull=True
         ).update(used_at=timezone.now())
 
     @classmethod
@@ -871,19 +880,30 @@ class PlatformAuthService:
         if not ok:
             return False, code, message
 
+        password_hash = make_password(new_password)
         with transaction.atomic():
+            # Same lock order as issuance (account, then token): no deadlock.
+            locked_user = (
+                PlatformUser.objects.select_for_update()
+                .filter(id=user.id, is_active=True)
+                .first()
+            )
             locked = (
                 PlatformPasswordResetToken.objects.select_for_update()
                 .filter(id=candidate.id, used_at__isnull=True)
                 .first()
             )
-            if locked is None or locked.expires_at <= timezone.now():
+            if (
+                locked_user is None
+                or locked is None
+                or locked.expires_at <= timezone.now()
+            ):
                 return False, "invalid_reset_token", "Invalid or expired reset token"
             locked.used_at = timezone.now()
             locked.save(update_fields=["used_at"])
 
-            user.password_hash = make_password(new_password)
-            user.save(update_fields=["password_hash", "updated_at"])
+            locked_user.password_hash = password_hash
+            locked_user.save(update_fields=["password_hash", "updated_at"])
 
             write_platform_audit(
                 action="auth.password_reset",
@@ -911,7 +931,6 @@ def is_access_token_revoked(jti: str, sid: str | None) -> bool:
     return bool(sid and platform_is_session_revoked(sid))
 
 
-def token_is_stale_for_user(user_id: uuid.UUID, issued_at: int) -> bool:
+def token_is_stale_for_user(user_id: uuid.UUID, claims: dict[str, Any]) -> bool:
     """True when a token predates the user's revocation marker."""
-    marker = platform_get_revocation_marker(user_id)
-    return marker is not None and issued_at < marker
+    return token_predates_marker(claims, platform_get_revocation_marker(user_id))

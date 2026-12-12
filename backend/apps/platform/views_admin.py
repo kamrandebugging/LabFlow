@@ -903,9 +903,10 @@ class PlatformTenantOwnerTempPasswordView(APIView):
 
     TOTP-gated Owner-recovery action. Issues a one-time enrollment link (24h)
     for the lab Owner and emails it; the Owner redeems it to set their own
-    password and re-enrol TOTP. This is a full reset: the previous password is
-    invalidated immediately (account set pending) and all Owner sessions are
-    revoked. No credential value is ever returned or stored in plaintext.
+    password. The previous password is invalidated immediately (account set
+    pending) and all Owner sessions are revoked. An existing authenticator is
+    kept; reset-2FA is the action that replaces it. No credential value is ever
+    returned or stored in plaintext.
 
     (Staff resets, by contrast, do not disable the current password — see
     StaffService.reset_password. Owner platform recovery keeps its original
@@ -960,15 +961,7 @@ class PlatformTenantOwnerTempPasswordView(APIView):
             expires_at = issued.credential.expires_at
             raw_secret = issued.secret
 
-        # Email the enrollment link (console backend in dev). Best-effort: a
-        # mail failure is logged and never fails the recovery action.
-        send_owner_activation_email(
-            tenant=tenant,
-            owner=owner,
-            raw_token=raw_secret,
-            owner_name=getattr(owner, "display_name", "") or "",
-        )
-
+        # Cut live sessions before the (possibly slow) mail send.
         AuthService.revoke_all_sessions(
             staff_user_id=owner_id,
             tenant_id=tenant.schema_name,
@@ -976,6 +969,15 @@ class PlatformTenantOwnerTempPasswordView(APIView):
             ip=ip,
             user_agent=user_agent,
             actor_id=None,
+        )
+        # Email the enrollment link (console backend in dev). A mail failure
+        # does not fail the recovery action; it is reported so the operator
+        # can run it again.
+        email_sent = send_owner_activation_email(
+            tenant=tenant,
+            owner=owner,
+            raw_token=raw_secret,
+            owner_name=getattr(owner, "display_name", "") or "",
         )
         _write_platform_audit(
             actor_id=platform_user.id,
@@ -993,7 +995,7 @@ class PlatformTenantOwnerTempPasswordView(APIView):
             {
                 "activation_pending": True,
                 "expires_at": expires_at.isoformat(),
-                "email_sent": True,
+                "email_sent": email_sent,
             },
             status=200,
         )
@@ -1053,6 +1055,15 @@ class PlatformTenantOwnerTotpResetView(APIView):
             _clear_tenant_totp_challenges(owner, tenant.schema_name)
             owner_id = owner.id
 
+        # As with a staff 2FA reset: live sessions and half-finished logins end.
+        AuthService.revoke_all_sessions(
+            staff_user_id=owner_id,
+            tenant_id=tenant.schema_name,
+            reason="owner_totp_reset",
+            ip=ip,
+            user_agent=user_agent,
+            actor_id=None,
+        )
         _write_platform_audit(
             actor_id=platform_user.id,
             action="tenant.owner_totp_reset",

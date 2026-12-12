@@ -83,7 +83,7 @@ def _authenticate_jwt_header(auth_header: str) -> PlatformUser | None:
     except ValueError:
         return None
 
-    if token_is_stale_for_user(user_uuid, int(decoded.get("iat", 0) or 0)):
+    if token_is_stale_for_user(user_uuid, decoded):
         return None
 
     role = decoded.get("role")

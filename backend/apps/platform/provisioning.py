@@ -798,11 +798,12 @@ def send_owner_activation_email(
     owner: StaffUser,
     raw_token: str,
     owner_name: str = "",
-) -> None:
+) -> bool:
     """
     Send owner activation email with link to tenant subdomain (Doc 04 §5 P-8).
 
-    Email failures are logged as warnings and never block provisioning completion.
+    Returns whether the mail transport accepted it. Email failures are logged
+    as warnings and never block provisioning completion.
     """
     primary_domain_obj = Domain.objects.filter(tenant=tenant, is_primary=True).first()
     if primary_domain_obj and primary_domain_obj.domain:
@@ -837,12 +838,14 @@ def send_owner_activation_email(
             fail_silently=False,
         )
     except Exception as exc:
+        # Transport errors can echo message content: log the type only.
         logger.warning(
-            "Failed to send owner activation email for tenant '%s' to '%s': %s",
+            "Failed to send owner activation email for tenant '%s': %s",
             tenant.slug,
-            owner.email,
-            exc,
+            type(exc).__name__,
         )
+        return False
+    return True
 
 
 def _resolve_owner_email(tenant: Tenant) -> str:
@@ -923,12 +926,22 @@ def create_tenant_owner_activation(
         issued = EnrollmentService.issue(owner, EnrollmentCredential.Kind.LINK)
         raw_secret = issued.secret
 
-    send_owner_activation_email(
+    if not send_owner_activation_email(
         tenant=tenant,
         owner=owner,
         raw_token=raw_secret,
         owner_name=owner_name,
-    )
+    ):
+        # Retire the undelivered link so a retry can issue a fresh one, and
+        # leave a record the operator can act on (Owner recovery resends).
+        with schema_context(tenant.schema_name):
+            EnrollmentService.supersede(owner)
+        PlatformAudit.objects.create(
+            action="tenant.owner_activation_email_failed",
+            entity_type="tenant",
+            entity_id=tenant.id,
+            after_jsonb={"owner_id": str(owner.id)},
+        )
     return owner, raw_secret
 
 

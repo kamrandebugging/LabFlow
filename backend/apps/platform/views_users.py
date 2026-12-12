@@ -15,8 +15,9 @@ from datetime import timedelta
 from typing import Any
 
 from django.conf import settings
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import is_password_usable, make_password
 from django.core.mail import send_mail
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.request import Request
@@ -29,6 +30,8 @@ from apps.core.models import (
     PlatformUserInvitation,
     Tenant,
 )
+from apps.platform.auth_service import PlatformAuthService, validate_platform_password
+from apps.platform.emails import platform_base_url
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -47,14 +50,18 @@ logger = logging.getLogger(__name__)
 OPERATOR_INVITE_TTL_HOURS = 24
 
 
+def _never_activated(operator: PlatformUser) -> bool:
+    """True only for an invited account that has never had a password."""
+    return not operator.is_active and not is_password_usable(operator.password_hash)
+
+
 def _send_operator_invite_email(email: str, token: str) -> bool:
     """Email the operator enrollment link. Returns whether it was sent.
 
     Failure is swallowed: the invitation and pending account still stand, and
     the link can be reissued. The raw secret is never logged.
     """
-    base = getattr(settings, "FRONTEND_BASE_URL", "") or ""
-    link = f"{base}/platform-enroll#{token}"
+    link = f"{platform_base_url()}/platform-enroll#{token}"
     try:
         send_mail(
             subject="Your LabFlow operator enrollment link",
@@ -70,7 +77,8 @@ def _send_operator_invite_email(email: str, token: str) -> bool:
         )
         return True
     except Exception as exc:  # pragma: no cover - transport errors
-        logger.warning("Operator invite email failed for a recipient: %s", exc)
+        # Transport errors can echo message content: log the type only.
+        logger.warning("Operator invite email failed: %s", type(exc).__name__)
         return False
 
 
@@ -196,8 +204,7 @@ class PlatformUserInviteView(APIView):
         # and an invitation carrying only an HMAC verifier of the emailed link
         # secret, with a 24h expiry. The operator cannot sign in until the link
         # is redeemed, which sets their password and activates the account.
-        # PlatformUser carries no role column (role is recorded on the
-        # invitation and minted into the operator's token elsewhere).
+        # PlatformUser carries no role column; the invitation records the role.
         operator, _ = PlatformUser.objects.get_or_create(
             email=email,
             defaults={
@@ -205,6 +212,14 @@ class PlatformUserInviteView(APIView):
                 "password_hash": make_password(None),
             },
         )
+        if not _never_activated(operator):
+            # An invite must not become a way to reset or re-enable an account.
+            return problem_response(
+                code="account_exists",
+                title="Account already exists",
+                detail="A platform account with this email already exists.",
+                status_code=409,
+            )
 
         link_secret = secrets.token_urlsafe(32)
         expires_at = timezone.now() + timedelta(hours=OPERATOR_INVITE_TTL_HOURS)
@@ -268,46 +283,66 @@ class PlatformUserEnrollView(APIView):
             detail="This enrollment link is invalid or has expired.",
             status_code=400,
         )
-        if "." not in token or len(password) < 12:
-            if len(password) < 12 and "." in token:
-                return problem_response(
-                    code="validation_error",
-                    title="Validation error",
-                    detail="Password must be at least 12 characters.",
-                    status_code=422,
-                )
-            return invalid
-
         raw_id, _, secret = token.partition(".")
         try:
             invitation_id = uuid.UUID(raw_id)
         except (ValueError, AttributeError, TypeError):
             return invalid
+        if not secret:
+            return invalid
 
-        invitation = PlatformUserInvitation.objects.filter(id=invitation_id).first()
-        if (
-            invitation is None
-            or invitation.status != "pending"
-            or not invitation.verifier_hash
-            or invitation.expires_at is None
-            or invitation.expires_at < timezone.now()
-            or not secrets.compare_digest(
-                compute_verifier(secret), invitation.verifier_hash
-            )
+        # The policy may call the breach service, so it runs before any row
+        # lock; the link itself is verified under the lock below.
+        pending = PlatformUserInvitation.objects.filter(
+            id=invitation_id, status="pending"
+        ).first()
+        if pending is None or not secrets.compare_digest(
+            compute_verifier(secret), pending.verifier_hash or ""
         ):
             return invalid
+        ok, code, message = validate_platform_password(password, pending.email)
+        if not ok:
+            return problem_response(
+                code=code or "validation_error",
+                title="Password rejected",
+                detail=message or "Password does not meet the policy.",
+                status_code=422,
+            )
 
-        operator = PlatformUser.objects.filter(email=invitation.email).first()
-        if operator is None:
-            return invalid
+        with transaction.atomic():
+            # The row lock makes redemption single-use under concurrency.
+            invitation = (
+                PlatformUserInvitation.objects.select_for_update()
+                .filter(id=invitation_id)
+                .first()
+            )
+            if (
+                invitation is None
+                or invitation.status != "pending"
+                or not invitation.verifier_hash
+                or invitation.expires_at is None
+                or invitation.expires_at < timezone.now()
+                or not secrets.compare_digest(
+                    compute_verifier(secret), invitation.verifier_hash
+                )
+            ):
+                return invalid
 
-        operator.password_hash = make_password(password)
-        operator.is_active = True
-        operator.save(update_fields=["password_hash", "is_active", "updated_at"])
+            operator = (
+                PlatformUser.objects.select_for_update()
+                .filter(email=invitation.email)
+                .first()
+            )
+            if operator is None or not _never_activated(operator):
+                return invalid
 
-        invitation.status = "accepted"
-        invitation.verifier_hash = None
-        invitation.save(update_fields=["status", "verifier_hash"])
+            operator.password_hash = make_password(password)
+            operator.is_active = True
+            operator.save(update_fields=["password_hash", "is_active", "updated_at"])
+
+            invitation.status = "accepted"
+            invitation.verifier_hash = None
+            invitation.save(update_fields=["status", "verifier_hash"])
 
         with contextlib.suppress(Exception):
             _write_platform_audit(
@@ -358,8 +393,21 @@ class PlatformUserDisableView(APIView):
                 status_code=422,
             )
 
-        target.is_active = False
-        target.save()
+        with transaction.atomic():
+            # Invitation before account: the lock order redemption uses.
+            # A pending link must not bring a disabled account back.
+            PlatformUserInvitation.objects.filter(
+                email=target.email, status="pending"
+            ).update(status="revoked", verifier_hash=None)
+            target = PlatformUser.objects.select_for_update().get(id=target.id)
+            target.is_active = False
+            target.save(update_fields=["is_active", "updated_at"])
+
+        PlatformAuthService.revoke_all_sessions(
+            platform_user_id=target.id,
+            reason="disabled",
+            write_audit=False,
+        )
 
         _write_platform_audit(
             actor_id=user.id,

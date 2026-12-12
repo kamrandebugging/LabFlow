@@ -267,16 +267,9 @@ def platform_set_revocation_marker(
     user_id: uuid.UUID | str,
     timestamp: float | None = None,
 ) -> None:
-    """Revoke tokens issued before ``timestamp`` (default: now).
-
-    Stored in whole seconds, the resolution of JWT ``iat``, so a login in the
-    same second as the revoke (e.g. right after a password reset) stays valid.
-    """
     ts = timestamp if timestamp is not None else time.time()
     try:
-        cache.set(
-            _revocation_marker_key(user_id), str(int(ts)), timeout=SEVEN_DAYS_SECONDS
-        )
+        cache.set(_revocation_marker_key(user_id), str(ts), timeout=SEVEN_DAYS_SECONDS)
     except Exception as exc:
         logger.warning("Failed to set platform revocation marker in Redis: %s", exc)
 

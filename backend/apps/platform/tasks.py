@@ -1,6 +1,9 @@
+import logging
 from typing import Any
 
 from celery import shared_task
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task(
@@ -35,6 +38,10 @@ SECRET_EXCLUSIONS: tuple[tuple[str, str], ...] = (
         "staff_user TOTP backup codes — excluded for security",
     ),
     ("token_hash", "authentication/report token hash — excluded for security"),
+    (
+        "verifier_hash",
+        "enrollment credential verifier — excluded for security",
+    ),
 )
 SECRET_COLUMN_NAMES = frozenset(name for name, _ in SECRET_EXCLUSIONS)
 
@@ -390,8 +397,11 @@ def send_platform_password_reset_email_task(platform_user_id: str) -> dict[str, 
     issued = PlatformAuthService.issue_password_reset_token(platform_user_id)
     if issued is None:
         return {"sent": False}
-    email, raw_token = issued
+    email, raw_token, token_id = issued
     sent = send_platform_password_reset_email(email, raw_token)
     if not sent:
-        PlatformAuthService.discard_password_reset_tokens(platform_user_id)
+        PlatformAuthService.discard_password_reset_token(token_id)
+        logger.error(
+            "Platform password-reset link not delivered for user %s", platform_user_id
+        )
     return {"sent": sent}

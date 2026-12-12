@@ -16,16 +16,19 @@ logger = logging.getLogger(__name__)
 PLATFORM_RESET_PATH = "/platform-reset-password"
 
 
+def platform_base_url() -> str:
+    """The operator-facing origin, from configuration only (never the request)."""
+    base = str(getattr(settings, "FRONTEND_BASE_URL", "") or "").rstrip("/")
+    return base or f"https://{settings.PLATFORM_BASE_DOMAIN}"
+
+
 def platform_reset_link(raw_token: str) -> str:
-    """Build the reset link from configuration only, never the request host.
+    """Build the reset link.
 
     The token travels in the URL fragment, so it stays out of access logs and
     ``Referer`` headers.
     """
-    base = str(getattr(settings, "FRONTEND_BASE_URL", "") or "").rstrip("/")
-    if not base:
-        base = f"https://{settings.PLATFORM_BASE_DOMAIN}"
-    return f"{base}{PLATFORM_RESET_PATH}#{raw_token}"
+    return f"{platform_base_url()}{PLATFORM_RESET_PATH}#{raw_token}"
 
 
 def send_platform_password_reset_email(email: str, raw_token: str) -> bool:
