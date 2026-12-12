@@ -291,31 +291,29 @@ def set_user_revocation_marker(
     user_id: uuid.UUID | str,
     timestamp: float | None = None,
 ) -> None:
-    """Set auth:revoked_before:<staff_user_id> to timestamp (Doc 08 §4.6).
-
-    Stored at whole-second resolution because JWT ``iat`` is an integer
-    NumericDate: a sub-second marker would revoke tokens minted later in the
-    same wall-clock second (e.g. the login right after enrollment completion
-    calls ``revoke_all_sessions``).
-    """
+    """Set auth:revoked_before:<staff_user_id> to timestamp (Doc 08 §4.6)."""
     ts = timestamp if timestamp is not None else time.time()
     key = _revocation_marker_key(user_id)
     try:
-        cache.set(key, str(int(ts)), timeout=SEVEN_DAYS_SECONDS)
+        cache.set(key, str(ts), timeout=SEVEN_DAYS_SECONDS)
     except Exception as exc:
         logger.warning("Failed to set revocation marker in Redis: %s", exc)
 
 
-def token_predates_marker(issued_at: int | float, marker: float | None) -> bool:
-    """True when a token's ``iat`` predates the user revocation marker.
+def token_predates_marker(claims: dict[str, Any], marker: float | None) -> bool:
+    """True when a token was issued before the user revocation marker.
 
-    Both sides are compared at whole-second resolution, the precision JWT
-    ``iat`` actually carries, so a token issued in the same second as the
-    revoke is not rejected by its own revocation.
+    ``iat`` is whole seconds, so tokens also carry ``iat_ms``: it separates a
+    token minted just before a revoke from a login made just after it in the
+    same second. A token without the claim is compared on ``iat`` alone, which
+    errs towards rejecting it.
     """
     if marker is None:
         return False
-    return int(issued_at) < int(marker)
+    issued_ms = claims.get("iat_ms")
+    if issued_ms is None:
+        return float(claims.get("iat", 0)) < marker
+    return int(issued_ms) < int(marker * 1000)
 
 
 def get_user_revocation_marker(user_id: uuid.UUID | str) -> float | None:

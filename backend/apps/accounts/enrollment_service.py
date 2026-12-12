@@ -18,6 +18,8 @@ Security properties:
 - Wrong, expired, used, superseded and unknown-account all raise the same
   generic error with an equalised-cost HMAC compare.
 - A per-account failed-attempt counter is NOT reset by reissue.
+- An enrollment session is bound to the credential that opened it and dies
+  with it (reissue, revoke, completion, deactivation or expiry).
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Final
@@ -36,7 +39,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import EnrollmentCredential, StaffUser
+from apps.accounts.models import AuditLog, EnrollmentCredential, StaffUser
 
 logger = logging.getLogger(__name__)
 
@@ -199,28 +202,60 @@ class EnrollmentService:
         Revoke is an explicit issuer action (distinct from reissue), so it is
         the one path that clears ``enrollment_failed_attempts``.
         """
+        with transaction.atomic():
+            count = cls.supersede(user)
+            StaffUser.objects.filter(pk=user.id).update(
+                enrollment_failed_attempts=0, updated_at=timezone.now()
+            )
+            user.enrollment_failed_attempts = 0
+        return count
+
+    @classmethod
+    def supersede(cls, user: StaffUser) -> int:
+        """Retire live credentials, keeping the attempt budget.
+
+        Used when what the credential would unlock changes (deactivation, role
+        change), so an earlier code or link cannot activate the new state.
+        """
         now = timezone.now()
         with transaction.atomic():
             StaffUser.objects.select_for_update().get(pk=user.id)
-            count = EnrollmentCredential.objects.filter(
+            return EnrollmentCredential.objects.filter(
                 staff_user=user,
                 used_at__isnull=True,
                 superseded_at__isnull=True,
             ).update(superseded_at=now, updated_at=now)
-            if user.enrollment_failed_attempts:
-                user.enrollment_failed_attempts = 0
-                user.save(update_fields=["enrollment_failed_attempts", "updated_at"])
-        return count
+
+    @classmethod
+    def is_live(cls, staff_user_id: str, credential_id: str) -> bool:
+        """True while a session's credential can still complete enrollment."""
+        return EnrollmentCredential.objects.filter(
+            id=credential_id,
+            staff_user__id=staff_user_id,
+            staff_user__is_active=True,
+            used_at__isnull=True,
+            superseded_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).exists()
+
+    @staticmethod
+    def is_locked(user: StaffUser) -> bool:
+        """True once the attempt budget is spent; only revoke clears it."""
+        return user.enrollment_failed_attempts >= MAX_FAILED_ATTEMPTS
 
     @classmethod
     def list_pending(cls, users: Any) -> list[dict[str, Any]]:
         """Status + expiry only for the issuer. Never the secret."""
         now = timezone.now()
-        rows = EnrollmentCredential.objects.filter(
-            staff_user__in=users,
-            used_at__isnull=True,
-            superseded_at__isnull=True,
-        ).order_by("-created_at")
+        rows = (
+            EnrollmentCredential.objects.filter(
+                staff_user__in=users,
+                used_at__isnull=True,
+                superseded_at__isnull=True,
+            )
+            .select_related("staff_user")
+            .order_by("-created_at")
+        )
         out: list[dict[str, Any]] = []
         for row in rows:
             out.append(
@@ -229,6 +264,7 @@ class EnrollmentService:
                     "kind": row.kind,
                     "expires_at": row.expires_at.isoformat(),
                     "expired": row.expires_at <= now,
+                    "locked": cls.is_locked(row.staff_user),
                     "created_at": row.created_at.isoformat(),
                 }
             )
@@ -251,17 +287,14 @@ class EnrollmentService:
         )
 
     @classmethod
-    def _register_failure(cls, user: StaffUser) -> None:
-        """Count a failed attempt against the account (survives reissue)."""
-        from django.db.models import F
-
-        StaffUser.objects.filter(pk=user.id).update(
-            enrollment_failed_attempts=F("enrollment_failed_attempts") + 1,
-            updated_at=timezone.now(),
-        )
-
-    @classmethod
-    def redeem_code(cls, email: str, code: str) -> StaffUser:
+    def redeem_code(
+        cls,
+        email: str,
+        code: str,
+        *,
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> EnrollmentCredential:
         """Validate ``email`` + typed code. Raise the generic error otherwise.
 
         Does not consume the credential (completion burns it); it proves the
@@ -273,13 +306,27 @@ class EnrollmentService:
 
         if user is None or normalized is None:
             # Equalise cost even when there is nothing to compare against.
+            with transaction.atomic():
+                StaffUser.objects.select_for_update().filter(pk=uuid.uuid4()).first()
             _verify(_DUMMY_SECRET, compute_verifier(_DUMMY_SECRET))
             raise EnrollmentError()
 
-        return cls._redeem_against_account(user, normalized)
+        return cls._redeem_against_account(
+            user,
+            normalized,
+            kind=EnrollmentCredential.Kind.CODE,
+            ip=ip,
+            user_agent=user_agent,
+        )
 
     @classmethod
-    def redeem_link(cls, token: str) -> StaffUser:
+    def redeem_link(
+        cls,
+        token: str,
+        *,
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> EnrollmentCredential:
         """Validate an emailed-link token (``token_id.secret``)."""
         token_id, _, link_secret = (token or "").partition(".")
         credential = None
@@ -288,12 +335,18 @@ class EnrollmentService:
                 token_id=token_id,
                 kind=EnrollmentCredential.Kind.LINK,
             ).first()
-        if credential is None or not link_secret:
+        if credential is None:
             _verify(_DUMMY_SECRET, compute_verifier(_DUMMY_SECRET))
             raise EnrollmentError()
 
-        user = credential.staff_user
-        return cls._redeem_against_account(user, link_secret, credential=credential)
+        return cls._redeem_against_account(
+            credential.staff_user,
+            link_secret,
+            kind=EnrollmentCredential.Kind.LINK,
+            credential_id=credential.id,
+            ip=ip,
+            user_agent=user_agent,
+        )
 
     @classmethod
     def _redeem_against_account(
@@ -301,58 +354,102 @@ class EnrollmentService:
         user: StaffUser,
         secret: str,
         *,
-        credential: EnrollmentCredential | None = None,
-    ) -> StaffUser:
-        # Locked accounts fail generically without revealing the lock.
-        if user.enrollment_failed_attempts >= MAX_FAILED_ATTEMPTS:
-            _verify(_DUMMY_SECRET, compute_verifier(_DUMMY_SECRET))
-            raise EnrollmentError()
+        kind: str,
+        credential_id: Any = None,
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> EnrollmentCredential:
+        """Check ``secret`` against the account's live credential of ``kind``.
 
-        live = credential if credential is not None else cls._live_for_account(user)
-        now = timezone.now()
-        valid = (
-            live is not None
-            and live.used_at is None
-            and live.superseded_at is None
-            and live.expires_at > now
-            and _verify(secret, live.verifier_hash)
-        )
-        if not valid:
-            cls._register_failure(user)
+        A failure is counted only when the attempt could have succeeded (a
+        live credential of that kind, and for links the very one named), so
+        stale links or guesses with nothing to guess cannot lock an account.
+        The account row is locked so parallel guesses share one budget.
+        """
+        matched: EnrollmentCredential | None = None
+        with transaction.atomic():
+            account = StaffUser.objects.select_for_update().get(pk=user.pk)
+            live = None
+            if account.is_active and not cls.is_locked(account):
+                live = cls._live_for_account(account)
+            if live is not None and (
+                live.kind != kind
+                or (credential_id is not None and live.id != credential_id)
+            ):
+                live = None
+
+            if live is None:
+                _verify(_DUMMY_SECRET, compute_verifier(_DUMMY_SECRET))
+            elif _verify(secret, live.verifier_hash):
+                matched = live
+                cls._audit_redemption(
+                    "auth.enrollment_redeemed", account, live, ip, user_agent
+                )
+            else:
+                cls._register_failure(account)
+                cls._audit_redemption(
+                    "auth.enrollment_failed", account, live, ip, user_agent
+                )
+        # Raised outside the block so the counted failure is committed.
+        if matched is None:
             raise EnrollmentError()
-        return user
+        return matched
 
     @classmethod
-    def consume(cls, user: StaffUser) -> EnrollmentCredential:
-        """Atomically burn the account's live credential (single-use).
+    def _audit_redemption(
+        cls,
+        action: str,
+        user: StaffUser,
+        credential: EnrollmentCredential,
+        ip: str | None,
+        user_agent: str | None,
+    ) -> None:
+        AuditLog.objects.create(
+            actor_id=None,
+            action=action,
+            entity_type="staff_user",
+            entity_id=user.id,
+            after_jsonb={
+                "credential_id": str(credential.id),
+                "kind": credential.kind,
+                "issued_by": str(credential.created_by_id or ""),
+            },
+            ip=ip,
+            user_agent=user_agent,
+        )
 
-        One conditional UPDATE: exactly one concurrent completion wins.
+    @classmethod
+    def _register_failure(cls, user: StaffUser) -> None:
+        """Count a failed attempt against the account (survives reissue)."""
+        from django.db.models import F
+
+        StaffUser.objects.filter(pk=user.id).update(
+            enrollment_failed_attempts=F("enrollment_failed_attempts") + 1,
+            updated_at=timezone.now(),
+        )
+
+    @classmethod
+    def consume(cls, user: StaffUser, credential_id: Any) -> EnrollmentCredential:
+        """Atomically burn one credential (single-use).
+
+        One conditional UPDATE: exactly one concurrent completion wins. The
+        account row is locked first, the same order issuance uses.
         """
         now = timezone.now()
         with transaction.atomic():
-            live = (
-                EnrollmentCredential.objects.select_for_update()
-                .filter(
-                    staff_user=user,
-                    used_at__isnull=True,
-                    superseded_at__isnull=True,
-                    expires_at__gt=now,
-                )
-                .order_by("-created_at")
-                .first()
-            )
-            if live is None:
+            account = StaffUser.objects.select_for_update().get(pk=user.id)
+            if not account.is_active:
                 raise EnrollmentError()
             burned = EnrollmentCredential.objects.filter(
-                id=live.id,
+                id=credential_id,
+                staff_user=account,
                 used_at__isnull=True,
                 superseded_at__isnull=True,
                 expires_at__gt=now,
             ).update(used_at=now, updated_at=now)
             if burned != 1:
                 raise EnrollmentError()
-            live.refresh_from_db()
-            return live
+            return EnrollmentCredential.objects.get(id=credential_id)
 
 
 # ---------------------------------------------------------------------------
@@ -368,20 +465,31 @@ class EnrollmentSession:
     absolute_expiry: int
 
 
-def create_enrollment_session(user: StaffUser, tenant: str) -> EnrollmentSession:
-    """Open a short-lived enrollment session bound to one account + tenant."""
+def create_enrollment_session(
+    credential: EnrollmentCredential, tenant: str
+) -> EnrollmentSession:
+    """Open a short-lived session bound to one credential, account and tenant.
+
+    It never outlives the credential, so the reported expiry is the real
+    deadline for completing enrollment.
+    """
     token = secrets.token_urlsafe(32)
     now = int(timezone.now().timestamp())
-    absolute_expiry = now + ENROLL_SESSION_ABSOLUTE_SECONDS
+    absolute_expiry = min(
+        now + ENROLL_SESSION_ABSOLUTE_SECONDS,
+        int(credential.expires_at.timestamp()),
+    )
     data = {
-        "staff_user_id": str(user.id),
+        "staff_user_id": str(credential.staff_user_id),
+        "credential_id": str(credential.id),
         "tenant": tenant,
         "absolute_expiry": absolute_expiry,
     }
-    cache.set(_ENROLL_SESSION_PREFIX + token, data, timeout=ENROLL_SESSION_IDLE_SECONDS)
+    idle = max(1, min(ENROLL_SESSION_IDLE_SECONDS, absolute_expiry - now))
+    cache.set(_ENROLL_SESSION_PREFIX + token, data, timeout=idle)
     return EnrollmentSession(
         token=token,
-        staff_user_id=str(user.id),
+        staff_user_id=str(credential.staff_user_id),
         tenant=tenant,
         absolute_expiry=absolute_expiry,
     )

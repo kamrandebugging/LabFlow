@@ -602,6 +602,9 @@ class StaffService:
             staff.role = role
             staff.branch = branch
             staff.save(update_fields=["display_name", "role", "branch", "updated_at"])
+            if role_changed:
+                # A code issued for the old role must not activate the new one.
+                EnrollmentService.supersede(staff)
             # SB-4/SB-5: a rename must never wipe a multi-branch roster.
             if branch_changed:
                 _set_branch_assignment(staff, branch)
@@ -656,6 +659,7 @@ class StaffService:
         with transaction.atomic():
             staff.is_active = False
             staff.save(update_fields=["is_active", "updated_at"])
+            EnrollmentService.supersede(staff)
             _audit(
                 actor=actor,
                 action="staff.deactivated",
@@ -763,6 +767,8 @@ class StaffService:
             "enrollment_code": issued.secret,
             "enrollment_kind": issued.kind,
             "expires_at": issued.credential.expires_at.isoformat(),
+            # A spent attempt budget makes the new code unusable until revoked.
+            "enrollment_locked": EnrollmentService.is_locked(staff),
         }
 
     @classmethod
@@ -777,16 +783,17 @@ class StaffService:
         """Supersede the target's live enrollment credential (issuer action)."""
         staff = _get_staff(staff_id)
         _assert_can_reset(actor, staff)
-        count = EnrollmentService.revoke(staff)
-        _audit(
-            actor=actor,
-            action="staff.enrollment_revoked",
-            staff=staff,
-            before=None,
-            after={"revoked": count},
-            ip=ip,
-            user_agent=user_agent,
-        )
+        with transaction.atomic():
+            count = EnrollmentService.revoke(staff)
+            _audit(
+                actor=actor,
+                action="staff.enrollment_revoked",
+                staff=staff,
+                before=None,
+                after={"revoked": count},
+                ip=ip,
+                user_agent=user_agent,
+            )
         return {"staff_user_id": str(staff.id), "revoked": count}
 
     @classmethod

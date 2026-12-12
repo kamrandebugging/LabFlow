@@ -32,13 +32,17 @@ from apps.accounts.enrollment_service import (
 )
 from apps.accounts.jwt_engine import decode_jwt
 from apps.accounts.models import EnrollmentCredential, Role, StaffUser
-from apps.accounts.session_registry import set_user_revocation_marker
+from apps.accounts.session_registry import (
+    set_user_revocation_marker,
+    token_predates_marker,
+)
 from tests.factories.staff_user import StaffUserFactory
 
 CODE_URL = "/api/v1/auth/enroll/redeem-code"
 LINK_URL = "/api/v1/auth/enroll/redeem-link"
 SETPW_URL = "/api/v1/auth/enroll/set-password"
 COMPLETE_URL = "/api/v1/auth/enroll/complete"
+ME_URL = "/api/v1/auth/me"
 HOST_A = "tenant-a.localhost"
 HOST_B = "tenant-b.localhost"
 
@@ -149,10 +153,10 @@ class TestServiceRedemption:
     def test_consume_is_single_use(self, tenant_a: Any) -> None:
         with tenant_context(tenant_a):
             user = _pending_user("consume@a.test")
-            EnrollmentService.issue(user, EnrollmentCredential.Kind.CODE)
-            EnrollmentService.consume(user)
+            issued = EnrollmentService.issue(user, EnrollmentCredential.Kind.CODE)
+            EnrollmentService.consume(user, issued.credential.id)
             with pytest.raises(EnrollmentError):
-                EnrollmentService.consume(user)
+                EnrollmentService.consume(user, issued.credential.id)
 
     def test_expired_and_used_and_unknown_all_raise_generic(
         self, tenant_a: Any
@@ -177,7 +181,7 @@ class TestServiceRedemption:
             # Used/burned: a fresh account whose credential has been consumed.
             used_user = _pending_user("used@a.test")
             used = EnrollmentService.issue(used_user, EnrollmentCredential.Kind.CODE)
-            EnrollmentService.consume(used_user)
+            EnrollmentService.consume(used_user, used.credential.id)
             with pytest.raises(EnrollmentError):
                 EnrollmentService.redeem_code("used@a.test", used.secret)
 
@@ -263,10 +267,14 @@ class TestEnrollmentApi:
         )
         assert me.status_code == 200
 
-    def test_revocation_marker_is_compared_at_whole_seconds(
+    def test_revocation_separates_tokens_within_the_same_second(
         self, tenant_a: Any
     ) -> None:
-        """A token minted at ``iat=N`` must not be revoked by a marker at N.9."""
+        """Minted before the revoke: rejected. Minted after it: accepted.
+
+        Holds even for a token whose session is not in the registry (a login in
+        flight while revoke-all runs).
+        """
         with tenant_context(tenant_a):
             user = cast(
                 StaffUser,
@@ -285,26 +293,23 @@ class TestEnrollmentApi:
         )
         assert login.status_code == 200
         access = login.json()["access"]
-        iat = decode_jwt(access, expected_type="access")["iat"]
+        claims = decode_jwt(access, expected_type="access")
+        assert claims["iat_ms"] // 1000 == claims["iat"]
+        issued = claims["iat_ms"] / 1000
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {access}"}
 
-        # Same second as issuance (revocation of the enrollment flow lands
-        # here): the new token stays valid.
-        set_user_revocation_marker(user.id, timestamp=iat + 0.9)
-        me = client.get(
-            "/api/v1/auth/me",
-            HTTP_HOST=HOST_A,
-            HTTP_AUTHORIZATION=f"Bearer {access}",
-        )
-        assert me.status_code == 200
+        set_user_revocation_marker(user.id, timestamp=issued - 0.002)
+        assert client.get(ME_URL, HTTP_HOST=HOST_A, **auth).status_code == 200
 
-        # A marker past the token's second revokes it as before.
-        set_user_revocation_marker(user.id, timestamp=iat + 1.5)
-        me = client.get(
-            "/api/v1/auth/me",
-            HTTP_HOST=HOST_A,
-            HTTP_AUTHORIZATION=f"Bearer {access}",
-        )
-        assert me.status_code == 401
+        set_user_revocation_marker(user.id, timestamp=issued + 0.002)
+        assert client.get(ME_URL, HTTP_HOST=HOST_A, **auth).status_code == 401
+        refresh = client.post("/api/v1/auth/refresh", {}, HTTP_HOST=HOST_A)
+        assert refresh.status_code == 401
+
+    def test_token_without_millisecond_claim_uses_the_strict_rule(self) -> None:
+        assert token_predates_marker({"iat": 100}, 100.9) is True
+        assert token_predates_marker({"iat": 101}, 100.9) is False
+        assert token_predates_marker({"iat": 100}, None) is False
 
     def test_complete_blocked_until_password_set(self, tenant_a: Any) -> None:
         secret = self._issue_code(tenant_a, "nopw@a.test")

@@ -914,8 +914,11 @@ class PasswordResetRequestView(APIView):
         if is_throttled:
             return accepted_response
 
-        # Look up active staff user inside tenant schema
-        user = StaffUser.objects.filter(email=raw_email, is_active=True).first()
+        # Look up active staff user inside tenant schema. A pending account has
+        # no password to reset: it needs a new enrollment credential instead.
+        user = StaffUser.objects.filter(
+            email=raw_email, is_active=True, activation_pending=False
+        ).first()
         if not user:
             return accepted_response
 
@@ -985,7 +988,7 @@ class PasswordResetConfirmView(APIView):
             token=token,
             purpose=PasswordResetToken.Purpose.PASSWORD_RESET,
         )
-        if candidate is None:
+        if candidate is None or candidate.staff_user.activation_pending:
             return invalid_token_response
 
         # Password policy check against candidate's staff user email (Doc 08 §4.5)
@@ -1008,6 +1011,8 @@ class PasswordResetConfirmView(APIView):
         # Atomically consume token and update password hash (Doc 08 §4.5)
         try:
             with transaction.atomic():
+                # Account before token: the order enrollment completion uses.
+                StaffUser.objects.select_for_update().get(pk=candidate.staff_user.pk)
                 user = TokenService.consume(
                     token=token,
                     purpose=PasswordResetToken.Purpose.PASSWORD_RESET,

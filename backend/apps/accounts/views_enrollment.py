@@ -12,11 +12,14 @@ refresh cookie, and completion returns no tokens (a normal login is required).
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 from typing import Any, cast
 
+import pyotp
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -27,6 +30,7 @@ from apps.accounts.enrollment_auth import (
     ENROLLMENT_SESSION_HEADER,
     EnrollmentActor,
     EnrollmentSessionAuthentication,
+    EnrollmentSessionThrottle,
     IsEnrollmentSession,
 )
 from apps.accounts.enrollment_service import (
@@ -37,7 +41,7 @@ from apps.accounts.enrollment_service import (
     resolve_enrollment_session,
     update_enrollment_session,
 )
-from apps.accounts.models import AuditLog, StaffUser
+from apps.accounts.models import AuditLog, PasswordResetToken, StaffUser
 from apps.accounts.password_policy import validate_password_policy
 from apps.accounts.throttling import check_and_record_generic_throttle
 
@@ -53,6 +57,14 @@ def _client_ip(request: Request) -> str:
     return get_client_ip(request) or "unknown_ip"
 
 
+def _audit_ip(request: Request) -> str | None:
+    """The client IP when it is a real address, else ``None`` for the audit row."""
+    try:
+        return str(ipaddress.ip_address(_client_ip(request)))
+    except ValueError:
+        return None
+
+
 def _tenant_schema(request: Request) -> str:
     return getattr(getattr(request, "tenant", None), "schema_name", "public")
 
@@ -65,13 +77,28 @@ _GENERIC_ERROR = {
 }
 
 
-def _session_body(session: Any) -> dict[str, Any]:
+def _session_body(session: Any, *, totp_enabled: bool) -> dict[str, Any]:
+    steps = ["set-password", "totp", "complete"]
+    if totp_enabled:
+        # An existing authenticator stays; it is not replaced during enrollment.
+        steps.remove("totp")
     return {
         "enrollment_session": session.token,
         "header": ENROLLMENT_SESSION_HEADER,
-        "next": ["set-password", "totp", "complete"],
+        "next": steps,
         "expires_at": session.absolute_expiry,
     }
+
+
+_TOTP_ALREADY_ENABLED = {
+    "error": {
+        "code": "totp_already_enabled",
+        "message": (
+            "This account already has an authenticator. "
+            "Ask for a two-factor reset to replace it."
+        ),
+    }
+}
 
 
 class _PublicEnrollmentView(APIView):
@@ -115,11 +142,19 @@ class EnrollmentRedeemCodeView(_PublicEnrollmentView):
         email = str(data.get("email", ""))
         code = str(data.get("code", ""))
         try:
-            user = EnrollmentService.redeem_code(email, code)
+            credential = EnrollmentService.redeem_code(
+                email,
+                code,
+                ip=_audit_ip(request),
+                user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            )
         except EnrollmentError:
             return Response(_GENERIC_ERROR, status=status.HTTP_400_BAD_REQUEST)
-        session = create_enrollment_session(user, _tenant_schema(request))
-        return Response(_session_body(session), status=status.HTTP_200_OK)
+        session = create_enrollment_session(credential, _tenant_schema(request))
+        return Response(
+            _session_body(session, totp_enabled=credential.staff_user.totp_enabled),
+            status=status.HTTP_200_OK,
+        )
 
 
 class EnrollmentRedeemLinkView(_PublicEnrollmentView):
@@ -135,11 +170,18 @@ class EnrollmentRedeemLinkView(_PublicEnrollmentView):
         data = request.data if isinstance(request.data, dict) else {}
         token = str(data.get("token", ""))
         try:
-            user = EnrollmentService.redeem_link(token)
+            credential = EnrollmentService.redeem_link(
+                token,
+                ip=_audit_ip(request),
+                user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            )
         except EnrollmentError:
             return Response(_GENERIC_ERROR, status=status.HTTP_400_BAD_REQUEST)
-        session = create_enrollment_session(user, _tenant_schema(request))
-        return Response(_session_body(session), status=status.HTTP_200_OK)
+        session = create_enrollment_session(credential, _tenant_schema(request))
+        return Response(
+            _session_body(session, totp_enabled=credential.staff_user.totp_enabled),
+            status=status.HTTP_200_OK,
+        )
 
 
 class EnrollmentRequestNewView(_PublicEnrollmentView):
@@ -176,7 +218,7 @@ class _EnrollmentSessionView(APIView):
 
     authentication_classes = [EnrollmentSessionAuthentication]
     permission_classes = [IsEnrollmentSession]
-    throttle_classes: list[Any] = []
+    throttle_classes = [EnrollmentSessionThrottle]
 
     def _actor(self, request: Request) -> EnrollmentActor:
         return cast(EnrollmentActor, request.user)
@@ -220,13 +262,33 @@ class EnrollmentSetPasswordView(_EnrollmentSessionView):
 
 
 class EnrollmentTotpEnrollView(_EnrollmentSessionView):
-    """POST /api/v1/auth/enroll/totp — return the pending secret + otpauth URI."""
+    """POST /api/v1/auth/enroll/totp — return the pending secret + otpauth URI.
+
+    Only for accounts without an authenticator: holding a code or link never
+    replaces an existing second factor. The pending secret lives in this
+    enrollment session alone.
+    """
 
     def post(self, request: Request) -> Response:
         user = self._user(request)
-        if user is None:
+        session = resolve_enrollment_session(self._actor(request).token)
+        if user is None or session is None:
             return Response(_GENERIC_ERROR, status=status.HTTP_400_BAD_REQUEST)
-        secret, otpauth_uri = AuthService.enroll_totp(user)
+        if user.totp_enabled:
+            return Response(_TOTP_ALREADY_ENABLED, status=status.HTTP_409_CONFLICT)
+        secret = session.get("totp_pending_secret")
+        if not secret:
+            secret = pyotp.random_base32()
+            if (
+                update_enrollment_session(
+                    self._actor(request).token, totp_pending_secret=secret
+                )
+                is None
+            ):
+                return Response(_GENERIC_ERROR, status=status.HTTP_400_BAD_REQUEST)
+        otpauth_uri = pyotp.TOTP(secret).provisioning_uri(
+            name=user.email, issuer_name="LabFlow"
+        )
         return Response(
             {"secret": secret, "otpauth_uri": otpauth_uri},
             status=status.HTTP_200_OK,
@@ -234,29 +296,43 @@ class EnrollmentTotpEnrollView(_EnrollmentSessionView):
 
 
 class EnrollmentTotpConfirmView(_EnrollmentSessionView):
-    """POST /api/v1/auth/enroll/totp/confirm — enable TOTP, return recovery codes."""
+    """POST /api/v1/auth/enroll/totp/confirm — prove the code, get recovery codes.
+
+    Nothing is written to the account here; ``complete`` enables the factor.
+    """
 
     def post(self, request: Request) -> Response:
         user = self._user(request)
-        if user is None:
+        actor = self._actor(request)
+        session = resolve_enrollment_session(actor.token)
+        if user is None or session is None:
             return Response(_GENERIC_ERROR, status=status.HTTP_400_BAD_REQUEST)
+        if user.totp_enabled:
+            return Response(_TOTP_ALREADY_ENABLED, status=status.HTTP_409_CONFLICT)
         data = request.data if isinstance(request.data, dict) else {}
         code = str(data.get("code", "")).strip()
-        ip = _client_ip(request)
-        user_agent = request.META.get("HTTP_USER_AGENT", "")
-        success, recovery_codes, err = AuthService.confirm_totp_enrollment(
-            user, code, ip=ip, user_agent=user_agent
-        )
-        if not success:
+        secret = session.get("totp_pending_secret")
+        built = AuthService.build_totp_factor(secret, code) if secret else None
+        if built is None:
             return Response(
                 {
                     "error": {
-                        "code": err or "invalid_code",
+                        "code": "invalid_code" if secret else "enrolment_expired",
                         "message": "That code did not match. Try again.",
                     }
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        encrypted_secret, recovery_codes, hashed_codes = built
+        if (
+            update_enrollment_session(
+                actor.token,
+                totp_secret_encrypted=encrypted_secret,
+                totp_backup_codes_hash=hashed_codes,
+            )
+            is None
+        ):
+            return Response(_GENERIC_ERROR, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             {"status": "ok", "recovery_codes": recovery_codes},
             status=status.HTTP_200_OK,
@@ -291,7 +367,12 @@ class EnrollmentCompleteView(_EnrollmentSessionView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if user.role in MANDATORY_TOTP_ROLES and not user.totp_enabled:
+        staged_secret = session.get("totp_secret_encrypted")
+        if (
+            user.role in MANDATORY_TOTP_ROLES
+            and not user.totp_enabled
+            and not staged_secret
+        ):
             return Response(
                 {
                     "error": {
@@ -302,14 +383,27 @@ class EnrollmentCompleteView(_EnrollmentSessionView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        ip = _client_ip(request)
+        audit_ip = _audit_ip(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
         tenant_id = _tenant_schema(request)
 
         try:
             with transaction.atomic():
+                user = StaffUser.objects.select_for_update().get(pk=user.pk)
                 # Single-use burn (loses the race → generic error).
-                EnrollmentService.consume(user)
+                EnrollmentService.consume(user, actor.credential_id)
+                if staged_secret and not user.totp_enabled:
+                    AuthService.save_totp_factor(
+                        user,
+                        staged_secret,
+                        session.get("totp_backup_codes_hash") or [],
+                        ip=audit_ip,
+                        user_agent=user_agent,
+                    )
+                # A reset link issued earlier must not outlive this password.
+                PasswordResetToken.objects.filter(
+                    staff_user=user, used_at__isnull=True
+                ).update(used_at=timezone.now())
                 user.password_hash = session["password_hash"]
                 user.activation_pending = False
                 user.enrollment_failed_attempts = 0
@@ -326,8 +420,11 @@ class EnrollmentCompleteView(_EnrollmentSessionView):
                     action="auth.enrollment_completed",
                     entity_type="staff_user",
                     entity_id=user.id,
-                    after_jsonb={"activation_pending": False},
-                    ip=ip if ip != "unknown_ip" else None,
+                    after_jsonb={
+                        "activation_pending": False,
+                        "credential_id": actor.credential_id,
+                    },
+                    ip=audit_ip,
                     user_agent=user_agent or None,
                 )
         except EnrollmentError:
@@ -339,7 +436,7 @@ class EnrollmentCompleteView(_EnrollmentSessionView):
             staff_user_id=user.id,
             tenant_id=tenant_id,
             reason="enrollment_completed",
-            ip=ip,
+            ip=audit_ip,
             user_agent=user_agent,
         )
         end_enrollment_session(actor.token)

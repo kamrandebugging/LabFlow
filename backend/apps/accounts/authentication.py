@@ -58,7 +58,7 @@ class JWTAuthentication(authentication.BaseAuthentication):
 
         # Check per-user revocation marker (auth:revoked_before:<user_id>)
         marker = get_user_revocation_marker(user_id)
-        if marker and token_predates_marker(payload.get("iat", 0), marker):
+        if token_predates_marker(payload, marker):
             raise exceptions.AuthenticationFailed("Session has been revoked")
 
         # Check per-session revocation marker

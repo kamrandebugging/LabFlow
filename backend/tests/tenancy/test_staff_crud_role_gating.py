@@ -1156,3 +1156,77 @@ class TestForgotPasswordResets:
             assert not StaffPasswordResetRequest.objects.filter(
                 status=StaffPasswordResetRequest.Status.PENDING
             ).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.tenancy
+class TestCredentialsFollowTheAccount:
+    """A live enrollment code must not survive a change to what it unlocks."""
+
+    def _create(self, owner: StaffUser, branch: Any, email: str) -> str:
+        created = _client().post(
+            STAFF_URL,
+            data=_create_payload(branch.id, email=email),
+            format="json",
+            **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
+        )
+        assert created.status_code == 201, created.content
+        return str(created.json()["staff"]["id"])
+
+    def _live(self, tenant: Any, staff_id: str) -> int:
+        with tenant_context(tenant):
+            return EnrollmentCredential.objects.filter(
+                staff_user_id=staff_id,
+                used_at__isnull=True,
+                superseded_at__isnull=True,
+            ).count()
+
+    def test_role_change_supersedes_the_live_code(
+        self, owner: StaffUser, tenant_a: Any, branch: Any
+    ) -> None:
+        tenant_a.enabled_roles = ["owner", "manager", "reception", "technician"]
+        tenant_a.save(update_fields=["enabled_roles", "updated_at"])
+        staff_id = self._create(owner, branch, "promote@staffcrud.test")
+        assert self._live(tenant_a, staff_id) == 1
+
+        changed = _client().patch(
+            f"{STAFF_URL}/{staff_id}",
+            data={"role": "manager"},
+            format="json",
+            **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
+        )
+
+        assert changed.status_code == 200, changed.content
+        assert self._live(tenant_a, staff_id) == 0
+
+    def test_deactivation_supersedes_the_live_code(
+        self, owner: StaffUser, tenant_a: Any, branch: Any
+    ) -> None:
+        staff_id = self._create(owner, branch, "leaver@staffcrud.test")
+
+        gone = _client().post(
+            f"{STAFF_URL}/{staff_id}/deactivate",
+            data={},
+            format="json",
+            **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
+        )
+
+        assert gone.status_code == 200, gone.content
+        assert self._live(tenant_a, staff_id) == 0
+
+    def test_reset_tells_the_issuer_the_account_is_locked(
+        self, owner: StaffUser, tenant_a: Any, branch: Any
+    ) -> None:
+        staff_id = self._create(owner, branch, "locked@staffcrud.test")
+        with tenant_context(tenant_a):
+            StaffUser.objects.filter(id=staff_id).update(enrollment_failed_attempts=5)
+
+        reset = _client().post(
+            f"{STAFF_URL}/{staff_id}/reset-password",
+            data={},
+            format="json",
+            **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
+        )
+
+        assert reset.status_code == 200, reset.content
+        assert reset.json()["enrollment_locked"] is True

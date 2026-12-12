@@ -346,7 +346,7 @@ class AuthService:
 
         # Revocation marker check
         revocation_marker = get_user_revocation_marker(user_id)
-        if token_predates_marker(payload["iat"], revocation_marker):
+        if token_predates_marker(payload, revocation_marker):
             return False, None, "invalid_refresh_token"
 
         # Check per-session revocation marker
@@ -683,7 +683,7 @@ class AuthService:
         """Create a 5-minute TOTP challenge in Redis tracking attempts (Doc 08 §4.4)."""
         challenge_token = str(uuid.uuid4())
         cache_key = f"auth:challenge:{challenge_token}"
-        data = {"user_id": user_id, "attempts": 0}
+        data = {"user_id": user_id, "attempts": 0, "iat_ms": int(time.time() * 1000)}
         if tenant_id:
             data["tenant_id"] = tenant_id
         cache.set(cache_key, data, timeout=300)
@@ -707,26 +707,19 @@ class AuthService:
         user_id = data.get("user_id")
         return str(user_id) if user_id else None
 
-    @staticmethod
-    def _challenge_email_key(email: str, tenant_id: str | None) -> str:
-        """Cache key for the challenge issued to a (tenant, email) pair."""
-        return f"auth:challenge_email:{tenant_id or 'public'}:{email.strip().lower()}"
-
     @classmethod
     def clear_pending_totp_challenges(
         cls, user: StaffUser, tenant_id: str | None = None
     ) -> None:
-        """Drop a pending enrolment secret and any login challenge for a user.
+        """Drop a pending enrolment secret.
+
+        Pending login challenges are cancelled by the revocation marker that
+        ``revoke_all_sessions`` sets (see ``verify_totp_challenge``).
 
         Kept here so callers outside the auth module never import the raw
         cache client (Doc 04 §13.3 allow-list guard).
         """
         cache.delete(f"auth:totp_pending:{user.id}")
-        email_key = cls._challenge_email_key(user.email, tenant_id)
-        token = cache.get(email_key)
-        if token:
-            cache.delete(f"auth:challenge:{token}")
-        cache.delete(email_key)
 
     @classmethod
     def enroll_totp(cls, user: StaffUser) -> tuple[str, str]:
@@ -751,29 +744,31 @@ class AuthService:
         return secret, otpauth_uri
 
     @classmethod
-    def confirm_totp_enrollment(
-        cls,
-        user: StaffUser,
-        code: str,
-        ip: str | None = None,
-        user_agent: str | None = None,
-    ) -> tuple[bool, list[str] | None, str | None]:
-        """Confirm pending TOTP secret with code and issue 10 backup codes."""
-        pending_secret = cache.get(f"auth:totp_pending:{user.id}")
-        if not pending_secret:
-            return False, None, "enrolment_expired"
+    def build_totp_factor(
+        cls, secret: str, code: str
+    ) -> tuple[str, list[str], list[str]] | None:
+        """Check ``code`` against ``secret``; persist nothing.
 
-        totp = pyotp.TOTP(pending_secret)
-        if not totp.verify(code, valid_window=1):
-            return False, None, "invalid_code"
-
-        fernet = cls._get_fernet()
-        encrypted_secret = fernet.encrypt(pending_secret.encode()).decode()
-
+        Returns ``(encrypted_secret, raw_backup_codes, hashed_backup_codes)``
+        or ``None`` when the code does not match.
+        """
+        if not pyotp.TOTP(secret).verify(code, valid_window=1):
+            return None
+        encrypted_secret = cls._get_fernet().encrypt(secret.encode()).decode()
         # Generate 10 single-use alphanumeric backup codes (Doc 08 §4.4)
         raw_codes = [secrets.token_hex(4).upper() for _ in range(10)]
-        hashed_codes = [make_password(c) for c in raw_codes]
+        return encrypted_secret, raw_codes, [make_password(c) for c in raw_codes]
 
+    @classmethod
+    def save_totp_factor(
+        cls,
+        user: StaffUser,
+        encrypted_secret: str,
+        hashed_codes: list[str],
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> None:
+        """Enable TOTP on ``user`` with a factor already proven by a code."""
         with transaction.atomic():
             user.totp_secret_encrypted = encrypted_secret
             user.totp_backup_codes_hash = hashed_codes
@@ -796,6 +791,28 @@ class AuthService:
                 ip=ip,
                 user_agent=user_agent,
             )
+
+    @classmethod
+    def confirm_totp_enrollment(
+        cls,
+        user: StaffUser,
+        code: str,
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> tuple[bool, list[str] | None, str | None]:
+        """Confirm pending TOTP secret with code and issue 10 backup codes."""
+        pending_secret = cache.get(f"auth:totp_pending:{user.id}")
+        if not pending_secret:
+            return False, None, "enrolment_expired"
+
+        built = cls.build_totp_factor(pending_secret, code)
+        if built is None:
+            return False, None, "invalid_code"
+        encrypted_secret, raw_codes, hashed_codes = built
+
+        cls.save_totp_factor(
+            user, encrypted_secret, hashed_codes, ip=ip, user_agent=user_agent
+        )
 
         cache.delete(f"auth:totp_pending:{user.id}")
         return True, raw_codes, None
@@ -828,8 +845,15 @@ class AuthService:
         user_id = challenge.get("user_id")
         schema = tenant_id or challenge.get("tenant_id") or "public"
 
+        # A revoke-all after the password step cancels this half-login.
+        if token_predates_marker(challenge, get_user_revocation_marker(user_id)):
+            cache.delete(cache_key)
+            return False, None, "totp_challenge_expired"
+
         with schema_context(schema):
-            user = StaffUser.objects.filter(id=user_id, is_active=True).first()
+            user = StaffUser.objects.filter(
+                id=user_id, is_active=True, activation_pending=False
+            ).first()
             if not user:
                 cache.delete(cache_key)
                 return False, None, "invalid_credentials"
