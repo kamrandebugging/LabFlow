@@ -7,14 +7,23 @@ Hard rules:
 - Invitations for platform operators.
 """
 
+import contextlib
+import logging
+import secrets
 import uuid
+from datetime import timedelta
 from typing import Any
 
-from rest_framework import status
+from django.conf import settings
+from django.contrib.auth.hashers import make_password
+from django.core.mail import send_mail
+from django.utils import timezone
+from rest_framework import permissions, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.enrollment_service import compute_verifier
 from apps.core.models import (
     PlatformUser,
     PlatformUserInvitation,
@@ -31,6 +40,38 @@ from apps.platform.views_admin import (
     _unauthorized,
     _write_platform_audit,
 )
+
+logger = logging.getLogger(__name__)
+
+# Gap 4: an emailed operator enrollment link is valid for 24 hours.
+OPERATOR_INVITE_TTL_HOURS = 24
+
+
+def _send_operator_invite_email(email: str, token: str) -> bool:
+    """Email the operator enrollment link. Returns whether it was sent.
+
+    Failure is swallowed: the invitation and pending account still stand, and
+    the link can be reissued. The raw secret is never logged.
+    """
+    base = getattr(settings, "FRONTEND_BASE_URL", "") or ""
+    link = f"{base}/platform-enroll#{token}"
+    try:
+        send_mail(
+            subject="Your LabFlow operator enrollment link",
+            message=(
+                "You have been invited as a LabFlow platform operator. "
+                "Open the link below to set your password and finish setup. "
+                "It expires in 24 hours.\n\n"
+                f"{link}\n"
+            ),
+            from_email=getattr(settings, "DEFAULT_FROM_EMAIL", None),
+            recipient_list=[email],
+            fail_silently=False,
+        )
+        return True
+    except Exception as exc:  # pragma: no cover - transport errors
+        logger.warning("Operator invite email failed for a recipient: %s", exc)
+        return False
 
 
 class PlatformUsersListView(APIView):
@@ -151,17 +192,41 @@ class PlatformUserInviteView(APIView):
                 status_code=422,
             )
 
+        # Gap 4: create a real PENDING operator (inactive, unusable password)
+        # and an invitation carrying only an HMAC verifier of the emailed link
+        # secret, with a 24h expiry. The operator cannot sign in until the link
+        # is redeemed, which sets their password and activates the account.
+        # PlatformUser carries no role column (role is recorded on the
+        # invitation and minted into the operator's token elsewhere).
+        operator, _ = PlatformUser.objects.get_or_create(
+            email=email,
+            defaults={
+                "is_active": False,
+                "password_hash": make_password(None),
+            },
+        )
+
+        link_secret = secrets.token_urlsafe(32)
         invitation, _ = PlatformUserInvitation.objects.update_or_create(
             email=email,
-            defaults={"role": role, "invited_by": user, "status": "pending"},
+            defaults={
+                "role": role,
+                "invited_by": user,
+                "status": "pending",
+                "verifier_hash": compute_verifier(link_secret),
+                "expires_at": timezone.now()
+                + timedelta(hours=OPERATOR_INVITE_TTL_HOURS),
+            },
         )
+        token = f"{invitation.id}.{link_secret}"
+        email_sent = _send_operator_invite_email(email, token)
 
         _write_platform_audit(
             actor_id=user.id,
             action="user.invited",
             entity_type="platform_user_invitation",
             entity_id=invitation.id,
-            after={"email": email, "role": role},
+            after={"email": email, "role": role, "invite_link_issued": True},
             ip=request.META.get("REMOTE_ADDR"),
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
@@ -172,7 +237,91 @@ class PlatformUserInviteView(APIView):
                 "email": email,
                 "role": role,
                 "invitation_id": str(invitation.id),
+                "activation_pending": True,
+                "expires_at": invitation.expires_at.isoformat(),
+                "email_sent": email_sent,
             },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PlatformUserEnrollView(APIView):
+    """POST /api/v1/platform/users/enroll — redeem an operator invite link.
+
+    Gap 4: public (apex host). The holder presents the emailed token and a new
+    password; a valid, unexpired, pending invite activates the operator account
+    and is marked accepted (single use). TOTP enrolment then follows the normal
+    platform operator flow on first sign-in.
+    """
+
+    authentication_classes: list = []
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request: Request) -> Response:
+        data = request.data if isinstance(request.data, dict) else {}
+        token = str(data.get("token", "")).strip()
+        password = str(data.get("password", ""))
+
+        invalid = problem_response(
+            code="invalid_credential",
+            title="Invalid or expired link",
+            detail="This enrollment link is invalid or has expired.",
+            status_code=400,
+        )
+        if "." not in token or len(password) < 12:
+            if len(password) < 12 and "." in token:
+                return problem_response(
+                    code="validation_error",
+                    title="Validation error",
+                    detail="Password must be at least 12 characters.",
+                    status_code=422,
+                )
+            return invalid
+
+        raw_id, _, secret = token.partition(".")
+        try:
+            invitation_id = uuid.UUID(raw_id)
+        except (ValueError, AttributeError, TypeError):
+            return invalid
+
+        invitation = PlatformUserInvitation.objects.filter(id=invitation_id).first()
+        if (
+            invitation is None
+            or invitation.status != "pending"
+            or not invitation.verifier_hash
+            or invitation.expires_at is None
+            or invitation.expires_at < timezone.now()
+            or not secrets.compare_digest(
+                compute_verifier(secret), invitation.verifier_hash
+            )
+        ):
+            return invalid
+
+        operator = PlatformUser.objects.filter(email=invitation.email).first()
+        if operator is None:
+            return invalid
+
+        operator.password_hash = make_password(password)
+        operator.is_active = True
+        operator.save(update_fields=["password_hash", "is_active", "updated_at"])
+
+        invitation.status = "accepted"
+        invitation.verifier_hash = None
+        invitation.save(update_fields=["status", "verifier_hash"])
+
+        with contextlib.suppress(Exception):
+            _write_platform_audit(
+                actor_id=operator.id,
+                action="user.enrollment_completed",
+                entity_type="platform_user",
+                entity_id=operator.id,
+                after={"is_active": True, "password_usable": True},
+                ip=request.META.get("REMOTE_ADDR"),
+                user_agent=request.META.get("HTTP_USER_AGENT"),
+            )
+
+        return Response(
+            {"ok": True, "email": invitation.email, "activated": True},
             status=status.HTTP_200_OK,
         )
 

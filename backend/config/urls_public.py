@@ -57,6 +57,7 @@ from apps.platform.views_support import (
 )
 from apps.platform.views_users import (
     PlatformUserDisableView,
+    PlatformUserEnrollView,
     PlatformUserInviteView,
     PlatformUsersListView,
 )
@@ -371,6 +372,16 @@ urlpatterns = [
         "api/v1/platform/users/invite/",
         PlatformUserInviteView.as_view(),
         name="platform-users-invite-slash",
+    ),
+    path(
+        "api/v1/platform/users/enroll",
+        PlatformUserEnrollView.as_view(),
+        name="platform-users-enroll",
+    ),
+    path(
+        "api/v1/platform/users/enroll/",
+        PlatformUserEnrollView.as_view(),
+        name="platform-users-enroll-slash",
     ),
     path(
         "api/v1/platform/users/<uuid:user_id>/disable",

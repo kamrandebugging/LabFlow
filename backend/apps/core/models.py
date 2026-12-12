@@ -665,6 +665,11 @@ class PlatformUserInvitation(models.Model):
         choices=Status.choices,
         default=Status.PENDING,
     )
+    # Gap 4: the emailed enrollment link is stored only as an HMAC verifier,
+    # never as the raw secret, and expires. The pending operator cannot log in
+    # until it is redeemed (the PlatformUser is created inactive).
+    verifier_hash = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001
+    expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
