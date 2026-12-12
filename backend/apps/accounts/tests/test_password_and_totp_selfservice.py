@@ -48,16 +48,18 @@ class TestPathologistMandatoryTotpGate:
                 user=patho, tenant_id=tenant_a.schema_name
             )
         access_token = session["access"]
-        auth = {"HTTP_AUTHORIZATION": f"Bearer {access_token}"}
+        bearer = f"Bearer {access_token}"
 
         # A business route is refused with the onboarding code.
-        blocked = client_tenant_a.get("/api/v1/auth/sessions", **auth)
+        blocked = client_tenant_a.get(
+            "/api/v1/auth/sessions", HTTP_AUTHORIZATION=bearer
+        )
         assert blocked.status_code == 403
         assert "totp" in str(blocked.json()).lower()
 
         # A baseline route (/auth/me) is still reachable so the client can
         # discover it must enrol TOTP.
-        baseline = client_tenant_a.get("/api/v1/auth/me", **auth)
+        baseline = client_tenant_a.get("/api/v1/auth/me", HTTP_AUTHORIZATION=bearer)
         assert baseline.status_code == 200
 
 

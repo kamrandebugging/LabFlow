@@ -207,6 +207,7 @@ class PlatformUserInviteView(APIView):
         )
 
         link_secret = secrets.token_urlsafe(32)
+        expires_at = timezone.now() + timedelta(hours=OPERATOR_INVITE_TTL_HOURS)
         invitation, _ = PlatformUserInvitation.objects.update_or_create(
             email=email,
             defaults={
@@ -214,8 +215,7 @@ class PlatformUserInviteView(APIView):
                 "invited_by": user,
                 "status": "pending",
                 "verifier_hash": compute_verifier(link_secret),
-                "expires_at": timezone.now()
-                + timedelta(hours=OPERATOR_INVITE_TTL_HOURS),
+                "expires_at": expires_at,
             },
         )
         token = f"{invitation.id}.{link_secret}"
@@ -238,7 +238,7 @@ class PlatformUserInviteView(APIView):
                 "role": role,
                 "invitation_id": str(invitation.id),
                 "activation_pending": True,
-                "expires_at": invitation.expires_at.isoformat(),
+                "expires_at": expires_at.isoformat(),
                 "email_sent": email_sent,
             },
             status=status.HTTP_200_OK,

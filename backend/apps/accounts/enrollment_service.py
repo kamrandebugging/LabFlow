@@ -85,11 +85,10 @@ class IssuedCredential:
 
 def _verifier_key() -> bytes:
     """Derive the HMAC key from SECRET_KEY via a purpose label (no new key)."""
-    secret_key = settings.SECRET_KEY
-    if isinstance(secret_key, str):
-        secret_key = secret_key.encode()
+    raw = settings.SECRET_KEY
+    key_bytes = raw.encode() if isinstance(raw, str) else bytes(raw)
     return hmac.new(
-        secret_key, b"labflow.enrollment-credential.v1", hashlib.sha256
+        key_bytes, b"labflow.enrollment-credential.v1", hashlib.sha256
     ).digest()
 
 

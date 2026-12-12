@@ -4,20 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('core', '0011_remove_tenant_temp_password_and_more'),
+        ("core", "0011_remove_tenant_temp_password_and_more"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='platformuserinvitation',
-            name='expires_at',
+            model_name="platformuserinvitation",
+            name="expires_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='platformuserinvitation',
-            name='verifier_hash',
+            model_name="platformuserinvitation",
+            name="verifier_hash",
             field=models.CharField(blank=True, max_length=128, null=True),
         ),
     ]

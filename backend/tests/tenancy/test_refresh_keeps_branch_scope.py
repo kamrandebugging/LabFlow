@@ -79,9 +79,7 @@ def test_token_branch_ids_exclude_a_closed_branch(tenant_a: Any) -> None:
             is_active=True,
             branch=open_branch,
         )
-        StaffBranch.objects.create(
-            staff_user=user, branch=open_branch, is_primary=True
-        )
+        StaffBranch.objects.create(staff_user=user, branch=open_branch, is_primary=True)
         StaffBranch.objects.create(staff_user=user, branch=closed_branch)
         # Close the second branch AFTER assigning it.
         closed_branch.deleted_at = timezone.now()

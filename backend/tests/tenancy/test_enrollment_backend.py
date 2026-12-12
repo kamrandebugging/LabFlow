@@ -103,6 +103,7 @@ class TestServiceRedemption:
             issued = EnrollmentService.issue(user, EnrollmentCredential.Kind.CODE)
             row = EnrollmentCredential.objects.get(id=issued.credential.id)
             canonical = normalize_code(issued.secret)
+            assert canonical is not None
             assert row.verifier_hash == compute_verifier(canonical)
             # The raw code / canonical form appears nowhere in the stored row.
             assert issued.secret not in row.verifier_hash
@@ -118,7 +119,9 @@ class TestServiceRedemption:
                 staff_user=user, used_at__isnull=True, superseded_at__isnull=True
             )
             assert live.count() == 1
-            assert live.first().id == second.credential.id
+            live_first = live.first()
+            assert live_first is not None
+            assert live_first.id == second.credential.id
             # The old code no longer redeems.
             with pytest.raises(EnrollmentError):
                 EnrollmentService.redeem_code("reissue@a.test", first.secret)

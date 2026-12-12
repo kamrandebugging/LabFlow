@@ -1098,9 +1098,7 @@ class TestForgotPasswordResets:
         with tenant_context(tenant_a):
             reception.totp_enabled = True
             reception.totp_secret_encrypted = "encrypted-secret"
-            reception.save(
-                update_fields=["totp_enabled", "totp_secret_encrypted"]
-            )
+            reception.save(update_fields=["totp_enabled", "totp_secret_encrypted"])
             live_token = _session(reception)
 
         client = _client()

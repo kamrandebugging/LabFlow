@@ -250,7 +250,9 @@ class TestLab9DefinitionOfDoneVerification:
                 )
                 assert creds.count() == 1
                 # Stored hashed (HMAC) only, never the plaintext secret.
-                assert creds.first().verifier_hash != ""
+                cred = creds.first()
+                assert cred is not None
+                assert cred.verifier_hash != ""
 
             # G4 Performance: Logged total duration <= 3 minutes (180,000 ms)
             p9_logs = [
