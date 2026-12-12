@@ -378,7 +378,9 @@ class PlatformTenantCreateView(APIView):
                 "subscription_id": str(result.subscription.id),
                 "owner_email": result.owner_email,
                 "owner_name": result.owner_name,
-                "temp_password": result.temp_password,
+                # No credential is returned: the Owner is pending and receives a
+                # one-time enrollment link by email during provisioning (P-8).
+                "activation_pending": result.activation_pending,
                 "created_at": result.tenant.created_at.isoformat(),
             },
             status=202,

@@ -8,13 +8,13 @@ from unittest.mock import patch
 import jwt
 import pytest
 from django.conf import settings
-from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import is_password_usable
 from django.db import DatabaseError, connection
 from django.utils import timezone
 from django_tenants.utils import schema_context
 from rest_framework.test import APIClient
 
-from apps.accounts.models import PasswordResetToken, Role, StaffUser
+from apps.accounts.models import EnrollmentCredential, Role, StaffUser
 from apps.branches.models import Branch
 from apps.catalog.models import Panel, PanelTest, ReferenceRange, Test, TestPrice
 from apps.core.models import Domain, Subscription, Tenant
@@ -230,23 +230,27 @@ class TestLab9DefinitionOfDoneVerification:
                 assert TenantSetting.objects.count() == 6
                 assert RevenueShareRule.objects.count() == 0
 
-                # Owner exists with exactly one activation token record
+                # Owner exists, pending, with exactly one live enrollment link
                 assert StaffUser.objects.count() == 1
                 owner = StaffUser.objects.get(email=owner_email)
                 assert owner.role == Role.OWNER
                 assert owner.branch is None
                 assert owner.is_active is True
-                assert tenant.temp_password == ""
-                assert check_password(res.json()["temp_password"], owner.password_hash)
+                assert owner.activation_pending is True
+                # No temporary password: the owner credential is unusable until
+                # the enrollment link is redeemed. No credential in the response.
+                assert "temp_password" not in res.json()
+                assert not is_password_usable(owner.password_hash)
 
-                tokens = PasswordResetToken.objects.filter(staff_user=owner)
-                assert tokens.count() == 1
-                tok = tokens.first()
-                assert tok is not None
-                assert tok.purpose == PasswordResetToken.Purpose.ACTIVATION
-                assert tok.used_at is None
-                # Stored hashed only, never plain text
-                assert tok.token_hash != ""
+                creds = EnrollmentCredential.objects.filter(
+                    staff_user=owner,
+                    kind=EnrollmentCredential.Kind.LINK,
+                    used_at__isnull=True,
+                    superseded_at__isnull=True,
+                )
+                assert creds.count() == 1
+                # Stored hashed (HMAC) only, never the plaintext secret.
+                assert creds.first().verifier_hash != ""
 
             # G4 Performance: Logged total duration <= 3 minutes (180,000 ms)
             p9_logs = [
@@ -407,10 +411,11 @@ class TestLab9DefinitionOfDoneVerification:
                 assert StaffUser.objects.count() == 1
                 owner = StaffUser.objects.get(email="owner@rerunactive.pk")
                 assert (
-                    PasswordResetToken.objects.filter(
+                    EnrollmentCredential.objects.filter(
                         staff_user=owner,
-                        purpose=PasswordResetToken.Purpose.ACTIVATION,
+                        kind=EnrollmentCredential.Kind.LINK,
                         used_at__isnull=True,
+                        superseded_at__isnull=True,
                     ).count()
                     == 1
                 )

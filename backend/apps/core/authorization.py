@@ -223,6 +223,8 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "staff-reactivate": {"POST": OWNER_ONLY},
     "staff-reset-password": {"POST": ADMIN},
     "staff-totp-reset": {"POST": ADMIN},
+    "staff-enrollment-revoke": {"POST": ADMIN},
+    "staff-enrollment-pending": {"GET": ADMIN},
     "staff-password-requests": {"GET": ADMIN},
     "staff-password-request-resolve": {"POST": ADMIN},
     "staff-branches": {"GET": ADMIN, "PUT": OWNER_ONLY},
@@ -242,6 +244,18 @@ PUBLIC_URL_NAMES: Final[frozenset[str]] = frozenset(
         "auth-password-reset-request",
         "auth-password-reset-staff-request",
         "auth-password-reset-confirm",
+        # Enrollment: public redemption + request-new, and the session-gated
+        # steps (set-password, totp, totp/confirm, complete). None of these
+        # authenticate as staff via the access JWT — the four session steps use
+        # the dedicated enrollment-session header — so they are outside the
+        # staff ROLE_POLICY by design (explicit public status, not an omission).
+        "auth-enroll-redeem-code",
+        "auth-enroll-redeem-link",
+        "auth-enroll-request-new",
+        "auth-enroll-set-password",
+        "auth-enroll-totp",
+        "auth-enroll-totp-confirm",
+        "auth-enroll-complete",
         "report-access",
         "report-file-download",
         "export-download",

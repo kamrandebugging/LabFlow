@@ -1,23 +1,21 @@
-"""Tests for temporary-password flow and self-service TOTP disable.
+"""Tests for self-service password change and TOTP disable.
 
-Covers the LAB-62 additions:
-1. Login surfaces ``must_change_password`` for accounts still on the
-   provisioning-issued temporary master password.
-2. Password change clears ``password_is_temporary`` and wipes the tenant-level
-   ``temp_password`` / ``temp_password_expires_at`` from the public registry.
-3. Self-service TOTP disable requires the current password and clears the
+Temporary passwords have been removed; onboarding now uses one-time enrollment
+credentials (covered by the enrollment suite). What remains here:
+1. A signed-in user can change their own password; the new password works and
+   ``must_change_password`` is never set (the flag is always false now).
+2. Self-service TOTP disable requires the current password and clears the
    enrolled secret / backup codes.
 """
 
 from typing import Any
 
 import pytest
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.test import Client
 from django_tenants.utils import schema_context
 
 from apps.accounts.models import Role, StaffUser
-from apps.core.models import Tenant
 
 
 @pytest.fixture
@@ -26,69 +24,77 @@ def client_tenant_a(tenant_a: Any) -> Client:
     return Client(HTTP_HOST="tenant-a.localhost")
 
 
-@pytest.fixture
-def temporary_password_owner(tenant_a: Any) -> StaffUser:
-    """Lab Owner still on the provisioning-issued temporary password."""
-    with schema_context(tenant_a.schema_name):
-        return StaffUser.objects.create(
-            email="owner_temp@labflow.local",
-            password_hash=make_password("TempMaster123!"),
-            role=Role.OWNER,
-            is_active=True,
-            password_is_temporary=True,
-            totp_enabled=False,
-        )
+@pytest.mark.django_db
+@pytest.mark.tenancy
+class TestPathologistMandatoryTotpGate:
+    """Gap 1: Pathologist is a mandatory-TOTP role. Until TOTP is enrolled the
+    per-request gate confines the session to onboarding/baseline routes."""
+
+    def test_pathologist_without_totp_is_gated_off_business_routes(
+        self, client_tenant_a: Client, tenant_a: Any
+    ) -> None:
+        from apps.accounts.auth_service import AuthService
+
+        with schema_context(tenant_a.schema_name):
+            patho = StaffUser.objects.create(
+                email="patho_gate@labflow.local",
+                password_hash=make_password("PathoPass123!"),
+                role=Role.PATHOLOGIST,
+                is_active=True,
+                activation_pending=False,
+                totp_enabled=False,
+            )
+            session = AuthService.create_session(
+                user=patho, tenant_id=tenant_a.schema_name
+            )
+        access_token = session["access"]
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {access_token}"}
+
+        # A business route is refused with the onboarding code.
+        blocked = client_tenant_a.get("/api/v1/auth/sessions", **auth)
+        assert blocked.status_code == 403
+        assert "totp" in str(blocked.json()).lower()
+
+        # A baseline route (/auth/me) is still reachable so the client can
+        # discover it must enrol TOTP.
+        baseline = client_tenant_a.get("/api/v1/auth/me", **auth)
+        assert baseline.status_code == 200
 
 
 @pytest.mark.django_db
 @pytest.mark.tenancy
-class TestTemporaryPasswordFlow:
-    def test_login_surfaces_must_change_password(
+class TestPasswordChange:
+    def test_signed_in_user_can_change_own_password(
         self,
         client_tenant_a: Client,
-        temporary_password_owner: StaffUser,
-    ) -> None:
-        """A temporary-credential account gets must_change_password on login."""
-        res = client_tenant_a.post(
-            "/api/v1/auth/login",
-            data={
-                "email": temporary_password_owner.email,
-                "password": "TempMaster123!",
-            },
-            content_type="application/json",
-        )
-
-        assert res.status_code == 200
-        data = res.json()
-        assert data["user"]["must_change_password"] is True
-
-    def test_change_password_clears_flag_and_tenant_temp_password(
-        self,
-        client_tenant_a: Client,
-        temporary_password_owner: StaffUser,
         tenant_a: Any,
     ) -> None:
-        """Changing the password invalidates the temporary credential."""
-        # Seed the platform registry with the temporary credential.
-        with schema_context("public"):
-            Tenant.objects.filter(schema_name=tenant_a.schema_name).update(
-                temp_password="LBF-ABCD-EF#",
+        """A signed-in account changes its own password; the new one works."""
+        with schema_context(tenant_a.schema_name):
+            owner = StaffUser.objects.create(
+                email="owner_change@labflow.local",
+                password_hash=make_password("CurrentPass123!"),
+                role=Role.OWNER,
+                is_active=True,
+                activation_pending=False,
+                totp_enabled=True,
             )
 
-        login_res = client_tenant_a.post(
-            "/api/v1/auth/login",
-            data={
-                "email": temporary_password_owner.email,
-                "password": "TempMaster123!",
-            },
-            content_type="application/json",
-        )
-        access_token = login_res.json()["access"]
+        # Owner has TOTP enabled -> login returns a challenge, not a session.
+        # Password change is reachable with a session, so mint one directly.
+        from apps.accounts.auth_service import AuthService
+
+        with schema_context(tenant_a.schema_name):
+            session = AuthService.create_session(
+                user=owner, tenant_id=tenant_a.schema_name
+            )
+        access_token = session["access"]
+        assert session["user"]["must_change_password"] is False
 
         change_res = client_tenant_a.post(
             "/api/v1/auth/password/change",
             data={
-                "current_password": "TempMaster123!",
+                "current_password": "CurrentPass123!",
                 "new_password": "BrandNewPassword456!",
             },
             content_type="application/json",
@@ -97,16 +103,9 @@ class TestTemporaryPasswordFlow:
         assert change_res.status_code == 200
 
         with schema_context(tenant_a.schema_name):
-            owner = StaffUser.objects.get(id=temporary_password_owner.id)
-            assert owner.password_is_temporary is False
-            from django.contrib.auth.hashers import check_password
-
-            assert check_password("BrandNewPassword456!", owner.password_hash)
-
-        with schema_context("public"):
-            tenant = Tenant.objects.get(schema_name=tenant_a.schema_name)
-            assert tenant.temp_password == ""
-            assert tenant.temp_password_expires_at is None
+            updated = StaffUser.objects.get(id=owner.id)
+            assert check_password("BrandNewPassword456!", updated.password_hash)
+            assert not check_password("CurrentPass123!", updated.password_hash)
 
 
 @pytest.mark.django_db
@@ -143,7 +142,8 @@ class TestTotpDisable:
             data={"email": user.email, "password": "SelfServePass123!"},
             content_type="application/json",
         )
-        challenge_token = login_res.json()["challenge_token"]
+        # Gap 9: the challenge token comes from the httpOnly cookie, never JSON.
+        challenge_token = login_res.cookies["auth_challenge"].value
 
         client_tenant_a.cookies["auth_challenge"] = challenge_token
         verify_res = client_tenant_a.post(

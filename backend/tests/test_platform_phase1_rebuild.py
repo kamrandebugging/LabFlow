@@ -13,7 +13,6 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.contrib.auth.hashers import check_password
 from django.core.cache import cache
 from rest_framework.test import APIClient
 
@@ -95,9 +94,10 @@ def test_provision_tenant_with_extended_fields_and_temp_credential() -> None:
     assert resp.status_code == 202
     data = resp.json()
     assert data["slug"] == slug
-    assert "temp_password" in data
-    assert data["temp_password"].startswith("LBF-")
-    assert data["temp_password"].endswith("#")
+    # No credential is ever returned: the Owner is pending and receives a
+    # one-time enrollment link by email during provisioning.
+    assert "temp_password" not in data
+    assert data["activation_pending"] is True
 
     tenant = Tenant.objects.get(slug=slug)
     assert tenant.city == "Lahore"
@@ -106,10 +106,6 @@ def test_provision_tenant_with_extended_fields_and_temp_credential() -> None:
     assert tenant.owner_email == "salman@alrazidiag.com"
     assert tenant.owner_phone == "+92 300 1234567"
     assert tenant.staff_seats_limit == 10
-    # One-time delivery only: the plaintext is never stored at rest.
-    assert tenant.temp_password == ""
-    assert tenant.temp_password_hash
-    assert check_password(data["temp_password"], tenant.temp_password_hash)
 
 
 @pytest.mark.django_db

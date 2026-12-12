@@ -20,6 +20,15 @@ from apps.accounts.views_auth import (
     TotpEnrollView,
     TotpVerifyView,
 )
+from apps.accounts.views_enrollment import (
+    EnrollmentCompleteView,
+    EnrollmentRedeemCodeView,
+    EnrollmentRedeemLinkView,
+    EnrollmentRequestNewView,
+    EnrollmentSetPasswordView,
+    EnrollmentTotpConfirmView,
+    EnrollmentTotpEnrollView,
+)
 
 urlpatterns = [
     # Login & Token endpoints
@@ -120,4 +129,76 @@ urlpatterns = [
     ),
     path("me", ProfileSelfView.as_view(), name="auth-me"),
     path("me/", ProfileSelfView.as_view(), name="auth-me-slash"),
+    # Enrollment (replaces temporary-password onboarding). Public redemption +
+    # request-new; the remaining steps are gated by the enrollment session.
+    path(
+        "enroll/redeem-code",
+        EnrollmentRedeemCodeView.as_view(),
+        name="auth-enroll-redeem-code",
+    ),
+    path(
+        "enroll/redeem-code/",
+        EnrollmentRedeemCodeView.as_view(),
+        name="auth-enroll-redeem-code-slash",
+    ),
+    path(
+        "enroll/redeem-link",
+        EnrollmentRedeemLinkView.as_view(),
+        name="auth-enroll-redeem-link",
+    ),
+    path(
+        "enroll/redeem-link/",
+        EnrollmentRedeemLinkView.as_view(),
+        name="auth-enroll-redeem-link-slash",
+    ),
+    path(
+        "enroll/request-new",
+        EnrollmentRequestNewView.as_view(),
+        name="auth-enroll-request-new",
+    ),
+    path(
+        "enroll/request-new/",
+        EnrollmentRequestNewView.as_view(),
+        name="auth-enroll-request-new-slash",
+    ),
+    path(
+        "enroll/set-password",
+        EnrollmentSetPasswordView.as_view(),
+        name="auth-enroll-set-password",
+    ),
+    path(
+        "enroll/set-password/",
+        EnrollmentSetPasswordView.as_view(),
+        name="auth-enroll-set-password-slash",
+    ),
+    path(
+        "enroll/totp",
+        EnrollmentTotpEnrollView.as_view(),
+        name="auth-enroll-totp",
+    ),
+    path(
+        "enroll/totp/",
+        EnrollmentTotpEnrollView.as_view(),
+        name="auth-enroll-totp-slash",
+    ),
+    path(
+        "enroll/totp/confirm",
+        EnrollmentTotpConfirmView.as_view(),
+        name="auth-enroll-totp-confirm",
+    ),
+    path(
+        "enroll/totp/confirm/",
+        EnrollmentTotpConfirmView.as_view(),
+        name="auth-enroll-totp-confirm-slash",
+    ),
+    path(
+        "enroll/complete",
+        EnrollmentCompleteView.as_view(),
+        name="auth-enroll-complete",
+    ),
+    path(
+        "enroll/complete/",
+        EnrollmentCompleteView.as_view(),
+        name="auth-enroll-complete-slash",
+    ),
 ]

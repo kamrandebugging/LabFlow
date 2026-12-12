@@ -28,13 +28,27 @@ from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import Role, StaffUser
-from apps.accounts.role_config import role_label
+from apps.accounts.role_config import normalize_role, role_label
 from apps.accounts.services import StaffBranchError, StaffBranchService
 from apps.accounts.staff_service import (
     StaffError,
     StaffService,
     compute_today_stats,
 )
+from apps.accounts.step_up import enforce_step_up
+
+# Issuing an enrollment credential for a privileged account (Manager or
+# Pathologist) requires fresh step-up TOTP where the framework is enabled
+# (prod). In dev/test STEP_UP_ENABLED is off and this is a no-op — a flagged
+# trade-off: the control only bites in production.
+_STEP_UP_ISSUE_ROLES = frozenset({Role.MANAGER, Role.PATHOLOGIST})
+
+
+def _require_step_up_for_issue(request: Request, role: str | None) -> None:
+    if role in _STEP_UP_ISSUE_ROLES:
+        enforce_step_up(
+            request.user, request, action="issuing an enrollment credential"
+        )
 
 
 class StaffWriteThrottle(SimpleRateThrottle):
@@ -160,6 +174,8 @@ class StaffCollectionView(StaffWriteThrottleMixin, APIView):
 
     def post(self, request: Request) -> Response:
         actor = cast(StaffUser, request.user)
+        data = request.data if isinstance(request.data, dict) else {}
+        _require_step_up_for_issue(request, normalize_role(data.get("role")))
         try:
             payload = StaffService.create_staff(
                 actor,
@@ -239,12 +255,15 @@ class StaffReactivateView(StaffWriteThrottleMixin, APIView):
 
 
 class StaffResetPasswordView(StaffWriteThrottleMixin, APIView):
-    """POST /api/v1/staff/{id}/reset-password — temp password shown once."""
+    """POST /api/v1/staff/{id}/reset-password — issue a one-time enrollment code."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request: Request, staff_id: uuid.UUID) -> Response:
         actor = cast(StaffUser, request.user)
+        target = StaffUser.objects.filter(id=staff_id).first()
+        if target is not None:
+            _require_step_up_for_issue(request, target.role)
         try:
             payload = StaffService.reset_password(
                 actor,
@@ -255,6 +274,39 @@ class StaffResetPasswordView(StaffWriteThrottleMixin, APIView):
         except StaffError as exc:
             return _staff_error(exc)
         return Response(payload, status=status.HTTP_200_OK)
+
+
+class StaffRevokeEnrollmentView(StaffWriteThrottleMixin, APIView):
+    """POST /api/v1/staff/{id}/enrollment/revoke — supersede the live code."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request: Request, staff_id: uuid.UUID) -> Response:
+        actor = cast(StaffUser, request.user)
+        try:
+            payload = StaffService.revoke_enrollment(
+                actor,
+                staff_id,
+                ip=_get_client_ip(request),
+                user_agent=_user_agent(request),
+            )
+        except StaffError as exc:
+            return _staff_error(exc)
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class StaffPendingEnrollmentsView(APIView):
+    """GET /api/v1/staff/enrollment/pending — issuer view (status + expiry only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        actor = cast(StaffUser, request.user)
+        try:
+            rows = StaffService.list_pending_enrollments(actor)
+        except StaffError as exc:
+            return _staff_error(exc)
+        return Response({"pending": rows}, status=status.HTTP_200_OK)
 
 
 class StaffResetTotpView(StaffWriteThrottleMixin, APIView):

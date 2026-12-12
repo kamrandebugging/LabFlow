@@ -1,12 +1,10 @@
 import json
 import logging
 import re
-import secrets
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
 from typing import Any, cast
 
 from django.conf import settings
@@ -19,9 +17,9 @@ from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
-from apps.accounts.models import PasswordResetToken, Role, StaffUser
+from apps.accounts.enrollment_service import EnrollmentService
+from apps.accounts.models import EnrollmentCredential, Role, StaffUser
 from apps.core.models import Domain, Plan, PlatformAudit, Subscription, Tenant
-from apps.core.temp_password import generate_temp_password
 from apps.platform.seeds import seed_tenant_p6_data, seed_tenant_p7_settings
 from apps.platform.tasks import provision_tenant_task
 
@@ -121,8 +119,8 @@ class ProvisioningError(Exception):
         self.errors = errors or {}
 
 
-# ``generate_temp_password`` is imported from apps.core.temp_password: one
-# generator for provisioning, Platform Owner reset and staff resets.
+# Owner activation uses the shared one-time enrollment credential
+# (apps.accounts.enrollment_service); there is no temporary password.
 
 
 @dataclass(frozen=True)
@@ -154,7 +152,10 @@ class ProvisionTenantResult:
     subscription: Subscription
     owner_email: str
     owner_name: str
-    temp_password: str = ""
+    # The Owner is created pending and receives a one-time enrollment link by
+    # email (issued asynchronously in P-8). No credential is ever returned in
+    # the provisioning response.
+    activation_pending: bool = True
 
 
 @dataclass(frozen=True)
@@ -374,12 +375,6 @@ def create_tenant_provisioning(data: ProvisionTenantInput) -> ProvisionTenantRes
                         },
                     )
 
-            temp_pass = generate_temp_password()
-            # Never persist the plaintext credential. Only its hash is stored
-            # so the asynchronous provisioning step can create the owner login
-            # exactly once; the plaintext exists only in this response.
-            temp_hash = make_password(temp_pass)
-            temp_expires = timezone.now() + timedelta(hours=24)
             # D-G: a new lab starts with the roles a small solo lab actually
             # uses. Manager and Pathologist stay OFF until the Platform enables
             # them; the Owner role is always present and never toggleable.
@@ -411,9 +406,6 @@ def create_tenant_provisioning(data: ProvisionTenantInput) -> ProvisionTenantRes
                     if data.branches
                     else (data.branch_count if data.branch_count is not None else 1),
                 ),
-                temp_password="",
-                temp_password_hash=temp_hash,
-                temp_password_expires_at=temp_expires,
                 enabled_roles=roles,
             )
             tenant.auto_create_schema = False
@@ -443,8 +435,9 @@ def create_tenant_provisioning(data: ProvisionTenantInput) -> ProvisionTenantRes
                 "subscription_id": str(subscription.id),
                 "owner_email": cleaned_owner_email,
                 "owner_name": cleaned_owner_name,
-                # D6: never persist the issued credential in the audit trail.
-                "temp_password_issued": True,
+                # Owner starts pending; an enrollment link is emailed in P-8.
+                # D6: no credential material is ever persisted in the audit.
+                "activation_link_issued": True,
                 "city": tenant.city,
                 "province": tenant.province,
                 "current_step": "P-2",
@@ -485,7 +478,7 @@ def create_tenant_provisioning(data: ProvisionTenantInput) -> ProvisionTenantRes
         subscription=subscription,
         owner_email=cleaned_owner_email,
         owner_name=cleaned_owner_name,
-        temp_password=temp_pass,
+        activation_pending=True,
     )
 
 
@@ -817,7 +810,11 @@ def send_owner_activation_email(
     else:
         domain_name = f"{tenant.slug}.{get_platform_base_domain()}"
 
-    activation_url = f"https://{domain_name}/activate#{raw_token}"
+    # The raw token is carried in the URL fragment (after '#'), so it is never
+    # sent to the server in the request line and stays out of access logs and
+    # Referer headers. Frontend contract: the /enroll page reads the fragment
+    # and posts it to POST /api/v1/auth/enroll/redeem-link.
+    activation_url = f"https://{domain_name}/enroll#{raw_token}"
     greeting = f"Hello {owner_name},\n\n" if owner_name else ""
     subject = f"Activate your LabFlow account - {tenant.name}"
     message = (
@@ -826,7 +823,7 @@ def send_owner_activation_email(
         f"Please use the following link to set your password and activate your "
         f"account:\n\n"
         f"{activation_url}\n\n"
-        f"This link is valid for {ACTIVATION_TOKEN_TTL_HOURS} hours.\n"
+        f"This link is valid for 24 hours.\n"
         f"If you did not request this, please contact platform support.\n"
     )
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@labflow.app")
@@ -871,100 +868,76 @@ def create_tenant_owner_activation(
     *,
     owner_email: str,
     owner_name: str = "",
-) -> tuple[StaffUser, PasswordResetToken, str]:
+) -> tuple[StaffUser, str]:
     """
-    Create or look up inactive Lab Owner staff_user and issue a fresh activation
-    token inside the tenant's schema context (Doc 02 §5.1, Doc 04 §5 P-8, Doc 08 §4.5).
+    Create or look up the pending Lab Owner staff_user and issue a one-time
+    enrollment link inside the tenant's schema context (Doc 02 §5.1, Doc 04 §5
+    P-8). The Owner redeems it to set their own password and enrol TOTP — there
+    is no temporary password. Idempotent on provisioning retries: an Owner who
+    has already activated is left untouched.
 
     Returns:
-        tuple of (StaffUser, PasswordResetToken, raw_token)
+        tuple of (StaffUser, raw_link_secret) — the secret is only emailed; it
+        is empty when no new link was issued.
     """
     cleaned_email = owner_email.strip().lower()
     if not cleaned_email:
         raise ValueError("owner_email cannot be empty")
 
     with schema_context(tenant.schema_name):
-        now = timezone.now()
         owner = StaffUser.objects.filter(email=cleaned_email).first()
-        issued_hash = getattr(tenant, "temp_password_hash", "") or ""
-        issued_expires = getattr(tenant, "temp_password_expires_at", None) or (
-            now + timedelta(hours=24)
-        )
         if owner is None:
-            # The plaintext credential never reaches the database: the owner
-            # login is created from the stored hash, which is all we need.
             owner = StaffUser.objects.create(
                 email=cleaned_email,
                 display_name=(owner_name or "").strip()[:255],
                 role=Role.OWNER,
                 branch=None,
-                password_hash=issued_hash or make_password(None),
-                is_active=bool(issued_hash),
-                password_is_temporary=bool(issued_hash),
-                temp_password_expires_at=issued_expires if issued_hash else None,
+                # Unusable password until the Owner sets their own via the
+                # enrollment flow; login is refused while activation_pending.
+                password_hash=make_password(None),
+                is_active=True,
+                activation_pending=True,
                 totp_enabled=False,
             )
-        elif not owner.is_active and issued_hash:
-            owner.is_active = True
-            owner.password_hash = issued_hash
-            owner.password_is_temporary = True
-            owner.temp_password_expires_at = issued_expires
-            owner.save(
-                update_fields=[
-                    "is_active",
-                    "password_hash",
-                    "password_is_temporary",
-                    "temp_password_expires_at",
-                    "updated_at",
-                ]
+        elif not owner.activation_pending:
+            # Already activated — never re-issue a credential for a live Owner.
+            return owner, ""
+
+        # Idempotent on provisioning retries: if a live link already exists we
+        # must not reissue, because that would invalidate a link that may be in
+        # flight, and the already-emailed secret cannot be recovered to resend.
+        live = (
+            EnrollmentCredential.objects.filter(
+                staff_user=owner,
+                kind=EnrollmentCredential.Kind.LINK,
+                used_at__isnull=True,
+                superseded_at__isnull=True,
+                expires_at__gt=timezone.now(),
             )
-
-        if owner.is_active:
-            latest_token = (
-                PasswordResetToken.objects.filter(
-                    staff_user=owner,
-                    purpose=PasswordResetToken.Purpose.ACTIVATION,
-                )
-                .order_by("-created_at")
-                .first()
-            )
-            if latest_token is not None:
-                return owner, latest_token, ""
-
-        raw_token = secrets.token_urlsafe(32)
-        token_hash = make_password(raw_token)
-        expires_at = now + timedelta(hours=ACTIVATION_TOKEN_TTL_HOURS)
-
-        # Invalidate any live predecessor activation tokens for this owner (Doc 08 §4.5)
-        PasswordResetToken.objects.filter(
-            staff_user=owner,
-            purpose=PasswordResetToken.Purpose.ACTIVATION,
-            used_at__isnull=True,
-        ).update(used_at=now)
-
-        token_record = PasswordResetToken.objects.create(
-            staff_user=owner,
-            token_hash=token_hash,
-            purpose=PasswordResetToken.Purpose.ACTIVATION,
-            expires_at=expires_at,
-            used_at=None,
+            .order_by("-created_at")
+            .first()
         )
+        if live is not None:
+            return owner, ""
+
+        issued = EnrollmentService.issue(owner, EnrollmentCredential.Kind.LINK)
+        raw_secret = issued.secret
 
     send_owner_activation_email(
         tenant=tenant,
         owner=owner,
-        raw_token=raw_token,
+        raw_token=raw_secret,
         owner_name=owner_name,
     )
-    return owner, token_record, raw_token
+    return owner, raw_secret
 
 
 def execute_step_p8_create_owner(
     tenant: Tenant, _state: ProvisioningStateSnapshot
 ) -> None:
     """
-    P-8: Create Lab Owner (active, temporary master password) and hashed
-    activation token (Doc 04 §5 P-8).
+    P-8: Create the Lab Owner (active, pending) and issue+email a one-time
+    enrollment link (Doc 04 §5 P-8).
     """
     _verify_tenant_schema_identity(tenant)
     _set_schema_to_public()

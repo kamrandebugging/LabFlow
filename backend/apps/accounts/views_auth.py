@@ -202,15 +202,13 @@ class LoginView(APIView):
                 payload["user_id"], tenant_id=tenant_id
             )
             clean_email = email.strip().lower()
-            AuthService.store_challenge_for_email(
-                clean_email,
-                challenge_token,
-                tenant_id=tenant_id,
-            )
+            # Gap 9: the challenge token is delivered ONLY via the httpOnly
+            # cookie below, never in the JSON body where page scripts could
+            # read it, and it is never resolved by email address (which would
+            # weaken the second factor to a single-factor lookup).
             response = Response(
                 {
                     "totp_required": True,
-                    "challenge_token": challenge_token,
                     "email": clean_email,
                 },
                 status=status.HTTP_200_OK,
@@ -333,22 +331,60 @@ class RefreshView(APIView):
         return response
 
 
-class LogoutView(APIView):
-    """POST /api/v1/auth/logout."""
+def _is_cross_site_request(request: Request) -> bool:
+    """Gap 2: reject a cookie-driven state change that a cross-site page forged.
 
-    permission_classes = [permissions.IsAuthenticated]
+    Logout is driven by the httpOnly refresh cookie, which a browser attaches
+    automatically, so a malicious page could POST a victim's logout. If the
+    browser sends an ``Origin`` it must match this host or an explicitly
+    trusted origin; a request with no ``Origin`` (a non-browser API client)
+    is allowed through.
+    """
+    origin = request.META.get("HTTP_ORIGIN")
+    if not origin:
+        return False
+    host = request.get_host()
+    same_origin = origin in (f"https://{host}", f"http://{host}")
+    trusted_origins = getattr(settings, "CSRF_TRUSTED_ORIGINS", []) or []
+    trusted = origin in trusted_origins
+    return not (same_origin or trusted)
+
+
+class LogoutView(APIView):
+    """POST /api/v1/auth/logout.
+
+    Gap 2: logout is unauthenticated and idempotent. It never answers 401, so
+    a client holding an already-expired access token can still end its session
+    and clear its cookie. Whatever tokens are presented are denylisted on a
+    best-effort basis and the refresh cookie is always cleared.
+    """
+
+    authentication_classes: list = []
+    permission_classes = [permissions.AllowAny]
 
     def post(self, request: Request) -> Response:
+        if _is_cross_site_request(request):
+            return Response(
+                {
+                    "error": {
+                        "code": "forbidden",
+                        "message": "Cross-site logout is not allowed.",
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         auth_header = request.META.get("HTTP_AUTHORIZATION", "")
         access_token = auth_header.split()[1] if len(auth_header.split()) == 2 else None
         refresh_token = request.COOKIES.get(REFRESH_COOKIE_NAME)
-        user = getattr(request, "user", None)
         tenant_id = _get_tenant_id(request)
 
+        # staff_user_id is recovered from the token payloads inside the service,
+        # so logout works even when no authenticated user is attached.
         AuthService.logout(
             access_token=access_token,
             refresh_token=refresh_token,
-            staff_user_id=user.id if user else None,
+            staff_user_id=None,
             tenant_id=tenant_id,
         )
 
@@ -660,7 +696,6 @@ class TotpDisableView(APIView):
         # FR-8/S6: a mandatory-TOTP role cannot keep a full session after
         # disabling 2FA. Kill every session so the next login forces
         # re-enrolment before any business endpoint is reachable.
-        from apps.accounts.auth_service import MANDATORY_TOTP_ROLES
 
         re_enrol_required = user.role in MANDATORY_TOTP_ROLES
         if re_enrol_required:
@@ -689,18 +724,12 @@ class TotpVerifyView(APIView):
     throttle_classes = [TotpVerifyThrottle]
 
     def post(self, request: Request) -> Response:
-        data = request.data if isinstance(request.data, dict) else {}
         tenant_id = _get_tenant_id(request)
-        challenge_token = request.COOKIES.get(CHALLENGE_COOKIE_NAME) or data.get(
-            "challenge_token"
-        )
-        if not challenge_token:
-            email_param = data.get("email") or request.query_params.get("email")
-            if email_param:
-                challenge_token = AuthService.get_challenge_for_email(
-                    str(email_param),
-                    tenant_id=tenant_id,
-                )
+        # Gap 9: the challenge token is read ONLY from the httpOnly cookie set
+        # at login. It is never accepted from the JSON body or resolved by
+        # email, so it is never exposed to page JavaScript and cannot be
+        # replayed by anyone who only knows the account's email address.
+        challenge_token = request.COOKIES.get(CHALLENGE_COOKIE_NAME)
 
         if not challenge_token:
             return Response(
@@ -786,57 +815,6 @@ class TotpVerifyView(APIView):
         response.delete_cookie(CHALLENGE_COOKIE_NAME, path="/")
         response.delete_cookie(CHALLENGE_COOKIE_NAME, path=COOKIE_PATH)
         return response
-
-
-class StaffTotpResetView(APIView):
-    """POST /api/v1/staff/<uuid:user_id>/reset-totp (Doc 08 §4.4, LAB-52)."""
-
-    permission_classes = [permissions.IsAuthenticated]
-
-    def post(self, request: Request, user_id: uuid.UUID) -> Response:
-        actor = cast(StaffUser, request.user)
-        target_user = StaffUser.objects.filter(id=user_id).first()
-        if not target_user:
-            return Response(
-                {"error": {"code": "not_found", "message": "Staff user not found"}},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        ip = _get_client_ip(request)
-        user_agent = request.META.get("HTTP_USER_AGENT", "")
-
-        success, err = AuthService.reset_staff_totp(
-            actor=actor,
-            target_user=target_user,
-            ip=ip,
-            user_agent=user_agent,
-        )
-
-        if not success:
-            return Response(
-                {
-                    "error": {
-                        "code": "forbidden",
-                        "message": "Only the Lab Owner may reset another "
-                        "staff member's TOTP; the Owner account is excluded.",
-                    }
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        if target_user.role in MANDATORY_TOTP_ROLES:
-            AuthService.revoke_all_sessions(
-                staff_user_id=target_user.id,
-                tenant_id=_get_tenant_id(request),
-                reason="totp_reset",
-                ip=ip,
-                user_agent=user_agent,
-            )
-
-        return Response(
-            {"status": "ok", "message": "Staff TOTP reset successfully"},
-            status=status.HTTP_200_OK,
-        )
 
 
 class StaffPasswordRequestView(APIView):
@@ -1036,15 +1014,9 @@ class PasswordResetConfirmView(APIView):
                     candidate_id=candidate.id,
                 )
                 user.password_hash = make_password(new_password)
-                # A completed reset ends any temporary-password state; the
-                # platform registry mirror is cleared below in the same flow.
-                user.password_is_temporary = False
-                user.temp_password_expires_at = None
                 user.save(
                     update_fields=[
                         "password_hash",
-                        "password_is_temporary",
-                        "temp_password_expires_at",
                         "updated_at",
                     ]
                 )
@@ -1055,12 +1027,6 @@ class PasswordResetConfirmView(APIView):
         tenant_id = _get_tenant_id(request)
         ip = _get_client_ip(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
-
-        # Keep the platform registry mirror in lock-step only for the Owner:
-        # the mirror is the Owner's provisioning credential, so a staff token
-        # reset must not erase a still-live Owner one-time password.
-        if user.role == "owner":
-            AuthService._clear_tenant_temp_password(tenant_id)
 
         AuthService.revoke_all_sessions(
             staff_user_id=user.id,

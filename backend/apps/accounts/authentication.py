@@ -111,15 +111,18 @@ class JWTAuthentication(authentication.BaseAuthentication):
                 if user.role not in enabled:
                     raise RoleDenied()
 
-        # Onboarding enforcement (Kamran decision, 10 Dec 2026 — replaces the
-        # old D1/D2 login-onboarding rules below; other D1/D2 labels in this
-        # codebase, e.g. for patient-read roles or owner self-approval, are
-        # unrelated decisions and are untouched):
-        # - a temp password (must_change_password) blocks every route except
-        #   password change, logout, refresh and /auth/me;
-        # - for Owner/Manager, missing TOTP enrolment additionally blocks
-        #   every route except TOTP enrolment plus the same baseline. Other
-        #   roles keep TOTP optional.
+        # Onboarding enforcement (gap 8): the state is derived from live DB
+        # fields through the single ``derive_onboarding_state`` function, so
+        # login, refresh, TOTP-verify, /auth/me and this per-request gate can
+        # never drift. After the move off temporary passwords the state is one
+        # of: activation pending (account not yet redeemed — it also cannot log
+        # in), or TOTP enrolment required (Owner, Manager, Pathologist). It
+        # never means "temporary password".
+        from apps.accounts.onboarding import (
+            STATE_TOTP_REQUIRED,
+            derive_onboarding_state,
+        )
+
         url_name = getattr(getattr(request, "resolver_match", None), "url_name", None)
         onboarding_baseline = {
             "auth-password-change",
@@ -131,25 +134,24 @@ class JWTAuthentication(authentication.BaseAuthentication):
             "auth-me",
             "auth-me-slash",
         }
-        if user.password_is_temporary and url_name not in onboarding_baseline:
-            from apps.core.exceptions import OnboardingIncomplete
-
-            raise OnboardingIncomplete("password_change_required")
-        if (
-            user.role in {Role.OWNER, Role.MANAGER}
-            and not user.totp_enabled
-            and url_name
-            not in onboarding_baseline
-            | {
+        state = derive_onboarding_state(user)
+        if state == STATE_TOTP_REQUIRED:
+            allowed = onboarding_baseline | {
                 "auth-totp-enroll",
                 "auth-totp-enroll-slash",
                 "auth-totp-enroll-confirm",
                 "auth-totp-enroll-confirm-slash",
             }
-        ):
+            if url_name not in allowed:
+                from apps.core.exceptions import OnboardingIncomplete
+
+                raise OnboardingIncomplete("totp_enrollment_required")
+        elif state is not None and url_name not in onboarding_baseline:
+            # activation_pending: defence in depth (such an account cannot
+            # normally hold a session, since login refuses it).
             from apps.core.exceptions import OnboardingIncomplete
 
-            raise OnboardingIncomplete("totp_enrollment_required")
+            raise OnboardingIncomplete("activation_pending")
 
         # Central deny-by-default role policy (LAB-49 Phase 1.3, API5 BFLA).
         # Runs for every authenticated tenant request, independent of the

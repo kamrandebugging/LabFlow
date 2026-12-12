@@ -5,7 +5,6 @@ Doc 04 §12 (platform admin surface), §15.1 (endpoint spec).
 
 import re
 import uuid
-from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -20,9 +19,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.auth_service import AuthService
-from apps.accounts.models import StaffUser
+from apps.accounts.enrollment_service import EnrollmentService
+from apps.accounts.models import EnrollmentCredential, StaffUser
 from apps.core.models import Domain, PlatformAudit, PlatformUser, Subscription, Tenant
-from apps.platform.provisioning import generate_temp_password, get_provisioning_state
+from apps.platform.provisioning import (
+    get_provisioning_state,
+    send_owner_activation_email,
+)
 from apps.platform.serializers import (
     PlatformAuditFilterSerializer,
     TenantOffboardCompleteSerializer,
@@ -898,8 +901,15 @@ def _clear_tenant_totp_challenges(owner: StaffUser, schema: str) -> None:
 class PlatformTenantOwnerTempPasswordView(APIView):
     """POST /api/v1/platform/tenants/{id}/owner/temp-password (Flow 1).
 
-    TOTP-gated. Issues a one-time 24h temporary password for the lab Owner.
-    The plaintext value is returned EXACTLY once; only its hash is stored.
+    TOTP-gated Owner-recovery action. Issues a one-time enrollment link (24h)
+    for the lab Owner and emails it; the Owner redeems it to set their own
+    password and re-enrol TOTP. This is a full reset: the previous password is
+    invalidated immediately (account set pending) and all Owner sessions are
+    revoked. No credential value is ever returned or stored in plaintext.
+
+    (Staff resets, by contrast, do not disable the current password — see
+    StaffService.reset_password. Owner platform recovery keeps its original
+    full-reset semantics.)
     """
 
     authentication_classes = [PlatformJWTAuthentication]
@@ -922,46 +932,42 @@ class PlatformTenantOwnerTempPasswordView(APIView):
 
         ip = request.META.get("REMOTE_ADDR")
         user_agent = request.META.get("HTTP_USER_AGENT", "")
-        temp_password = generate_temp_password()
-        temp_password_hash = make_password(temp_password)
-        expires_at = timezone.now() + timedelta(hours=24)
 
-        # One transaction for both copies: the tenant schema hash and the
-        # public Tenant mirror must never diverge.
-        with transaction.atomic():
-            with schema_context(tenant.schema_name):
-                owner = (
-                    StaffUser.objects.filter(role="owner")
-                    .order_by("created_at")
-                    .first()
-                )
-                if owner is None:
-                    return problem_response(
-                        code="owner_not_found",
-                        title="Owner account not found",
-                        detail="This lab has no Owner account to reset.",
-                        status_code=404,
-                    )
-                owner.password_hash = temp_password_hash
-                owner.password_is_temporary = True
-                owner.temp_password_expires_at = expires_at
-                owner.save(
-                    update_fields=[
-                        "password_hash",
-                        "password_is_temporary",
-                        "temp_password_expires_at",
-                        "updated_at",
-                    ]
-                )
-                owner_id = owner.id
-
-            # Mirror the provisioning credential slot so only the newest
-            # unused temporary password can ever exist for this lab.
-            Tenant.objects.filter(pk=tenant.pk).update(
-                temp_password="",
-                temp_password_hash=temp_password_hash,
-                temp_password_expires_at=expires_at,
+        with transaction.atomic(), schema_context(tenant.schema_name):
+            owner = (
+                StaffUser.objects.filter(role="owner").order_by("created_at").first()
             )
+            if owner is None:
+                return problem_response(
+                    code="owner_not_found",
+                    title="Owner account not found",
+                    detail="This lab has no Owner account to reset.",
+                    status_code=404,
+                )
+            owner.password_hash = make_password(None)
+            owner.activation_pending = True
+            owner.enrollment_failed_attempts = 0
+            owner.save(
+                update_fields=[
+                    "password_hash",
+                    "activation_pending",
+                    "enrollment_failed_attempts",
+                    "updated_at",
+                ]
+            )
+            issued = EnrollmentService.issue(owner, EnrollmentCredential.Kind.LINK)
+            owner_id = owner.id
+            expires_at = issued.credential.expires_at
+            raw_secret = issued.secret
+
+        # Email the enrollment link (console backend in dev). Best-effort: a
+        # mail failure is logged and never fails the recovery action.
+        send_owner_activation_email(
+            tenant=tenant,
+            owner=owner,
+            raw_token=raw_secret,
+            owner_name=getattr(owner, "display_name", "") or "",
+        )
 
         AuthService.revoke_all_sessions(
             staff_user_id=owner_id,
@@ -973,7 +979,7 @@ class PlatformTenantOwnerTempPasswordView(APIView):
         )
         _write_platform_audit(
             actor_id=platform_user.id,
-            action="tenant.owner_temp_password_issued",
+            action="tenant.owner_enrollment_issued",
             entity_type="tenant",
             entity_id=tenant.id,
             after={
@@ -985,9 +991,9 @@ class PlatformTenantOwnerTempPasswordView(APIView):
         )
         return Response(
             {
-                "temp_password": temp_password,
+                "activation_pending": True,
                 "expires_at": expires_at.isoformat(),
-                "password_is_temporary": True,
+                "email_sent": True,
             },
             status=200,
         )
