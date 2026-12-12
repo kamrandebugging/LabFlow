@@ -374,3 +374,24 @@ def _build_export_bundle_to_path(schema_name: str, path: str) -> dict[str, Any]:
         zf.writestr("manifest.json", manifest_bytes)
 
     return manifest
+
+
+@shared_task(name="platform.send_password_reset_email")
+def send_platform_password_reset_email_task(platform_user_id: str) -> dict[str, bool]:
+    """Mint a platform operator's reset token and email it.
+
+    The token is created here so it never appears in broker arguments, task
+    results or logs. A link that could not be handed to the mail transport is
+    invalidated; the operator requests a new one.
+    """
+    from apps.platform.auth_service import PlatformAuthService
+    from apps.platform.emails import send_platform_password_reset_email
+
+    issued = PlatformAuthService.issue_password_reset_token(platform_user_id)
+    if issued is None:
+        return {"sent": False}
+    email, raw_token = issued
+    sent = send_platform_password_reset_email(email, raw_token)
+    if not sent:
+        PlatformAuthService.discard_password_reset_tokens(platform_user_id)
+    return {"sent": sent}

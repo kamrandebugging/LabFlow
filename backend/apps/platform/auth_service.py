@@ -766,43 +766,60 @@ class PlatformAuthService:
         email: str,
         ip: str | None = None,
         user_agent: str | None = None,
-    ) -> str | None:
-        """Issue a 60-minute reset token; return the raw token for delivery.
+    ) -> uuid.UUID | None:
+        """Record a reset request; return the account id to deliver to.
 
-        Returns ``None`` when the account does not exist or the request is
-        throttled — the caller answers ``202`` either way.
+        No token exists yet: the delivery task mints it (see
+        :meth:`issue_password_reset_token`), so it never crosses the broker.
+        Returns ``None`` when the account does not exist, is inactive or the
+        request is throttled — the caller answers ``202`` either way.
         """
         clean_email = email.strip().lower()
-        if not clean_email or check_and_record_platform_reset_throttle(
+        user = None
+        if clean_email and not check_and_record_platform_reset_throttle(
             clean_email, ip or ""
         ):
-            with transaction.atomic():
-                write_platform_audit(
-                    action="auth.password_reset_requested",
-                    actor_id=None,
-                    entity_id=None,
-                    after={"email_attempted": clean_email, "dispatched": False},
-                    ip=ip,
-                    user_agent=user_agent,
-                )
-            return None
+            user = PlatformUser.objects.filter(
+                email=clean_email, is_active=True
+            ).first()
 
-        user = PlatformUser.objects.filter(email=clean_email, is_active=True).first()
-        if user is None:
-            with transaction.atomic():
-                write_platform_audit(
-                    action="auth.password_reset_requested",
-                    actor_id=None,
-                    entity_id=None,
-                    after={"email_attempted": clean_email, "dispatched": False},
-                    ip=ip,
-                    user_agent=user_agent,
-                )
-            return None
+        with transaction.atomic():
+            write_platform_audit(
+                action="auth.password_reset_requested",
+                actor_id=user.id if user else None,
+                entity_id=user.id if user else None,
+                after=(
+                    {"dispatched": True}
+                    if user
+                    else {"email_attempted": clean_email, "dispatched": False}
+                ),
+                ip=ip,
+                user_agent=user_agent,
+            )
+        return user.id if user else None
 
-        now = timezone.now()
+    @classmethod
+    def issue_password_reset_token(
+        cls, platform_user_id: uuid.UUID | str
+    ) -> tuple[str, str] | None:
+        """Mint a 60-minute single-use token; return ``(email, raw_token)``.
+
+        Supersedes any earlier unused token. Only the hash is stored. For the
+        delivery task only: the raw value must not leave that process except
+        inside the email.
+        """
         raw_token = secrets.token_urlsafe(32)
         with transaction.atomic():
+            # The row lock serialises concurrent issuers, so at most one token
+            # per account stays usable.
+            user = (
+                PlatformUser.objects.select_for_update()
+                .filter(id=platform_user_id, is_active=True)
+                .first()
+            )
+            if user is None:
+                return None
+            now = timezone.now()
             PlatformPasswordResetToken.objects.filter(
                 platform_user=user, used_at__isnull=True
             ).update(used_at=now)
@@ -811,15 +828,14 @@ class PlatformAuthService:
                 token_hash=make_password(raw_token),
                 expires_at=now + timedelta(seconds=PASSWORD_RESET_TTL_SECONDS),
             )
-            write_platform_audit(
-                action="auth.password_reset_requested",
-                actor_id=user.id,
-                entity_id=user.id,
-                after={"dispatched": True},
-                ip=ip,
-                user_agent=user_agent,
-            )
-        return raw_token
+        return str(user.email), raw_token
+
+    @classmethod
+    def discard_password_reset_tokens(cls, platform_user_id: uuid.UUID | str) -> None:
+        """Invalidate unused tokens, e.g. when the link could not be delivered."""
+        PlatformPasswordResetToken.objects.filter(
+            platform_user__id=platform_user_id, used_at__isnull=True
+        ).update(used_at=timezone.now())
 
     @classmethod
     def confirm_password_reset(
@@ -840,7 +856,9 @@ class PlatformAuthService:
         now = timezone.now()
         candidate = None
         for row in PlatformPasswordResetToken.objects.filter(
-            used_at__isnull=True, expires_at__gt=now
+            used_at__isnull=True,
+            expires_at__gt=now,
+            platform_user__is_active=True,
         ).select_related("platform_user"):
             if check_password(token, row.token_hash):
                 candidate = row
