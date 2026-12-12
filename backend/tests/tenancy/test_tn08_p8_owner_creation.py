@@ -3,13 +3,14 @@ from unittest.mock import patch
 
 import pytest
 from django.conf import settings
-from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import is_password_usable
 from django.core import mail
 from django.db import connection
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
-from apps.accounts.models import PasswordResetToken, Role, StaffUser
+from apps.accounts.enrollment_service import compute_verifier
+from apps.accounts.models import EnrollmentCredential, Role, StaffUser
 from apps.platform.provisioning import (
     ProvisionTenantInput,
     create_tenant_owner_activation,
@@ -29,18 +30,27 @@ def _drop_schema_if_exists(schema_name: str) -> None:
         cursor.execute(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
 
 
+def _live_link(owner: StaffUser) -> EnrollmentCredential:
+    return EnrollmentCredential.objects.get(
+        staff_user=owner,
+        kind=EnrollmentCredential.Kind.LINK,
+        used_at__isnull=True,
+        superseded_at__isnull=True,
+    )
+
+
 @pytest.mark.django_db(transaction=True)
 class TestStepP8OwnerCreationAndActivationToken:
     """
-    Subtask 6 (Story KAN-53 / Epic LAB-9 — TN-08):
-    Create tenant Owner staff_user in tenant schema (branch=None) with the
-    tenant's temporary master password as a usable credential, plus an
-    activation credential as password_reset_token (purpose='activation',
-    hashed token, 72h expiry). Plain token delivered only via email URL
-    fragment; re-run supersedes live token.
+    Subtask 6 (Story KAN-53 / Epic LAB-9 — TN-08), revised for the enrollment
+    model: P-8 creates the tenant Owner staff_user in the tenant schema
+    (branch=None) as a PENDING account with an unusable password, and issues a
+    one-time enrollment LINK credential. Only the HMAC verifier is stored; the
+    raw secret is delivered solely via the email URL fragment. A re-run is
+    idempotent — a live link is reused, never duplicated.
     """
 
-    def test_tn08_p8_creates_owner_in_tenant_schema_with_temp_password(
+    def test_tn08_p8_creates_owner_pending_with_enrollment_link(
         self,
     ) -> None:
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
@@ -63,6 +73,10 @@ class TestStepP8OwnerCreationAndActivationToken:
                     )
                 )
 
+            # The provisioning response never returns a credential.
+            assert res.activation_pending is True
+            assert not hasattr(res, "temp_password")
+
             tenant = res.tenant
             state = get_provisioning_state(tenant)
 
@@ -78,45 +92,37 @@ class TestStepP8OwnerCreationAndActivationToken:
 
                 # Role is exactly OWNER (Doc 02 §5.1, Doc 04 §5 P-8)
                 assert owner.role == Role.OWNER
-                # Tenant-wide scope: branch_id is NULL (Doc 04 §5 P-8, Doc 08 §5.2)
+                # Tenant-wide scope: branch_id is NULL
                 assert owner.branch is None
-                # Active with the tenant's temporary master password so the
-                # owner can sign in immediately after provisioning
+                # Created active but pending: it cannot log in until it redeems
+                # the enrollment link and sets its own password.
                 assert owner.is_active is True
-                # TOTP enrols at first login, not during provisioning (LAB-12)
+                assert owner.activation_pending is True
+                # TOTP enrols during enrollment, not here (LAB-12)
                 assert owner.totp_enabled is False
-                # Usable credential is the one-time temp master password,
-                # never a plain token, and the registry keeps only its hash.
-                assert tenant.temp_password == ""
-                assert check_password(res.temp_password, owner.password_hash)
-                assert not check_password("random_pass", owner.password_hash)
+                # Password is unusable — there is no temporary master password.
+                assert not is_password_usable(owner.password_hash)
 
-                # Activation token verification (A-14 revised, Doc 04 §5 P-8)
-                tokens = PasswordResetToken.objects.filter(staff_user=owner)
-                assert tokens.count() == 1
-                token_row = tokens.first()
-                assert token_row is not None
-                assert token_row.purpose == PasswordResetToken.Purpose.ACTIVATION
-                assert token_row.used_at is None
-                assert token_row.expires_at > token_row.created_at
+                # Exactly one live enrollment LINK credential, HMAC-only.
+                cred = _live_link(owner)
+                assert cred.verifier_hash
+                # 24-hour link validity.
+                delta = cred.expires_at - cred.created_at
+                assert abs(delta.total_seconds() - 24 * 3600) < 60
 
-                # Expiry matches 72 hours (Doc 04 §5 P-8, Doc 08 §4.5, §4.7)
-                delta = token_row.expires_at - token_row.created_at
-                assert abs(delta.total_seconds() - 72 * 3600) < 60
-
-            # Plain token delivered via email to tenant subdomain
+            # The one-time secret is delivered only via the email fragment.
             assert len(mail.outbox) == 1
             sent_email = mail.outbox[0]
             assert owner_email in sent_email.to
             expected_subject = f"Activate your LabFlow account - {tenant.name}"
             assert expected_subject in sent_email.subject
             base_domain = getattr(settings, "PLATFORM_BASE_DOMAIN", "labflow.app")
-            assert f"https://{slug}.{base_domain}/activate#" in sent_email.body
+            assert f"https://{slug}.{base_domain}/enroll#" in sent_email.body
 
         finally:
             _drop_schema_if_exists(schema_name)
 
-    def test_tn08_token_stored_hashed_only_and_plain_token_verified(
+    def test_tn08_credential_stored_hashed_only_and_secret_verifies(
         self,
     ) -> None:
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
@@ -143,30 +149,36 @@ class TestStepP8OwnerCreationAndActivationToken:
             execute_step_p3_create_schema(tenant, state)
             execute_step_p4_migrate_schema(tenant, state)
 
-            owner, token_record, raw_token = create_tenant_owner_activation(
+            owner, raw_secret = create_tenant_owner_activation(
                 tenant,
                 owner_email=owner_email,
                 owner_name="Dr. Token",
             )
 
-            # Plain token exists in return value for delivery path, NOT stored in DB
-            assert raw_token
-            assert token_record.token_hash != raw_token
-            assert check_password(raw_token, token_record.token_hash)
+            # Raw secret exists for the delivery path. Format is
+            # ``token_id.link_secret``; only the HMAC of the secret is stored.
+            assert raw_secret
+            _token_id, _, link_secret = raw_secret.partition(".")
+            assert link_secret
 
-            # Check that raw token never appears in any column of the DB
-            with schema_context(schema_name), connection.cursor() as cursor:
-                cursor.execute(
-                    f'SELECT token_hash FROM "{schema_name}"."password_reset_token"'
-                )
-                rows = cursor.fetchall()
-                assert len(rows) == 1
-                assert raw_token not in rows[0][0]
+            with schema_context(schema_name):
+                cred = _live_link(owner)
+                assert cred.verifier_hash == compute_verifier(link_secret)
+                # The raw secret never appears in any stored column.
+                assert link_secret not in cred.verifier_hash
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        f'SELECT verifier_hash FROM "{schema_name}".'
+                        f'"enrollment_credential"'
+                    )
+                    rows = cursor.fetchall()
+                    assert len(rows) == 1
+                    assert link_secret not in rows[0][0]
 
         finally:
             _drop_schema_if_exists(schema_name)
 
-    def test_tn08_idempotency_reuses_live_token_and_does_not_duplicate_owner(
+    def test_tn08_idempotency_reuses_live_link_and_does_not_duplicate_owner(
         self,
     ) -> None:
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
@@ -193,16 +205,15 @@ class TestStepP8OwnerCreationAndActivationToken:
             execute_step_p3_create_schema(tenant, state)
             execute_step_p4_migrate_schema(tenant, state)
 
-            # Run 1
-            owner_1, tok_1, raw_1 = create_tenant_owner_activation(
+            # Run 1 issues and emails a link.
+            owner_1, raw_1 = create_tenant_owner_activation(
                 tenant,
                 owner_email=owner_email,
                 owner_name="Dr. Repeat",
             )
-            assert tok_1.used_at is None
-
-            # Run 2 (resume / re-run) is idempotent: the live token is reused
-            owner_2, tok_2, raw_2 = create_tenant_owner_activation(
+            # Run 2 (resume / re-run) is idempotent: the live link is reused,
+            # so no new secret is issued and nothing is re-emailed.
+            owner_2, raw_2 = create_tenant_owner_activation(
                 tenant,
                 owner_email=owner_email,
                 owner_name="Dr. Repeat",
@@ -211,33 +222,23 @@ class TestStepP8OwnerCreationAndActivationToken:
             assert raw_2 == ""
 
             with schema_context(schema_name):
-                # Never creates a second Owner
+                # Never creates a second Owner.
                 assert StaffUser.objects.count() == 1
                 assert owner_1.id == owner_2.id
 
-                # Exactly one activation token, reused instead of duplicated
-                all_tokens = PasswordResetToken.objects.filter(
+                # Exactly one live LINK credential, never duplicated.
+                live = EnrollmentCredential.objects.filter(
                     staff_user=owner_1,
-                    purpose=PasswordResetToken.Purpose.ACTIVATION,
-                ).order_by("created_at")
-                assert all_tokens.count() == 1
-
-                only_tok = all_tokens[0]
-                assert only_tok.id == tok_1.id == tok_2.id
-                assert only_tok.used_at is None
-
-                # Never leave two simultaneously valid activation tokens for one Owner
-                live_tokens = PasswordResetToken.objects.filter(
-                    staff_user=owner_1,
-                    purpose=PasswordResetToken.Purpose.ACTIVATION,
+                    kind=EnrollmentCredential.Kind.LINK,
                     used_at__isnull=True,
+                    superseded_at__isnull=True,
                 )
-                assert live_tokens.count() == 1
+                assert live.count() == 1
 
         finally:
             _drop_schema_if_exists(schema_name)
 
-    def test_tn08_email_failure_does_not_block_owner_and_token_creation(
+    def test_tn08_email_failure_does_not_block_owner_and_credential_creation(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
@@ -269,24 +270,25 @@ class TestStepP8OwnerCreationAndActivationToken:
                 "apps.platform.provisioning.send_mail",
                 side_effect=RuntimeError("Simulated SMTP outage"),
             ):
-                owner, tok, raw_tok = create_tenant_owner_activation(
+                owner, raw_secret = create_tenant_owner_activation(
                     tenant,
                     owner_email=owner_email,
                     owner_name="Dr. FailMail",
                 )
 
-            # Owner and activation token must be created despite email failure
+            # Owner and credential must be created despite the email failure.
             assert owner is not None
-            assert tok is not None
+            assert raw_secret
             with schema_context(schema_name):
                 assert StaffUser.objects.filter(email=owner_email).exists()
-                assert PasswordResetToken.objects.filter(
+                assert EnrollmentCredential.objects.filter(
                     staff_user=owner,
-                    purpose=PasswordResetToken.Purpose.ACTIVATION,
+                    kind=EnrollmentCredential.Kind.LINK,
                     used_at__isnull=True,
+                    superseded_at__isnull=True,
                 ).exists()
 
-            # Warning log was emitted
+            # Warning log was emitted.
             assert any(
                 "Failed to send owner activation email" in record.message
                 for record in caplog.records
@@ -326,14 +328,11 @@ class TestStepP8OwnerCreationAndActivationToken:
                 assert owner.role == Role.OWNER
                 assert owner.branch is None
                 assert owner.is_active is True
+                assert owner.activation_pending is True
                 assert owner.totp_enabled is False
 
-                tok = PasswordResetToken.objects.get(
-                    staff_user=owner,
-                    purpose=PasswordResetToken.Purpose.ACTIVATION,
-                    used_at__isnull=True,
-                )
-                assert tok.expires_at > timezone.now()
+                cred = _live_link(owner)
+                assert cred.expires_at > timezone.now()
 
         finally:
             _drop_schema_if_exists(schema_name)

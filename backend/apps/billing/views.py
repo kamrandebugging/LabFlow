@@ -1207,6 +1207,13 @@ class DayCloseView(APIView):
                 _format_error("forbidden", "Only an Owner or Manager may close a day."),
                 status=status.HTTP_403_FORBIDDEN,
             )
+        # Gap 7: closing a day finalises a branch's cash position, so a Manager
+        # must re-prove identity with a fresh second factor (step-up). No-op
+        # while step-up is disabled (local/test); enforced in production.
+        if user.role == Role.MANAGER:
+            from apps.accounts.step_up import enforce_step_up
+
+            enforce_step_up(user, request, action="a day close")
         serializer = DayCloseCreateSerializer(data=request.data)
         if not serializer.is_valid():
             err_dict = serializer.errors

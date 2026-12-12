@@ -12,7 +12,7 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
-from django.test import Client
+from django.test import Client, override_settings
 from django.utils import timezone
 from django_tenants.utils import tenant_context
 
@@ -115,6 +115,50 @@ def _day_money(setup: dict[str, Any], day: date) -> Invoice:
         business_date=day,
     )
     return cast(Invoice, invoice)
+
+
+@override_settings(STEP_UP_ENABLED=True)
+@pytest.mark.django_db
+def test_manager_day_close_requires_step_up(
+    tenant_a: Any, dc_setup: dict[str, Any], auth_headers: Any
+) -> None:
+    """Gap 7: with step-up enforced, a Manager must present a fresh second
+    factor to close a day; an Owner is not gated by step-up for the same call.
+    """
+    with tenant_context(tenant_a):
+        branch_id = dc_setup["branch"].id
+        manager = dc_setup["manager"]
+        # The manager already carries TOTP (a mandatory-TOTP role), so the
+        # per-request onboarding gate lets the request through; step-up is the
+        # only thing that should now stop it.
+        manager.totp_enabled = True
+        manager.save(update_fields=["totp_enabled"])
+
+    yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
+    payload = {
+        "branch_id": str(branch_id),
+        "date": yesterday,
+        "counted_cash": "0.00",
+    }
+
+    # Manager WITHOUT a step-up token is refused before the day close runs.
+    manager_resp = Client().post(
+        DAY_CLOSE_URL,
+        data=payload,
+        content_type="application/json",
+        headers=auth_headers(dc_setup["manager"]),
+    )
+    assert manager_resp.status_code == 403, manager_resp.content
+
+    # Owner reaches the day-close logic (step-up does not apply to the Owner):
+    # the response is anything but the step-up 403.
+    owner_resp = Client().post(
+        DAY_CLOSE_URL,
+        data=payload,
+        content_type="application/json",
+        headers=auth_headers(dc_setup["owner"]),
+    )
+    assert owner_resp.status_code != 403, owner_resp.content
 
 
 @pytest.mark.django_db

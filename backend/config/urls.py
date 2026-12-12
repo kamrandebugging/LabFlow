@@ -18,9 +18,11 @@ from apps.accounts.views_staff import (
     StaffDetailView,
     StaffPasswordRequestListView,
     StaffPasswordRequestResolveView,
+    StaffPendingEnrollmentsView,
     StaffReactivateView,
     StaffResetPasswordView,
     StaffResetTotpView,
+    StaffRevokeEnrollmentView,
     StaffRoleMatrixView,
     StaffTodayStatsView,
 )
@@ -173,6 +175,27 @@ urlpatterns = [
         "api/v1/staff/role-matrix/",
         StaffRoleMatrixView.as_view(),
         name="staff-role-matrix-slash",
+    ),
+    # Enrollment credential issuer surface (Owner/Manager per staff rules).
+    path(
+        "api/v1/staff/enrollment/pending",
+        StaffPendingEnrollmentsView.as_view(),
+        name="staff-enrollment-pending",
+    ),
+    path(
+        "api/v1/staff/enrollment/pending/",
+        StaffPendingEnrollmentsView.as_view(),
+        name="staff-enrollment-pending-slash",
+    ),
+    path(
+        "api/v1/staff/<uuid:staff_id>/enrollment/revoke",
+        StaffRevokeEnrollmentView.as_view(),
+        name="staff-enrollment-revoke",
+    ),
+    path(
+        "api/v1/staff/<uuid:staff_id>/enrollment/revoke/",
+        StaffRevokeEnrollmentView.as_view(),
+        name="staff-enrollment-revoke-slash",
     ),
     # Webhook callbacks from n8n (Doc 06 §10, KAN-264 / LAB-45) — the only
     # endpoints an external service calls. No JWT/session; the callback key

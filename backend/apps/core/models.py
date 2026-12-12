@@ -98,29 +98,6 @@ class Tenant(TenantMixin):
         default=1,
         help_text="Current staff count",
     )
-    temp_password = models.CharField(
-        max_length=64,
-        blank=True,
-        default="",
-        help_text=(
-            "Deprecated plaintext slot; always empty. The one-time credential "
-            "is returned at creation only and never stored in plaintext."
-        ),
-    )
-    temp_password_hash = models.CharField(
-        max_length=255,
-        blank=True,
-        default="",
-        help_text=(
-            "Argon2 hash of the provisioning-issued credential, used once to "
-            "create the owner login; cleared on first login/password change."
-        ),
-    )
-    temp_password_expires_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text="Expiry timestamp for temporary credential (24h)",
-    )
     enabled_roles = ArrayField(
         models.CharField(max_length=50),
         default=list,
@@ -688,6 +665,11 @@ class PlatformUserInvitation(models.Model):
         choices=Status.choices,
         default=Status.PENDING,
     )
+    # Gap 4: the emailed enrollment link is stored only as an HMAC verifier,
+    # never as the raw secret, and expires. The pending operator cannot log in
+    # until it is redeemed (the PlatformUser is created inactive).
+    verifier_hash = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001
+    expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

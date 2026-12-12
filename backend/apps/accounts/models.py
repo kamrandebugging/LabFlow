@@ -55,15 +55,15 @@ class StaffUser(models.Model):
     )
     totp_enabled = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
-    # True while the account is still on the provisioning-issued temporary
-    # master password (stored only as Tenant.temp_password_hash). Login
-    # surfaces this via ``must_change_password``; the flag is cleared on
-    # password change.
-    password_is_temporary = models.BooleanField(default=False)
-    # 24-hour expiry for a one-time temporary password issued by the Lab Owner,
-    # a Manager (Receptionist/Technician only) or the Platform Owner. Null for
-    # accounts that are not on a temporary credential.
-    temp_password_expires_at = models.DateTimeField(null=True, blank=True)
+    # Enrollment model (replaces temporary passwords): a pending account has an
+    # unusable password and cannot log in until it redeems a one-time
+    # enrollment credential and sets its own password (plus TOTP where the role
+    # requires it). ``enrollment_failed_attempts`` is a per-account counter that
+    # is NOT reset when a new credential is issued (only on successful
+    # activation or an explicit issuer revoke), so reissuing cannot be used to
+    # refresh the brute-force budget.
+    activation_pending = models.BooleanField(default=False)
+    enrollment_failed_attempts = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -405,3 +405,73 @@ class DataExport(models.Model):
 
     def __str__(self) -> str:
         return f"DataExport({self.id}, {self.status})"
+
+
+class EnrollmentCredential(models.Model):
+    """One-time enrollment credential (typed code or emailed link).
+
+    Replaces temporary passwords. The account holder redeems it to set their
+    own password (and TOTP where the role requires it). Only a keyed HMAC
+    verifier is stored — the raw code/token never touches the database, logs,
+    or the Celery broker. A partial unique constraint enforces at most one live
+    (unused, not superseded, regardless of expiry) credential per account, so
+    supersede-on-reissue is atomic at the database layer.
+    """
+
+    class Kind(models.TextChoices):
+        CODE = "code", "Typed code"
+        LINK = "link", "Emailed link"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    staff_user = models.ForeignKey(
+        StaffUser,
+        on_delete=models.CASCADE,
+        db_column="staff_user_id",
+        related_name="enrollment_credentials",
+    )
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    # Public lookup segment (indexed). Carried in the emailed link so the row
+    # is found by an indexed equality match, never an Argon2 scan; the typed
+    # code resolves the account by login identifier instead.
+    token_id = models.CharField(max_length=64)
+    # HMAC-SHA256(secret) hex, keyed from SECRET_KEY via a purpose label. No
+    # new committed key is introduced.
+    verifier_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        StaffUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="issued_enrollment_credentials",
+        db_column="created_by_id",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "enrollment_credential"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["staff_user"],
+                condition=models.Q(used_at__isnull=True, superseded_at__isnull=True),
+                name="uq_one_live_enrollment_credential",
+            ),
+            models.UniqueConstraint(
+                fields=["token_id"],
+                name="uq_enrollment_credential_token_id",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(expires_at__gt=models.F("created_at")),
+                name="chk_enrollment_credential_expires_gt_created",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["token_id"], name="idx_enroll_cred_token_id"),
+            models.Index(fields=["staff_user"], name="idx_enroll_cred_staff_user"),
+        ]
+
+    def __str__(self) -> str:
+        return f"EnrollmentCredential(user={self.staff_user_id}, kind={self.kind})"

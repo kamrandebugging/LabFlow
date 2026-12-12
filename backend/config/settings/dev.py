@@ -21,3 +21,14 @@ SECRET_KEY = os.environ.get(
 )
 
 ALLOWED_HOSTS = ["*"]
+
+# Local-only mail sink. Production uses real SMTP (config/settings/prod.py);
+# tests use locmem. In dev we have no SMTP host, so transactional mail — the
+# enrollment link and password-reset link in particular — is written to the
+# process log instead of silently failing against an empty EMAIL_HOST. This
+# lets a local walkthrough read the one-time link without a mail server.
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.console.EmailBackend",
+    }
+}

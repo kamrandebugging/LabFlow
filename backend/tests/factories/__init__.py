@@ -43,6 +43,7 @@ from tests.factories.core import (
     SubscriptionFactory,
     TenantFactory,
 )
+from tests.factories.enrollment_credential import EnrollmentCredentialFactory
 from tests.factories.integrations import IntegrationFactory, IntegrationUsageFactory
 from tests.factories.login_event import LoginEventFactory
 from tests.factories.notifications import (
@@ -101,6 +102,7 @@ __all__ = [
     "DayCloseFactory",
     "DayCloseReopenFactory",
     "DomainFactory",
+    "EnrollmentCredentialFactory",
     "InvoiceFactory",
     "InvoiceItemFactory",
     "InvoiceLineCancelledFactory",

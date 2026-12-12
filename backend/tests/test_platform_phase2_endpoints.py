@@ -17,6 +17,8 @@ from typing import Any, cast
 
 import pytest
 from django.conf import settings
+from django.contrib.auth.hashers import is_password_usable
+from django.core import mail
 from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -26,6 +28,7 @@ from apps.core.models import (
     Plan,
     PlatformAudit,
     PlatformUser,
+    PlatformUserInvitation,
     Subscription,
     SubscriptionPayment,
     Tenant,
@@ -286,6 +289,72 @@ def test_users_list_and_invite() -> None:
     )
     assert resp.status_code == 200
     assert resp.json()["ok"] is True
+
+
+@pytest.mark.django_db
+def test_operator_invite_issues_pending_account_and_enrollment_link() -> None:
+    """Gap 4: inviting an operator creates a PENDING (inactive, unusable
+    password) account and emails a one-time enrollment link; redeeming it with
+    a new password activates the account and the link cannot be reused."""
+    client = _auth_client()
+    email = "new.operator@labflow.app"
+
+    invite = client.post(
+        "/api/v1/platform/users/invite",
+        data={"email": email, "role": "support"},
+        format="json",
+        HTTP_HOST="localhost",
+    )
+    assert invite.status_code == 200, invite.content
+    body = invite.json()
+    assert body["activation_pending"] is True
+    assert body["email_sent"] is True
+
+    pending = PlatformUser.objects.get(email=email)
+    assert pending.is_active is False
+    assert not is_password_usable(pending.password_hash)
+    invitation = PlatformUserInvitation.objects.get(email=email)
+    assert invitation.status == "pending"
+    assert invitation.verifier_hash  # stored as a verifier, never the raw secret
+    assert invitation.expires_at is not None
+
+    # The link travels only by email — recover the token from the outbox.
+    assert mail.outbox, "an enrollment email should have been sent"
+    token = mail.outbox[-1].body.split("#", 1)[1].strip()
+
+    # A wrong secret is refused.
+    bad = APIClient().post(
+        "/api/v1/platform/users/enroll",
+        data={"token": f"{invitation.id}.not-the-secret", "password": "N3wOperator!pw"},
+        format="json",
+        HTTP_HOST="localhost",
+    )
+    assert bad.status_code == 400
+
+    # The real token with a strong password activates the operator.
+    redeem = APIClient().post(
+        "/api/v1/platform/users/enroll",
+        data={"token": token, "password": "N3wOperator!pw"},
+        format="json",
+        HTTP_HOST="localhost",
+    )
+    assert redeem.status_code == 200, redeem.content
+    assert redeem.json()["activated"] is True
+
+    pending.refresh_from_db()
+    assert pending.is_active is True
+    assert is_password_usable(pending.password_hash)
+    invitation.refresh_from_db()
+    assert invitation.status == "accepted"
+
+    # Single use: the same token no longer works.
+    reused = APIClient().post(
+        "/api/v1/platform/users/enroll",
+        data={"token": token, "password": "N3wOperator!pw"},
+        format="json",
+        HTTP_HOST="localhost",
+    )
+    assert reused.status_code == 400
 
 
 # ==============================================================================
