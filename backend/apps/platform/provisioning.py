@@ -932,10 +932,8 @@ def create_tenant_owner_activation(
         raw_token=raw_secret,
         owner_name=owner_name,
     ):
-        # Retire the undelivered link so a retry can issue a fresh one, and
-        # leave a record the operator can act on (Owner recovery resends).
-        with schema_context(tenant.schema_name):
-            EnrollmentService.supersede(owner)
+        # Provisioning carries on with the credential in place; leave a record
+        # the operator can act on (Owner recovery issues and sends a new link).
         PlatformAudit.objects.create(
             action="tenant.owner_activation_email_failed",
             entity_type="tenant",

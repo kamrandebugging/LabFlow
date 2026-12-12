@@ -11,7 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django_tenants.utils import tenant_context
 from rest_framework.test import APIClient
 
-from apps.accounts.models import EnrollmentCredential, Role, StaffUser
+from apps.accounts.models import Role, StaffUser
 from apps.core.models import PlatformAudit, PlatformUser, PlatformUserInvitation
 from apps.platform.platform_jwt import platform_mint_access_token
 from apps.platform.provisioning import create_tenant_owner_activation
@@ -196,18 +196,12 @@ def test_password_policy_runs_before_any_row_lock() -> None:
 
 @pytest.mark.django_db
 @pytest.mark.tenancy
-def test_failed_provisioning_mail_retires_the_link_and_is_recorded(
+def test_failed_provisioning_mail_is_recorded(
     tenant_a: Any,
 ) -> None:
     with patch("apps.platform.provisioning.send_mail", side_effect=OSError("down")):
-        owner, _secret = create_tenant_owner_activation(
-            tenant_a, owner_email="unsent@a.test"
-        )
+        create_tenant_owner_activation(tenant_a, owner_email="unsent@a.test")
 
-    with tenant_context(tenant_a):
-        assert not EnrollmentCredential.objects.filter(
-            staff_user=owner, used_at__isnull=True, superseded_at__isnull=True
-        ).exists()
     assert PlatformAudit.objects.filter(
         action="tenant.owner_activation_email_failed", entity_id=tenant_a.id
     ).exists()
