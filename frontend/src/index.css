@@ -277,7 +277,7 @@ html[lang="ur"] .text-slate-400 {
   body {
     background-color: var(--color-bg, #eaecec);
     color: var(--color-body, #242626);
-    font-family: var(--font-body, "Inter", system-ui, sans-serif);
+    font-family: var(--font-body, "Urbanist", system-ui, sans-serif);
   }
 }
 

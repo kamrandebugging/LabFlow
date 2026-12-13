@@ -72,7 +72,6 @@
 }
 
 .breadcrumbMono {
-  font-family: var(--font-mono);
   color: var(--color-body);
 }
 
@@ -149,7 +148,6 @@
 }
 
 .patientMono {
-  font-family: var(--font-mono);
   color: var(--color-text-muted);
 }
 
@@ -291,7 +289,6 @@
   border-radius: var(--radius-sm);
   background-color: var(--color-well);
   border: 1px solid var(--color-border);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 700;
   color: var(--color-body);
@@ -457,7 +454,6 @@
 }
 
 .refValue {
-  font-family: var(--font-mono);
   font-size: 0.8125rem;
   font-weight: 700;
   color: var(--color-text);
@@ -520,7 +516,6 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-family: var(--font-mono);
   font-size: 0.625rem;
   font-weight: 600;
   color: var(--color-text-muted);
@@ -602,7 +597,6 @@
 }
 
 .stripValueMono {
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--color-text);
@@ -652,7 +646,6 @@
   border-radius: var(--radius-sm);
   background-color: var(--color-well);
   border: 1px solid var(--color-border);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 700;
   color: var(--color-body);
@@ -713,7 +706,6 @@
   display: flex;
   align-items: baseline;
   gap: 0.375rem;
-  font-family: var(--font-mono);
   font-size: 0.75rem;
 }
 
@@ -1099,7 +1091,6 @@
 }
 
 /* DESIGN.md: money and result figures use the mono font. */
-.heroValue,
-.deltaCompare .innerPanelTitle bdi {
+.resultMono {
   font-family: var(--font-mono);
 }

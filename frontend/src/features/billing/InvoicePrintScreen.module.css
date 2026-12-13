@@ -492,6 +492,11 @@
 
 /* DESIGN.md: money and result figures use the mono font. */
 .lineCalc,
-.moneyRow > span:last-child {
+.moneyMono {
   font-family: var(--font-mono);
+}
+
+/* The invoice number under the barcode is an id, not a figure. */
+.barcodeWrap span {
+  font-family: inherit;
 }

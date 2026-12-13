@@ -95,7 +95,6 @@
   border: 1px solid var(--color-border);
   background: var(--color-well);
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -277,7 +276,6 @@
 
 .patientMrn {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -369,7 +367,6 @@
   background: var(--color-well);
   box-shadow: var(--shadow-neu-inset);
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -396,7 +393,6 @@
   position: absolute;
   inset-inline-start: 12px;
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
   line-height: 1;
   pointer-events: none;
@@ -409,7 +405,6 @@
 .maxHelper {
   margin: 0;
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -466,7 +461,6 @@
 .dropdownMrn {
   margin-inline-start: 8px;
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -561,7 +555,6 @@
 
 .itemCode {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -866,4 +859,9 @@
   .spinner {
     animation: none;
   }
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.moneyMono {
+  font-family: var(--font-mono);
 }

@@ -1333,7 +1333,7 @@ export function ResultEntryScreen(): JSX.Element {
                         <bdi dir="ltr">{p.name}</bdi>
                       </td>
                       <td>
-                        <bdi dir="ltr">
+                        <bdi dir="ltr" className={styles.resultMono}>
                           {p.value} {p.unit}
                         </bdi>
                       </td>

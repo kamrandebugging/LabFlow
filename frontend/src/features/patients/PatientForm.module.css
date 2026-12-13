@@ -101,13 +101,11 @@
 
 .isoBadge {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 13px;
 }
 
 .mrnBadge {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -710,10 +708,6 @@
   overflow-wrap: anywhere;
 }
 
-.previewValueMono {
-  font-family: var(--font-mono);
-}
-
 .previewValueEmpty {
   color: var(--color-text-subtle);
   font-weight: 500;
@@ -774,7 +768,6 @@
 }
 
 .successMrn {
-  font-family: var(--font-mono);
   font-weight: 700;
 }
 
@@ -908,7 +901,6 @@
   border-radius: 6px;
   border: 1px solid var(--color-warning-border);
   color: var(--color-warning);
-  font-family: var(--font-mono);
   font-size: 13px;
 }
 

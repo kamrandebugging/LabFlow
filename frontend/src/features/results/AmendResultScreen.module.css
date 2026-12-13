@@ -81,7 +81,6 @@
   border-radius: var(--radius-pill);
   background-color: var(--color-well);
   border: 1px solid var(--color-border);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 600;
   color: var(--color-body);
@@ -332,7 +331,6 @@
   background-color: var(--color-accent);
   border: 1px solid var(--color-accent-text);
   color: var(--color-accent-text);
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 700;
 }
@@ -542,7 +540,6 @@
 }
 
 .metaValueMono {
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 600;
   color: var(--color-text);
@@ -625,7 +622,6 @@
 }
 
 .charCount {
-  font-family: var(--font-mono);
   font-size: 0.625rem;
   color: var(--color-text-muted);
 }
@@ -726,7 +722,6 @@
 }
 
 .rangeMono {
-  font-family: var(--font-mono);
   font-weight: 700;
   color: var(--color-text);
 }
@@ -926,7 +921,6 @@
 }
 
 .chainVersion {
-  font-family: var(--font-mono);
   font-weight: 700;
   color: var(--color-text);
 }
@@ -956,7 +950,6 @@
 }
 
 .chainTime {
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 500;
   color: var(--color-text-muted);
@@ -1042,8 +1035,6 @@
 }
 
 /* DESIGN.md: money and result figures use the mono font. */
-.baselineValue,
-.valueInput,
 .chainValue {
   font-family: var(--font-mono);
 }

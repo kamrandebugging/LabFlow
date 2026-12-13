@@ -555,7 +555,7 @@ export function InvoiceDetailScreen({
                 <div className={styles.alignCenter}>
                   {t("billing:detail.col_qty")}
                 </div>
-                <div className={styles.alignEnd}>
+                <div className={`${styles.alignEnd} ${styles.amountCol}`}>
                   {t("billing:detail.col_line_total")}
                 </div>
               </div>
@@ -805,7 +805,7 @@ export function InvoiceDetailScreen({
                       value={payAmount}
                       onChange={(e) => setPayAmount(e.target.value)}
                       required
-                      className={styles.input}
+                      className={`${styles.input} ${styles.moneyMono}`}
                     />
                     <span className={styles.hint}>
                       {t("billing:detail.max_payable", {
@@ -936,7 +936,7 @@ export function InvoiceDetailScreen({
                         onChange={(e) => setRefundAmount(e.target.value)}
                         placeholder={t("billing:new.amount_placeholder")}
                         required
-                        className={styles.input}
+                        className={`${styles.input} ${styles.moneyMono}`}
                       />
                       <span className={styles.hint}>
                         {t("billing:detail.refund_max", {
@@ -1206,7 +1206,10 @@ export function InvoiceDetailScreen({
                 <dt className={styles.summaryLabel}>
                   {t("billing:detail.refund_amount_label")}
                 </dt>
-                <dd className={styles.summaryValue} dir="ltr">
+                <dd
+                  className={`${styles.summaryValue} ${styles.moneyMono}`}
+                  dir="ltr"
+                >
                   {formatMoney(
                     (parseFloat(refundAmount) || 0).toFixed(2),
                     lang,

@@ -447,12 +447,13 @@
 
 /* DESIGN.md: money and result figures use the mono font. */
 .heroNet,
-.heroMetaItem:not(:first-child) .heroMetaVal,
-.methodAmounts bdi,
-.totalsSummaryLine bdi,
 .expectedValue,
 .countedInput,
-.diffPillRow bdi,
-.historyRow td:nth-child(2) {
+.moneyMono {
   font-family: var(--font-mono);
+}
+
+.table th.amountCol,
+.table td.amountCol {
+  text-align: right;
 }

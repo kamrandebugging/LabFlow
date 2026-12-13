@@ -260,7 +260,6 @@
   align-items: center;
   padding: 0.2rem 0.55rem;
   border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
@@ -281,7 +280,6 @@
 }
 
 .patientMrn {
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--color-text-muted);
   white-space: nowrap;

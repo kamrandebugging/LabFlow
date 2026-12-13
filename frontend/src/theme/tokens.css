@@ -149,7 +149,7 @@
      all other text uses --font-body. The tabular figures are inherited from
      this root, because font-variant-numeric cannot live inside the font stack
      declared by --font-mono — putting it there would invalidate the family. */
-  --font-mono: ui-monospace, "SF Mono", "Courier New", monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
 }
 

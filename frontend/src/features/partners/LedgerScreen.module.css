@@ -254,10 +254,6 @@
   width: auto;
 }
 
-.monoInput {
-  font-family: var(--font-mono);
-}
-
 .resetBtn {
   display: inline-flex;
   align-items: center;
@@ -313,7 +309,7 @@
 }
 
 .thEnd {
-  text-align: end;
+  text-align: right;
 }
 
 .thCenter {
@@ -337,12 +333,11 @@
 }
 
 .tdMono {
-  font-family: var(--font-mono);
   white-space: nowrap;
 }
 
 .tdEnd {
-  text-align: end;
+  text-align: right;
 }
 
 .tdCenter {
@@ -410,7 +405,6 @@
 
 .footerCount {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
 }
 
@@ -522,8 +516,6 @@
 }
 
 /* DESIGN.md: money and result figures use the mono font. */
-.page [data-testid="controls-kpi-strip"] > div:first-child bdi,
-.drawerFact:nth-child(1) .drawerFactValue,
-.drawerFact:nth-child(3) .drawerFactValue {
+.moneyMono {
   font-family: var(--font-mono);
 }

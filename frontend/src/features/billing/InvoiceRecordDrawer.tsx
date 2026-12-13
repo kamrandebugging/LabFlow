@@ -461,7 +461,10 @@ export function InvoiceRecordDrawer({
                         <p className={record.fieldLabel}>
                           {t("billing:detail.gross_subtotal")}
                         </p>
-                        <p className={record.monoValue} dir="ltr">
+                        <p
+                          className={`${record.monoValue} ${record.moneyMono}`}
+                          dir="ltr"
+                        >
                           {formatMoney(invoice.subtotal, "en")}
                         </p>
                       </div>
@@ -469,7 +472,10 @@ export function InvoiceRecordDrawer({
                         <p className={record.fieldLabel}>
                           {t("billing:detail.discount_applied")}
                         </p>
-                        <p className={record.monoValue} dir="ltr">
+                        <p
+                          className={`${record.monoValue} ${record.moneyMono}`}
+                          dir="ltr"
+                        >
                           {formatMoney(invoice.discount_amount, "en")}
                         </p>
                       </div>
@@ -477,7 +483,10 @@ export function InvoiceRecordDrawer({
                         <p className={record.fieldLabel}>
                           {t("billing:detail.net_payable")}
                         </p>
-                        <p className={record.fieldValue} dir="ltr">
+                        <p
+                          className={`${record.fieldValue} ${record.moneyMono}`}
+                          dir="ltr"
+                        >
                           {formatMoney(invoice.total, "en")}
                         </p>
                       </div>
@@ -496,7 +505,10 @@ export function InvoiceRecordDrawer({
                         <p className={record.fieldLabel}>
                           {t("billing:detail.balance_due")}
                         </p>
-                        <p className={record.fieldValue} dir="ltr">
+                        <p
+                          className={`${record.fieldValue} ${record.moneyMono}`}
+                          dir="ltr"
+                        >
                           {formatMoney(balance.toFixed(2), "en")}
                         </p>
                       </div>
@@ -515,7 +527,10 @@ export function InvoiceRecordDrawer({
                           <span className={record.fieldLabel}>
                             {item.description || item.name || "—"}
                           </span>
-                          <span className={record.fieldValue} dir="ltr">
+                          <span
+                            className={`${record.fieldValue} ${record.moneyMono}`}
+                            dir="ltr"
+                          >
                             {item.quantity} ×{" "}
                             {formatMoney(item.unit_price, "en")} ={" "}
                             {formatMoney(item.line_total, "en")}
@@ -537,7 +552,9 @@ export function InvoiceRecordDrawer({
                     </h2>
                     <span className={record.fieldLabel}>
                       {t("billing:detail.total_settled")}:{" "}
-                      <bdi dir="ltr">{formatMoney(invoice.net_paid, "en")}</bdi>
+                      <bdi dir="ltr" className={record.moneyMono}>
+                        {formatMoney(invoice.net_paid, "en")}
+                      </bdi>
                     </span>
                   </div>
 
@@ -564,7 +581,10 @@ export function InvoiceRecordDrawer({
                         <div key={note.id} className={record.field}>
                           <span className={record.fieldLabel}>
                             <bdi dir="ltr">{note.number}</bdi> ·{" "}
-                            {formatMoney(note.amount, "en")} ·{" "}
+                            <span className={record.moneyMono}>
+                              {formatMoney(note.amount, "en")}
+                            </span>{" "}
+                            ·{" "}
                             {t(
                               `billing:detail.method.${note.method || "cash"}`,
                             )}
@@ -658,7 +678,10 @@ export function InvoiceRecordDrawer({
                         <span className={record.fieldLabel}>
                           {t("billing:detail.credit_note_amount_label")}
                         </span>
-                        <span className={record.fieldValue} dir="ltr">
+                        <span
+                          className={`${record.fieldValue} ${record.moneyMono}`}
+                          dir="ltr"
+                        >
                           {formatMoney(invoice.net_paid || invoice.total, "en")}
                         </span>
                       </div>
@@ -682,7 +705,9 @@ export function InvoiceRecordDrawer({
                     </h2>
                     <span className={record.fieldLabel}>
                       {t("billing:detail.total_settled")}:{" "}
-                      <bdi dir="ltr">{formatMoney(invoice.net_paid, "en")}</bdi>
+                      <bdi dir="ltr" className={record.moneyMono}>
+                        {formatMoney(invoice.net_paid, "en")}
+                      </bdi>
                     </span>
                   </div>
 
@@ -712,7 +737,7 @@ export function InvoiceRecordDrawer({
                       step="0.01"
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
-                      className={styles.input}
+                      className={`${styles.input} ${styles.moneyMono}`}
                       dir="ltr"
                     />
                   </div>
@@ -799,7 +824,10 @@ export function InvoiceRecordDrawer({
                           {t(`billing:detail.method.${p.method}`)} ·{" "}
                           {formatDateTime(p.created_at)}
                         </span>
-                        <span className={record.fieldValue} dir="ltr">
+                        <span
+                          className={`${record.fieldValue} ${record.moneyMono}`}
+                          dir="ltr"
+                        >
                           {p.kind === "refund" ? "-" : "+"}
                           {formatMoney(p.amount, "en")}
                         </span>
@@ -828,7 +856,10 @@ export function InvoiceRecordDrawer({
                             <bdi dir="ltr">{cn.number}</bdi> ·{" "}
                             {formatDateTime(cn.issued_at)}
                           </span>
-                          <span className={record.fieldValue} dir="ltr">
+                          <span
+                            className={`${record.fieldValue} ${record.moneyMono}`}
+                            dir="ltr"
+                          >
                             -{formatMoney(cn.amount, "en")}
                           </span>
                           <span className={record.fieldLabel}>
@@ -903,7 +934,7 @@ export function InvoiceRecordDrawer({
                     </h2>
                     <span className={record.fieldLabel}>
                       {t("billing:detail.balance_due")}:{" "}
-                      <bdi dir="ltr">
+                      <bdi dir="ltr" className={record.moneyMono}>
                         {formatMoney(balance.toFixed(2), "en")}
                       </bdi>
                     </span>
@@ -930,7 +961,7 @@ export function InvoiceRecordDrawer({
                       step="0.01"
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
-                      className={styles.input}
+                      className={`${styles.input} ${styles.moneyMono}`}
                       dir="ltr"
                     />
                   </div>

@@ -66,6 +66,11 @@ function patientServiceMock(rows: PatientSummary[]): typeof patientService {
   };
 }
 
+// The Daily Total sets its currency and figure in different fonts, so match
+// the text of the element that holds both.
+const wholeText = (text: string) => (_: string, element: Element | null) =>
+  element?.textContent === text;
+
 describe("Patients + Invoices themed list screens", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -159,7 +164,7 @@ describe("Patients + Invoices themed list screens", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("PKR 0.00")).toBeInTheDocument();
+    expect(await screen.findByText(wholeText("PKR 0.00"))).toBeInTheDocument();
     expect(screen.getByText(/daily total:/i)).toBeInTheDocument();
     expect(billingService.listInvoices).toHaveBeenCalledWith({
       status: undefined,
@@ -210,7 +215,7 @@ describe("Patients + Invoices themed list screens", () => {
       expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
       expect(screen.getByText("PKR 3,850.00")).toBeInTheDocument();
     });
-    expect(screen.getByText("PKR 9,999.00")).toBeInTheDocument();
+    expect(screen.getByText(wholeText("PKR 9,999.00"))).toBeInTheDocument();
 
     expect(
       screen.getAllByText(i18n.t("status.invoice.paid")).length,

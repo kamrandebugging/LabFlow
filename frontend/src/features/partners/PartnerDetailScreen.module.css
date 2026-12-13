@@ -163,7 +163,7 @@
 }
 
 .thEnd {
-  text-align: end;
+  text-align: right;
 }
 
 .tbodyRow {
@@ -179,7 +179,7 @@
 }
 
 .tdEnd {
-  text-align: end;
+  text-align: right;
 }
 
 .moneyMono {
@@ -322,9 +322,4 @@
   justify-content: flex-end;
   gap: 0.625rem;
   padding-top: 0.5rem;
-}
-
-/* DESIGN.md: money and result figures use the mono font. */
-.page [data-testid="controls-kpi-strip"] bdi {
-  font-family: var(--font-mono);
 }

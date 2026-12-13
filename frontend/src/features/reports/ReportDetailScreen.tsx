@@ -529,7 +529,9 @@ export function ReportDetailScreen(): JSX.Element | null {
                   </td>
                   <td className={styles.td}>
                     <strong>
-                      <bdi dir="ltr">{res.value}</bdi>
+                      <bdi dir="ltr" className={styles.resultMono}>
+                        {res.value}
+                      </bdi>
                     </strong>
                   </td>
                   <td className={styles.td}>
@@ -626,7 +628,9 @@ export function ReportDetailScreen(): JSX.Element | null {
                                   </div>
                                 </td>
                                 <td className={styles.td}>
-                                  <bdi dir="ltr">{res.value}</bdi>
+                                  <bdi dir="ltr" className={styles.resultMono}>
+                                    {res.value}
+                                  </bdi>
                                 </td>
                                 <td className={styles.td}>
                                   {res.unit ? (

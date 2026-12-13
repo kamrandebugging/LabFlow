@@ -331,7 +331,6 @@
 }
 
 .accessionLink {
-  font-family: var(--font-mono);
   font-weight: 700;
   white-space: nowrap;
   color: var(--color-brand);
@@ -349,7 +348,6 @@
 }
 
 .patientMrn {
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   white-space: nowrap;
   color: var(--color-text-muted);
@@ -372,7 +370,6 @@
   align-items: center;
   padding: 0.125rem 0.5rem;
   border-radius: var(--radius-pill);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 600;
   background-color: var(--color-well);
@@ -481,7 +478,6 @@
 
 .noAction {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 0.8125rem;
 }
 

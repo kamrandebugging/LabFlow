@@ -158,14 +158,14 @@ export function PatientReportAccessScreen(): JSX.Element {
           )}
 
           <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
-            <div className="flex items-center gap-1.5 font-mono text-[11px]">
+            <div className="flex items-center gap-1.5 text-[11px]">
               <Shield
                 className="w-3.5 h-3.5 text-teal-700"
                 aria-hidden="true"
               />
               <span>{t(statusKey)}</span>
             </div>
-            <span className="font-mono text-[11px] text-slate-600">
+            <span className="text-[11px] text-slate-600">
               {checking
                 ? t("reports:public.checking")
                 : serverError

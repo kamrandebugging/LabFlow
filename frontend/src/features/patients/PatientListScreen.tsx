@@ -593,7 +593,7 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
               defaultValue: `Showing ${filteredPatients.length} patients`,
             })}
           </span>
-          <span className="font-mono text-xs">
+          <span className="text-xs">
             {t("patients:list.iso_compliant", "Patient records")}
           </span>
         </footer>

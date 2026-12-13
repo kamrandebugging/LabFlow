@@ -631,9 +631,10 @@
   cursor: pointer;
 }
 
+.table th.thEnd,
 .thEnd,
 .tdEnd {
-  text-align: end;
+  text-align: right;
 }
 
 .skeletonLine {
@@ -716,9 +717,6 @@
 }
 
 /* DESIGN.md: money and result figures use the mono font. */
-.statRow + .statRow .statValue,
-.tableRow td:nth-child(5),
-.factGrid + .factGrid > div:last-child dd,
-.tdEnd {
+.moneyMono {
   font-family: var(--font-mono);
 }

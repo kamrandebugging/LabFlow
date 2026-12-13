@@ -88,13 +88,11 @@
 
 .crumbId {
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-weight: 600;
 }
 
 .timestamp {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -180,7 +178,6 @@
 
 .invoiceTitle {
   margin: 0;
-  font-family: var(--font-mono);
   font-size: clamp(22px, 2.6vw, 28px);
   font-weight: 700;
   line-height: 1.2;
@@ -215,7 +212,6 @@
 
 .metaMono {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -340,7 +336,6 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--color-border-strong);
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -382,7 +377,6 @@
 
 .qty {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 15px;
   text-align: center;
 }
@@ -392,7 +386,7 @@
   font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 600;
-  text-align: end;
+  text-align: right;
 }
 
 .lineTotalCancelled {
@@ -573,7 +567,6 @@
 
 .paymentDate {
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 600;
 }
@@ -728,10 +721,6 @@
   line-height: 1.5;
 }
 
-.input {
-  font-family: var(--font-mono);
-}
-
 .input::placeholder,
 .textarea::placeholder {
   color: var(--color-text-muted);
@@ -841,7 +830,6 @@
 .summaryValue {
   margin: 0;
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -1172,4 +1160,13 @@
   .spinner {
     animation: none;
   }
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.moneyMono {
+  font-family: var(--font-mono);
+}
+
+.tableHead .amountCol {
+  text-align: right;
 }

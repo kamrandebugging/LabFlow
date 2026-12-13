@@ -528,11 +528,11 @@
 
 /* DESIGN.md: money and result figures use the mono font. */
 .tealKpiValue,
-.extremeVal bdi,
-/* Month table: loaded, approved, paid, outstanding. */
-.tableCard:has(> .tableNote) td:nth-child(n + 4),
-.tableRowClick td:nth-child(3),
-.cardSub bdi + bdi,
-h3.cardTitle + .table td:nth-child(2) {
+.moneyMono {
   font-family: var(--font-mono);
+}
+
+.table th.amountCol,
+.table td.amountCol {
+  text-align: right;
 }
