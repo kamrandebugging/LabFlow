@@ -287,10 +287,6 @@
   color: var(--color-text-primary);
 }
 
-.metaMono {
-  font-family: var(--font-mono);
-}
-
 .metaItem {
   display: inline-flex;
   align-items: center;
@@ -388,7 +384,6 @@
 
 .cascadeOrder {
   font-size: 0.6875rem;
-  font-family: var(--font-mono);
   color: var(--color-accent-text);
   background-color: var(--veyla-card);
   padding: 0.1875rem 0.5rem;
@@ -406,7 +401,6 @@
 }
 
 .codeChip {
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   background-color: var(--veyla-well);
   color: var(--color-text-primary);
@@ -553,11 +547,9 @@
 
 .mutedDash {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
 }
 
 .percentText {
-  font-family: var(--font-mono);
   font-weight: 700;
   color: var(--color-text-primary);
   font-size: 0.8125rem;
@@ -595,7 +587,6 @@
 
 .validityCol {
   color: var(--color-text-secondary);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
 }
 
@@ -657,7 +648,6 @@
 
 .footerCount {
   font-size: 0.6875rem;
-  font-family: var(--font-mono);
   color: var(--color-text-muted);
 }
 

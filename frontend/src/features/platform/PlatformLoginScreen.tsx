@@ -26,7 +26,7 @@ export function PlatformLoginScreen(): ReactElement {
     <div
       className="flex min-h-screen items-center justify-center bg-slate-950 px-4"
       style={{
-        fontFamily: "'Inter', 'Plus Jakarta Sans', system-ui, sans-serif",
+        fontFamily: "'Urbanist', 'Plus Jakarta Sans', system-ui, sans-serif",
       }}
     >
       <div className="w-full max-w-sm rounded-xl bg-surface-container-lowest p-8 shadow-xl border border-outline-variant/40">
@@ -39,7 +39,9 @@ export function PlatformLoginScreen(): ReactElement {
           <div>
             <p
               className="text-lg font-bold leading-tight text-on-surface"
-              style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}
+              style={{
+                fontFamily: "'Plus Jakarta Sans', 'Urbanist', sans-serif",
+              }}
             >
               LabFlow Platform
             </p>

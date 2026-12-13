@@ -109,7 +109,11 @@ export const PartnerDashboardScreen: React.FC = () => {
       {
         key: "earned",
         label: t("partners:dashboard.ytd_earned"),
-        value: formatMoney(dashboard.ytd_earned, lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.ytd_earned, lang)}
+          </span>
+        ),
         hint: t("partners:dashboard.ytd_earned_hint"),
         tone: "default",
       },
@@ -117,21 +121,33 @@ export const PartnerDashboardScreen: React.FC = () => {
         // G-26: "settled" now means PAID — a draft is never settled money.
         key: "paid",
         label: t("partners:dashboard.paid_ytd"),
-        value: formatMoney(dashboard.ytd_paid ?? "0.00", lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.ytd_paid ?? "0.00", lang)}
+          </span>
+        ),
         hint: t("partners:dashboard.paid_hint"),
         tone: paid > 0 ? "success" : "default",
       },
       {
         key: "in_settlement",
         label: t("partners:dashboard.in_settlement"),
-        value: formatMoney(dashboard.in_progress_total ?? "0.00", lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.in_progress_total ?? "0.00", lang)}
+          </span>
+        ),
         hint: t("partners:dashboard.in_settlement_hint"),
         tone: "default",
       },
       {
         key: "pending",
         label: t("partners:dashboard.pending_total"),
-        value: formatMoney(dashboard.pending_total, lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.pending_total, lang)}
+          </span>
+        ),
         hint: t("partners:dashboard.pending_hint"),
         // G-21: never colour a zero amber.
         tone: pending > 0 ? "warning" : "default",
@@ -294,7 +310,7 @@ export const PartnerDashboardScreen: React.FC = () => {
                 <div>
                   <dt>{t("partners:list.earned_all_time")}</dt>
                   <dd>
-                    <bdi dir="ltr">
+                    <bdi dir="ltr" className={styles.moneyMono}>
                       {formatMoney(
                         partner?.total_share_earned_pkr ?? "0.00",
                         lang,

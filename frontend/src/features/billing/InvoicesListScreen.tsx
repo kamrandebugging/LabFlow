@@ -240,11 +240,19 @@ export function InvoicesListScreen({
       i.status === "voided",
   ).length;
 
+  // Only the figure of the daily total is mono; the currency is not.
+  const daily =
+    dailyTotal !== null
+      ? /^(\S+) (.+)$/.exec(formatMoney(dailyTotal, "en"))
+      : null;
+
   const kpiItems = [
     {
       id: "daily_total",
       label: t("billing:kpi.daily_total"),
-      value: dailyTotal !== null ? formatMoney(dailyTotal, "en") : "—",
+      prefix: daily?.[1],
+      value: daily?.[2] ?? "—",
+      valueClassName: daily ? styles.moneyMono : undefined,
       subtitle: t("billing:kpi.daily_total_sub"),
     },
     {
@@ -406,7 +414,7 @@ export function InvoicesListScreen({
                 <th scope="col" className={styles.th}>
                   {t("common:labels.date")}
                 </th>
-                <th scope="col" className={styles.th}>
+                <th scope="col" className={`${styles.th} ${styles.amountCol}`}>
                   {t("billing:list.col_total")}
                 </th>
                 <th scope="col" className={styles.th}>
@@ -508,9 +516,9 @@ export function InvoicesListScreen({
                           )}
                         </span>
                       </td>
-                      <td className={styles.td}>
+                      <td className={`${styles.td} ${styles.amountCol}`}>
                         <span
-                          className={styles.phone}
+                          className={`${styles.totalAmount} ${styles.moneyMono}`}
                           dir="ltr"
                           style={{ whiteSpace: "nowrap" }}
                         >
@@ -519,9 +527,11 @@ export function InvoicesListScreen({
                             : formatMoney(Number(inv.total).toFixed(2), "en")}
                         </span>
                         {balance !== null && balance > 0 ? (
-                          <span className={styles.patientMeta}>
+                          <span className={styles.balanceLine}>
                             {t("billing:detail.balance_due")}:{" "}
-                            {formatMoney(balance.toFixed(2), "en")}
+                            <span className={styles.moneyMono}>
+                              {formatMoney(balance.toFixed(2), "en")}
+                            </span>
                           </span>
                         ) : null}
                       </td>

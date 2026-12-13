@@ -232,7 +232,9 @@ export const SettlementDetailScreen: React.FC = () => {
                 )}
               </span>
               {" · "}
-              <bdi dir="ltr">{formatMoney(settlement.total, lang)}</bdi>
+              <bdi dir="ltr" className={styles.moneyMono}>
+                {formatMoney(settlement.total, lang)}
+              </bdi>
             </p>
           )}
         </div>
@@ -466,8 +468,10 @@ export const SettlementDetailScreen: React.FC = () => {
                                 {" "}
                                 ·{" "}
                                 <bdi dir="ltr">
-                                  {formatMoney(line.basis_amount, lang)} ×{" "}
-                                  {line.percent_applied}%
+                                  <span className={styles.moneyMono}>
+                                    {formatMoney(line.basis_amount, lang)}
+                                  </span>{" "}
+                                  × {line.percent_applied}%
                                 </bdi>
                               </span>
                             ) : null}

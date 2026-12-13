@@ -331,7 +331,6 @@
 }
 
 .riskCount {
-  font-family: var(--font-mono);
   font-size: 1.25rem;
   font-weight: 800;
   line-height: 1.1;
@@ -587,7 +586,6 @@
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 700;
   white-space: nowrap;
@@ -707,7 +705,6 @@
 }
 
 .patientMrn {
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   white-space: nowrap;
   color: var(--color-text-muted);
@@ -811,7 +808,6 @@
 }
 
 .enteredAt {
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   color: var(--color-text-muted);
 }
@@ -824,7 +820,6 @@
   border-radius: var(--radius-pill);
   background-color: var(--color-well);
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 600;
   white-space: nowrap;
@@ -1109,7 +1104,6 @@
 
 .charCount {
   align-self: flex-end;
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   color: var(--color-text-muted);
 }

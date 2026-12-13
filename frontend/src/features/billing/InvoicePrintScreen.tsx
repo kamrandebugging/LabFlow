@@ -425,31 +425,31 @@ export function InvoicePrintScreen({
             <div className={styles.moneyBlock}>
               <div className={styles.moneyRow}>
                 <span>{t("billing:detail.gross_subtotal")}</span>
-                <span className="lf-ltr">
+                <span className={`lf-ltr ${styles.moneyMono}`}>
                   {formatMoney(invoice.subtotal, "en")}
                 </span>
               </div>
               <div className={styles.moneyRow}>
                 <span>{t("billing:detail.discount_applied")}</span>
-                <span className="lf-ltr">
+                <span className={`lf-ltr ${styles.moneyMono}`}>
                   {formatMoney(invoice.discount_amount, "en")}
                 </span>
               </div>
               <div className={`${styles.moneyRow} ${styles.moneyRowStrong}`}>
                 <span>{t("billing:detail.net_payable")}</span>
-                <span className="lf-ltr">
+                <span className={`lf-ltr ${styles.moneyMono}`}>
                   {formatMoney(invoice.total, "en")}
                 </span>
               </div>
               <div className={styles.moneyRow}>
                 <span>{t("billing:print.paid_label")}</span>
-                <span className="lf-ltr">
+                <span className={`lf-ltr ${styles.moneyMono}`}>
                   {formatMoney(invoice.net_paid, "en")}
                 </span>
               </div>
               <div className={styles.moneyRow}>
                 <span>{t("billing:detail.balance_due")}</span>
-                <span className="lf-ltr">
+                <span className={`lf-ltr ${styles.moneyMono}`}>
                   {formatMoney(balance.toFixed(2), "en")}
                 </span>
               </div>

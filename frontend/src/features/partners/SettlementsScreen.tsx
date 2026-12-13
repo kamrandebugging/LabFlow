@@ -448,7 +448,7 @@ export function SettlementsScreen(): ReactElement {
                   </div>
                   <div className={styles.extremeVal}>
                     {analytics.best_month ? (
-                      <bdi dir="ltr">
+                      <bdi dir="ltr" className={styles.moneyMono}>
                         {formatMoney(analytics.best_month.value)}
                       </bdi>
                     ) : (
@@ -470,7 +470,7 @@ export function SettlementsScreen(): ReactElement {
                   </div>
                   <div className={styles.extremeVal}>
                     {analytics.hardest_month ? (
-                      <bdi dir="ltr">
+                      <bdi dir="ltr" className={styles.moneyMono}>
                         {formatMoney(analytics.hardest_month.value)}
                       </bdi>
                     ) : (
@@ -492,10 +492,16 @@ export function SettlementsScreen(): ReactElement {
                   <th scope="col">{t("partners:settlements.col_month")}</th>
                   <th scope="col">{t("partners:settlements.col_partners")}</th>
                   <th scope="col">{t("partners:settlements.col_batches")}</th>
-                  <th scope="col">{t("partners:settlements.col_loaded")}</th>
-                  <th scope="col">{t("partners:settlements.col_approved")}</th>
-                  <th scope="col">{t("partners:settlements.col_paid")}</th>
-                  <th scope="col">
+                  <th scope="col" className={styles.amountCol}>
+                    {t("partners:settlements.col_loaded")}
+                  </th>
+                  <th scope="col" className={styles.amountCol}>
+                    {t("partners:settlements.col_approved")}
+                  </th>
+                  <th scope="col" className={styles.amountCol}>
+                    {t("partners:settlements.col_paid")}
+                  </th>
+                  <th scope="col" className={styles.amountCol}>
                     {t("partners:settlements.col_outstanding")}
                   </th>
                 </tr>
@@ -512,17 +518,25 @@ export function SettlementsScreen(): ReactElement {
                     <td>
                       <bdi dir="ltr">{m.batches}</bdi>
                     </td>
-                    <td>
-                      <bdi dir="ltr">{formatMoney(m.loaded)}</bdi>
+                    <td className={styles.amountCol}>
+                      <bdi dir="ltr" className={styles.moneyMono}>
+                        {formatMoney(m.loaded)}
+                      </bdi>
                     </td>
-                    <td>
-                      <bdi dir="ltr">{formatMoney(m.approved)}</bdi>
+                    <td className={styles.amountCol}>
+                      <bdi dir="ltr" className={styles.moneyMono}>
+                        {formatMoney(m.approved)}
+                      </bdi>
                     </td>
-                    <td>
-                      <bdi dir="ltr">{formatMoney(m.paid)}</bdi>
+                    <td className={styles.amountCol}>
+                      <bdi dir="ltr" className={styles.moneyMono}>
+                        {formatMoney(m.paid)}
+                      </bdi>
                     </td>
-                    <td>
-                      <bdi dir="ltr">{formatMoney(m.outstanding)}</bdi>
+                    <td className={styles.amountCol}>
+                      <bdi dir="ltr" className={styles.moneyMono}>
+                        {formatMoney(m.outstanding)}
+                      </bdi>
                     </td>
                   </tr>
                 ))}
@@ -656,7 +670,9 @@ export function SettlementsScreen(): ReactElement {
                 <tr>
                   <th scope="col">{t("partners:settlements.col_partner")}</th>
                   <th scope="col">{t("partners:settlements.col_batch")}</th>
-                  <th scope="col">{t("common:labels.amount")}</th>
+                  <th scope="col" className={styles.amountCol}>
+                    {t("common:labels.amount")}
+                  </th>
                   <th scope="col">{t("common:labels.status")}</th>
                   <th scope="col">{t("partners:settlements.col_due_date")}</th>
                   <th scope="col">{t("common:labels.actions")}</th>
@@ -684,8 +700,10 @@ export function SettlementsScreen(): ReactElement {
                       <td>
                         <bdi dir="ltr">{row.period}</bdi>
                       </td>
-                      <td>
-                        <bdi dir="ltr">{formatMoney(row.total)}</bdi>
+                      <td className={styles.amountCol}>
+                        <bdi dir="ltr" className={styles.moneyMono}>
+                          {formatMoney(row.total)}
+                        </bdi>
                       </td>
                       <td>
                         <span
@@ -813,7 +831,9 @@ function SettlementPreviewDrawer({
             <h2 className={styles.cardTitle}>{partnerName}</h2>
             <p className={styles.cardSub}>
               <bdi dir="ltr">{settlement.period}</bdi> ·{" "}
-              <bdi dir="ltr">{formatMoney(settlement.total)}</bdi>
+              <bdi dir="ltr" className={styles.moneyMono}>
+                {formatMoney(settlement.total)}
+              </bdi>
             </p>
           </div>
           <button
@@ -863,8 +883,10 @@ function SettlementPreviewDrawer({
                     <td>
                       <bdi dir="ltr">{ln.entry_period}</bdi>
                     </td>
-                    <td>
-                      <bdi dir="ltr">{formatMoney(ln.amount)}</bdi>
+                    <td className={styles.amountCol}>
+                      <bdi dir="ltr" className={styles.moneyMono}>
+                        {formatMoney(ln.amount)}
+                      </bdi>
                     </td>
                   </tr>
                 ))}

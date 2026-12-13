@@ -161,18 +161,30 @@ export const PartnerDetailScreen: React.FC = () => {
       {
         key: "earned",
         label: t("partners:detail.earned_ytd"),
-        value: formatMoney(dashboard.ytd_earned, lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.ytd_earned, lang)}
+          </span>
+        ),
       },
       {
         key: "settled",
         label: t("partners:detail.settled_ytd"),
-        value: formatMoney(dashboard.ytd_settled, lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.ytd_settled, lang)}
+          </span>
+        ),
         tone: "success",
       },
       {
         key: "pending",
         label: t("partners:detail.pending"),
-        value: formatMoney(dashboard.pending_total, lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.pending_total, lang)}
+          </span>
+        ),
         tone: "warning",
       },
     ];
@@ -395,7 +407,7 @@ export const PartnerDetailScreen: React.FC = () => {
                       {rule.test_category ||
                         t("partners:detail.all_categories")}
                     </td>
-                    <td className={`${styles.td} ${styles.moneyMono}`}>
+                    <td className={styles.td}>
                       <bdi dir="ltr">{formatPercent(rule.percent)}</bdi>
                     </td>
                     <td className={styles.td}>

@@ -691,7 +691,9 @@ export function ResultDetailScreen(): JSX.Element {
                     <Trans
                       i18nKey="results:detail.previous_approved"
                       values={{ value: detail.previous_value }}
-                      components={BDI}
+                      components={{
+                        bdi: <bdi dir="ltr" className={styles.resultMono} />,
+                      }}
                     />
                   </p>
                   {detail.previous_date ? (

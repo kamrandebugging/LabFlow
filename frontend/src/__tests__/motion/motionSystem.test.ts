@@ -53,7 +53,7 @@ describe("Veyla motion system", () => {
     expect(tokens).toContain("--motion-fast: 150ms;");
     expect(tokens).toContain("--motion-base: 200ms;");
     expect(tokens).toContain("--motion-drawer: 280ms;");
-    expect(tokens).toContain("--motion-theme: 500ms;");
+    expect(tokens).toContain("--motion-theme: 450ms;");
     expect(tokens).toContain("--ease-out: cubic-bezier(0.22, 1, 0.36, 1);");
     expect(tokens).toContain("--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);");
   });

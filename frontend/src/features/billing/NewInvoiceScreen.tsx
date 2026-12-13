@@ -664,12 +664,15 @@ export function NewInvoiceScreen({
                       step="0.01"
                       value={discountAmount}
                       onChange={(e) => setDiscountAmount(e.target.value)}
-                      className={`${styles.input} ${styles.inputPrefixed}`}
+                      className={`${styles.input} ${styles.inputPrefixed} ${styles.moneyMono}`}
                       placeholder={t("billing:new.amount_placeholder")}
                     />
                   </div>
                   <p className={styles.maxHelper}>
-                    Max: {formatMoney(subtotal.toFixed(2), lang)}
+                    Max:{" "}
+                    <span className={styles.moneyMono}>
+                      {formatMoney(subtotal.toFixed(2), lang)}
+                    </span>
                   </p>
                 </div>
 

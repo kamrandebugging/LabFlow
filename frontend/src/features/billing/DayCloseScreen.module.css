@@ -444,3 +444,16 @@
   align-items: center;
   gap: 0.6rem;
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.heroNet,
+.expectedValue,
+.countedInput,
+.moneyMono {
+  font-family: var(--font-mono);
+}
+
+.table th.amountCol,
+.table td.amountCol {
+  text-align: right;
+}

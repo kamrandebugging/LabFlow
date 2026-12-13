@@ -152,7 +152,7 @@ export function InvoiceCreationSuccessModal({
                 {invoice.patient_name || "—"}
               </span>
               {invoice.patient_mrn && (
-                <span className={`${styles.detailSub} font-mono`} dir="ltr">
+                <span className={styles.detailSub} dir="ltr">
                   {invoice.patient_mrn}
                 </span>
               )}

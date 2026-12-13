@@ -116,7 +116,7 @@
 }
 
 .thEnd {
-  text-align: end;
+  text-align: right;
 }
 
 .tbodyRow {
@@ -133,7 +133,7 @@
 }
 
 .tdEnd {
-  text-align: end;
+  text-align: right;
 }
 
 .moneyMono {
@@ -441,4 +441,9 @@
 .barValue {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.barValue {
+  font-family: var(--font-mono);
 }

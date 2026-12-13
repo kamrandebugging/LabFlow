@@ -72,7 +72,6 @@
 
 .crumbMrn {
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-weight: 600;
 }
 
@@ -137,7 +136,6 @@
 .metaLine {
   margin: 0;
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -307,7 +305,6 @@
 
 .idText {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 13px;
 }
 
@@ -342,7 +339,6 @@
   align-items: center;
   gap: 6px;
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 600;
   line-height: 1.5;
@@ -435,7 +431,6 @@
 }
 
 .inlineMono {
-  font-family: var(--font-mono);
   font-weight: 700;
   color: var(--color-text);
 }
@@ -499,7 +494,6 @@
 
 .eventDate {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -630,7 +624,6 @@
 .modalIdentityValue {
   margin: 0;
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -942,4 +935,9 @@
 .cardEditIcon {
   width: 13px;
   height: 13px;
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.moneyMono {
+  font-family: var(--font-mono);
 }

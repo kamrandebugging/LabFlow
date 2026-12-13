@@ -112,7 +112,7 @@ const TONE_TEXT_CLASSES: Record<NonNullable<StatCardProps["tone"]>, string> = {
 
 /**
  * Veyla Stat Card:
- * 12-16px radius, soft ambient diffusion shadow, subtle border, Inter typography.
+ * 12-16px radius, soft ambient diffusion shadow, subtle border, Urbanist typography.
  * Only shows a delta when comparison data is honestly provided.
  */
 export function StatCard({
