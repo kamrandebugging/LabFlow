@@ -111,12 +111,9 @@ class StaffUser(models.Model):
 
 
 class StaffPasswordResetRequest(models.Model):
-    """Staff-initiated "I forgot my password" request for the Lab Owner.
+    """Unused. Nothing creates, lists or resolves these rows any more.
 
-    Created from the unauthenticated login screen. It is a notification only:
-    no credential is issued here, and the public call never reveals whether the
-    email exists. The Owner/Manager resolves it by issuing a temp password from
-    the dashboard.
+    The model stays so that no migration drops the table and its history.
     """
 
     class Status(models.TextChoices):
@@ -422,6 +419,11 @@ class EnrollmentCredential(models.Model):
         CODE = "code", "Typed code"
         LINK = "link", "Emailed link"
 
+    class Delivery(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Failed"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     staff_user = models.ForeignKey(
         StaffUser,
@@ -438,6 +440,10 @@ class EnrollmentCredential(models.Model):
     # new committed key is introduced.
     verifier_hash = models.CharField(max_length=64)
     expires_at = models.DateTimeField()
+    # Emailed links only; NULL for typed codes.
+    delivery_status = models.CharField(  # noqa: DJ001
+        max_length=8, choices=Delivery.choices, null=True, blank=True
+    )
     used_at = models.DateTimeField(null=True, blank=True)
     superseded_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(

@@ -82,7 +82,6 @@ from tests.factories.samples import (
     SampleTransferFactory,
 )
 from tests.factories.staff_branch import StaffBranchFactory
-from tests.factories.staff_password_request import StaffPasswordResetRequestFactory
 from tests.factories.staff_user import StaffUserFactory
 from tests.factories.support import ChangelogEntryFactory, SupportTicketFactory
 from tests.factories.tenant_setting import TenantSettingFactory
@@ -140,7 +139,6 @@ __all__ = [
     "SettlementLineFactory",
     "ShareLedgerEntryFactory",
     "StaffBranchFactory",
-    "StaffPasswordResetRequestFactory",
     "StaffUserFactory",
     "SubscriptionFactory",
     "SupportTicketFactory",

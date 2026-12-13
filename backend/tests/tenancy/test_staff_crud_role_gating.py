@@ -1133,32 +1133,6 @@ class TestForgotPasswordResets:
         )
         assert after.status_code == 401
 
-    def test_staff_forgot_request_is_notified_and_auto_resolved(
-        self,
-        tenant_a: Any,
-        owner: StaffUser,
-        reception: StaffUser,
-    ) -> None:
-        from apps.accounts.models import StaffPasswordResetRequest
-        from apps.accounts.staff_service import StaffService
-
-        with tenant_context(tenant_a):
-            created = StaffService.create_password_reset_request(
-                reception.email, "Sana Reception"
-            )
-            # Duplicate pending requests collapse into one notification.
-            again = StaffService.create_password_reset_request(reception.email)
-            assert created is not None
-            assert again is not None
-            assert again.id == created.id
-            listed = StaffService.list_password_reset_requests(owner)
-            assert [row["email"] for row in listed] == [reception.email.lower()]
-
-            StaffService.reset_password(owner, reception.id)
-            assert not StaffPasswordResetRequest.objects.filter(
-                status=StaffPasswordResetRequest.Status.PENDING
-            ).exists()
-
 
 @pytest.mark.django_db
 @pytest.mark.tenancy

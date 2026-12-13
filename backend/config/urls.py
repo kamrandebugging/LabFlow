@@ -16,8 +16,6 @@ from apps.accounts.views_staff import (
     StaffCollectionView,
     StaffDeactivateView,
     StaffDetailView,
-    StaffPasswordRequestListView,
-    StaffPasswordRequestResolveView,
     StaffPendingEnrollmentsView,
     StaffReactivateView,
     StaffResetPasswordView,
@@ -127,26 +125,6 @@ urlpatterns = [
         "api/v1/staff/<uuid:staff_id>/reset-totp/",
         StaffResetTotpView.as_view(),
         name="staff-totp-reset-slash",
-    ),
-    path(
-        "api/v1/staff/password-requests",
-        StaffPasswordRequestListView.as_view(),
-        name="staff-password-requests",
-    ),
-    path(
-        "api/v1/staff/password-requests/",
-        StaffPasswordRequestListView.as_view(),
-        name="staff-password-requests-slash",
-    ),
-    path(
-        "api/v1/staff/password-requests/<uuid:request_id>/resolve",
-        StaffPasswordRequestResolveView.as_view(),
-        name="staff-password-request-resolve",
-    ),
-    path(
-        "api/v1/staff/password-requests/<uuid:request_id>/resolve/",
-        StaffPasswordRequestResolveView.as_view(),
-        name="staff-password-request-resolve-slash",
     ),
     # Staff branch assignments (Doc 04 §8.4, §15, KAN-159 / LAB-34)
     path(

@@ -16,7 +16,6 @@ from apps.accounts.models import (
     EnrollmentCredential,
     Role,
     StaffBranch,
-    StaffPasswordResetRequest,
     StaffUser,
 )
 from tests.factories.branch import BranchFactory
@@ -165,25 +164,13 @@ class TestManagerBranchScope:
         with tenant_context(tenant_a):
             EnrollmentService.issue(mine, EnrollmentCredential.Kind.CODE)
             EnrollmentService.issue(other, EnrollmentCredential.Kind.CODE)
-            near_row = StaffPasswordResetRequest.objects.create(email=mine.email)
-            far_row = StaffPasswordResetRequest.objects.create(email=other.email)
 
         staff = _call("get", STAFF_URL, manager, tenant_a)
         pending = _call("get", f"{STAFF_URL}/enrollment/pending", manager, tenant_a)
-        requests = _call("get", f"{STAFF_URL}/password-requests", manager, tenant_a)
-        resolve = _call(
-            "post",
-            f"{STAFF_URL}/password-requests/{far_row.id}/resolve",
-            manager,
-            tenant_a,
-        )
 
         assert [row["id"] for row in staff.json()["results"]] == [str(mine.id)]
         assert str(other.id) not in pending.content.decode()
         assert str(mine.id) in pending.content.decode()
-        assert str(near_row.id) in requests.content.decode()
-        assert str(far_row.id) not in requests.content.decode()
-        assert resolve.status_code == 403
 
 
 @pytest.mark.django_db

@@ -19,6 +19,7 @@ Security invariants:
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -37,7 +38,6 @@ from apps.accounts.models import (
     EnrollmentCredential,
     Role,
     StaffBranch,
-    StaffPasswordResetRequest,
     StaffUser,
 )
 from apps.accounts.role_config import (
@@ -55,7 +55,15 @@ BRANCH_REQUIRED_ROLES = {Role.MANAGER, Role.RECEPTION, Role.TECHNICIAN}
 TENANT_WIDE_ROLES = {Role.OWNER, Role.PATHOLOGIST}
 
 _EDITABLE_FIELDS = {"display_name", "role", "branch_id"}
-_CREATE_FIELDS = {"display_name", "email", "role", "branch_id"}
+logger = logging.getLogger(__name__)
+
+_CREATE_FIELDS = {
+    "display_name",
+    "email",
+    "role",
+    "branch_id",
+    "enrollment_delivery",
+}
 
 
 class StaffError(Exception):
@@ -108,6 +116,32 @@ class StaffLimitReachedError(StaffError):
 class StaffValidationError(StaffError):
     status_code = 422
     error_code = "validation_error"
+
+
+def _wants_link(data: Any) -> bool:
+    """The issuer's choice: a typed code (default) or an emailed link."""
+    choice = EnrollmentCredential.Kind.CODE.value
+    if isinstance(data, dict):
+        choice = data.get("enrollment_delivery", choice)
+    if choice not in EnrollmentCredential.Kind.values:
+        raise StaffValidationError(
+            "enrollment_delivery must be 'code' or 'link'.",
+            details={"enrollment_delivery": "invalid"},
+        )
+    return bool(choice == EnrollmentCredential.Kind.LINK)
+
+
+def _queue_link(credential: EnrollmentCredential) -> str:
+    """Hand a reserved link to the delivery task; report what really happened."""
+    from apps.accounts.tasks import send_enrollment_link_task
+
+    try:
+        send_enrollment_link_task.delay(_current_schema(), str(credential.id))
+    except Exception as exc:
+        logger.error("Enrollment link not queued: %s", type(exc).__name__)
+        EnrollmentService.record_delivery(credential, sent=False)
+        return str(EnrollmentCredential.Delivery.FAILED)
+    return str(EnrollmentCredential.Delivery.QUEUED)
 
 
 def staff_seat_limit() -> int | None:
@@ -496,6 +530,7 @@ class StaffService:
                 details={"role": payload.get("role")},
             )
         branch = _resolve_branch(role, payload.get("branch_id"))
+        by_link = _wants_link(payload)
 
         with transaction.atomic():
             # Serialize staff creation per tenant so the seat limit and email
@@ -530,9 +565,12 @@ class StaffService:
                     "A staff account with this email already exists."
                 ) from None
             _set_branch_assignment(staff, branch)
-            issued = EnrollmentService.issue(
-                staff, EnrollmentCredential.Kind.CODE, created_by=actor
-            )
+            if by_link:
+                link = EnrollmentService.reserve_link(staff, created_by=actor)
+            else:
+                issued = EnrollmentService.issue(
+                    staff, EnrollmentCredential.Kind.CODE, created_by=actor
+                )
             _audit(
                 actor=actor,
                 action="staff.created",
@@ -549,6 +587,14 @@ class StaffService:
                 user_agent=user_agent,
             )
             _sync_tenant_staff_count()
+        if by_link:
+            return {
+                "staff": serialize_staff(staff),
+                "enrollment_kind": link.kind,
+                "delivery_status": _queue_link(link),
+                "activation_pending": True,
+                "expires_at": link.expires_at.isoformat(),
+            }
         # The code is shown to the issuer exactly once, here. It is never
         # stored in plaintext, logged, or sent through the broker.
         return {
@@ -734,12 +780,14 @@ class StaffService:
         cls,
         actor: StaffUser,
         staff_id: uuid.UUID,
+        data: Any = None,
         *,
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> dict[str, Any]:
         staff = _get_staff(staff_id)
         _assert_can_reset(actor, staff)
+        by_link = _wants_link(data)
 
         with transaction.atomic():
             # The current password stops working now; the one-time credential
@@ -748,31 +796,26 @@ class StaffService:
             # (EnrollmentService.issue supersedes but does not reset).
             staff.password_hash = make_password(None)
             staff.save(update_fields=["password_hash", "updated_at"])
-            issued = EnrollmentService.issue(
-                staff, EnrollmentCredential.Kind.CODE, created_by=actor
-            )
+            if by_link:
+                link = EnrollmentService.reserve_link(staff, created_by=actor)
+                credential = link
+            else:
+                issued = EnrollmentService.issue(
+                    staff, EnrollmentCredential.Kind.CODE, created_by=actor
+                )
+                credential = issued.credential
             _audit(
                 actor=actor,
                 action="staff.password_reset",
                 staff=staff,
                 before=None,
                 after={
-                    "credential": "enrollment_code",
-                    "expires_at": issued.credential.expires_at.isoformat(),
+                    "credential": f"enrollment_{credential.kind}",
+                    "expires_at": credential.expires_at.isoformat(),
                     "totp_preserved": bool(staff.totp_enabled),
                 },
                 ip=ip,
                 user_agent=user_agent,
-            )
-            # Issuing answers any pending forgot-password request for this
-            # account.
-            StaffPasswordResetRequest.objects.filter(
-                email__iexact=staff.email,
-                status=StaffPasswordResetRequest.Status.PENDING,
-            ).update(
-                status=StaffPasswordResetRequest.Status.RESOLVED,
-                resolved_at=timezone.now(),
-                resolved_by=actor.id,
             )
 
         # Every live session, refresh token and half-finished login ends too.
@@ -784,6 +827,14 @@ class StaffService:
             user_agent=user_agent,
             actor_id=actor.id,
         )
+        if by_link:
+            return {
+                "staff": serialize_staff(staff),
+                "enrollment_kind": link.kind,
+                "delivery_status": _queue_link(link),
+                "expires_at": link.expires_at.isoformat(),
+                "enrollment_locked": EnrollmentService.is_locked(staff),
+            }
         return {
             "staff": serialize_staff(staff),
             "enrollment_code": issued.secret,
@@ -884,94 +935,6 @@ class StaffService:
             actor_id=actor.id,
         )
         return {"staff": serialize_staff(staff), "totp_enabled": False}
-
-    # -- Forgot-password requests (staff -> Lab Owner) ---------------------
-
-    @classmethod
-    def create_password_reset_request(
-        cls, email: str, display_name: str = ""
-    ) -> StaffPasswordResetRequest | None:
-        """Record a staff request for the Owner. Never reveals account state.
-
-        The public endpoint always answers 202, but a row is written ONLY when
-        a staff account with that email exists in this tenant. A request for an
-        unknown address must not create a notification (or a stored email).
-        """
-        clean_email = email.strip().lower()
-        if not StaffUser.objects.filter(email__iexact=clean_email).exists():
-            return None
-        existing = StaffPasswordResetRequest.objects.filter(
-            email__iexact=clean_email,
-            status=StaffPasswordResetRequest.Status.PENDING,
-        ).first()
-        if existing is not None:
-            return existing
-        return StaffPasswordResetRequest.objects.create(
-            email=clean_email,
-            display_name=display_name.strip()[:255],
-        )
-
-    @classmethod
-    def list_password_reset_requests(cls, actor: StaffUser) -> list[dict[str, Any]]:
-        _assert_owner_or_manager(actor)
-        rows = list(
-            StaffPasswordResetRequest.objects.filter(
-                status=StaffPasswordResetRequest.Status.PENDING
-            ).order_by("-created_at")
-        )
-        if actor.role == Role.MANAGER:
-            # A Manager may only see requests for accounts they can reset.
-            allowed = {
-                email.lower()
-                for email in _manager_staff(actor).values_list("email", flat=True)
-            }
-            rows = [row for row in rows if row.email.lower() in allowed]
-        return [
-            {
-                "id": str(row.id),
-                "email": row.email,
-                "display_name": row.display_name,
-                "status": row.status,
-                "created_at": row.created_at.isoformat(),
-            }
-            for row in rows
-        ]
-
-    @classmethod
-    def resolve_password_reset_request(
-        cls,
-        actor: StaffUser,
-        request_id: uuid.UUID,
-        *,
-        ip: str | None = None,
-        user_agent: str | None = None,
-    ) -> dict[str, Any]:
-        _assert_owner_or_manager(actor)
-        row = StaffPasswordResetRequest.objects.filter(pk=request_id).first()
-        if row is None:
-            raise StaffNotFoundError("Password reset request not found.")
-        if (
-            actor.role == Role.MANAGER
-            and not _manager_staff(actor).filter(email__iexact=row.email).exists()
-        ):
-            raise StaffForbiddenError(
-                "Managers may resolve only their own branch's Receptionist and "
-                "Technician requests."
-            )
-        row.status = StaffPasswordResetRequest.Status.RESOLVED
-        row.resolved_at = timezone.now()
-        row.resolved_by = actor.id
-        row.save(update_fields=["status", "resolved_at", "resolved_by"])
-        AuditLog.objects.create(
-            actor_id=actor.id,
-            action="staff.password_reset_request_resolved",
-            entity_type="staff_password_request",
-            entity_id=row.id,
-            after_jsonb={"status": "resolved"},
-            ip=ip or None,
-            user_agent=user_agent or None,
-        )
-        return {"id": str(row.id), "status": row.status}
 
 
 def compute_today_stats() -> dict[str, Any]:

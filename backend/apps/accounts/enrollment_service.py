@@ -195,6 +195,77 @@ class EnrollmentService:
             )
         return IssuedCredential(credential=credential, secret=raw_secret, kind=kind)
 
+    # -- emailed links ----------------------------------------------------
+
+    @classmethod
+    def reserve_link(
+        cls, user: StaffUser, *, created_by: StaffUser | None = None
+    ) -> EnrollmentCredential:
+        """Supersede the live credential with a link that is not yet usable.
+
+        The secret made here is discarded, so nothing can redeem the row until
+        the delivery task replaces its verifier with ``arm_link``.
+        """
+        with transaction.atomic():
+            credential = cls.issue(
+                user, EnrollmentCredential.Kind.LINK, created_by=created_by
+            ).credential
+            credential.delivery_status = EnrollmentCredential.Delivery.QUEUED
+            credential.save(update_fields=["delivery_status", "updated_at"])
+        return credential
+
+    @classmethod
+    def arm_link(cls, credential_id: str) -> tuple[EnrollmentCredential, str] | None:
+        """Give a queued link its secret, for the delivery task only.
+
+        Returns None when the row was superseded, used or already handled.
+        """
+        with transaction.atomic():
+            row = EnrollmentCredential.objects.filter(id=credential_id).first()
+            if row is None:
+                return None
+            user = StaffUser.objects.select_for_update().get(pk=row.staff_user_id)
+            row.refresh_from_db()
+            if (
+                not user.is_active
+                or row.used_at is not None
+                or row.superseded_at is not None
+                or row.delivery_status != EnrollmentCredential.Delivery.QUEUED
+            ):
+                return None
+            link_secret = secrets.token_urlsafe(32)
+            row.verifier_hash = compute_verifier(link_secret)
+            row.expires_at = timezone.now() + timedelta(seconds=LINK_TTL_SECONDS)
+            row.save(update_fields=["verifier_hash", "expires_at", "updated_at"])
+            row.staff_user = user
+        return row, f"{row.token_id}.{link_secret}"
+
+    @classmethod
+    def record_delivery(cls, credential: EnrollmentCredential, *, sent: bool) -> None:
+        """Store and audit whether the link reached the mail transport.
+
+        A link that did not is made unusable; the issuer can send a new one.
+        """
+        changes: dict[str, Any] = {
+            "delivery_status": EnrollmentCredential.Delivery.SENT,
+            "updated_at": timezone.now(),
+        }
+        if not sent:
+            changes["delivery_status"] = EnrollmentCredential.Delivery.FAILED
+            changes["verifier_hash"] = compute_verifier(secrets.token_urlsafe(32))
+        EnrollmentCredential.objects.filter(
+            id=credential.id, used_at__isnull=True
+        ).update(**changes)
+        AuditLog.objects.create(
+            actor_id=credential.created_by_id,
+            action="staff.enrollment_link_sent"
+            if sent
+            else "staff.enrollment_link_failed",
+            entity_type="staff_user",
+            entity_id=credential.staff_user_id,
+            after_jsonb={"delivery_status": changes["delivery_status"]},
+        )
+
     @classmethod
     def revoke(cls, user: StaffUser) -> int:
         """Supersede all live credentials and reset the attempt budget.
@@ -262,6 +333,7 @@ class EnrollmentService:
                 {
                     "staff_user_id": str(row.staff_user_id),
                     "kind": row.kind,
+                    "delivery_status": row.delivery_status,
                     "expires_at": row.expires_at.isoformat(),
                     "expired": row.expires_at <= now,
                     "locked": cls.is_locked(row.staff_user),

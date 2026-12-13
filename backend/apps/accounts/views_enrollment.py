@@ -184,35 +184,6 @@ class EnrollmentRedeemLinkView(_PublicEnrollmentView):
         )
 
 
-class EnrollmentRequestNewView(_PublicEnrollmentView):
-    """POST /api/v1/auth/enroll/request-new — always 202 (non-enumerating).
-
-    Reuses the staff-to-Owner reset queue so the Owner/Manager can issue a new
-    credential. No credential is minted here and no email is sent.
-    """
-
-    def post(self, request: Request) -> Response:
-        accepted = Response({"accepted": True}, status=status.HTTP_202_ACCEPTED)
-        throttled = self._throttled(request)
-        if throttled is not None:
-            return throttled
-        data = request.data if isinstance(request.data, dict) else {}
-        email = str(data.get("email", "")).strip().lower()
-        display_name = str(data.get("display_name", "")).strip()[:255]
-        if not email or "@" not in email:
-            return accepted
-        schema = _tenant_schema(request)
-        if schema == "public":
-            return accepted
-        try:
-            from apps.accounts.staff_service import StaffService
-
-            StaffService.create_password_reset_request(email, display_name)
-        except Exception as exc:  # pragma: no cover - fail closed silently
-            logger.warning("Enrollment request-new could not be stored: %s", exc)
-        return accepted
-
-
 class _EnrollmentSessionView(APIView):
     """Base for session-gated steps: enrollment session only, no JWT bearer."""
 

@@ -51,6 +51,42 @@ def send_password_reset_email_to(email: str, display_name: str, link: str) -> bo
         return False
 
 
+def send_enrollment_link_email(tenant: Any, user: Any, raw_token: str) -> bool:
+    """Email one set-password link to the account's own address.
+
+    The token travels in the URL fragment, so it never reaches access logs.
+    """
+    from apps.core.models import Domain
+    from apps.platform.provisioning import get_platform_base_domain
+
+    primary = Domain.objects.filter(tenant=tenant, is_primary=True).first()
+    host = (
+        primary.domain
+        if primary and primary.domain
+        else f"{tenant.slug}.{get_platform_base_domain()}"
+    )
+    body = (
+        f"Hello {user.display_name or user.email},\n\n"
+        f"Use the link below to set your password for {tenant.name}. It expires "
+        "in 24 hours and can be used once:\n\n"
+        f"https://{host}/enroll#{raw_token}\n\n"
+        "If you were not expecting this, tell your lab owner.\n"
+    )
+    try:
+        send_mail(
+            "Set your LabFlow password",
+            body,
+            str(getattr(settings, "DEFAULT_FROM_EMAIL", "no-reply@labflow.app")),
+            [user.email],
+            fail_silently=False,
+        )
+        return True
+    except Exception as exc:
+        # Transport errors can echo message content: log the type only.
+        logger.error("Enrollment link delivery failed: %s", type(exc).__name__)
+        return False
+
+
 def send_password_reset_email(request: Any, user: Any, raw_token: str) -> bool:
     """Send exactly one working reset link; never raise into the 202 path."""
     return send_password_reset_email_to(

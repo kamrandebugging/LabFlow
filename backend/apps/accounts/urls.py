@@ -13,7 +13,6 @@ from apps.accounts.views_auth import (
     RevokeAllSessionsView,
     SessionDetailView,
     SessionListView,
-    StaffPasswordRequestView,
     TenantContextView,
     TotpDisableView,
     TotpEnrollConfirmView,
@@ -24,7 +23,6 @@ from apps.accounts.views_enrollment import (
     EnrollmentCompleteView,
     EnrollmentRedeemCodeView,
     EnrollmentRedeemLinkView,
-    EnrollmentRequestNewView,
     EnrollmentSetPasswordView,
     EnrollmentTotpConfirmView,
     EnrollmentTotpEnrollView,
@@ -108,16 +106,6 @@ urlpatterns = [
     ),
     # Staff "forgot password" -> Lab Owner notification (no email, no lookup).
     path(
-        "password-reset/staff-request",
-        StaffPasswordRequestView.as_view(),
-        name="auth-password-reset-staff-request",
-    ),
-    path(
-        "password-reset/staff-request/",
-        StaffPasswordRequestView.as_view(),
-        name="auth-password-reset-staff-request-slash",
-    ),
-    path(
         "password-reset/confirm",
         PasswordResetConfirmView.as_view(),
         name="auth-password-reset-confirm",
@@ -130,7 +118,7 @@ urlpatterns = [
     path("me", ProfileSelfView.as_view(), name="auth-me"),
     path("me/", ProfileSelfView.as_view(), name="auth-me-slash"),
     # Enrollment (replaces temporary-password onboarding). Public redemption +
-    # request-new; the remaining steps are gated by the enrollment session.
+    # the remaining steps are gated by the enrollment session.
     path(
         "enroll/redeem-code",
         EnrollmentRedeemCodeView.as_view(),
@@ -150,16 +138,6 @@ urlpatterns = [
         "enroll/redeem-link/",
         EnrollmentRedeemLinkView.as_view(),
         name="auth-enroll-redeem-link-slash",
-    ),
-    path(
-        "enroll/request-new",
-        EnrollmentRequestNewView.as_view(),
-        name="auth-enroll-request-new",
-    ),
-    path(
-        "enroll/request-new/",
-        EnrollmentRequestNewView.as_view(),
-        name="auth-enroll-request-new-slash",
     ),
     path(
         "enroll/set-password",
