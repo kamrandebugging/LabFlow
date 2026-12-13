@@ -66,6 +66,8 @@
   "plan_inactive": "errors.not_available",
   "result_entry_disabled_at_branch": "errors.not_available",
   "onboarding_incomplete": "errors.not_available",
+  "password_change_required": "errors.not_available",
+  "totp_enrollment_required": "errors.not_available",
   "branch_cannot_receive": "errors.validation",
   "branch_code_immutable": "errors.validation",
   "discount_exceeds_subtotal": "errors.validation",
