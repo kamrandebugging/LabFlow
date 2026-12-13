@@ -463,3 +463,10 @@
     transition: none;
   }
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.phone + .patientMeta,
+/* Daily total: the first card of the shared KPI row under the header. */
+.pageContainer > header + div > div:first-child > span:nth-child(2) {
+  font-family: var(--font-mono);
+}

@@ -328,3 +328,9 @@
   border-radius: var(--radius-card);
   background-color: var(--veyla-well);
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.page h1 + p > bdi,
+.tbodyRow td span bdi {
+  font-family: var(--font-mono);
+}

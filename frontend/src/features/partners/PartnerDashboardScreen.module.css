@@ -442,3 +442,10 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.kpiCard:not(:last-child) .kpiValue,
+.factRow > div:last-child dd,
+.barValue {
+  font-family: var(--font-mono);
+}

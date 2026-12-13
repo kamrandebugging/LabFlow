@@ -714,3 +714,11 @@
   border-radius: var(--radius-card);
   background-color: var(--color-well);
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.statRow + .statRow .statValue,
+.tableRow td:nth-child(5),
+.factGrid + .factGrid > div:last-child dd,
+.tdEnd {
+  font-family: var(--font-mono);
+}

@@ -943,3 +943,10 @@
   width: 13px;
   height: 13px;
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+/* The invoice drawer's amounts. */
+.fieldValue[dir="ltr"],
+.cardHead .fieldLabel bdi {
+  font-family: var(--font-mono);
+}

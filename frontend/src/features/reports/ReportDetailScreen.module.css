@@ -622,3 +622,9 @@
 .versionHistory {
   margin-top: 1.25rem;
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+/* Result column of the five-column results tables only. */
+.tbodyRow > td:nth-child(2):nth-last-child(4) {
+  font-family: var(--font-mono);
+}

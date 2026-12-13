@@ -1097,3 +1097,9 @@
     opacity: 0.35;
   }
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.heroValue,
+.deltaCompare .innerPanelTitle bdi {
+  font-family: var(--font-mono);
+}

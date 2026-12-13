@@ -70,7 +70,7 @@ Applied via `data-theme="dark"` on `<html>`. Activated via circular-reveal view 
 
 - **Font Family**: Urbanist (400–700), system-ui, sans-serif. Urdu fonts are separate and unaffected.
 - **Font Mono**: Tabular numeric values (`font-variant-numeric: tabular-nums`)
-- **Known gap**: Urbanist as served by Google Fonts has no tabular figures, so `tabular-nums` has no effect in it. Only `--font-mono` text stays column-aligned.
+- **Money and result figures**: Urbanist as served by Google Fonts has no tabular figures, so `tabular-nums` has no effect in it. Money and result numeric columns and totals (invoice amounts and totals, result values, partner ledger and settlement amounts, Day Close totals) use `font-family: var(--font-mono)`. Headings, dates, counts, phone numbers and OTP cells are not covered by this rule.
 - **Page Titles**: `font-bold` (700), `clamp(24px, 2.5vw, 32px)`, `tracking-tight`
 - **Section Headings**: `font-bold` (700), `18px–20px`
 - **Card Subtitles**: `font-medium` (500), `14px`, `color: var(--color-text-muted)`

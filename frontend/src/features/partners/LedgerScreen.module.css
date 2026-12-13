@@ -520,3 +520,10 @@
     padding: 1rem;
   }
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.page [data-testid="controls-kpi-strip"] > div:first-child bdi,
+.drawerFact:nth-child(1) .drawerFactValue,
+.drawerFact:nth-child(3) .drawerFactValue {
+  font-family: var(--font-mono);
+}

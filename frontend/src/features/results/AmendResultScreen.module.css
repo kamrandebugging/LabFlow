@@ -1040,3 +1040,10 @@
     transition: none;
   }
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.baselineValue,
+.valueInput,
+.chainValue {
+  font-family: var(--font-mono);
+}

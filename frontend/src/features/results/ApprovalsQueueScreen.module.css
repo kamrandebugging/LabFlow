@@ -1241,3 +1241,8 @@
 :global(html[data-density="compact"]) .tdRight {
   padding-block: 0.5rem;
 }
+
+/* DESIGN.md: money and result figures use the mono font. */
+.valueBadge {
+  font-family: var(--font-mono);
+}
