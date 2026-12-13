@@ -22,7 +22,6 @@ from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
 from django.db import transaction
-from django.utils import timezone
 from django_tenants.utils import schema_context
 
 from apps.accounts.jwt_engine import (
@@ -33,6 +32,11 @@ from apps.accounts.jwt_engine import (
     mint_refresh_token,
 )
 from apps.accounts.models import AuditLog, LoginEvent, Role, StaffUser
+from apps.accounts.onboarding import (
+    STATE_ACTIVATION_PENDING,
+    STATE_TOTP_REQUIRED,
+    derive_onboarding_state,
+)
 from apps.accounts.role_config import session_enabled_roles
 from apps.accounts.session_registry import (
     SessionRegistryUnavailable,
@@ -48,6 +52,7 @@ from apps.accounts.session_registry import (
     mark_session_revoked,
     register_session,
     set_user_revocation_marker,
+    token_predates_marker,
     update_session_refresh_jti,
 )
 
@@ -79,14 +84,35 @@ def _ua_family(user_agent: str) -> str:
 
 
 def session_branch_ids(user: StaffUser) -> list[str]:
-    """Branch ids a session carries: assigned branches plus the home branch.
+    """Branch ids a session carries.
+
+    Gap 6: this delegates to ``effective_branch_ids`` — the single canonical
+    branch-scope function also used by ``in_branch_scope`` — so the JWT claim
+    can never advertise a branch the enforcement layer would refuse. The old
+    inline logic listed every ``staff_branch`` row (a CLOSED branch included)
+    plus the home branch unconditionally, which over-granted scope in the
+    token relative to ``assigned_branch_ids``/``effective_branch_ids``.
 
     Runs in the tenant schema the caller is already in.
     """
-    branch_ids = [str(sb.branch_id) for sb in user.staff_branches.all()]
-    if user.branch_id and str(user.branch_id) not in branch_ids:
-        branch_ids.append(str(user.branch_id))
-    return branch_ids
+    from apps.branches.scoping import effective_branch_ids
+
+    return sorted(str(bid) for bid in effective_branch_ids(user))
+
+
+def _wire_onboarding(user: StaffUser) -> str | None:
+    """Map the derived onboarding state to the value put on the wire / claim.
+
+    A single source (``derive_onboarding_state``) decides the state; this only
+    renames it for the API contract. ``totp_enroll`` is kept for backward
+    compatibility with existing clients.
+    """
+    state = derive_onboarding_state(user)
+    if state == STATE_TOTP_REQUIRED:
+        return "totp_enroll"
+    if state == STATE_ACTIVATION_PENDING:
+        return "activation_pending"
+    return None
 
 
 class AuthService:
@@ -132,12 +158,12 @@ class AuthService:
             )
             return False, None, "invalid_credentials"
 
-        # A one-time temporary password expires 24 hours after it is issued.
-        if (
-            user.password_is_temporary
-            and user.temp_password_expires_at is not None
-            and user.temp_password_expires_at <= timezone.now()
-        ):
+        # A pending account has not yet redeemed its enrollment credential and
+        # set its own password; it must not be able to sign in. Its stored hash
+        # is unusable (make_password(None)) so the check above already fails,
+        # but we refuse explicitly as defence in depth and to avoid leaking the
+        # distinction through timing of later steps.
+        if user.activation_pending:
             LoginEvent.objects.create(
                 staff_user=user,
                 email_attempted=clean_email,
@@ -159,16 +185,6 @@ class AuthService:
                 user_agent=user_agent,
             )
             return True, {"totp_required": True, "user_id": str(user.id)}, None
-
-        # D1/D2 (2026-11-14): a temporary password and a missing TOTP
-        # enrolment never limit the session. Both are surfaced as dismissible
-        # post-login notices, so the dashboard always loads after sign-in.
-        if user.password_is_temporary and user.role == Role.OWNER:
-            # First successful owner login consumes the one-time provisioning
-            # credential: remove both the (already empty) plaintext slot and
-            # its hash from the platform registry. Staff temporary passwords
-            # live on StaffUser only and must not clear the owner's record.
-            cls._clear_tenant_temp_password(tenant_id)
 
         session_data = cls.create_session(
             user,
@@ -196,6 +212,10 @@ class AuthService:
         onboarding: str | None = None,
     ) -> dict[str, Any]:
         """Create a new session, mint JWTs, and register in Redis."""
+        # Onboarding is always derived from current DB state (gap 8); the
+        # caller-supplied value, if any, is ignored so the claim can never
+        # disagree with the per-request gate.
+        onboarding = _wire_onboarding(user)
         session_id = uuid.uuid4()
         family_id = uuid.uuid4()
         now_int = int(datetime.now(UTC).timestamp())
@@ -269,7 +289,7 @@ class AuthService:
                     else {}
                 ),
                 "totp_enabled": bool(user.totp_enabled),
-                "must_change_password": bool(user.password_is_temporary),
+                "must_change_password": False,
                 "onboarding": onboarding,
             },
         }
@@ -326,7 +346,7 @@ class AuthService:
 
         # Revocation marker check
         revocation_marker = get_user_revocation_marker(user_id)
-        if revocation_marker and payload["iat"] < revocation_marker:
+        if token_predates_marker(payload, revocation_marker):
             return False, None, "invalid_refresh_token"
 
         # Check per-session revocation marker
@@ -395,11 +415,7 @@ class AuthService:
         # Derive from current DB state, not from the stored claim: a role
         # change or TOTP reset must not be bypassable by refreshing an old
         # session that predates the restriction.
-        onboarding: str | None = None
-        if user.password_is_temporary:
-            onboarding = "password_change"
-        elif user.role in MANDATORY_TOTP_ROLES and not user.totp_enabled:
-            onboarding = "totp_enroll"
+        onboarding = _wire_onboarding(user)
 
         session_id = matching_session["id"]
         new_access_token, _, _ = mint_access_token(
@@ -451,7 +467,7 @@ class AuthService:
                         else {}
                     ),
                     "totp_enabled": bool(user.totp_enabled),
-                    "must_change_password": bool(user.password_is_temporary),
+                    "must_change_password": False,
                     "onboarding": onboarding,
                 },
             },
@@ -466,8 +482,24 @@ class AuthService:
         staff_user_id: uuid.UUID | None = None,
         tenant_id: str = "tenant",
     ) -> None:
-        """Denylist tokens and remove session registry (Doc 08 §4.3, SE-07)."""
+        """Denylist tokens and remove session registry (Doc 08 §4.3, SE-07).
+
+        Gap 2: logout is idempotent. The caller is NOT required to present a
+        still-valid access token, so the session id and owner are recovered
+        from whichever token decodes (the ``sub`` claim), letting the registry
+        entry be cleared even when the view runs unauthenticated.
+        """
         sid = None
+        owner_id: uuid.UUID | None = staff_user_id
+
+        def _coerce_owner(value: Any) -> uuid.UUID | None:
+            if value in (None, ""):
+                return None
+            try:
+                return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+            except (ValueError, AttributeError, TypeError):
+                return None
+
         if refresh_token:
             try:
                 ref_payload = decode_jwt(refresh_token, expected_type="refresh")
@@ -475,6 +507,7 @@ class AuthService:
                 ttl = max(1, ref_payload["exp"] - int(time.time()))
                 denylist_jti(ref_jti, ttl_seconds=ttl)
                 sid = sid or ref_payload.get("sid")
+                owner_id = owner_id or _coerce_owner(ref_payload.get("sub"))
             except Exception as exc:
                 logger.warning("Logout error decoding refresh token: %s", exc)
 
@@ -485,11 +518,12 @@ class AuthService:
                 ttl = max(1, acc_payload["exp"] - int(time.time()))
                 denylist_access_jti(acc_jti, ttl_seconds=ttl)
                 sid = sid or acc_payload.get("sid")
+                owner_id = owner_id or _coerce_owner(acc_payload.get("sub"))
             except Exception as exc:
                 logger.warning("Logout error decoding access token: %s", exc)
 
-        if sid and staff_user_id:
-            delete_session(tenant_id, staff_user_id, sid)
+        if sid and owner_id:
+            delete_session(tenant_id, owner_id, sid)
             mark_session_revoked(sid)
 
     @classmethod
@@ -603,13 +637,9 @@ class AuthService:
 
         with transaction.atomic():
             staff_user.password_hash = make_password(new_password)
-            staff_user.password_is_temporary = False
-            staff_user.temp_password_expires_at = None
             staff_user.save(
                 update_fields=[
                     "password_hash",
-                    "password_is_temporary",
-                    "temp_password_expires_at",
                     "updated_at",
                 ]
             )
@@ -624,11 +654,6 @@ class AuthService:
                 user_agent=user_agent,
             )
 
-        # Clear the provisioning-issued temporary master credential on the
-        # platform registry row (public schema) so it disappears from the
-        # master dashboard and can no longer be reused.
-        cls._clear_tenant_temp_password(tenant_id)
-
         # Revoke all other sessions (current session stays active)
         cls.revoke_all_sessions(
             staff_user_id=staff_user.id,
@@ -639,32 +664,6 @@ class AuthService:
             user_agent=user_agent,
         )
         return True, None
-
-    @staticmethod
-    def _clear_tenant_temp_password(tenant_id: str | None) -> None:
-        """Clear the temporary master credential on the platform Tenant row.
-
-        Runs in the public schema (the ``Tenant`` registry lives there, not in
-        the tenant schema). Best-effort: a failure here must never roll back a
-        successful password change, so it only logs.
-        """
-        if not tenant_id or tenant_id == "tenant":
-            return
-        try:
-            from apps.core.models import Tenant
-
-            with schema_context("public"):
-                Tenant.objects.filter(schema_name=tenant_id).update(
-                    temp_password="",
-                    temp_password_hash="",
-                    temp_password_expires_at=None,
-                )
-        except Exception as exc:  # pragma: no cover - defensive
-            logger.warning(
-                "Failed to clear tenant temp_password for '%s': %s",
-                tenant_id,
-                exc,
-            )
 
     # --------------------------------------------------------------------------
     # LAB-12: MFA TOTP Enrolment, Verification & Reset (Doc 08 §4.4)
@@ -684,7 +683,7 @@ class AuthService:
         """Create a 5-minute TOTP challenge in Redis tracking attempts (Doc 08 §4.4)."""
         challenge_token = str(uuid.uuid4())
         cache_key = f"auth:challenge:{challenge_token}"
-        data = {"user_id": user_id, "attempts": 0}
+        data = {"user_id": user_id, "attempts": 0, "iat_ms": int(time.time() * 1000)}
         if tenant_id:
             data["tenant_id"] = tenant_id
         cache.set(cache_key, data, timeout=300)
@@ -708,50 +707,19 @@ class AuthService:
         user_id = data.get("user_id")
         return str(user_id) if user_id else None
 
-    @staticmethod
-    def _challenge_email_key(email: str, tenant_id: str | None) -> str:
-        """Cache key for the challenge issued to a (tenant, email) pair."""
-        return f"auth:challenge_email:{tenant_id or 'public'}:{email.strip().lower()}"
-
     @classmethod
     def clear_pending_totp_challenges(
         cls, user: StaffUser, tenant_id: str | None = None
     ) -> None:
-        """Drop a pending enrolment secret and any login challenge for a user.
+        """Drop a pending enrolment secret.
+
+        Pending login challenges are cancelled by the revocation marker that
+        ``revoke_all_sessions`` sets (see ``verify_totp_challenge``).
 
         Kept here so callers outside the auth module never import the raw
         cache client (Doc 04 §13.3 allow-list guard).
         """
         cache.delete(f"auth:totp_pending:{user.id}")
-        email_key = cls._challenge_email_key(user.email, tenant_id)
-        token = cache.get(email_key)
-        if token:
-            cache.delete(f"auth:challenge:{token}")
-        cache.delete(email_key)
-
-    @classmethod
-    def store_challenge_for_email(
-        cls,
-        email: str,
-        challenge_token: str,
-        tenant_id: str | None = None,
-    ) -> None:
-        """Remember the latest challenge for a (tenant, email) pair (Doc 08 §4.4)."""
-        cache.set(
-            cls._challenge_email_key(email, tenant_id),
-            challenge_token,
-            timeout=300,
-        )
-
-    @classmethod
-    def get_challenge_for_email(
-        cls,
-        email: str,
-        tenant_id: str | None = None,
-    ) -> str | None:
-        """Look up the challenge issued to a (tenant, email) pair, if any."""
-        value = cache.get(cls._challenge_email_key(email, tenant_id))
-        return value if isinstance(value, str) else None
 
     @classmethod
     def enroll_totp(cls, user: StaffUser) -> tuple[str, str]:
@@ -776,29 +744,31 @@ class AuthService:
         return secret, otpauth_uri
 
     @classmethod
-    def confirm_totp_enrollment(
-        cls,
-        user: StaffUser,
-        code: str,
-        ip: str | None = None,
-        user_agent: str | None = None,
-    ) -> tuple[bool, list[str] | None, str | None]:
-        """Confirm pending TOTP secret with code and issue 10 backup codes."""
-        pending_secret = cache.get(f"auth:totp_pending:{user.id}")
-        if not pending_secret:
-            return False, None, "enrolment_expired"
+    def build_totp_factor(
+        cls, secret: str, code: str
+    ) -> tuple[str, list[str], list[str]] | None:
+        """Check ``code`` against ``secret``; persist nothing.
 
-        totp = pyotp.TOTP(pending_secret)
-        if not totp.verify(code, valid_window=1):
-            return False, None, "invalid_code"
-
-        fernet = cls._get_fernet()
-        encrypted_secret = fernet.encrypt(pending_secret.encode()).decode()
-
+        Returns ``(encrypted_secret, raw_backup_codes, hashed_backup_codes)``
+        or ``None`` when the code does not match.
+        """
+        if not pyotp.TOTP(secret).verify(code, valid_window=1):
+            return None
+        encrypted_secret = cls._get_fernet().encrypt(secret.encode()).decode()
         # Generate 10 single-use alphanumeric backup codes (Doc 08 §4.4)
         raw_codes = [secrets.token_hex(4).upper() for _ in range(10)]
-        hashed_codes = [make_password(c) for c in raw_codes]
+        return encrypted_secret, raw_codes, [make_password(c) for c in raw_codes]
 
+    @classmethod
+    def save_totp_factor(
+        cls,
+        user: StaffUser,
+        encrypted_secret: str,
+        hashed_codes: list[str],
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> None:
+        """Enable TOTP on ``user`` with a factor already proven by a code."""
         with transaction.atomic():
             user.totp_secret_encrypted = encrypted_secret
             user.totp_backup_codes_hash = hashed_codes
@@ -821,6 +791,28 @@ class AuthService:
                 ip=ip,
                 user_agent=user_agent,
             )
+
+    @classmethod
+    def confirm_totp_enrollment(
+        cls,
+        user: StaffUser,
+        code: str,
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> tuple[bool, list[str] | None, str | None]:
+        """Confirm pending TOTP secret with code and issue 10 backup codes."""
+        pending_secret = cache.get(f"auth:totp_pending:{user.id}")
+        if not pending_secret:
+            return False, None, "enrolment_expired"
+
+        built = cls.build_totp_factor(pending_secret, code)
+        if built is None:
+            return False, None, "invalid_code"
+        encrypted_secret, raw_codes, hashed_codes = built
+
+        cls.save_totp_factor(
+            user, encrypted_secret, hashed_codes, ip=ip, user_agent=user_agent
+        )
 
         cache.delete(f"auth:totp_pending:{user.id}")
         return True, raw_codes, None
@@ -853,8 +845,15 @@ class AuthService:
         user_id = challenge.get("user_id")
         schema = tenant_id or challenge.get("tenant_id") or "public"
 
+        # A revoke-all after the password step cancels this half-login.
+        if token_predates_marker(challenge, get_user_revocation_marker(user_id)):
+            cache.delete(cache_key)
+            return False, None, "totp_challenge_expired"
+
         with schema_context(schema):
-            user = StaffUser.objects.filter(id=user_id, is_active=True).first()
+            user = StaffUser.objects.filter(
+                id=user_id, is_active=True, activation_pending=False
+            ).first()
             if not user:
                 cache.delete(cache_key)
                 return False, None, "invalid_credentials"
@@ -897,18 +896,14 @@ class AuthService:
                 cache.set(cache_key, challenge, timeout=300)
                 return False, None, "invalid_credentials"
 
-            # Verification succeeded. A temporary-password account still gets
-            # a password-change-limited session even when TOTP is enrolled.
+            # Verification succeeded. Onboarding state (if any) is derived
+            # inside create_session from current DB fields.
             cache.delete(cache_key)
-            if user.password_is_temporary and user.role == Role.OWNER:
-                cls._clear_tenant_temp_password(schema)
-            onboarding = "password_change" if user.password_is_temporary else None
             session_data = cls.create_session(
                 user,
                 ip=ip,
                 user_agent=user_agent,
                 tenant_id=schema,
-                onboarding=onboarding,
             )
             LoginEvent.objects.create(
                 staff_user=user,
@@ -918,46 +913,6 @@ class AuthService:
                 user_agent=user_agent,
             )
             return True, session_data, None
-
-    @classmethod
-    def reset_staff_totp(
-        cls,
-        actor: StaffUser,
-        target_user: StaffUser,
-        ip: str | None = None,
-        user_agent: str | None = None,
-    ) -> tuple[bool, str | None]:
-        """Owner resets staff TOTP (Doc 08 §4.4, LAB-52)."""
-        if actor.role != Role.OWNER:
-            return False, "forbidden"
-        # S14: the Owner account is never edited through staff management, and
-        # an Owner cannot strip their own 2FA from a stolen session alone.
-        if target_user.role == Role.OWNER or target_user.id == actor.id:
-            return False, "forbidden"
-
-        with transaction.atomic():
-            target_user.totp_secret_encrypted = None
-            target_user.totp_backup_codes_hash = None
-            target_user.totp_enabled = False
-            target_user.save(
-                update_fields=[
-                    "totp_secret_encrypted",
-                    "totp_backup_codes_hash",
-                    "totp_enabled",
-                    "updated_at",
-                ]
-            )
-
-            AuditLog.objects.create(
-                actor_id=actor.id,
-                action="auth.totp_reset",
-                entity_type="staff_user",
-                entity_id=target_user.id,
-                after_jsonb={"totp_enabled": False, "reset_by": str(actor.id)},
-                ip=ip,
-                user_agent=user_agent,
-            )
-        return True, None
 
     @classmethod
     def disable_totp(

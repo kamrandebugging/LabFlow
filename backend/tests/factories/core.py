@@ -77,6 +77,7 @@ class PlatformUserFactory(PublicModelFactory[PlatformUser]):
         django_get_or_create = ("email",)
 
     email = factory.Sequence(lambda n: f"admin{n}@labflow.app")
+    role = PlatformUser.Role.SUPER_ADMIN
     password_hash = factory.LazyFunction(
         lambda: make_password("SuperAdminPassword123!")
     )

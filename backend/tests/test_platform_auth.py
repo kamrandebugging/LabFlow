@@ -1,21 +1,30 @@
 """Master dashboard Phase 1: platform operator auth (Doc 08 §4, Doc 04 §12.1)."""
 
 import json
+import logging
+import re
+from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pyotp
 import pytest
 from cryptography.fernet import Fernet
 from django.conf import settings
+from django.core import mail
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.core.models import PlatformAudit, PlatformUser
+from apps.core.models import PlatformAudit, PlatformPasswordResetToken, PlatformUser
 from apps.platform.auth_service import PlatformAuthService
-from apps.platform.platform_jwt import platform_mint_access_token
+from apps.platform.platform_jwt import platform_decode_jwt, platform_mint_access_token
+from apps.platform.platform_session_registry import platform_set_revocation_marker
+from apps.platform.tasks import send_platform_password_reset_email_task
 from tests.factories.core import PlatformUserFactory
 
 PASSWORD = "SuperAdminPassword123!"
+NEW_PASSWORD = "BrandNewPlatformPass123!"
 HOST = "localhost"
 LOGIN_URL = "/api/v1/platform/auth/login"
 VERIFY_URL = "/api/v1/platform/auth/totp/verify"
@@ -60,6 +69,28 @@ def _login(client: APIClient, email: str, password: str = PASSWORD) -> Any:
 
 def _bearer(token: str) -> dict[str, str]:
     return {"HTTP_AUTHORIZATION": f"Bearer {token}"}
+
+
+def _request_reset(client: APIClient, email: str) -> Any:
+    return client.post(
+        RESET_REQUEST_URL, data={"email": email}, format="json", HTTP_HOST=HOST
+    )
+
+
+def _confirm_reset(client: APIClient, token: str) -> Any:
+    return client.post(
+        RESET_CONFIRM_URL,
+        data={"token": token, "new_password": NEW_PASSWORD},
+        format="json",
+        HTTP_HOST=HOST,
+    )
+
+
+def _emailed_reset_token(index: int = -1) -> str:
+    """The token carried in the URL fragment of an emailed reset link."""
+    match = re.search(r"/platform-reset-password#(\S+)", str(mail.outbox[index].body))
+    assert match, "no platform reset link in the email"
+    return match.group(1)
 
 
 # ---------------------------------------------------------------------------
@@ -366,10 +397,9 @@ def test_password_reset_request_always_answers_accepted() -> None:
 @pytest.mark.django_db
 def test_password_reset_confirm_rotates_password_and_revokes_sessions() -> None:
     user = PlatformUserFactory(totp_enabled=False)
-    raw_token = PlatformAuthService.request_password_reset(email=str(user.email))
-    assert raw_token
-
     client = APIClient()
+    assert _request_reset(client, str(user.email)).status_code == 202
+    raw_token = _emailed_reset_token()
     resp = client.post(
         RESET_CONFIRM_URL,
         data={"token": raw_token, "new_password": "BrandNewPlatformPass123!"},
@@ -381,6 +411,225 @@ def test_password_reset_confirm_rotates_password_and_revokes_sessions() -> None:
     user.refresh_from_db()
     assert user.check_password("BrandNewPlatformPass123!") is True
     assert PlatformAudit.objects.filter(action="auth.password_reset").exists()
+
+
+@pytest.mark.django_db
+def test_password_reset_kills_earlier_access_and_refresh_tokens() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    client = APIClient()
+    access = _login(client, str(user.email)).json()["access"]
+    assert (
+        client.get(
+            TENANTS_URL, HTTP_HOST=HOST, HTTP_AUTHORIZATION=f"Bearer {access}"
+        ).status_code
+        == 200
+    )
+
+    _request_reset(APIClient(), str(user.email))
+    assert _confirm_reset(APIClient(), _emailed_reset_token()).status_code == 200
+
+    assert (
+        client.get(
+            TENANTS_URL, HTTP_HOST=HOST, HTTP_AUTHORIZATION=f"Bearer {access}"
+        ).status_code
+        == 401
+    )
+    assert client.post(REFRESH_URL, HTTP_HOST=HOST).status_code == 401
+
+
+@pytest.mark.django_db
+def test_password_reset_link_is_delivered_and_redeems_exactly_once() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    client = APIClient()
+
+    assert _request_reset(client, str(user.email)).status_code == 202
+
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == [user.email]
+    token = _emailed_reset_token()
+    row = PlatformPasswordResetToken.objects.get(platform_user=user)
+    assert token not in row.token_hash
+    assert token not in json.dumps(list(PlatformAudit.objects.values()), default=str)
+
+    assert _confirm_reset(client, token).status_code == 200
+    second = _confirm_reset(client, token)
+    assert second.status_code == 400
+    assert second.json()["code"] == "invalid_reset_token"
+    assert _login(client, str(user.email), NEW_PASSWORD).status_code == 200
+
+
+@pytest.mark.django_db
+def test_password_reset_task_arguments_carry_no_token() -> None:
+    """The broker message names the account only; the task mints the token."""
+    user = PlatformUserFactory(totp_enabled=False)
+
+    with patch.object(send_platform_password_reset_email_task, "delay") as delay:
+        assert _request_reset(APIClient(), str(user.email)).status_code == 202
+
+    delay.assert_called_once_with(str(user.id))
+    assert not PlatformPasswordResetToken.objects.exists()
+    assert mail.outbox == []
+
+
+@pytest.mark.django_db
+def test_password_reset_unknown_and_inactive_accounts_get_no_mail() -> None:
+    inactive = PlatformUserFactory(totp_enabled=False, is_active=False)
+    client = APIClient()
+
+    for email in ("nobody@labflow.internal", str(inactive.email)):
+        response = _request_reset(client, email)
+        assert response.status_code == 202
+        assert response.json() == {"accepted": True}
+
+    assert mail.outbox == []
+    assert not PlatformPasswordResetToken.objects.exists()
+
+
+@pytest.mark.django_db
+def test_password_reset_request_throttle_stops_delivery() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    client = APIClient()
+
+    codes = [_request_reset(client, str(user.email)).status_code for _ in range(4)]
+
+    assert codes == [202, 202, 202, 202]
+    assert len(mail.outbox) == 3
+
+
+@pytest.mark.django_db
+def test_password_reset_newer_link_supersedes_the_older_one() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    client = APIClient()
+    _request_reset(client, str(user.email))
+    _request_reset(client, str(user.email))
+
+    assert _confirm_reset(client, _emailed_reset_token(0)).status_code == 400
+    assert _confirm_reset(client, _emailed_reset_token(1)).status_code == 200
+
+
+@pytest.mark.django_db
+def test_password_reset_expired_link_is_refused() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    client = APIClient()
+    _request_reset(client, str(user.email))
+    PlatformPasswordResetToken.objects.update(
+        expires_at=timezone.now() - timedelta(seconds=1)
+    )
+
+    assert _confirm_reset(client, _emailed_reset_token()).status_code == 400
+
+
+@pytest.mark.django_db
+def test_password_reset_link_dies_when_the_account_is_deactivated() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    client = APIClient()
+    _request_reset(client, str(user.email))
+    PlatformUser.objects.filter(pk=user.pk).update(is_active=False)
+
+    assert _confirm_reset(client, _emailed_reset_token()).status_code == 400
+
+
+@pytest.mark.django_db
+def test_password_reset_failed_delivery_leaves_no_usable_token(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    sent_bodies: list[str] = []
+
+    def _boom(*args: Any, **kwargs: Any) -> None:
+        sent_bodies.append(str(kwargs.get("message")))
+        raise OSError(f"relay refused {sent_bodies[-1]}")
+
+    with (
+        patch("apps.platform.emails.send_mail", side_effect=_boom),
+        caplog.at_level(logging.DEBUG),
+    ):
+        response = _request_reset(APIClient(), str(user.email))
+
+    assert response.status_code == 202
+    match = re.search(r"/platform-reset-password#(\S+)", sent_bodies[0])
+    assert match
+    assert match.group(1) not in caplog.text
+    assert not PlatformPasswordResetToken.objects.filter(used_at__isnull=True).exists()
+
+
+@pytest.mark.django_db
+def test_password_reset_stays_accepted_when_the_queue_is_down() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+
+    with patch.object(
+        send_platform_password_reset_email_task,
+        "delay",
+        side_effect=OSError("broker unreachable"),
+    ):
+        response = _request_reset(APIClient(), str(user.email))
+
+    assert response.status_code == 202
+    assert response.json() == {"accepted": True}
+
+
+@pytest.mark.django_db
+def test_password_reset_link_ignores_the_request_host(settings: Any) -> None:
+    settings.FRONTEND_BASE_URL = ""
+    settings.PLATFORM_BASE_DOMAIN = "labflow.example"
+    user = PlatformUserFactory(totp_enabled=False)
+
+    _request_reset(APIClient(), str(user.email))
+
+    body = str(mail.outbox[-1].body)
+    assert "https://labflow.example/platform-reset-password#" in body
+    assert f"//{HOST}/" not in body
+
+
+@pytest.mark.django_db
+def test_platform_revocation_separates_tokens_within_the_same_second() -> None:
+    """Minted before the revoke: rejected. Minted after it: accepted."""
+    user = PlatformUserFactory(totp_enabled=True)
+    token, _jti, _exp = platform_mint_access_token(user.id, "super_admin")
+    issued = platform_decode_jwt(token, expected_type="access")["iat_ms"] / 1000
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    platform_set_revocation_marker(user.id, timestamp=issued - 0.002)
+    assert client.get(TENANTS_URL, HTTP_HOST=HOST).status_code == 200
+
+    platform_set_revocation_marker(user.id, timestamp=issued + 0.002)
+    assert client.get(TENANTS_URL, HTTP_HOST=HOST).status_code == 401
+
+
+@pytest.mark.django_db
+def test_platform_reset_cancels_a_pending_totp_challenge() -> None:
+    secret = pyotp.random_base32()
+    user = _totp_user(secret)
+    client = APIClient()
+    challenge = _login(client, str(user.email)).json()["challenge_id"]
+
+    assert _request_reset(APIClient(), str(user.email)).status_code == 202
+    assert _confirm_reset(APIClient(), _emailed_reset_token()).status_code == 200
+
+    verify = client.post(
+        VERIFY_URL,
+        data={
+            "email": user.email,
+            "challenge_id": challenge,
+            "code": pyotp.TOTP(secret).now(),
+        },
+        format="json",
+        HTTP_HOST=HOST,
+    )
+    assert verify.status_code != 200
+
+
+@pytest.mark.django_db
+def test_slow_failed_delivery_does_not_invalidate_a_newer_link() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+    older = PlatformAuthService.issue_password_reset_token(user.id)
+    newer = PlatformAuthService.issue_password_reset_token(user.id)
+    assert older and newer
+
+    PlatformAuthService.discard_password_reset_token(older[2])
+
+    assert _confirm_reset(APIClient(), newer[1]).status_code == 200
 
 
 @pytest.mark.django_db

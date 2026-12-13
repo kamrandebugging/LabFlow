@@ -98,29 +98,6 @@ class Tenant(TenantMixin):
         default=1,
         help_text="Current staff count",
     )
-    temp_password = models.CharField(
-        max_length=64,
-        blank=True,
-        default="",
-        help_text=(
-            "Deprecated plaintext slot; always empty. The one-time credential "
-            "is returned at creation only and never stored in plaintext."
-        ),
-    )
-    temp_password_hash = models.CharField(
-        max_length=255,
-        blank=True,
-        default="",
-        help_text=(
-            "Argon2 hash of the provisioning-issued credential, used once to "
-            "create the owner login; cleared on first login/password change."
-        ),
-    )
-    temp_password_expires_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text="Expiry timestamp for temporary credential (24h)",
-    )
     enabled_roles = ArrayField(
         models.CharField(max_length=50),
         default=list,
@@ -311,7 +288,12 @@ class Subscription(models.Model):
 
 
 class PlatformUser(models.Model):
-    """Super Admin operator account in public schema (Doc 02 §4.1)."""
+    """Platform operator account in public schema (Doc 02 §4.1)."""
+
+    class Role(models.TextChoices):
+        SUPPORT = "support", "Support Operator"
+        ADMIN = "admin", "Platform Admin"
+        SUPER_ADMIN = "super_admin", "Super Administrator"
 
     id = models.UUIDField(
         primary_key=True,
@@ -328,6 +310,7 @@ class PlatformUser(models.Model):
         max_length=255,
         help_text="argon2 password hash",
     )
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.SUPPORT)
     totp_secret_encrypted = models.TextField(  # noqa: DJ001
         null=True,
         blank=True,
@@ -688,6 +671,11 @@ class PlatformUserInvitation(models.Model):
         choices=Status.choices,
         default=Status.PENDING,
     )
+    # Gap 4: the emailed enrollment link is stored only as an HMAC verifier,
+    # never as the raw secret, and expires. The pending operator cannot log in
+    # until it is redeemed (the PlatformUser is created inactive).
+    verifier_hash = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001
+    expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

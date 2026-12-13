@@ -7,7 +7,8 @@ tenant id from a request body: the active PostgreSQL schema is the tenant.
 Security invariants:
 - The Lab Owner may call any method. A Manager may reset ONLY Receptionist and
   Technician credentials (password and 2FA), never Owner, Manager or
-  Pathologist, and never their own account.
+  Pathologist, and never their own account. A Manager sees and acts on staff
+  of their own branches only.
 - The Owner account can be read but never edited, deactivated, reactivated or
   credential-reset through these methods (Owner resets are Flow 1, issued by the
   Platform Owner).
@@ -18,6 +19,7 @@ Security invariants:
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -26,15 +28,16 @@ from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.auth_service import MANDATORY_TOTP_ROLES, AuthService
+from apps.accounts.enrollment_service import EnrollmentService
 from apps.accounts.models import (
     AuditLog,
+    EnrollmentCredential,
     Role,
     StaffBranch,
-    StaffPasswordResetRequest,
     StaffUser,
 )
 from apps.accounts.role_config import (
@@ -47,13 +50,20 @@ from apps.accounts.role_config import (
 )
 from apps.branches.models import Branch
 from apps.core.models import Subscription, Tenant
-from apps.core.temp_password import generate_temp_password
 
 BRANCH_REQUIRED_ROLES = {Role.MANAGER, Role.RECEPTION, Role.TECHNICIAN}
 TENANT_WIDE_ROLES = {Role.OWNER, Role.PATHOLOGIST}
 
 _EDITABLE_FIELDS = {"display_name", "role", "branch_id"}
-_CREATE_FIELDS = {"display_name", "email", "role", "branch_id"}
+logger = logging.getLogger(__name__)
+
+_CREATE_FIELDS = {
+    "display_name",
+    "email",
+    "role",
+    "branch_id",
+    "enrollment_delivery",
+}
 
 
 class StaffError(Exception):
@@ -108,14 +118,30 @@ class StaffValidationError(StaffError):
     error_code = "validation_error"
 
 
-def generate_staff_temp_password() -> str:
-    """CSPRNG ``LBF-XXXX-XX#`` temporary password.
+def _wants_link(data: Any) -> bool:
+    """The issuer's choice: a typed code (default) or an emailed link."""
+    choice = EnrollmentCredential.Kind.CODE.value
+    if isinstance(data, dict):
+        choice = data.get("enrollment_delivery", choice)
+    if choice not in EnrollmentCredential.Kind.values:
+        raise StaffValidationError(
+            "enrollment_delivery must be 'code' or 'link'.",
+            details={"enrollment_delivery": "invalid"},
+        )
+    return bool(choice == EnrollmentCredential.Kind.LINK)
 
-    Kept as the staff-facing name; the implementation is the one shared
-    generator in ``apps.core.temp_password`` so Owner and staff issuance can
-    never drift into two formats.
-    """
-    return generate_temp_password()
+
+def _queue_link(credential: EnrollmentCredential) -> str:
+    """Hand a reserved link to the delivery task; report what really happened."""
+    from apps.accounts.tasks import send_enrollment_link_task
+
+    try:
+        send_enrollment_link_task.delay(_current_schema(), str(credential.id))
+    except Exception as exc:
+        logger.error("Enrollment link not queued: %s", type(exc).__name__)
+        EnrollmentService.record_delivery(credential, sent=False)
+        return str(EnrollmentCredential.Delivery.FAILED)
+    return str(EnrollmentCredential.Delivery.QUEUED)
 
 
 def staff_seat_limit() -> int | None:
@@ -222,11 +248,17 @@ def _assert_not_owner(staff: StaffUser) -> None:
 # Flow 2: a Manager may reset these roles only.
 MANAGER_RESETTABLE_ROLES: frozenset[str] = frozenset({Role.RECEPTION, Role.TECHNICIAN})
 
-TEMP_PASSWORD_TTL_HOURS = 24
+
+def _manager_staff(manager: StaffUser) -> QuerySet[StaffUser]:
+    """The accounts a Manager may see and act on: own branches only."""
+    in_branch = StaffBranch.objects.filter(
+        branch_id__in=manager.assigned_branch_ids()
+    ).values("staff_user_id")
+    return StaffUser.objects.filter(role__in=MANAGER_RESETTABLE_ROLES, id__in=in_branch)
 
 
 def _assert_can_reset(actor: StaffUser, staff: StaffUser) -> None:
-    """Owner: any non-owner. Manager: Receptionist/Technician only.
+    """Owner: any non-owner. Manager: own-branch Receptionist/Technician only.
 
     Enforced server-side on every request (never by hiding the button).
     """
@@ -237,6 +269,10 @@ def _assert_can_reset(actor: StaffUser, staff: StaffUser) -> None:
         if staff.id == actor.id or staff.role not in MANAGER_RESETTABLE_ROLES:
             raise StaffForbiddenError(
                 "Managers may reset only Receptionist and Technician accounts."
+            )
+        if not actor.assigned_branch_ids() & staff.assigned_branch_ids():
+            raise StaffForbiddenError(
+                "Managers may act only on staff of their own branch."
             )
         return
     raise StaffForbiddenError("Only the Lab Owner or a Manager may reset credentials.")
@@ -385,7 +421,7 @@ class StaffService:
             )
         queryset = StaffUser.objects.select_related("branch").exclude(role=Role.OWNER)
         if not is_owner:
-            queryset = queryset.filter(role__in=MANAGER_RESETTABLE_ROLES)
+            queryset = queryset.filter(id__in=_manager_staff(actor).values("id"))
 
         if status_filter == "active":
             queryset = queryset.filter(is_active=True)
@@ -494,10 +530,7 @@ class StaffService:
                 details={"role": payload.get("role")},
             )
         branch = _resolve_branch(role, payload.get("branch_id"))
-        temp_password = generate_staff_temp_password()
-        temp_password_expires_at = timezone.now() + timedelta(
-            hours=TEMP_PASSWORD_TTL_HOURS
-        )
+        by_link = _wants_link(payload)
 
         with transaction.atomic():
             # Serialize staff creation per tenant so the seat limit and email
@@ -512,15 +545,18 @@ class StaffService:
                 )
             _enforce_seat_limit()
             try:
+                # Pending, non-loginable account with an unusable password. It
+                # counts toward the seat limit (the limit was checked above) and
+                # cannot log in until it redeems the enrollment code and sets
+                # its own password (plus TOTP where the role requires it).
                 staff = StaffUser.objects.create(
                     email=email,
                     display_name=display_name,
                     role=role,
                     branch=branch,
-                    password_hash=make_password(temp_password),
+                    password_hash=make_password(None),
                     is_active=True,
-                    password_is_temporary=True,
-                    temp_password_expires_at=temp_password_expires_at,
+                    activation_pending=True,
                     totp_enabled=False,
                     created_by=actor,
                 )
@@ -529,6 +565,12 @@ class StaffService:
                     "A staff account with this email already exists."
                 ) from None
             _set_branch_assignment(staff, branch)
+            if by_link:
+                link = EnrollmentService.reserve_link(staff, created_by=actor)
+            else:
+                issued = EnrollmentService.issue(
+                    staff, EnrollmentCredential.Kind.CODE, created_by=actor
+                )
             _audit(
                 actor=actor,
                 action="staff.created",
@@ -539,17 +581,28 @@ class StaffService:
                     "email": email,
                     "role": role,
                     "branch_id": str(branch.id) if branch else None,
-                    "status": "active",
+                    "status": "pending_activation",
                 },
                 ip=ip,
                 user_agent=user_agent,
             )
             _sync_tenant_staff_count()
+        if by_link:
+            return {
+                "staff": serialize_staff(staff),
+                "enrollment_kind": link.kind,
+                "delivery_status": _queue_link(link),
+                "activation_pending": True,
+                "expires_at": link.expires_at.isoformat(),
+            }
+        # The code is shown to the issuer exactly once, here. It is never
+        # stored in plaintext, logged, or sent through the broker.
         return {
             "staff": serialize_staff(staff),
-            "temp_password": temp_password,
-            "password_is_temporary": True,
-            "expires_at": temp_password_expires_at.isoformat(),
+            "enrollment_code": issued.secret,
+            "enrollment_kind": issued.kind,
+            "activation_pending": True,
+            "expires_at": issued.credential.expires_at.isoformat(),
         }
 
     # ------------------------------------------------------------------
@@ -608,6 +661,9 @@ class StaffService:
             staff.role = role
             staff.branch = branch
             staff.save(update_fields=["display_name", "role", "branch", "updated_at"])
+            if role_changed:
+                # A code issued for the old role must not activate the new one.
+                EnrollmentService.supersede(staff)
             # SB-4/SB-5: a rename must never wipe a multi-branch roster.
             if branch_changed:
                 _set_branch_assignment(staff, branch)
@@ -662,6 +718,7 @@ class StaffService:
         with transaction.atomic():
             staff.is_active = False
             staff.save(update_fields=["is_active", "updated_at"])
+            EnrollmentService.supersede(staff)
             _audit(
                 actor=actor,
                 action="staff.deactivated",
@@ -723,66 +780,103 @@ class StaffService:
         cls,
         actor: StaffUser,
         staff_id: uuid.UUID,
+        data: Any = None,
         *,
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> dict[str, Any]:
         staff = _get_staff(staff_id)
         _assert_can_reset(actor, staff)
+        by_link = _wants_link(data)
 
-        temp_password = generate_staff_temp_password()
-        expires_at = timezone.now() + timedelta(hours=TEMP_PASSWORD_TTL_HOURS)
-        was_temporary = staff.password_is_temporary
         with transaction.atomic():
-            staff.password_hash = make_password(temp_password)
-            staff.password_is_temporary = True
-            staff.temp_password_expires_at = expires_at
-            staff.save(
-                update_fields=[
-                    "password_hash",
-                    "password_is_temporary",
-                    "temp_password_expires_at",
-                    "updated_at",
-                ]
-            )
+            # The current password stops working now; the one-time credential
+            # below is how the holder sets a new one. The per-account attempt
+            # budget is deliberately preserved across reissue
+            # (EnrollmentService.issue supersedes but does not reset).
+            staff.password_hash = make_password(None)
+            staff.save(update_fields=["password_hash", "updated_at"])
+            if by_link:
+                link = EnrollmentService.reserve_link(staff, created_by=actor)
+                credential = link
+            else:
+                issued = EnrollmentService.issue(
+                    staff, EnrollmentCredential.Kind.CODE, created_by=actor
+                )
+                credential = issued.credential
             _audit(
                 actor=actor,
                 action="staff.password_reset",
                 staff=staff,
-                before={"password_is_temporary": was_temporary},
+                before=None,
                 after={
-                    "password_is_temporary": True,
-                    "temp_password_expires_at": expires_at.isoformat(),
+                    "credential": f"enrollment_{credential.kind}",
+                    "expires_at": credential.expires_at.isoformat(),
                     "totp_preserved": bool(staff.totp_enabled),
                 },
                 ip=ip,
                 user_agent=user_agent,
             )
-            # Issuing the temp password answers any pending forgot-password
-            # request for this account.
-            StaffPasswordResetRequest.objects.filter(
-                email__iexact=staff.email,
-                status=StaffPasswordResetRequest.Status.PENDING,
-            ).update(
-                status=StaffPasswordResetRequest.Status.RESOLVED,
-                resolved_at=timezone.now(),
-                resolved_by=actor.id,
-            )
 
+        # Every live session, refresh token and half-finished login ends too.
         AuthService.revoke_all_sessions(
             staff_user_id=staff.id,
             tenant_id=_current_schema(),
-            reason="staff_password_reset",
+            reason="password_reset_by_issuer",
             ip=ip,
             user_agent=user_agent,
             actor_id=actor.id,
         )
+        if by_link:
+            return {
+                "staff": serialize_staff(staff),
+                "enrollment_kind": link.kind,
+                "delivery_status": _queue_link(link),
+                "expires_at": link.expires_at.isoformat(),
+                "enrollment_locked": EnrollmentService.is_locked(staff),
+            }
         return {
             "staff": serialize_staff(staff),
-            "temp_password": temp_password,
-            "password_is_temporary": True,
-            "expires_at": expires_at.isoformat(),
+            "enrollment_code": issued.secret,
+            "enrollment_kind": issued.kind,
+            "expires_at": issued.credential.expires_at.isoformat(),
+            # A spent attempt budget makes the new code unusable until revoked.
+            "enrollment_locked": EnrollmentService.is_locked(staff),
         }
+
+    @classmethod
+    def revoke_enrollment(
+        cls,
+        actor: StaffUser,
+        staff_id: uuid.UUID,
+        *,
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> dict[str, Any]:
+        """Supersede the target's live enrollment credential (issuer action)."""
+        staff = _get_staff(staff_id)
+        _assert_can_reset(actor, staff)
+        with transaction.atomic():
+            count = EnrollmentService.revoke(staff)
+            _audit(
+                actor=actor,
+                action="staff.enrollment_revoked",
+                staff=staff,
+                before=None,
+                after={"revoked": count},
+                ip=ip,
+                user_agent=user_agent,
+            )
+        return {"staff_user_id": str(staff.id), "revoked": count}
+
+    @classmethod
+    def list_pending_enrollments(cls, actor: StaffUser) -> list[dict[str, Any]]:
+        """Pending-credential listing for the issuer: status + expiry only."""
+        _assert_owner_or_manager(actor)
+        users = StaffUser.objects.exclude(role=Role.OWNER)
+        if actor.role == Role.MANAGER:
+            users = _manager_staff(actor)
+        return EnrollmentService.list_pending(users)
 
     @classmethod
     def reset_totp(
@@ -825,98 +919,22 @@ class StaffService:
             )
 
         _clear_pending_totp_challenges(staff)
-        return {"staff": serialize_staff(staff), "totp_enabled": False}
 
-    # -- Forgot-password requests (staff -> Lab Owner) ---------------------
-
-    @classmethod
-    def create_password_reset_request(
-        cls, email: str, display_name: str = ""
-    ) -> StaffPasswordResetRequest | None:
-        """Record a staff request for the Owner. Never reveals account state.
-
-        The public endpoint always answers 202, but a row is written ONLY when
-        a staff account with that email exists in this tenant. A request for an
-        unknown address must not create a notification (or a stored email).
-        """
-        clean_email = email.strip().lower()
-        if not StaffUser.objects.filter(email__iexact=clean_email).exists():
-            return None
-        existing = StaffPasswordResetRequest.objects.filter(
-            email__iexact=clean_email,
-            status=StaffPasswordResetRequest.Status.PENDING,
-        ).first()
-        if existing is not None:
-            return existing
-        return StaffPasswordResetRequest.objects.create(
-            email=clean_email,
-            display_name=display_name.strip()[:255],
-        )
-
-    @classmethod
-    def list_password_reset_requests(cls, actor: StaffUser) -> list[dict[str, Any]]:
-        _assert_owner_or_manager(actor)
-        rows = list(
-            StaffPasswordResetRequest.objects.filter(
-                status=StaffPasswordResetRequest.Status.PENDING
-            ).order_by("-created_at")
-        )
-        if actor.role == Role.MANAGER:
-            # A Manager may only see requests for the roles they can reset.
-            allowed = {
-                email.lower()
-                for email in StaffUser.objects.filter(
-                    role__in=MANAGER_RESETTABLE_ROLES
-                ).values_list("email", flat=True)
-            }
-            rows = [row for row in rows if row.email.lower() in allowed]
-        return [
-            {
-                "id": str(row.id),
-                "email": row.email,
-                "display_name": row.display_name,
-                "status": row.status,
-                "created_at": row.created_at.isoformat(),
-            }
-            for row in rows
-        ]
-
-    @classmethod
-    def resolve_password_reset_request(
-        cls,
-        actor: StaffUser,
-        request_id: uuid.UUID,
-        *,
-        ip: str | None = None,
-        user_agent: str | None = None,
-    ) -> dict[str, Any]:
-        _assert_owner_or_manager(actor)
-        row = StaffPasswordResetRequest.objects.filter(pk=request_id).first()
-        if row is None:
-            raise StaffNotFoundError("Password reset request not found.")
-        if (
-            actor.role == Role.MANAGER
-            and not StaffUser.objects.filter(
-                email__iexact=row.email, role__in=MANAGER_RESETTABLE_ROLES
-            ).exists()
-        ):
-            raise StaffForbiddenError(
-                "Managers may resolve only Receptionist and Technician requests."
-            )
-        row.status = StaffPasswordResetRequest.Status.RESOLVED
-        row.resolved_at = timezone.now()
-        row.resolved_by = actor.id
-        row.save(update_fields=["status", "resolved_at", "resolved_by"])
-        AuditLog.objects.create(
+        # Gap 5: resetting a staff member's 2FA is a security action, so every
+        # live session/refresh token for that account is revoked. The holder
+        # must sign in again (and, for mandatory-TOTP roles, re-enrol TOTP,
+        # which the per-request onboarding gate now enforces). The previously
+        # unrouted duplicate reset endpoint only did this for mandatory roles;
+        # the single routed path now does it for every role.
+        AuthService.revoke_all_sessions(
+            staff_user_id=staff.id,
+            tenant_id=_current_schema(),
+            reason="totp_reset",
+            ip=ip,
+            user_agent=user_agent,
             actor_id=actor.id,
-            action="staff.password_reset_request_resolved",
-            entity_type="staff_password_request",
-            entity_id=row.id,
-            after_jsonb={"status": "resolved"},
-            ip=ip or None,
-            user_agent=user_agent or None,
         )
-        return {"id": str(row.id), "status": row.status}
+        return {"staff": serialize_staff(staff), "totp_enabled": False}
 
 
 def compute_today_stats() -> dict[str, Any]:

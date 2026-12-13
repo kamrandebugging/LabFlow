@@ -16,19 +16,23 @@ Covers the privilege boundary directly against the real tenant schemas:
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
 from typing import Any, cast
 
 import pyotp
 import pytest
-from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.hashers import is_password_usable, make_password
 from django.core.cache import cache
-from django.utils import timezone
 from django_tenants.utils import tenant_context
 from rest_framework.test import APIClient
 
 from apps.accounts.auth_service import AuthService
-from apps.accounts.models import AuditLog, Role, StaffBranch, StaffUser
+from apps.accounts.models import (
+    AuditLog,
+    EnrollmentCredential,
+    Role,
+    StaffBranch,
+    StaffUser,
+)
 from apps.core.models import PlatformAudit, Subscription
 from apps.platform.platform_jwt import platform_mint_access_token
 from tests.factories.branch import BranchFactory
@@ -110,10 +114,64 @@ def _create_payload(branch_id: str | uuid.UUID, **overrides: Any) -> dict[str, A
     return data
 
 
+def _activate(tenant: Any, email: str, password: str = "New-Passw0rd-9x") -> str:
+    """Mark a pending account active with a known password, as a completed
+    enrollment would. Used by tests whose subject is not the credential flow;
+    the full redeem/set-password/complete API path is covered by the
+    enrollment suite and by ``_enroll_code_via_api`` below."""
+    with tenant_context(tenant):
+        u = StaffUser.objects.get(email=email)
+        u.password_hash = make_password(password)
+        u.activation_pending = False
+        u.enrollment_failed_attempts = 0
+        u.save(
+            update_fields=[
+                "password_hash",
+                "activation_pending",
+                "enrollment_failed_attempts",
+                "updated_at",
+            ]
+        )
+    return password
+
+
+def _enroll_code_via_api(
+    client: APIClient,
+    email: str,
+    code: str,
+    password: str = "New-Passw0rd-9x",
+    host: str = "tenant-a.localhost",
+) -> Any:
+    """Redeem a typed enrollment code and set a password through the public
+    enrollment API (non-mandatory-TOTP roles only). Returns the final
+    completion response."""
+    opened = client.post(
+        "/api/v1/auth/enroll/redeem-code",
+        {"email": email, "code": code},
+        format="json",
+        HTTP_HOST=host,
+    )
+    token = opened.json()["enrollment_session"]
+    client.post(
+        "/api/v1/auth/enroll/set-password",
+        {"password": password},
+        format="json",
+        HTTP_HOST=host,
+        HTTP_X_ENROLLMENT_SESSION=token,
+    )
+    return client.post(
+        "/api/v1/auth/enroll/complete",
+        {},
+        format="json",
+        HTTP_HOST=host,
+        HTTP_X_ENROLLMENT_SESSION=token,
+    )
+
+
 @pytest.mark.django_db
 @pytest.mark.tenancy
 class TestStaffCrud:
-    def test_owner_creates_staff_with_temp_password_and_audit(
+    def test_owner_creates_staff_with_enrollment_code_and_audit(
         self, owner: StaffUser, branch: Any
     ) -> None:
         response = _client().post(
@@ -125,8 +183,13 @@ class TestStaffCrud:
 
         assert response.status_code == 201
         body = response.json()
-        assert body["temp_password"]
-        assert body["password_is_temporary"] is True
+        # New account is pending and gets a one-time enrollment code (shown
+        # once). There is no temporary password.
+        assert body["enrollment_code"]
+        assert body["enrollment_kind"] == "code"
+        assert body["activation_pending"] is True
+        assert "temp_password" not in body
+        assert "password_is_temporary" not in body
         assert body["staff"]["display_name"] == "Usman Technician"
         assert body["staff"]["email"] == "usman@staffcrud.test"
         assert body["staff"]["role"] == "technician"
@@ -134,9 +197,8 @@ class TestStaffCrud:
         assert body["staff"]["branch"]["id"] == str(branch.id)
 
         staff = StaffUser.objects.get(email="usman@staffcrud.test")
-        assert staff.password_is_temporary is True
-        assert staff.temp_password_expires_at is not None
-        assert staff.temp_password_expires_at > timezone.now()
+        assert staff.activation_pending is True
+        assert not is_password_usable(staff.password_hash)
         assert staff.created_by_id == owner.id
         assert staff.branch_id == branch.id
         assert StaffBranch.objects.filter(
@@ -341,7 +403,8 @@ class TestStaffCrud:
             **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
         ).json()
         staff_id = created["staff"]["id"]
-        temp_password = created["temp_password"]
+        # New accounts are pending; activate it so login can be exercised.
+        password = _activate(tenant_a, "lifecycle@staffcrud.test")
 
         with tenant_context(tenant_a):
             staff = StaffUser.objects.get(pk=staff_id)
@@ -377,16 +440,19 @@ class TestStaffCrud:
 
         login = client.post(
             "/api/v1/auth/login",
-            data={"email": "lifecycle@staffcrud.test", "password": temp_password},
+            data={"email": "lifecycle@staffcrud.test", "password": password},
             format="json",
             HTTP_HOST="tenant-a.localhost",
         )
         assert login.status_code == 200
-        assert login.json()["user"]["must_change_password"] is True
+        # Temp passwords are gone; an activated account is not forced to change.
+        assert login.json()["user"]["must_change_password"] is False
 
-    def test_reset_password_invalidates_old_and_forces_change(
-        self, owner: StaffUser, branch: Any
+    def test_reset_password_locks_out_until_the_code_is_redeemed(
+        self, owner: StaffUser, tenant_a: Any, branch: Any
     ) -> None:
+        # Issuing a reset credential disables the current password at once;
+        # the holder sets a new one by redeeming the code.
         client = _client()
         created = client.post(
             STAFF_URL,
@@ -395,7 +461,7 @@ class TestStaffCrud:
             **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
         ).json()
         staff_id = created["staff"]["id"]
-        old_password = created["temp_password"]
+        old_password = _activate(tenant_a, "reset@staffcrud.test")
 
         reset = client.post(
             f"{STAFF_URL}/{staff_id}/reset-password",
@@ -404,8 +470,26 @@ class TestStaffCrud:
             **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
         )
         assert reset.status_code == 200
-        new_password = reset.json()["temp_password"]
-        assert new_password != old_password
+        body = reset.json()
+        assert body["enrollment_kind"] == "code"
+        code = body["enrollment_code"]
+        assert "temp_password" not in body
+
+        # The current password stopped working when the code was issued.
+        no_longer_valid = client.post(
+            "/api/v1/auth/login",
+            data={"email": "reset@staffcrud.test", "password": old_password},
+            format="json",
+            HTTP_HOST="tenant-a.localhost",
+        )
+        assert no_longer_valid.status_code == 401
+
+        # Redeeming the code and completing enrollment sets a new password.
+        new_password = "Rotated-Passw0rd-7z"
+        done = _enroll_code_via_api(
+            client, "reset@staffcrud.test", code, password=new_password
+        )
+        assert done.status_code == 200
 
         old_login = client.post(
             "/api/v1/auth/login",
@@ -422,7 +506,7 @@ class TestStaffCrud:
             HTTP_HOST="tenant-a.localhost",
         )
         assert new_login.status_code == 200
-        assert new_login.json()["user"]["must_change_password"] is True
+        assert new_login.json()["user"]["must_change_password"] is False
 
     def test_second_owner_is_rejected(self, owner: StaffUser, branch: Any) -> None:
         response = _client().post(
@@ -542,67 +626,31 @@ class TestStaffCrud:
 @pytest.mark.django_db
 @pytest.mark.tenancy
 class TestOnboardingCannotBeBypassed:
-    def test_temp_password_session_is_blocked_from_business_endpoints(
-        self, tenant_a: Any
-    ) -> None:
+    def test_pending_account_cannot_log_in(self, tenant_a: Any) -> None:
+        # Temporary passwords are gone. A pending account (awaiting enrollment)
+        # has an unusable password and must never be able to authenticate — it
+        # redeems a one-time enrollment credential instead. This is the
+        # onboarding-cannot-be-bypassed guarantee at the login boundary.
         with tenant_context(tenant_a):
-            owner = StaffUserFactory(
+            pending = StaffUserFactory(
                 role=Role.RECEPTION,
                 branch=BranchFactory(code="TP1", name="Temp Branch"),
-                email="tempowner@staffcrud.test",
-                display_name="Temp Reception",
-                password_hash=make_password("TempPassword123!"),
-                password_is_temporary=True,
+                email="pending@staffcrud.test",
+                display_name="Pending Reception",
+                password_hash=make_password(None),
+                activation_pending=True,
                 totp_enabled=False,
             )
 
         client = _client()
         login = client.post(
             "/api/v1/auth/login",
-            data={"email": owner.email, "password": "TempPassword123!"},
+            data={"email": pending.email, "password": "anything-at-all"},
             format="json",
             HTTP_HOST="tenant-a.localhost",
         )
-        assert login.status_code == 200
-        token = login.json()["access"]
-        assert login.json()["user"]["must_change_password"] is True
-
-        blocked = client.get(
-            "/api/v1/branches",
-            **{
-                "HTTP_HOST": "tenant-a.localhost",
-                "HTTP_AUTHORIZATION": f"Bearer {token}",
-            },
-        )
-        # 10 Dec 2026 decision (replaces old D1): a temporary password
-        # rejects every route except password change, logout, refresh and
-        # /auth/me.
-        assert blocked.status_code == 403
-        assert blocked.json()["error"]["code"] == "password_change_required"
-
-        changed = client.post(
-            "/api/v1/auth/password/change",
-            data={
-                "current_password": "TempPassword123!",
-                "new_password": "PermanentPassword123!",
-            },
-            format="json",
-            **{
-                "HTTP_HOST": "tenant-a.localhost",
-                "HTTP_AUTHORIZATION": f"Bearer {token}",
-            },
-        )
-        assert changed.status_code == 200
-
-        # Password changed, Owner TOTP already enrolled -> full access now.
-        allowed = client.get(
-            "/api/v1/branches",
-            **{
-                "HTTP_HOST": "tenant-a.localhost",
-                "HTTP_AUTHORIZATION": f"Bearer {token}",
-            },
-        )
-        assert allowed.status_code == 200
+        assert login.status_code == 401
+        assert login.json()["error"]["code"] == "invalid_credentials"
 
     def test_mandatory_role_disabling_totp_revokes_session(self, tenant_a: Any) -> None:
         with tenant_context(tenant_a):
@@ -646,7 +694,6 @@ class TestOnboardingCannotBeBypassed:
                 email="totpowner@staffcrud.test",
                 display_name="TOTP Owner",
                 password_hash=make_password("OwnerPassword123!"),
-                password_is_temporary=False,
                 totp_enabled=False,
             )
 
@@ -828,9 +875,11 @@ def test_platform_d_d_resolution_and_audit(
 
 @pytest.mark.django_db
 @pytest.mark.tenancy
-def test_deactivation_blocks_refresh_and_reset_kills_live_session(
-    owner: StaffUser, branch: Any
+def test_reset_password_revokes_live_sessions(
+    owner: StaffUser, tenant_a: Any, branch: Any
 ) -> None:
+    # Issuing a reset enrollment credential ends the account's live sessions at
+    # once, without waiting for the code to be redeemed.
     client = _client()
     created = client.post(
         STAFF_URL,
@@ -839,13 +888,11 @@ def test_deactivation_blocks_refresh_and_reset_kills_live_session(
         **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
     ).json()
     staff_id = created["staff"]["id"]
+    password = _activate(tenant_a, "refreshkill@staffcrud.test")
 
     login = client.post(
         "/api/v1/auth/login",
-        data={
-            "email": "refreshkill@staffcrud.test",
-            "password": created["temp_password"],
-        },
+        data={"email": "refreshkill@staffcrud.test", "password": password},
         format="json",
         HTTP_HOST="tenant-a.localhost",
     )
@@ -859,23 +906,17 @@ def test_deactivation_blocks_refresh_and_reset_kills_live_session(
         **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
     )
     assert reset.status_code == 200
+    assert reset.json()["enrollment_kind"] == "code"
 
-    dead = client.get(
+    # The live access token is dead.
+    ended = client.get(
         "/api/v1/branches",
         **{
             "HTTP_HOST": "tenant-a.localhost",
             "HTTP_AUTHORIZATION": f"Bearer {access}",
         },
     )
-    assert dead.status_code == 401
-
-    # The browser still has the refresh cookie; it must not resurrect.
-    refresh = client.post(
-        "/api/v1/auth/refresh",
-        format="json",
-        HTTP_HOST="tenant-a.localhost",
-    )
-    assert refresh.status_code == 401
+    assert ended.status_code == 401
 
 
 @pytest.mark.django_db
@@ -901,12 +942,12 @@ def test_platform_role_rows_include_active_counts(
 @pytest.mark.django_db
 @pytest.mark.tenancy
 class TestForgotPasswordResets:
-    """Forgot Password — tenant-side temp password and 2FA resets."""
+    """Forgot Password — tenant-side enrollment-credential and 2FA resets."""
 
     @staticmethod
     def _make(tenant_a: Any, role: str, email: str, branch: Any = None) -> StaffUser:
         with tenant_context(tenant_a):
-            return cast(
+            user = cast(
                 StaffUser,
                 StaffUserFactory(
                     role=role,
@@ -915,10 +956,19 @@ class TestForgotPasswordResets:
                     display_name=email.split("@")[0],
                 ),
             )
+            if branch is not None:
+                StaffBranch.objects.create(
+                    staff_user=user, branch=branch, is_primary=True
+                )
+            return user
 
-    def test_manager_can_reset_receptionist_and_old_temp_password_is_invalidated(
+    def test_manager_reset_supersedes_prior_enrollment_credential(
         self, tenant_a: Any, owner: StaffUser, branch: Any, reception: StaffUser
     ) -> None:
+        # A Manager may reset a Receptionist. Each reset issues a one-time
+        # enrollment code; a second reset supersedes the first so only one
+        # live credential ever exists, and the prior code can no longer be
+        # redeemed. No temporary password is produced.
         tenant_a.enabled_roles = ["owner", "manager", "reception", "technician"]
         tenant_a.save(update_fields=["enabled_roles", "updated_at"])
         manager = self._make(tenant_a, Role.MANAGER, "manager@resets.test", branch)
@@ -931,21 +981,28 @@ class TestForgotPasswordResets:
             url, {}, format="json", HTTP_HOST="tenant-a.localhost", **headers
         )
         assert first.status_code == 200, first.content
-        first_password = first.json()["temp_password"]
+        assert first.json()["enrollment_kind"] == "code"
+        assert "temp_password" not in first.json()
 
         second = client.post(
             url, {}, format="json", HTTP_HOST="tenant-a.localhost", **headers
         )
         assert second.status_code == 200, second.content
-        second_password = second.json()["temp_password"]
+        assert second.json()["enrollment_code"] != first.json()["enrollment_code"]
 
         with tenant_context(tenant_a):
-            updated = StaffUser.objects.get(pk=reception.id)
-            assert updated.password_is_temporary is True
-            assert updated.temp_password_expires_at is not None
-            assert updated.temp_password_expires_at > timezone.now()
-            assert check_password(second_password, updated.password_hash)
-            assert not check_password(first_password, updated.password_hash)
+            live = EnrollmentCredential.objects.filter(
+                staff_user_id=reception.id,
+                used_at__isnull=True,
+                superseded_at__isnull=True,
+            )
+            assert live.count() == 1
+            assert (
+                EnrollmentCredential.objects.filter(
+                    staff_user_id=reception.id, superseded_at__isnull=False
+                ).count()
+                == 1
+            )
             assert (
                 AuditLog.objects.filter(
                     action="staff.password_reset", entity_id=reception.id
@@ -1001,29 +1058,6 @@ class TestForgotPasswordResets:
         assert str(manager.id) not in ids
         assert str(owner.id) not in ids
 
-    def test_expired_temp_password_cannot_log_in(
-        self, tenant_a: Any, reception: StaffUser
-    ) -> None:
-        with tenant_context(tenant_a):
-            reception.password_hash = make_password("ExpiredTemp#2026")
-            reception.password_is_temporary = True
-            reception.temp_password_expires_at = timezone.now() - timedelta(hours=1)
-            reception.save(
-                update_fields=[
-                    "password_hash",
-                    "password_is_temporary",
-                    "temp_password_expires_at",
-                ]
-            )
-
-        response = _client().post(
-            "/api/v1/auth/login",
-            {"email": reception.email, "password": "ExpiredTemp#2026"},
-            format="json",
-            HTTP_HOST="tenant-a.localhost",
-        )
-        assert response.status_code == 401
-
     def test_reset_totp_clears_secret_codes_and_audits(
         self, tenant_a: Any, owner: StaffUser, reception: StaffUser
     ) -> None:
@@ -1058,28 +1092,117 @@ class TestForgotPasswordResets:
                 action="staff.totp_reset", entity_id=reception.id
             ).exists()
 
-    def test_staff_forgot_request_is_notified_and_auto_resolved(
-        self,
-        tenant_a: Any,
-        owner: StaffUser,
-        reception: StaffUser,
+    def test_reset_totp_revokes_target_live_sessions(
+        self, tenant_a: Any, owner: StaffUser, reception: StaffUser
     ) -> None:
-        from apps.accounts.models import StaffPasswordResetRequest
-        from apps.accounts.staff_service import StaffService
-
+        # Gap 5: resetting a staff member's 2FA must kill their live sessions,
+        # so a session that authenticated under the old TOTP cannot continue.
         with tenant_context(tenant_a):
-            created = StaffService.create_password_reset_request(
-                reception.email, "Sana Reception"
-            )
-            # Duplicate pending requests collapse into one notification.
-            again = StaffService.create_password_reset_request(reception.email)
-            assert created is not None
-            assert again is not None
-            assert again.id == created.id
-            listed = StaffService.list_password_reset_requests(owner)
-            assert [row["email"] for row in listed] == [reception.email.lower()]
+            reception.totp_enabled = True
+            reception.totp_secret_encrypted = "encrypted-secret"
+            reception.save(update_fields=["totp_enabled", "totp_secret_encrypted"])
+            live_token = _session(reception)
 
-            StaffService.reset_password(owner, reception.id)
-            assert not StaffPasswordResetRequest.objects.filter(
-                status=StaffPasswordResetRequest.Status.PENDING
-            ).exists()
+        client = _client()
+        # The session works before the reset.
+        before = client.get(
+            "/api/v1/branches",
+            **{
+                "HTTP_HOST": "tenant-a.localhost",
+                "HTTP_AUTHORIZATION": f"Bearer {live_token}",
+            },
+        )
+        assert before.status_code == 200
+
+        reset = client.post(
+            f"{STAFF_URL}/{reception.id}/reset-totp",
+            {},
+            format="json",
+            HTTP_HOST="tenant-a.localhost",
+            **_headers(owner),
+        )
+        assert reset.status_code == 200
+
+        # The previously-live access token is dead immediately after the reset.
+        after = client.get(
+            "/api/v1/branches",
+            **{
+                "HTTP_HOST": "tenant-a.localhost",
+                "HTTP_AUTHORIZATION": f"Bearer {live_token}",
+            },
+        )
+        assert after.status_code == 401
+
+
+@pytest.mark.django_db
+@pytest.mark.tenancy
+class TestCredentialsFollowTheAccount:
+    """A live enrollment code must not survive a change to what it unlocks."""
+
+    def _create(self, owner: StaffUser, branch: Any, email: str) -> str:
+        created = _client().post(
+            STAFF_URL,
+            data=_create_payload(branch.id, email=email),
+            format="json",
+            **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
+        )
+        assert created.status_code == 201, created.content
+        return str(created.json()["staff"]["id"])
+
+    def _live(self, tenant: Any, staff_id: str) -> int:
+        with tenant_context(tenant):
+            return EnrollmentCredential.objects.filter(
+                staff_user_id=staff_id,
+                used_at__isnull=True,
+                superseded_at__isnull=True,
+            ).count()
+
+    def test_role_change_supersedes_the_live_code(
+        self, owner: StaffUser, tenant_a: Any, branch: Any
+    ) -> None:
+        tenant_a.enabled_roles = ["owner", "manager", "reception", "technician"]
+        tenant_a.save(update_fields=["enabled_roles", "updated_at"])
+        staff_id = self._create(owner, branch, "promote@staffcrud.test")
+        assert self._live(tenant_a, staff_id) == 1
+
+        changed = _client().patch(
+            f"{STAFF_URL}/{staff_id}",
+            data={"role": "manager"},
+            format="json",
+            **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
+        )
+
+        assert changed.status_code == 200, changed.content
+        assert self._live(tenant_a, staff_id) == 0
+
+    def test_deactivation_supersedes_the_live_code(
+        self, owner: StaffUser, tenant_a: Any, branch: Any
+    ) -> None:
+        staff_id = self._create(owner, branch, "leaver@staffcrud.test")
+
+        gone = _client().post(
+            f"{STAFF_URL}/{staff_id}/deactivate",
+            data={},
+            format="json",
+            **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
+        )
+
+        assert gone.status_code == 200, gone.content
+        assert self._live(tenant_a, staff_id) == 0
+
+    def test_reset_tells_the_issuer_the_account_is_locked(
+        self, owner: StaffUser, tenant_a: Any, branch: Any
+    ) -> None:
+        staff_id = self._create(owner, branch, "locked@staffcrud.test")
+        with tenant_context(tenant_a):
+            StaffUser.objects.filter(id=staff_id).update(enrollment_failed_attempts=5)
+
+        reset = _client().post(
+            f"{STAFF_URL}/{staff_id}/reset-password",
+            data={},
+            format="json",
+            **{"HTTP_HOST": "tenant-a.localhost", **_headers(owner)},
+        )
+
+        assert reset.status_code == 200, reset.content
+        assert reset.json()["enrollment_locked"] is True

@@ -213,6 +213,12 @@ class TestTN33ContextResetAndCache:
 # pre-existing call sites are allow-listed with written reasons, reviewed
 # like a schema change. New raw imports fail test_raw_cache_import_banned...
 RAW_CACHE_ALLOWLIST: dict[str, str] = {
+    "apps/accounts/enrollment_service.py": (
+        "Enrollment-session keys are an unguessable random token with no "
+        "tenant data in the key; the stored value records the bound tenant "
+        "and account, and resolution fails closed on any tenant/account "
+        "mismatch. The HMAC verifier helpers touch no cache."
+    ),
     "apps/platform/auth_service.py": (
         "Apex-only platform auth state (login/TOTP challenges, denylist) — "
         "never keyed per tenant schema, so no tenant can collide on these keys."

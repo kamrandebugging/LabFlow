@@ -321,6 +321,9 @@ LABFLOW_TOTP_ENCRYPTION_KEY = _require_env_secret(
     "LABFLOW_TOTP_ENCRYPTION_KEY",
     local_default=_COMMITTED_TOTP_KEY,
     forbidden=_PUBLIC_EXAMPLE_VALUES,
+    # Gap 10: one leak must not expose both signing and encryption. In
+    # production the TOTP encryption key must not reuse the Django secret key.
+    must_differ_from=("DJANGO_SECRET_KEY", SECRET_KEY),
 )
 
 # Master dashboard Phase 1: founding-offer inventory (Doc 01 ADR-010).

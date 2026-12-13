@@ -30,8 +30,8 @@ from apps.platform.auth_service import (
 from apps.platform.platform_jwt import (
     PLATFORM_COOKIE_PATH,
     PLATFORM_REFRESH_COOKIE_NAME,
-    PLATFORM_REFRESH_LIFETIME_SECONDS,
 )
+from apps.platform.tasks import send_platform_password_reset_email_task
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -58,13 +58,15 @@ def _user_agent(request: Request) -> str:
 def _set_refresh_cookie(response: Response, token: str) -> None:
     """Host-only, HttpOnly refresh cookie scoped to the platform auth path.
 
+    A session cookie (no Max-Age or Expires), so closing the browser ends the
+    login; the token itself still expires server-side.
+
     ``Secure`` is on whenever Django is not in DEBUG, so local HTTP development
     still works while every deployed environment enforces it.
     """
     response.set_cookie(
         key=PLATFORM_REFRESH_COOKIE_NAME,
         value=token,
-        max_age=PLATFORM_REFRESH_LIFETIME_SECONDS,
         httponly=True,
         secure=not bool(getattr(settings, "DEBUG", False)),
         samesite="Lax",
@@ -211,6 +213,7 @@ class PlatformTotpVerifyView(APIView):
 class PlatformTotpEnrollView(APIView):
     """POST /api/v1/platform/auth/totp/enroll — returns secret + otpauth URI once."""
 
+    operator_write_roles = ("support", "admin")
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -237,6 +240,7 @@ class PlatformTotpEnrollView(APIView):
 class PlatformTotpEnrollConfirmView(APIView):
     """POST /api/v1/platform/auth/totp/enroll/confirm — activates + backup codes."""
 
+    operator_write_roles = ("support", "admin")
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -379,17 +383,25 @@ class PlatformPasswordResetRequestView(APIView):
 
         if raw_email:
             try:
-                raw_token = PlatformAuthService.request_password_reset(
+                user_id = PlatformAuthService.request_password_reset(
                     email=raw_email,
                     ip=get_client_ip(request),
                     user_agent=_user_agent(request),
                 )
             except PlatformAuthUnavailable:
-                raw_token = None
-            if raw_token:
-                logger.info("Platform password reset token issued for %s", raw_email)
-            # Delivery is owned by the operations mailbox (Phase 2); the token
-            # is never logged and never returned in the response body.
+                user_id = None
+            if user_id is not None:
+                # The broker message carries the account id only; the task
+                # mints the token and emails it.
+                try:
+                    send_platform_password_reset_email_task.delay(str(user_id))
+                except Exception as exc:
+                    # Same answer as every other path: no account disclosure.
+                    logger.error(
+                        "Platform password-reset delivery not queued for user %s: %s",
+                        user_id,
+                        type(exc).__name__,
+                    )
 
         return Response({"accepted": True}, status=status.HTTP_202_ACCEPTED)
 

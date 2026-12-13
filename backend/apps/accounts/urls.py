@@ -13,12 +13,19 @@ from apps.accounts.views_auth import (
     RevokeAllSessionsView,
     SessionDetailView,
     SessionListView,
-    StaffPasswordRequestView,
     TenantContextView,
     TotpDisableView,
     TotpEnrollConfirmView,
     TotpEnrollView,
     TotpVerifyView,
+)
+from apps.accounts.views_enrollment import (
+    EnrollmentCompleteView,
+    EnrollmentRedeemCodeView,
+    EnrollmentRedeemLinkView,
+    EnrollmentSetPasswordView,
+    EnrollmentTotpConfirmView,
+    EnrollmentTotpEnrollView,
 )
 
 urlpatterns = [
@@ -99,16 +106,6 @@ urlpatterns = [
     ),
     # Staff "forgot password" -> Lab Owner notification (no email, no lookup).
     path(
-        "password-reset/staff-request",
-        StaffPasswordRequestView.as_view(),
-        name="auth-password-reset-staff-request",
-    ),
-    path(
-        "password-reset/staff-request/",
-        StaffPasswordRequestView.as_view(),
-        name="auth-password-reset-staff-request-slash",
-    ),
-    path(
         "password-reset/confirm",
         PasswordResetConfirmView.as_view(),
         name="auth-password-reset-confirm",
@@ -120,4 +117,66 @@ urlpatterns = [
     ),
     path("me", ProfileSelfView.as_view(), name="auth-me"),
     path("me/", ProfileSelfView.as_view(), name="auth-me-slash"),
+    # Enrollment (replaces temporary-password onboarding). Public redemption +
+    # the remaining steps are gated by the enrollment session.
+    path(
+        "enroll/redeem-code",
+        EnrollmentRedeemCodeView.as_view(),
+        name="auth-enroll-redeem-code",
+    ),
+    path(
+        "enroll/redeem-code/",
+        EnrollmentRedeemCodeView.as_view(),
+        name="auth-enroll-redeem-code-slash",
+    ),
+    path(
+        "enroll/redeem-link",
+        EnrollmentRedeemLinkView.as_view(),
+        name="auth-enroll-redeem-link",
+    ),
+    path(
+        "enroll/redeem-link/",
+        EnrollmentRedeemLinkView.as_view(),
+        name="auth-enroll-redeem-link-slash",
+    ),
+    path(
+        "enroll/set-password",
+        EnrollmentSetPasswordView.as_view(),
+        name="auth-enroll-set-password",
+    ),
+    path(
+        "enroll/set-password/",
+        EnrollmentSetPasswordView.as_view(),
+        name="auth-enroll-set-password-slash",
+    ),
+    path(
+        "enroll/totp",
+        EnrollmentTotpEnrollView.as_view(),
+        name="auth-enroll-totp",
+    ),
+    path(
+        "enroll/totp/",
+        EnrollmentTotpEnrollView.as_view(),
+        name="auth-enroll-totp-slash",
+    ),
+    path(
+        "enroll/totp/confirm",
+        EnrollmentTotpConfirmView.as_view(),
+        name="auth-enroll-totp-confirm",
+    ),
+    path(
+        "enroll/totp/confirm/",
+        EnrollmentTotpConfirmView.as_view(),
+        name="auth-enroll-totp-confirm-slash",
+    ),
+    path(
+        "enroll/complete",
+        EnrollmentCompleteView.as_view(),
+        name="auth-enroll-complete",
+    ),
+    path(
+        "enroll/complete/",
+        EnrollmentCompleteView.as_view(),
+        name="auth-enroll-complete-slash",
+    ),
 ]

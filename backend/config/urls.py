@@ -16,11 +16,11 @@ from apps.accounts.views_staff import (
     StaffCollectionView,
     StaffDeactivateView,
     StaffDetailView,
-    StaffPasswordRequestListView,
-    StaffPasswordRequestResolveView,
+    StaffPendingEnrollmentsView,
     StaffReactivateView,
     StaffResetPasswordView,
     StaffResetTotpView,
+    StaffRevokeEnrollmentView,
     StaffRoleMatrixView,
     StaffTodayStatsView,
 )
@@ -126,26 +126,6 @@ urlpatterns = [
         StaffResetTotpView.as_view(),
         name="staff-totp-reset-slash",
     ),
-    path(
-        "api/v1/staff/password-requests",
-        StaffPasswordRequestListView.as_view(),
-        name="staff-password-requests",
-    ),
-    path(
-        "api/v1/staff/password-requests/",
-        StaffPasswordRequestListView.as_view(),
-        name="staff-password-requests-slash",
-    ),
-    path(
-        "api/v1/staff/password-requests/<uuid:request_id>/resolve",
-        StaffPasswordRequestResolveView.as_view(),
-        name="staff-password-request-resolve",
-    ),
-    path(
-        "api/v1/staff/password-requests/<uuid:request_id>/resolve/",
-        StaffPasswordRequestResolveView.as_view(),
-        name="staff-password-request-resolve-slash",
-    ),
     # Staff branch assignments (Doc 04 §8.4, §15, KAN-159 / LAB-34)
     path(
         "api/v1/staff/<uuid:staff_id>/branches",
@@ -173,6 +153,27 @@ urlpatterns = [
         "api/v1/staff/role-matrix/",
         StaffRoleMatrixView.as_view(),
         name="staff-role-matrix-slash",
+    ),
+    # Enrollment credential issuer surface (Owner/Manager per staff rules).
+    path(
+        "api/v1/staff/enrollment/pending",
+        StaffPendingEnrollmentsView.as_view(),
+        name="staff-enrollment-pending",
+    ),
+    path(
+        "api/v1/staff/enrollment/pending/",
+        StaffPendingEnrollmentsView.as_view(),
+        name="staff-enrollment-pending-slash",
+    ),
+    path(
+        "api/v1/staff/<uuid:staff_id>/enrollment/revoke",
+        StaffRevokeEnrollmentView.as_view(),
+        name="staff-enrollment-revoke",
+    ),
+    path(
+        "api/v1/staff/<uuid:staff_id>/enrollment/revoke/",
+        StaffRevokeEnrollmentView.as_view(),
+        name="staff-enrollment-revoke-slash",
     ),
     # Webhook callbacks from n8n (Doc 06 §10, KAN-264 / LAB-45) — the only
     # endpoints an external service calls. No JWT/session; the callback key

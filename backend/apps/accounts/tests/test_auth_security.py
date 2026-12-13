@@ -132,21 +132,22 @@ class TestAuthSecurityAndSessionVerification:
 
         # 1. Verification payload
         assert data.get("totp_required") is True
-        assert "challenge_token" in data
+        # Gap 9: the challenge token is NEVER returned in the JSON body; it
+        # lives only in the httpOnly cookie, out of reach of page scripts.
+        assert "challenge_token" not in data
         assert data.get("email") == user.email.lower()
 
         # 2. Strict DoD requirements: no access token, no refresh cookie yet
         assert "access" not in data
         assert "refresh_token" not in response.cookies
 
-        # 3. Challenge cookie set
+        # 3. Challenge cookie set (the sole channel for the token)
         assert "auth_challenge" in response.cookies
         challenge_cookie = response.cookies["auth_challenge"]
         assert challenge_cookie["httponly"] is True
-        assert challenge_cookie.value == data["challenge_token"]
 
         # 4. Redis cache state
-        challenge_token = data["challenge_token"]
+        challenge_token = challenge_cookie.value
         cached_challenge = cache.get(f"auth:challenge:{challenge_token}")
         assert cached_challenge is not None
         assert cached_challenge["user_id"] == str(user.id)
@@ -172,7 +173,7 @@ class TestAuthSecurityAndSessionVerification:
             content_type="application/json",
         )
         assert login_res.status_code == 200
-        challenge_token = login_res.json()["challenge_token"]
+        challenge_token = login_res.cookies["auth_challenge"].value
 
         # Step 2: Generate valid 6-digit TOTP code
         totp = pyotp.TOTP(raw_secret)
@@ -245,7 +246,7 @@ class TestAuthSecurityAndSessionVerification:
             },
             content_type="application/json",
         )
-        challenge_token = login_res.json()["challenge_token"]
+        challenge_token = login_res.cookies["auth_challenge"].value
 
         # Attempt verification with wrong code
         client_tenant_a.cookies["auth_challenge"] = challenge_token
@@ -282,7 +283,7 @@ class TestAuthSecurityAndSessionVerification:
             },
             content_type="application/json",
         )
-        challenge_token = login_res.json()["challenge_token"]
+        challenge_token = login_res.cookies["auth_challenge"].value
         client_tenant_a.cookies["auth_challenge"] = challenge_token
 
         # Attempts 1 to 4 fail with invalid_credentials
@@ -331,15 +332,16 @@ class TestAuthSecurityAndSessionVerification:
         assert res_missing.status_code == 401
         assert res_missing.json()["error"]["code"] == "totp_challenge_expired"
 
-        # Case B: Expired / nonexistent challenge token passed in payload
+        # Case B: Expired / nonexistent challenge token in the cookie. Gap 9:
+        # the token is only ever read from the cookie, so an unknown value in
+        # the JSON body is ignored; the cookie is what must be rejected.
+        client_tenant_a.cookies["auth_challenge"] = str(uuid.uuid4())
         res_expired = client_tenant_a.post(
             "/api/v1/auth/totp/verify",
-            data={
-                "code": "123456",
-                "challenge_token": str(uuid.uuid4()),
-            },
+            data={"code": "123456"},
             content_type="application/json",
         )
+        del client_tenant_a.cookies["auth_challenge"]
         assert res_expired.status_code == 401
         assert res_expired.json()["error"]["code"] == "totp_challenge_expired"
 
@@ -520,7 +522,7 @@ class TestAuthSecurityAndSessionVerification:
             content_type="application/json",
         )
         assert login_res.status_code == 200
-        challenge_token = login_res.json()["challenge_token"]
+        challenge_token = login_res.cookies["auth_challenge"].value
 
         # Step 2: Direct service verification verifies tenant schema isolation
         success, payload, err = AuthService.verify_totp_challenge(
@@ -569,7 +571,7 @@ class TestAuthSecurityAndSessionVerification:
             },
             content_type="application/json",
         )
-        challenge_token = login_res.json()["challenge_token"]
+        challenge_token = login_res.cookies["auth_challenge"].value
 
         # Verify using single-use backup code
         client_tenant_a.cookies["auth_challenge"] = challenge_token
@@ -597,7 +599,7 @@ class TestAuthSecurityAndSessionVerification:
             },
             content_type="application/json",
         )
-        challenge2 = login_res2.json()["challenge_token"]
+        challenge2 = login_res2.cookies["auth_challenge"].value
         client_tenant_a.cookies["auth_challenge"] = challenge2
 
         replay_res = client_tenant_a.post(
