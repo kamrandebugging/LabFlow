@@ -121,8 +121,8 @@ describe("Patients + Invoices list theme", () => {
     expect(tokens).toContain("--shadow-veyla-hover:");
     expect(tokens).toContain("--shadow-veyla-dropdown:");
     expect(tokens).toContain("--shadow-control: var(--shadow-veyla-pill);");
-    expect(tokens).toContain("--radius-card: 16px;");
-    expect(tokens).toContain("--radius-pill: 9999px;");
+    expect(tokens).toContain("--radius-card: 22px;");
+    expect(tokens).toContain("--radius-pill: 99px;");
     expect(tokens).toContain('[data-theme="dark"]');
   });
 
