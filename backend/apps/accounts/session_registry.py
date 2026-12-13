@@ -313,7 +313,9 @@ def token_predates_marker(claims: dict[str, Any], marker: float | None) -> bool:
     issued_ms = claims.get("iat_ms")
     if issued_ms is None:
         return float(claims.get("iat", 0)) < marker
-    return int(issued_ms) < int(marker * 1000)
+    # <= not <: a challenge minted in the same millisecond as the revoke
+    # must still be cancelled; erring towards rejection is the safe side.
+    return int(issued_ms) <= int(marker * 1000)
 
 
 def get_user_revocation_marker(user_id: uuid.UUID | str) -> float | None:

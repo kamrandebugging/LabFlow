@@ -310,6 +310,9 @@ class TestEnrollmentApi:
         assert token_predates_marker({"iat": 100}, 100.9) is True
         assert token_predates_marker({"iat": 101}, 100.9) is False
         assert token_predates_marker({"iat": 100}, None) is False
+        # Same millisecond as the revoke still counts as revoked.
+        assert token_predates_marker({"iat_ms": 100_900}, 100.9) is True
+        assert token_predates_marker({"iat_ms": 100_901}, 100.9) is False
 
     def test_complete_blocked_until_password_set(self, tenant_a: Any) -> None:
         secret = self._issue_code(tenant_a, "nopw@a.test")
