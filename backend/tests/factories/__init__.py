@@ -6,7 +6,10 @@ test-harness fixture factories and domain model factories (KAN-45 / KAN-36).
 
 from __future__ import annotations
 
-from tests.factories.accounts import DataExportFactory
+from tests.factories.accounts import (
+    DataExportFactory,
+    StaffPasswordResetRequestFactory,
+)
 from tests.factories.audit_log import AuditLogFactory
 from tests.factories.automation import WebhookDeliveryFactory
 from tests.factories.base import (
@@ -139,6 +142,7 @@ __all__ = [
     "SettlementLineFactory",
     "ShareLedgerEntryFactory",
     "StaffBranchFactory",
+    "StaffPasswordResetRequestFactory",
     "StaffUserFactory",
     "SubscriptionFactory",
     "SupportTicketFactory",
