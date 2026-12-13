@@ -183,8 +183,10 @@ class TestEmailedLink:
         _create(tenant_a, owner, branch, enrollment_delivery="link")
         token = _emailed_token()
         with tenant_context(tenant_a):
+            # Both move back: the database requires expiry after creation.
             EnrollmentCredential.objects.update(
-                expires_at=timezone.now() - timedelta(seconds=1)
+                created_at=timezone.now() - timedelta(hours=25),
+                expires_at=timezone.now() - timedelta(seconds=1),
             )
         assert _post(LINK_URL, {"token": token}).status_code == 400
         with tenant_context(tenant_a):
