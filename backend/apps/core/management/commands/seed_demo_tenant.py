@@ -136,6 +136,7 @@ class Command(BaseCommand):
             email=email,
             defaults={
                 "password_hash": make_password(raw_password),
+                "role": PlatformUser.Role.SUPER_ADMIN,
                 "totp_secret_encrypted": encrypted_secret,
                 "totp_backup_codes_hash": hashed_backup_codes,
                 "totp_enabled": True,

@@ -48,7 +48,6 @@ CHALLENGE_COOKIE_NAME = getattr(
     settings, "AUTH_CHALLENGE_COOKIE_NAME", "auth_challenge"
 )
 COOKIE_PATH = "/api/v1/auth/"
-SEVEN_DAYS_SECONDS = 7 * 86400
 FIVE_MINUTES_SECONDS = 300
 
 
@@ -241,7 +240,6 @@ class LoginView(APIView):
         response.set_cookie(
             key=REFRESH_COOKIE_NAME,
             value=refresh_token,
-            max_age=SEVEN_DAYS_SECONDS,
             httponly=True,
             secure=getattr(settings, "SESSION_COOKIE_SECURE", False),
             samesite="Lax",
@@ -322,7 +320,6 @@ class RefreshView(APIView):
         response.set_cookie(
             key=REFRESH_COOKIE_NAME,
             value=new_refresh_token,
-            max_age=SEVEN_DAYS_SECONDS,
             httponly=True,
             secure=getattr(settings, "SESSION_COOKIE_SECURE", False),
             samesite="Lax",
@@ -806,7 +803,6 @@ class TotpVerifyView(APIView):
         response.set_cookie(
             key=REFRESH_COOKIE_NAME,
             value=refresh_token,
-            max_age=SEVEN_DAYS_SECONDS,
             httponly=True,
             secure=getattr(settings, "SESSION_COOKIE_SECURE", False),
             samesite="Lax",

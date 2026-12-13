@@ -24,7 +24,7 @@ from django_tenants.utils import tenant_context
 from rest_framework.test import APIClient
 
 from apps.accounts.models import AuditLog, Role, StaffUser
-from apps.core.models import Plan, PlatformAudit, Tenant
+from apps.core.models import Plan, PlatformAudit, PlatformUser, Tenant
 from apps.platform.platform_jwt import platform_mint_access_token
 from apps.results.models import Result
 from apps.results.services import AttestationRequiredError, ResultService
@@ -159,10 +159,10 @@ def test_users_endpoint_returns_only_real_owner_metadata() -> None:
     assert row["owner_email"] == ""
     assert row["owner_phone"] == ""
     assert row["last_active"] is None
-    # No invitation role exists for these factory users, so no role is
-    # inferred from the email address.
+    # The role is the one stored on the account, never inferred from the email.
+    stored = {str(u.id): u.role for u in PlatformUser.objects.all()}
     assert all(
-        member["role"] == "Platform Operator" for member in data["platform_team"]
+        member["role"] == stored[member["id"]] for member in data["platform_team"]
     )
 
 

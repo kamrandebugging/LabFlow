@@ -60,7 +60,6 @@ from apps.platform.platform_session_registry import (
 
 logger = logging.getLogger(__name__)
 
-PLATFORM_ROLE: Final[str] = "super_admin"
 GENERIC_INVALID_CREDENTIALS: Final[str] = "invalid_credentials"
 
 #: Precomputed hash so an unknown email costs the same as a wrong password.
@@ -255,7 +254,7 @@ class PlatformAuthService:
         return {
             "id": str(user.id),
             "email": user.email,
-            "role": PLATFORM_ROLE,
+            "role": user.role,
             "totp_enabled": user.totp_enabled,
         }
 
@@ -278,7 +277,7 @@ class PlatformAuthService:
 
         access, _access_jti, _ = platform_mint_access_token(
             platform_user_id=user.id,
-            role=PLATFORM_ROLE,
+            role=user.role,
             session_id=sid,
         )
         refresh, refresh_jti, _ = platform_mint_refresh_token(

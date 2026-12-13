@@ -128,21 +128,13 @@ class PlatformUsersListView(APIView):
 
         # 2. Platform Team
         team_qs = PlatformUser.objects.all().order_by("-created_at")
-        invitation_roles = {
-            inv.email: inv.role
-            for inv in PlatformUserInvitation.objects.filter(
-                email__in=[u.email for u in team_qs]
-            )
-        }
         platform_team: list[dict[str, Any]] = []
         for u in team_qs:
             platform_team.append(
                 {
                     "id": str(u.id),
                     "email": u.email,
-                    # Real invitation role when one exists; no role is
-                    # inferred from the email address (D3).
-                    "role": invitation_roles.get(u.email, "Platform Operator"),
+                    "role": u.role,
                     "totp_enabled": u.totp_enabled,
                     "is_active": u.is_active,
                     "created_at": u.created_at.isoformat(),
@@ -192,6 +184,14 @@ class PlatformUserInviteView(APIView):
         email = str(data.get("email", "")).strip().lower()
         role = str(data.get("role", "support")).strip().lower()
 
+        if role not in PlatformUser.Role.values:
+            return problem_response(
+                code="validation_error",
+                title="Validation error",
+                detail="Unknown operator role.",
+                status_code=422,
+            )
+
         if not email or "@" not in email:
             return problem_response(
                 code="validation_error",
@@ -204,7 +204,6 @@ class PlatformUserInviteView(APIView):
         # and an invitation carrying only an HMAC verifier of the emailed link
         # secret, with a 24h expiry. The operator cannot sign in until the link
         # is redeemed, which sets their password and activates the account.
-        # PlatformUser carries no role column; the invitation records the role.
         operator, _ = PlatformUser.objects.get_or_create(
             email=email,
             defaults={
@@ -220,6 +219,9 @@ class PlatformUserInviteView(APIView):
                 detail="A platform account with this email already exists.",
                 status_code=409,
             )
+
+        operator.role = role
+        operator.save(update_fields=["role", "updated_at"])
 
         link_secret = secrets.token_urlsafe(32)
         expires_at = timezone.now() + timedelta(hours=OPERATOR_INVITE_TTL_HOURS)

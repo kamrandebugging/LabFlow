@@ -239,6 +239,7 @@ class PlatformSubscriptionDetailView(APIView):
 class PlatformSubscriptionMarkPaidView(APIView):
     """POST /api/v1/platform/subscriptions/<id>/mark-paid — record offline payment."""
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -380,6 +381,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
 class PlatformSubscriptionChangePlanView(APIView):
     """POST /api/v1/platform/subscriptions/<id>/change-plan."""
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 

@@ -30,7 +30,6 @@ from apps.platform.auth_service import (
 from apps.platform.platform_jwt import (
     PLATFORM_COOKIE_PATH,
     PLATFORM_REFRESH_COOKIE_NAME,
-    PLATFORM_REFRESH_LIFETIME_SECONDS,
 )
 from apps.platform.tasks import send_platform_password_reset_email_task
 from apps.platform.views import (
@@ -59,13 +58,15 @@ def _user_agent(request: Request) -> str:
 def _set_refresh_cookie(response: Response, token: str) -> None:
     """Host-only, HttpOnly refresh cookie scoped to the platform auth path.
 
+    A session cookie (no Max-Age or Expires), so closing the browser ends the
+    login; the token itself still expires server-side.
+
     ``Secure`` is on whenever Django is not in DEBUG, so local HTTP development
     still works while every deployed environment enforces it.
     """
     response.set_cookie(
         key=PLATFORM_REFRESH_COOKIE_NAME,
         value=token,
-        max_age=PLATFORM_REFRESH_LIFETIME_SECONDS,
         httponly=True,
         secure=not bool(getattr(settings, "DEBUG", False)),
         samesite="Lax",
@@ -212,6 +213,7 @@ class PlatformTotpVerifyView(APIView):
 class PlatformTotpEnrollView(APIView):
     """POST /api/v1/platform/auth/totp/enroll — returns secret + otpauth URI once."""
 
+    operator_write_roles = ("support", "admin")
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -238,6 +240,7 @@ class PlatformTotpEnrollView(APIView):
 class PlatformTotpEnrollConfirmView(APIView):
     """POST /api/v1/platform/auth/totp/enroll/confirm — activates + backup codes."""
 
+    operator_write_roles = ("support", "admin")
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 

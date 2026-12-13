@@ -373,6 +373,7 @@ class PlatformTenantSuspendView(APIView):
     Body: reason (required). 409 unless active. Audit: tenant.suspended.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -443,6 +444,7 @@ class PlatformTenantReactivateView(APIView):
     409 unless suspended. Audit: tenant.reactivated.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -500,6 +502,7 @@ class PlatformTenantOffboardView(APIView):
     409 if already deleted or offboarding started. Audit: tenant.offboarding_started.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -578,6 +581,7 @@ class PlatformTenantCompleteOffboardView(APIView):
     with reason — audited). Audit: tenant.schema_dropped.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -699,6 +703,7 @@ class PlatformTenantRetryProvisioningView(APIView):
     Audit: tenant.provisioning_retried.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -766,6 +771,7 @@ class PlatformTenantResendActivationView(APIView):
     409 once owner is active. Audit: tenant.activation_resent.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 

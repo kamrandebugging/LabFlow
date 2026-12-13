@@ -7,7 +7,8 @@ tenant id from a request body: the active PostgreSQL schema is the tenant.
 Security invariants:
 - The Lab Owner may call any method. A Manager may reset ONLY Receptionist and
   Technician credentials (password and 2FA), never Owner, Manager or
-  Pathologist, and never their own account.
+  Pathologist, and never their own account. A Manager sees and acts on staff
+  of their own branches only.
 - The Owner account can be read but never edited, deactivated, reactivated or
   credential-reset through these methods (Owner resets are Flow 1, issued by the
   Platform Owner).
@@ -26,7 +27,7 @@ from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.auth_service import MANDATORY_TOTP_ROLES, AuthService
@@ -214,8 +215,16 @@ def _assert_not_owner(staff: StaffUser) -> None:
 MANAGER_RESETTABLE_ROLES: frozenset[str] = frozenset({Role.RECEPTION, Role.TECHNICIAN})
 
 
+def _manager_staff(manager: StaffUser) -> QuerySet[StaffUser]:
+    """The accounts a Manager may see and act on: own branches only."""
+    in_branch = StaffBranch.objects.filter(
+        branch_id__in=manager.assigned_branch_ids()
+    ).values("staff_user_id")
+    return StaffUser.objects.filter(role__in=MANAGER_RESETTABLE_ROLES, id__in=in_branch)
+
+
 def _assert_can_reset(actor: StaffUser, staff: StaffUser) -> None:
-    """Owner: any non-owner. Manager: Receptionist/Technician only.
+    """Owner: any non-owner. Manager: own-branch Receptionist/Technician only.
 
     Enforced server-side on every request (never by hiding the button).
     """
@@ -226,6 +235,10 @@ def _assert_can_reset(actor: StaffUser, staff: StaffUser) -> None:
         if staff.id == actor.id or staff.role not in MANAGER_RESETTABLE_ROLES:
             raise StaffForbiddenError(
                 "Managers may reset only Receptionist and Technician accounts."
+            )
+        if not actor.assigned_branch_ids() & staff.assigned_branch_ids():
+            raise StaffForbiddenError(
+                "Managers may act only on staff of their own branch."
             )
         return
     raise StaffForbiddenError("Only the Lab Owner or a Manager may reset credentials.")
@@ -374,7 +387,7 @@ class StaffService:
             )
         queryset = StaffUser.objects.select_related("branch").exclude(role=Role.OWNER)
         if not is_owner:
-            queryset = queryset.filter(role__in=MANAGER_RESETTABLE_ROLES)
+            queryset = queryset.filter(id__in=_manager_staff(actor).values("id"))
 
         if status_filter == "active":
             queryset = queryset.filter(is_active=True)
@@ -729,12 +742,12 @@ class StaffService:
         _assert_can_reset(actor, staff)
 
         with transaction.atomic():
-            # Issue a one-time enrollment credential. The current password is
-            # NOT disabled and sessions are NOT revoked here (req 10): an active
-            # account keeps working until the holder redeems the code, sets a
-            # new password and completes — only then are sessions revoked. The
-            # per-account attempt budget is deliberately preserved across
-            # reissue (EnrollmentService.issue supersedes but does not reset).
+            # The current password stops working now; the one-time credential
+            # below is how the holder sets a new one. The per-account attempt
+            # budget is deliberately preserved across reissue
+            # (EnrollmentService.issue supersedes but does not reset).
+            staff.password_hash = make_password(None)
+            staff.save(update_fields=["password_hash", "updated_at"])
             issued = EnrollmentService.issue(
                 staff, EnrollmentCredential.Kind.CODE, created_by=actor
             )
@@ -762,6 +775,15 @@ class StaffService:
                 resolved_by=actor.id,
             )
 
+        # Every live session, refresh token and half-finished login ends too.
+        AuthService.revoke_all_sessions(
+            staff_user_id=staff.id,
+            tenant_id=_current_schema(),
+            reason="password_reset_by_issuer",
+            ip=ip,
+            user_agent=user_agent,
+            actor_id=actor.id,
+        )
         return {
             "staff": serialize_staff(staff),
             "enrollment_code": issued.secret,
@@ -802,7 +824,7 @@ class StaffService:
         _assert_owner_or_manager(actor)
         users = StaffUser.objects.exclude(role=Role.OWNER)
         if actor.role == Role.MANAGER:
-            users = users.filter(role__in=MANAGER_RESETTABLE_ROLES)
+            users = _manager_staff(actor)
         return EnrollmentService.list_pending(users)
 
     @classmethod
@@ -898,12 +920,10 @@ class StaffService:
             ).order_by("-created_at")
         )
         if actor.role == Role.MANAGER:
-            # A Manager may only see requests for the roles they can reset.
+            # A Manager may only see requests for accounts they can reset.
             allowed = {
                 email.lower()
-                for email in StaffUser.objects.filter(
-                    role__in=MANAGER_RESETTABLE_ROLES
-                ).values_list("email", flat=True)
+                for email in _manager_staff(actor).values_list("email", flat=True)
             }
             rows = [row for row in rows if row.email.lower() in allowed]
         return [
@@ -932,12 +952,11 @@ class StaffService:
             raise StaffNotFoundError("Password reset request not found.")
         if (
             actor.role == Role.MANAGER
-            and not StaffUser.objects.filter(
-                email__iexact=row.email, role__in=MANAGER_RESETTABLE_ROLES
-            ).exists()
+            and not _manager_staff(actor).filter(email__iexact=row.email).exists()
         ):
             raise StaffForbiddenError(
-                "Managers may resolve only Receptionist and Technician requests."
+                "Managers may resolve only their own branch's Receptionist and "
+                "Technician requests."
             )
         row.status = StaffPasswordResetRequest.Status.RESOLVED
         row.resolved_at = timezone.now()

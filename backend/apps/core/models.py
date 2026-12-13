@@ -288,7 +288,12 @@ class Subscription(models.Model):
 
 
 class PlatformUser(models.Model):
-    """Super Admin operator account in public schema (Doc 02 §4.1)."""
+    """Platform operator account in public schema (Doc 02 §4.1)."""
+
+    class Role(models.TextChoices):
+        SUPPORT = "support", "Support Operator"
+        ADMIN = "admin", "Platform Admin"
+        SUPER_ADMIN = "super_admin", "Super Administrator"
 
     id = models.UUIDField(
         primary_key=True,
@@ -305,6 +310,7 @@ class PlatformUser(models.Model):
         max_length=255,
         help_text="argon2 password hash",
     )
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.SUPPORT)
     totp_secret_encrypted = models.TextField(  # noqa: DJ001
         null=True,
         blank=True,

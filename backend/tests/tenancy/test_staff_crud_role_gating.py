@@ -448,13 +448,11 @@ class TestStaffCrud:
         # Temp passwords are gone; an activated account is not forced to change.
         assert login.json()["user"]["must_change_password"] is False
 
-    def test_reset_password_issues_code_without_disabling_current(
+    def test_reset_password_locks_out_until_the_code_is_redeemed(
         self, owner: StaffUser, tenant_a: Any, branch: Any
     ) -> None:
-        # New reset contract (requirement 10): issuing a reset credential does
-        # NOT disable the account's current password and does NOT revoke its
-        # sessions. The current password keeps working until the holder
-        # redeems the code and sets a new one.
+        # Issuing a reset credential disables the current password at once;
+        # the holder sets a new one by redeeming the code.
         client = _client()
         created = client.post(
             STAFF_URL,
@@ -477,14 +475,14 @@ class TestStaffCrud:
         code = body["enrollment_code"]
         assert "temp_password" not in body
 
-        # The current password still works (not disabled by issuing the code).
-        still_valid = client.post(
+        # The current password stopped working when the code was issued.
+        no_longer_valid = client.post(
             "/api/v1/auth/login",
             data={"email": "reset@staffcrud.test", "password": old_password},
             format="json",
             HTTP_HOST="tenant-a.localhost",
         )
-        assert still_valid.status_code == 200
+        assert no_longer_valid.status_code == 401
 
         # Redeeming the code and completing enrollment sets a new password.
         new_password = "Rotated-Passw0rd-7z"
@@ -877,12 +875,11 @@ def test_platform_d_d_resolution_and_audit(
 
 @pytest.mark.django_db
 @pytest.mark.tenancy
-def test_reset_password_does_not_revoke_live_sessions(
+def test_reset_password_revokes_live_sessions(
     owner: StaffUser, tenant_a: Any, branch: Any
 ) -> None:
-    # Requirement 10: issuing a reset enrollment credential must NOT revoke the
-    # account's existing sessions. The holder keeps working on their current
-    # password until they redeem the code and set a new one.
+    # Issuing a reset enrollment credential ends the account's live sessions at
+    # once, without waiting for the code to be redeemed.
     client = _client()
     created = client.post(
         STAFF_URL,
@@ -911,15 +908,15 @@ def test_reset_password_does_not_revoke_live_sessions(
     assert reset.status_code == 200
     assert reset.json()["enrollment_kind"] == "code"
 
-    # The live access token still works — the reset did not kill the session.
-    still_alive = client.get(
+    # The live access token is dead.
+    ended = client.get(
         "/api/v1/branches",
         **{
             "HTTP_HOST": "tenant-a.localhost",
             "HTTP_AUTHORIZATION": f"Bearer {access}",
         },
     )
-    assert still_alive.status_code == 200
+    assert ended.status_code == 401
 
 
 @pytest.mark.django_db
@@ -950,7 +947,7 @@ class TestForgotPasswordResets:
     @staticmethod
     def _make(tenant_a: Any, role: str, email: str, branch: Any = None) -> StaffUser:
         with tenant_context(tenant_a):
-            return cast(
+            user = cast(
                 StaffUser,
                 StaffUserFactory(
                     role=role,
@@ -959,6 +956,11 @@ class TestForgotPasswordResets:
                     display_name=email.split("@")[0],
                 ),
             )
+            if branch is not None:
+                StaffBranch.objects.create(
+                    staff_user=user, branch=branch, is_primary=True
+                )
+            return user
 
     def test_manager_reset_supersedes_prior_enrollment_credential(
         self, tenant_a: Any, owner: StaffUser, branch: Any, reception: StaffUser

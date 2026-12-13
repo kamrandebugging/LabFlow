@@ -7,7 +7,7 @@ from typing import Any
 from django.db.models import Q
 from django.utils.dateparse import parse_datetime
 from rest_framework.authentication import BaseAuthentication
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -87,7 +87,7 @@ def _authenticate_jwt_header(auth_header: str) -> PlatformUser | None:
         return None
 
     role = decoded.get("role")
-    if role not in (None, "super_admin", "platform_admin", "platform"):
+    if role not in (None, "platform_admin", "platform", *PlatformUser.Role.values):
         return None
 
     return PlatformUser.objects.filter(id=user_uuid, is_active=True).first()
@@ -128,16 +128,28 @@ class PlatformJWTAuthentication(BaseAuthentication):
 
 
 class IsAuthenticatedPlatformUser(BasePermission):
-    """Allow access only to active PlatformUser accounts (Doc 04 §12.1)."""
+    """Active operators, limited by role (Doc 04 §12.1).
+
+    Super admins may do everything. Support and admin operators may read; a
+    write needs the view to name the role in ``operator_write_roles``, so a
+    new endpoint is super-admin only until it says otherwise.
+    """
 
     def has_permission(self, request: Request, view: Any) -> bool:
         user = getattr(request, "user", None)
-        return isinstance(user, PlatformUser) and user.is_active
+        if not isinstance(user, PlatformUser) or not user.is_active:
+            return False
+        if user.role == PlatformUser.Role.SUPER_ADMIN:
+            return True
+        if request.method in SAFE_METHODS:
+            return user.role in PlatformUser.Role.values
+        return user.role in getattr(view, "operator_write_roles", ())
 
 
 class PlatformTenantCreateView(APIView):
     """POST /api/v1/platform/tenants — Provision a tenant (Doc 04 §15.1)."""
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -580,6 +592,8 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
     Creates the new subscription row; the previous active row is closed in
     the same transaction. Invalidates the cached access mode at once.
     """
+
+    operator_write_roles = ("admin",)
 
     def post(
         self, request: Request, tenant_id: uuid.UUID, *args: Any, **kwargs: Any
