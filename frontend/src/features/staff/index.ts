@@ -6,6 +6,6 @@ export type {
   StaffListResponse,
   StaffRow,
   StaffRole,
-  StaffTempPasswordResponse,
+  StaffIssueResponse,
   UpdateStaffInput,
 } from "./types";

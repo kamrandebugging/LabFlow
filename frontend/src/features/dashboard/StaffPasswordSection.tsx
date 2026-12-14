@@ -6,14 +6,9 @@ import { ApiError } from "../../lib/apiClient";
 import { formatDateTime } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { staffService } from "../staff/staffService";
-import type { StaffRow } from "../staff/types";
+import { SetupResult } from "../staff/SetupResult";
+import type { StaffIssueResponse, StaffRow } from "../staff/types";
 import styles from "./StaffPasswordSection.module.css";
-
-interface TempCredential {
-  staffName: string;
-  password: string;
-  expiresAt: string | null;
-}
 
 interface ResetRequest {
   id: string;
@@ -29,17 +24,17 @@ interface ResetRequest {
  * only Receptionist/Technician rows. The reset endpoints re-check that scope
  * on every call, so hiding a button is never the enforcement.
  *
- * A temporary password is shown ONCE with its 24-hour expiry. The Owner
+ * A one-time setup code is shown ONCE, here and nowhere else. The Owner
  * account is never listed: owner recovery is the Flow 1 support/platform path.
  */
 export function StaffPasswordSection(): ReactElement {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation(["common", "settings"]);
   const [rows, setRows] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [credential, setCredential] = useState<TempCredential | null>(null);
+  const [issued, setIssued] = useState<StaffIssueResponse | null>(null);
   const [requests, setRequests] = useState<ResetRequest[]>([]);
 
   const translateError = useCallback(
@@ -82,10 +77,10 @@ export function StaffPasswordSection(): ReactElement {
     );
   }, [requests, rows]);
 
-  const issueTempPassword = async (row: StaffRow): Promise<void> => {
+  const issueSetupCode = async (row: StaffRow): Promise<void> => {
     if (
       !window.confirm(
-        `Issue a temporary password for ${row.display_name}? Their current password and sessions stop working immediately.`,
+        t("settings:staff.confirm_reset", { name: row.display_name }),
       )
     ) {
       return;
@@ -95,14 +90,10 @@ export function StaffPasswordSection(): ReactElement {
     setNotice(null);
     try {
       const result = await staffService.resetPassword(row.id);
-      setCredential({
-        staffName: row.display_name,
-        password: result.temp_password,
-        expiresAt: result.expires_at ?? null,
-      });
+      setIssued(result);
       void load();
     } catch (err: unknown) {
-      setError(translateError(err, "Could not issue a temporary password."));
+      setError(translateError(err, t("settings:staff.issue_code_failed")));
     } finally {
       setBusyId(null);
     }
@@ -140,8 +131,7 @@ export function StaffPasswordSection(): ReactElement {
             Staff passwords
           </h2>
           <p className={styles.subtitle}>
-            Issue a one-time temporary password (24 hours, shown once) or reset
-            a lost 2FA. Staff change their own password in Settings.
+            {t("settings:staff.issue_code_help")}
           </p>
         </div>
       </div>
@@ -187,11 +177,11 @@ export function StaffPasswordSection(): ReactElement {
                           );
                           return;
                         }
-                        void issueTempPassword(row);
+                        void issueSetupCode(row);
                       }}
                       className={styles.primary}
                     >
-                      Issue temp password
+                      {t("settings:staff.issue_code")}
                     </button>
                     <button
                       type="button"
@@ -233,39 +223,9 @@ export function StaffPasswordSection(): ReactElement {
         </div>
       )}
 
-      {credential && (
+      {issued && (
         <div className={styles.body}>
-          <div className={styles.credential}>
-            <p className={styles.credentialLabel}>
-              Temporary password for {credential.staffName} — shown once, never
-              retrievable again.
-            </p>
-            <code className={styles.credentialCode}>{credential.password}</code>
-            <div className={styles.credentialRow}>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(credential.password);
-                }}
-                className={styles.secondary}
-              >
-                Copy
-              </button>
-              <span className={styles.credentialMeta}>
-                Expires{" "}
-                {credential.expiresAt
-                  ? formatDateTime(credential.expiresAt)
-                  : "in 24 hours"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setCredential(null)}
-                className={styles.ghost}
-              >
-                Done
-              </button>
-            </div>
-          </div>
+          <SetupResult result={issued} onDone={() => setIssued(null)} />
         </div>
       )}
 
@@ -309,12 +269,12 @@ export function StaffPasswordSection(): ReactElement {
                         <button
                           type="button"
                           disabled={busyId !== null}
-                          onClick={() => void issueTempPassword(row)}
+                          onClick={() => void issueSetupCode(row)}
                           className={styles.primary}
                         >
                           {busyId === row.id
                             ? "Working…"
-                            : "Issue temp password"}
+                            : t("settings:staff.issue_code")}
                         </button>
                         <button
                           type="button"

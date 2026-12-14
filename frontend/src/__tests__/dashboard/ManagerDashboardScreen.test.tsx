@@ -285,7 +285,7 @@ describe("Manager dashboard", () => {
     expect(await screen.findByText("Sana Reception")).toBeInTheDocument();
     expect(screen.getByText("Usman Technician")).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: /issue temp password/i }).length,
+      screen.getAllByRole("button", { name: /issue setup code/i }).length,
     ).toBeGreaterThan(0);
     expect(
       screen.getAllByRole("button", { name: /reset 2fa/i }).length,

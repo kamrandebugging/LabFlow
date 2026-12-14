@@ -4,32 +4,23 @@
  * ONE screen, two tabs (Staff · Roles), cards-only roster with client-side
  * search and role filter pills, real role-specific today stats from
  * /api/v1/staff/stats, read-only permission matrix from /api/v1/staff/role-matrix,
- * and an Invite modal that creates a staff account with a one-time temp
- * password (no face-enrolment graphic).
+ * an Add staff modal that issues a one-time setup code or link, and a tab of
+ * the enrollments still open.
  */
 
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-  Check,
-  Copy,
-  MoreHorizontal,
-  Search,
-  Send,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { Check, MoreHorizontal, Search, UserPlus, Users } from "lucide-react";
 
 import type {
-  CreateStaffInput,
+  PendingEnrollment,
+  StaffIssueResponse,
   StaffListResponse,
   StaffRole,
   StaffRoleMatrixResponse,
   StaffRow,
-  StaffTempPasswordResponse,
   StaffTodayStatsResponse,
 } from "./types";
 import { staffService } from "./staffService";
@@ -43,10 +34,13 @@ import {
   pushSuccessToast,
 } from "../results/resultsNotifications";
 import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
-import { useModalContract } from "../controls/modalContract";
+import { AddStaffModal } from "./AddStaffModal";
+import { PendingEnrollments } from "./PendingEnrollments";
+import { SetupResult } from "./SetupResult";
+import { StaffModal } from "./StaffModal";
 import styles from "./StaffScreen.module.css";
 
-const STAFF_TABS = ["staff", "roles"] as const;
+const STAFF_TABS = ["staff", "pending", "roles"] as const;
 type StaffTab = (typeof STAFF_TABS)[number];
 
 const ROLE_ORDER: Array<StaffRole | "owner"> = [
@@ -74,383 +68,6 @@ type ConfirmState =
   | { kind: "resetTotp"; row: StaffRow }
   | { kind: "toggleActive"; row: StaffRow }
   | null;
-
-function Modal({
-  title,
-  subtitle,
-  onClose,
-  triggerRef,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  onClose: () => void;
-  triggerRef?: React.RefObject<HTMLElement | null>;
-  children: ReactNode;
-}): ReactElement {
-  const { t } = useTranslation(["settings", "common"]);
-  const panelRef = useRef<HTMLDivElement>(null);
-  useModalContract(true, onClose, panelRef, triggerRef);
-
-  return (
-    <div
-      className={styles.modalBackdrop}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={styles.modalPanel}
-      >
-        <div className={styles.modalHeader}>
-          <div>
-            <h2 className={styles.modalTitle}>{title}</h2>
-            {subtitle && <p className={styles.modalSubtitle}>{subtitle}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className={styles.modalCloseBtn}
-            aria-label={t("common:actions.close")}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <div className={styles.modalBody}>{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function TempPasswordPanel({
-  result,
-  onDone,
-}: {
-  result: StaffTempPasswordResponse;
-  onDone: () => void;
-}): ReactElement {
-  const { t } = useTranslation(["settings", "common"]);
-  const [copied, setCopied] = useState(false);
-
-  const copy = (): void => {
-    void navigator.clipboard.writeText(result.temp_password);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <div className={styles.formStack} data-testid="temp-password-panel">
-      <div className={styles.tempBox}>
-        <p className={styles.personName}>{t("settings:staff.temp_title")}</p>
-        <p className={styles.helpText}>
-          <Trans
-            i18nKey="settings:staff.temp_give"
-            values={{ name: result.staff.display_name }}
-            components={{ bdi: <bdi dir="ltr" /> }}
-          />
-        </p>
-        <div className={styles.tempCodeRow}>
-          <code dir="ltr" className={styles.tempCode}>
-            {result.temp_password}
-          </code>
-          <button type="button" onClick={copy} className={styles.neutralBtn}>
-            {copied ? (
-              <Check size={15} aria-hidden="true" />
-            ) : (
-              <Copy size={15} aria-hidden="true" />
-            )}
-            <span>
-              {copied ? t("settings:staff.copied") : t("common:actions.copy")}
-            </span>
-          </button>
-        </div>
-      </div>
-      <div className={styles.modalActions}>
-        <button type="button" onClick={onDone} className={styles.primaryBtn}>
-          {t("settings:staff.temp_saved")}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function InviteStaffModal({
-  data,
-  seatsUsed,
-  seatsLimit,
-  onClose,
-  onCreated,
-  triggerRef,
-}: {
-  data: StaffListResponse;
-  seatsUsed: number;
-  seatsLimit: number | null;
-  onClose: () => void;
-  onCreated: (res: StaffTempPasswordResponse) => void;
-  triggerRef: React.RefObject<HTMLButtonElement | null>;
-}): ReactElement {
-  const { t } = useTranslation(["settings", "common"]);
-  // G-30: Role and Branch start blank — a pre-selected role is a wrong
-  // invite waiting to happen.
-  const [displayName, setDisplayName] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<StaffRole | "">("");
-  const [branchId, setBranchId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const isPathologist = role === "pathologist";
-
-  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    setError(null);
-    if (!displayName.trim() || !email.trim()) {
-      setError(t("common:errors.validation"));
-      return;
-    }
-    if (!role || !data.enabled_roles.some((r) => r.role === role)) {
-      setError(t("settings:staff.error_role_required"));
-      return;
-    }
-    if (!isPathologist && !branchId) {
-      setError(t("settings:staff.error_branch_required"));
-      return;
-    }
-    setBusy(true);
-    try {
-      const payload: CreateStaffInput = {
-        display_name: displayName.trim(),
-        email: email.trim().toLowerCase(),
-        role,
-        branch_id: isPathologist ? null : branchId,
-      };
-      const res = await staffService.create(payload);
-      onCreated(res);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? messageForError(err.code, t)
-          : t("settings:staff.error_create"),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      title={t("settings:staff.invite_title")}
-      subtitle={
-        seatsLimit !== null
-          ? t("settings:staff.invite_seats_used", {
-              used: seatsUsed,
-              limit: seatsLimit,
-            })
-          : undefined
-      }
-      onClose={onClose}
-      triggerRef={triggerRef}
-    >
-      <p className={styles.helpText}>
-        {t("settings:staff.invite_first_signin")}
-      </p>
-      <form onSubmit={handleSubmit} className={styles.formStack}>
-        <div>
-          <label htmlFor="invite-name" className={styles.fieldLabel}>
-            {t("settings:staff.form_display_name")}
-          </label>
-          <input
-            id="invite-name"
-            type="text"
-            required
-            maxLength={120}
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={t("settings:staff.form_display_placeholder")}
-            className={styles.fieldInput}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="invite-email" className={styles.fieldLabel}>
-            {t("settings:staff.form_email")}
-          </label>
-          <input
-            id="invite-email"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={t("settings:staff.form_email_placeholder")}
-            className={styles.fieldInput}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="invite-role" className={styles.fieldLabel}>
-            {t("settings:staff.form_role")}
-          </label>
-          <InlineSelect
-            id="invite-role"
-            value={role}
-            placeholder={t("settings:staff.form_role_placeholder")}
-            disabled={data.enabled_roles.length === 0}
-            options={data.enabled_roles.map((r) => ({
-              value: r.role,
-              label: t(`common:role.${r.role}`, { defaultValue: r.label }),
-            }))}
-            onChange={(next) => {
-              setRole(next as StaffRole);
-              if (next === "pathologist") setBranchId("");
-            }}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="invite-branch" className={styles.fieldLabel}>
-            {t("settings:staff.form_branch")}
-          </label>
-          {isPathologist ? (
-            <p className={styles.helpText}>
-              {t("settings:staff.form_all_branches")}
-            </p>
-          ) : (
-            <InlineSelect
-              id="invite-branch"
-              value={branchId}
-              placeholder={t("settings:staff.form_branch_placeholder")}
-              options={data.branches.map((b) => ({
-                value: b.id,
-                label: `${b.code} — ${b.name}`,
-              }))}
-              onChange={setBranchId}
-            />
-          )}
-        </div>
-
-        {error && (
-          <div className={styles.errorBox} role="alert">
-            {error}
-          </div>
-        )}
-
-        <div className={styles.modalActions}>
-          <button type="button" onClick={onClose} className={styles.neutralBtn}>
-            {t("common:actions.cancel")}
-          </button>
-          <button
-            type="submit"
-            disabled={busy || data.enabled_roles.length === 0}
-            className={styles.primaryBtn}
-          >
-            <Send size={15} aria-hidden="true" />
-            <span>
-              {busy
-                ? t("settings:staff.invite_sending")
-                : t("settings:staff.invite_send")}
-            </span>
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-/**
- * G-30: in-flow select for the invite modal. The option list EXPANDS within
- * the form (the modal grows and scrolls) instead of an OS popup that can
- * cover the modal's action buttons. Keyboard: Enter/Space toggle, Escape
- * close, arrow keys move the active option.
- */
-function InlineSelect({
-  id,
-  value,
-  placeholder,
-  disabled = false,
-  options,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  placeholder: string;
-  disabled?: boolean;
-  options: Array<{ value: string; label: string }>;
-  onChange: (next: string) => void;
-}): ReactElement {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const selected = options.find((o) => o.value === value);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent): void => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div ref={wrapRef}>
-      <button
-        type="button"
-        id={id}
-        disabled={disabled}
-        className={styles.fieldSelect}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        style={{ inlineSize: "100%", textAlign: "start" }}
-      >
-        {selected ? selected.label : placeholder}
-      </button>
-      {open && (
-        <ul
-          role="listbox"
-          aria-labelledby={id}
-          className={styles.inlineListbox}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setOpen(false);
-          }}
-        >
-          {options.length === 0 ? (
-            <li className={styles.inlineListboxEmpty}>{placeholder}</li>
-          ) : (
-            options.map((o) => (
-              <li key={o.value}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={o.value === value}
-                  className={`${styles.inlineOption} ${
-                    o.value === value ? styles.inlineOptionActive : ""
-                  }`}
-                  onClick={() => {
-                    onChange(o.value);
-                    setOpen(false);
-                  }}
-                >
-                  {o.label}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 function EditStaffModal({
   row,
@@ -502,7 +119,7 @@ function EditStaffModal({
   };
 
   return (
-    <Modal
+    <StaffModal
       title={t("settings:staff.modal_edit_title", { name: row.display_name })}
       subtitle={t("settings:staff.modal_edit_subtitle")}
       onClose={onClose}
@@ -579,7 +196,7 @@ function EditStaffModal({
           </button>
         </div>
       </form>
-    </Modal>
+    </StaffModal>
   );
 }
 
@@ -631,13 +248,17 @@ export function StaffScreen(): ReactElement {
   const { t } = useTranslation(["settings", "common"]);
   const user = useAuthStore((s) => s.user);
   const isOwner = user?.role === "owner";
+  // The server lists open enrollments for the Owner and Managers only.
+  const seesPending = isOwner || user?.role === "manager";
 
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const rawTab = searchParams.get("tab");
-  const tab: StaffTab = (STAFF_TABS as readonly string[]).includes(rawTab ?? "")
-    ? (rawTab as StaffTab)
-    : "staff";
+  const tab: StaffTab =
+    (STAFF_TABS as readonly string[]).includes(rawTab ?? "") &&
+    (rawTab !== "pending" || seesPending)
+      ? (rawTab as StaffTab)
+      : "staff";
 
   const selectTab = (next: StaffTab): void => {
     const p = new URLSearchParams(searchParams);
@@ -660,8 +281,8 @@ export function StaffScreen(): ReactElement {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editingRow, setEditingRow] = useState<StaffRow | null>(null);
-  const [tempPassword, setTempPassword] =
-    useState<StaffTempPasswordResponse | null>(null);
+  const [issued, setIssued] = useState<StaffIssueResponse | null>(null);
+  const [pending, setPending] = useState<PendingEnrollment[] | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
@@ -715,6 +336,26 @@ export function StaffScreen(): ReactElement {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const loadPending = useCallback(async (): Promise<void> => {
+    if (!seesPending) return;
+    try {
+      const res = await staffService.pendingEnrollments();
+      setPending(res.pending);
+    } catch (err) {
+      setPending(null);
+      pushErrorToast(
+        err instanceof ApiError
+          ? messageForError(err.code, t)
+          : t("settings:staff.pending.load_error"),
+      );
+    }
+  }, [seesPending, t]);
+
+  // Read again on every tab change: someone may have finished enrolling.
+  useEffect(() => {
+    void loadPending();
+  }, [loadPending, tab]);
 
   // "/" focuses the search input on the Staff tab.
   useEffect(() => {
@@ -787,8 +428,8 @@ export function StaffScreen(): ReactElement {
       if (confirmState.kind === "reset") {
         const res = await staffService.resetPassword(confirmState.row.id);
         setConfirmState(null);
-        setTempPassword(res);
-        pushSuccessToast(t("settings:staff.temp_notice"));
+        setIssued(res);
+        void loadPending();
       } else if (confirmState.kind === "resetTotp") {
         await staffService.resetTotp(confirmState.row.id);
         setConfirmState(null);
@@ -897,6 +538,22 @@ export function StaffScreen(): ReactElement {
             </span>
           )}
         </button>
+        {seesPending && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "pending"}
+            className={`${styles.tab} ${tab === "pending" ? styles.tabActive : ""}`}
+            onClick={() => selectTab("pending")}
+          >
+            <span>{t("settings:staff.tab_pending")}</span>
+            {pending && (
+              <span className={styles.tabCount}>
+                <bdi dir="ltr">{pending.length}</bdi>
+              </span>
+            )}
+          </button>
+        )}
         <button
           type="button"
           role="tab"
@@ -927,7 +584,16 @@ export function StaffScreen(): ReactElement {
           <div className={styles.skeletonCard} />
           <div className={styles.skeletonCard} />
         </div>
-      ) : loadError && !data ? null : tab === "staff" ? (
+      ) : loadError && !data ? null : tab === "pending" ? (
+        pending ? (
+          <PendingEnrollments
+            rows={pending}
+            members={allMembers}
+            canRevoke={(row) => canResetAccount(user?.role, row)}
+            onChanged={() => void loadPending()}
+          />
+        ) : null
+      ) : tab === "staff" ? (
         <>
           <div className={styles.toolbar}>
             <div className={styles.searchWrap}>
@@ -1325,17 +991,13 @@ export function StaffScreen(): ReactElement {
       )}
 
       {inviteOpen && data && (
-        <InviteStaffModal
+        <AddStaffModal
           data={data}
-          seatsUsed={seatsUsed}
-          seatsLimit={seatsLimit}
           onClose={() => setInviteOpen(false)}
           triggerRef={inviteBtnRef}
-          onCreated={(res) => {
-            setInviteOpen(false);
-            setTempPassword(res);
-            pushSuccessToast(t("settings:staff.invite_created"));
+          onCreated={() => {
             void loadAll();
+            void loadPending();
           }}
         />
       )}
@@ -1352,17 +1014,14 @@ export function StaffScreen(): ReactElement {
         />
       )}
 
-      {tempPassword && (
-        <Modal
-          title={t("settings:staff.temp_modal_title")}
-          subtitle={t("settings:staff.temp_modal_subtitle")}
-          onClose={() => setTempPassword(null)}
+      {issued && (
+        <StaffModal
+          title={t("settings:staff.add.reset_title")}
+          onClose={() => setIssued(null)}
+          dismissOnBackdrop={false}
         >
-          <TempPasswordPanel
-            result={tempPassword}
-            onDone={() => setTempPassword(null)}
-          />
-        </Modal>
+          <SetupResult result={issued} onDone={() => setIssued(null)} />
+        </StaffModal>
       )}
 
       {confirmState && (
