@@ -182,7 +182,7 @@ describe("Screen 02: Two-Factor Authentication", () => {
 
     const errorNotice = await screen.findByRole("alert");
     expect(errorNotice).toHaveTextContent(
-      "Email, password or code is not correct",
+      "That code is not correct. Try again.",
     );
     expect(screen.getByLabelText("Digit 1")).toHaveValue("");
     expect(mockOnSuccess).not.toHaveBeenCalled();

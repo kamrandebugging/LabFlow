@@ -283,6 +283,16 @@ export function StaffLoginScreen({
             <span className={styles.bannerText}>{errorText}</span>
           </div>
         )}
+
+        {!currentUser && (
+          <p className={`${styles.divided} ${styles.center}`}>
+            {t("auth:login.new_staff")}{" "}
+            <a href="/enroll" className={styles.link}>
+              {t("auth:login.use_code")}
+            </a>{" "}
+            {t("auth:login.from_owner")}
+          </p>
+        )}
       </AuthShell>
 
       {forgotOpen && (

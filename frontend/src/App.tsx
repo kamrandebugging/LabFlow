@@ -17,6 +17,7 @@ import { StaffLoginScreen } from "./features/auth/StaffLoginScreen";
 import { clearNoticeDismissals } from "./features/auth/postLoginNotice";
 import { TenantEnrollScreen } from "./features/auth/TenantEnrollScreen";
 import { TwoFactorAuthScreen } from "./features/auth/TwoFactorAuthScreen";
+import { EnrollScreen } from "./features/enroll/EnrollScreen";
 import { PatientListScreen } from "./features/patients/PatientListScreen";
 import { usePatientsDrawer } from "./features/patients/patientsDrawerContext";
 import { useInvoiceDrawer } from "./features/billing/invoiceDrawerContext";
@@ -693,7 +694,11 @@ function App(): JSX.Element {
     // restoring the staff session there only produces a spurious 401.
     const isPlatformRoute = window.location.pathname.startsWith("/platform");
 
-    if (useAuthStore.getState().accessToken) {
+    // Account setup never touches a session, not even a restore: the person
+    // setting up is usually not the one signed in on this PC.
+    const isEnrollRoute = /^\/enroll\/?$/.test(window.location.pathname);
+
+    if (useAuthStore.getState().accessToken || isEnrollRoute) {
       finish();
       return () => {
         active = false;
@@ -751,6 +756,7 @@ function App(): JSX.Element {
       <Routes>
         {/* Unauthenticated Auth & Public Access Routes */}
         <Route path="/login" element={<StaffLoginWrapper />} />
+        <Route path="/enroll" element={<EnrollScreen />} />
         <Route path="/login/2fa" element={<TwoFactorAuthWrapper />} />
         <Route path="/login/enroll" element={<TenantEnrollScreen />} />
         <Route

@@ -104,7 +104,7 @@ export function TwoFactorAuthScreen({
   if (failure?.kind === "unavailable") errorText = t("auth:errors.unavailable");
   else if (failure?.kind === "challenge_expired") {
     errorText = t("auth:errors.challenge_expired");
-  } else if (failure && !throttled) errorText = t("auth:errors.generic");
+  } else if (failure && !throttled) errorText = t("auth:errors.wrong_code");
   else if (failure && wait > 0) {
     errorText = t("auth:errors.rate_limited", { time: formatWait(wait) });
   }
