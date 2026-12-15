@@ -12,6 +12,8 @@ export interface EnrollmentSessionInfo {
   header: string;
   /** False when the account already has an authenticator. */
   needsTotp: boolean;
+  /** True when the role cannot skip two-step verification. */
+  totpMandatory: boolean;
 }
 
 export class EnrollError extends Error {
@@ -63,6 +65,7 @@ function toSession(data: Record<string, unknown>): EnrollmentSessionInfo {
     token: String(data.enrollment_session),
     header: String(data.header),
     needsTotp: next.includes("totp"),
+    totpMandatory: data.totp_mandatory === true,
   };
 }
 

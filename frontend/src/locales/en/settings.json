@@ -271,6 +271,7 @@
       "title": "Add staff member",
       "subtitle": "Pick the branch first, then their role. They set their own password — you never see it.",
       "pick_branch_first": "Pick a branch to choose a role.",
+      "no_roles_enabled": "No staff roles are enabled for this lab yet, so nobody can be added. Ask the platform to enable roles for this lab first.",
       "totp_required": "2FA required",
       "role_reception": "Registration, invoices and payments.",
       "role_technician": "Samples and result entry.",

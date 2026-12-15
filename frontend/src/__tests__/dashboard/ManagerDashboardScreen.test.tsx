@@ -34,10 +34,8 @@ vi.mock("../../features/samples/sampleService", () => ({
 vi.mock("../../features/staff/staffService", () => ({
   staffService: {
     list: vi.fn(),
-    listPasswordRequests: vi.fn(),
     resetPassword: vi.fn(),
     resetTotp: vi.fn(),
-    resolvePasswordRequest: vi.fn(),
   },
 }));
 
@@ -183,9 +181,6 @@ describe("Manager dashboard", () => {
       enabled_roles: [],
       branches: [],
     } as never);
-    vi.mocked(staffService.listPasswordRequests).mockResolvedValue({
-      requests: [],
-    });
     vi.mocked(sampleService.listSamples).mockImplementation(
       async ({ status } = {}) => {
         const rows = status

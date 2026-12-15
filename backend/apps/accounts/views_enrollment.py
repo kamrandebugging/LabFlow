@@ -77,7 +77,9 @@ _GENERIC_ERROR = {
 }
 
 
-def _session_body(session: Any, *, totp_enabled: bool) -> dict[str, Any]:
+def _session_body(
+    session: Any, *, totp_enabled: bool, role: str = ""
+) -> dict[str, Any]:
     steps = ["set-password", "totp", "complete"]
     if totp_enabled:
         # An existing authenticator stays; it is not replaced during enrollment.
@@ -86,6 +88,8 @@ def _session_body(session: Any, *, totp_enabled: bool) -> dict[str, Any]:
         "enrollment_session": session.token,
         "header": ENROLLMENT_SESSION_HEADER,
         "next": steps,
+        # The UI must not offer "Skip for now" to a role that cannot skip.
+        "totp_mandatory": role in MANDATORY_TOTP_ROLES and not totp_enabled,
         "expires_at": session.absolute_expiry,
     }
 
@@ -152,7 +156,11 @@ class EnrollmentRedeemCodeView(_PublicEnrollmentView):
             return Response(_GENERIC_ERROR, status=status.HTTP_400_BAD_REQUEST)
         session = create_enrollment_session(credential, _tenant_schema(request))
         return Response(
-            _session_body(session, totp_enabled=credential.staff_user.totp_enabled),
+            _session_body(
+                session,
+                totp_enabled=credential.staff_user.totp_enabled,
+                role=credential.staff_user.role,
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -179,7 +187,11 @@ class EnrollmentRedeemLinkView(_PublicEnrollmentView):
             return Response(_GENERIC_ERROR, status=status.HTTP_400_BAD_REQUEST)
         session = create_enrollment_session(credential, _tenant_schema(request))
         return Response(
-            _session_body(session, totp_enabled=credential.staff_user.totp_enabled),
+            _session_body(
+                session,
+                totp_enabled=credential.staff_user.totp_enabled,
+                role=credential.staff_user.role,
+            ),
             status=status.HTTP_200_OK,
         )
 

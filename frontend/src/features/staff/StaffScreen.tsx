@@ -110,7 +110,7 @@ function EditStaffModal({
     } catch (err) {
       setError(
         err instanceof ApiError
-          ? messageForError(err.code, t)
+          ? messageForError(err, t)
           : t("settings:staff.error_save"),
       );
     } finally {
@@ -323,7 +323,7 @@ export function StaffScreen(): ReactElement {
     } catch (err) {
       setLoadError(
         err instanceof ApiError
-          ? messageForError(err.code, t)
+          ? messageForError(err, t)
           : err instanceof Error
             ? err.message
             : t("settings:staff.error_load"),
@@ -346,7 +346,7 @@ export function StaffScreen(): ReactElement {
       setPending(null);
       pushErrorToast(
         err instanceof ApiError
-          ? messageForError(err.code, t)
+          ? messageForError(err, t)
           : t("settings:staff.pending.load_error"),
       );
     }
@@ -457,7 +457,7 @@ export function StaffScreen(): ReactElement {
     } catch (err) {
       pushErrorToast(
         err instanceof ApiError
-          ? messageForError(err.code, t)
+          ? messageForError(err, t)
           : t("common:errors.generic"),
       );
     } finally {

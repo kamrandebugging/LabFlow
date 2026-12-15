@@ -77,7 +77,7 @@ export function PendingEnrollments({
     } catch (err) {
       pushErrorToast(
         err instanceof ApiError
-          ? messageForError(err.code, t)
+          ? messageForError(err, t)
           : t("common:errors.generic"),
       );
     } finally {

@@ -1,21 +1,13 @@
 ﻿import type { ReactElement } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../lib/apiClient";
-import { formatDateTime } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { staffService } from "../staff/staffService";
 import { SetupResult } from "../staff/SetupResult";
 import type { StaffIssueResponse, StaffRow } from "../staff/types";
 import styles from "./StaffPasswordSection.module.css";
-
-interface ResetRequest {
-  id: string;
-  email: string;
-  display_name: string;
-  created_at: string;
-}
 
 /**
  * Dashboard "Staff passwords" section (Owner and Manager).
@@ -35,7 +27,6 @@ export function StaffPasswordSection(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [issued, setIssued] = useState<StaffIssueResponse | null>(null);
-  const [requests, setRequests] = useState<ResetRequest[]>([]);
 
   const translateError = useCallback(
     (err: unknown, fallback: string): string =>
@@ -48,14 +39,8 @@ export function StaffPasswordSection(): ReactElement {
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
     try {
-      const [response, requestResponse] = await Promise.all([
-        staffService.list({ limit: 50 }),
-        staffService
-          .listPasswordRequests()
-          .catch(() => ({ requests: [] as ResetRequest[] })),
-      ]);
+      const response = await staffService.list({ limit: 50 });
       setRows(response.results.filter((row) => !row.is_owner));
-      setRequests(requestResponse.requests);
       setError(null);
     } catch (err: unknown) {
       setError(translateError(err, "Could not load staff accounts."));
@@ -67,15 +52,6 @@ export function StaffPasswordSection(): ReactElement {
   useEffect(() => {
     void load();
   }, [load]);
-
-  // Only requests that match a row this actor can actually reset are shown.
-  // A Manager must never see an Owner/Manager/Pathologist request as actionable.
-  const visibleRequests = useMemo(() => {
-    const emails = new Set(rows.map((row) => row.email.toLowerCase()));
-    return requests.filter((request) =>
-      emails.has(request.email.toLowerCase()),
-    );
-  }, [requests, rows]);
 
   const issueSetupCode = async (row: StaffRow): Promise<void> => {
     if (
@@ -141,77 +117,6 @@ export function StaffPasswordSection(): ReactElement {
           <p role="alert" className={styles.alertError}>
             {error}
           </p>
-        </div>
-      )}
-
-      {visibleRequests.length > 0 && (
-        <div className={styles.body}>
-          <div role="status" className={styles.requests}>
-            <p className={styles.requestsTitle}>
-              Staff password requests ({visibleRequests.length})
-            </p>
-            <ul className={styles.requestList}>
-              {visibleRequests.map((request) => (
-                <li key={request.id} className={styles.requestRow}>
-                  <div>
-                    <p className={styles.requestName}>
-                      {request.display_name || "Staff member"}
-                    </p>
-                    <p className={styles.requestMeta} dir="ltr">
-                      {request.email} · {formatDateTime(request.created_at)}
-                    </p>
-                  </div>
-                  <div className={styles.requestActions}>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => {
-                        const row = rows.find(
-                          (candidate) =>
-                            candidate.email.toLowerCase() ===
-                            request.email.toLowerCase(),
-                        );
-                        if (!row) {
-                          setError(
-                            `No resettable staff account matches ${request.email}.`,
-                          );
-                          return;
-                        }
-                        void issueSetupCode(row);
-                      }}
-                      className={styles.primary}
-                    >
-                      {t("settings:staff.issue_code")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={async () => {
-                        setBusyId(request.id);
-                        setError(null);
-                        try {
-                          await staffService.resolvePasswordRequest(request.id);
-                          void load();
-                        } catch (err: unknown) {
-                          setError(
-                            translateError(
-                              err,
-                              "Could not dismiss the request.",
-                            ),
-                          );
-                        } finally {
-                          setBusyId(null);
-                        }
-                      }}
-                      className={styles.ghost}
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
         </div>
       )}
 

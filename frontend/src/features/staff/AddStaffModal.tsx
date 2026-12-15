@@ -71,7 +71,7 @@ export function AddStaffModal({
     } catch (err) {
       setError(
         err instanceof ApiError
-          ? messageForError(err.code, t)
+          ? messageForError(err, t)
           : t("settings:staff.error_create"),
       );
     } finally {
@@ -143,6 +143,11 @@ export function AddStaffModal({
                 </label>
               ))}
             </div>
+            {branchId && ROLE_CARDS.every((key) => !enabled.has(key)) && (
+              <p className={styles.helpText} role="status">
+                {t("settings:staff.add.no_roles_enabled")}
+              </p>
+            )}
             {!branchId && (
               <p className={styles.helpText}>
                 {t("settings:staff.add.pick_branch_first")}

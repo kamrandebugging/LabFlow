@@ -18,8 +18,16 @@ import i18n from "@/i18n";
 
 const PASSWORD = "quiet-harbour-lantern";
 
-const mockService = (needsTotp = true): EnrollService => {
-  const session = { token: "sess", header: "X-Enrollment-Session", needsTotp };
+const mockService = (
+  needsTotp = true,
+  totpMandatory = false,
+): EnrollService => {
+  const session = {
+    token: "sess",
+    header: "X-Enrollment-Session",
+    needsTotp,
+    totpMandatory,
+  };
   return {
     redeemCode: vi.fn().mockResolvedValue(session),
     redeemLink: vi.fn().mockResolvedValue(session),
@@ -121,6 +129,17 @@ describe("enrollment", () => {
     expect(screen.getByLabelText("Digit 1")).toBeInTheDocument();
   });
 
+  it("never offers skip to a mandatory two-step role", async () => {
+    const user = userEvent.setup();
+    renderScreen(mockService(true, true));
+
+    await redeemAndSetPassword(user);
+    expect(await screen.findByLabelText("Digit 1")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Skip for now" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("lets an optional role skip two-step", async () => {
     const user = userEvent.setup();
     const service = mockService();
@@ -192,7 +211,12 @@ describe("enrollment", () => {
     global.fetch = fetchMock;
 
     await enrollService.setPassword(
-      { token: "sess", header: "X-Enrollment-Session", needsTotp: false },
+      {
+        token: "sess",
+        header: "X-Enrollment-Session",
+        needsTotp: false,
+        totpMandatory: false,
+      },
       PASSWORD,
     );
 

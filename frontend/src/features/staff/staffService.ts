@@ -98,24 +98,7 @@ export const staffService = {
     );
   },
 
-  listPasswordRequests(): Promise<{
-    requests: Array<{
-      id: string;
-      email: string;
-      display_name: string;
-      status: string;
-      created_at: string;
-    }>;
-  }> {
-    return apiRequest("/staff/password-requests");
-  },
 
-  resolvePasswordRequest(id: string): Promise<{ id: string; status: string }> {
-    return apiRequest(`/staff/password-requests/${id}/resolve`, {
-      method: "POST",
-      body: {},
-    });
-  },
 
   getStats(): Promise<StaffTodayStatsResponse> {
     return apiRequest<StaffTodayStatsResponse>("/staff/stats");

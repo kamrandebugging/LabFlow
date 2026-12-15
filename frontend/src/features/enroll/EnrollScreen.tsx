@@ -511,7 +511,7 @@ export function EnrollScreen({
           >
             {busy ? spinner : t("auth:join.totp_confirm")}
           </button>
-          {mustUseTotp ? null : (
+          {mustUseTotp || session?.totpMandatory ? null : (
             <div className={styles.skip}>
               <button
                 type="button"
