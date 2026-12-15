@@ -14,10 +14,8 @@ import { staffService } from "../../features/staff/staffService";
 vi.mock("../../features/staff/staffService", () => ({
   staffService: {
     list: vi.fn(),
-    listPasswordRequests: vi.fn(),
     resetPassword: vi.fn(),
     resetTotp: vi.fn(),
-    resolvePasswordRequest: vi.fn(),
   },
 }));
 vi.mock("../../features/billing/billingService", () => ({
@@ -60,9 +58,6 @@ describe("Owner dashboard (Veyla look)", () => {
       enabled_roles: [],
       branches: [],
     } as never);
-    vi.mocked(staffService.listPasswordRequests).mockResolvedValue({
-      requests: [],
-    });
     vi.mocked(billingService.listInvoices).mockResolvedValue({
       results: [
         {

@@ -4,28 +4,27 @@ import { render, screen } from "@testing-library/react";
 import { AuthShell } from "../../features/auth/AuthShell";
 
 describe("AuthShell", () => {
-  it("renders the lab name, branch, children and footer credit", () => {
-    render(
-      <AuthShell labName="City Diagnostic Lab" branchName="Johar Town, Lahore">
+  it("renders the lab name, eyebrow, children and footer credit", () => {
+    const { container } = render(
+      <AuthShell labName="City Diagnostic Lab" eyebrow="Lahore">
         <button type="button">Sign in</button>
       </AuthShell>,
     );
 
-    // Twice: the identity heading and the decorative ghost type behind it.
-    const names = screen.getAllByText("City Diagnostic Lab");
-    expect(names).toHaveLength(2);
-    expect(
-      names.filter((name) => name.getAttribute("aria-hidden") === "true"),
-    ).toHaveLength(1);
-
-    expect(screen.getByText("Johar Town, Lahore")).toBeInTheDocument();
+    // The decorative ghost type behind the slab is hidden from readers.
+    expect(container.querySelector('[aria-hidden="true"]')?.textContent).toBe(
+      "City Diagnostic Lab",
+    );
+    // The identity heading colours the last word, so it is split in two.
+    expect(screen.getByText("Lab")).toBeInTheDocument();
+    expect(screen.getByText("Lahore")).toBeInTheDocument();
     expect(screen.getByRole("main")).toContainElement(
       screen.getByRole("button", { name: "Sign in" }),
     );
     expect(screen.getByText("Software by LabFlow")).toBeInTheDocument();
   });
 
-  it("renders identityExtra without a branch name", () => {
+  it("renders identityExtra without an eyebrow", () => {
     render(
       <AuthShell labName="City Lab" identityExtra={<span>Lab open</span>}>
         form
@@ -33,6 +32,6 @@ describe("AuthShell", () => {
     );
 
     expect(screen.getByText("Lab open")).toBeInTheDocument();
-    expect(screen.queryByText("Johar Town, Lahore")).not.toBeInTheDocument();
+    expect(screen.queryByText("Lahore")).not.toBeInTheDocument();
   });
 });
