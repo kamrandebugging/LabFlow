@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   answerTabPings,
+  clearTabSession,
   followSession,
   markTabSession,
   tabMayResume,
@@ -75,5 +76,34 @@ describe("tab session guard", () => {
     expect(window.sessionStorage.getItem("labflow.tab")).toBe("1");
     followSession(false, true);
     expect(window.sessionStorage.getItem("labflow.tab")).toBeNull();
+  });
+
+  it("trusts a signed-in tab that is too busy to reply", async () => {
+    install();
+    const held: string[] = [];
+    Object.defineProperty(window.navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (name: string, _options: unknown, hold: () => unknown) => {
+          held.push(name);
+          return Promise.resolve(hold()).then(() => {
+            held.splice(held.indexOf(name), 1);
+          });
+        },
+        query: () => Promise.resolve({ held: held.map((name) => ({ name })) }),
+      },
+    });
+
+    // The first tab signs in. No channel listener exists, so it never replies.
+    clearTabSession();
+    markTabSession();
+    window.sessionStorage.clear(); // the second tab has its own, empty storage
+    await expect(tabMayResume(10)).resolves.toBe(true);
+
+    // Signing out lets the lock go, so it no longer vouches.
+    clearTabSession();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await expect(tabMayResume(10)).resolves.toBe(false);
+    Reflect.deleteProperty(window.navigator, "locks");
   });
 });
