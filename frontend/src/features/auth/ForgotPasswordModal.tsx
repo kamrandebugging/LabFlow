@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
+import { useTranslation } from "react-i18next";
 
 import styles from "./ForgotPasswordModal.module.css";
 
@@ -11,7 +12,7 @@ export interface ForgotPasswordModalProps {
   onClose: () => void;
 }
 
-const SUPPORT_NAME = "Muhammad Kamran — Platform Owner";
+const SUPPORT_NAME = "Muhammad Kamran";
 const SUPPORT_EMAIL = "kamrandebugging@gmail.com";
 const SUPPORT_WHATSAPP_DISPLAY = "+92 320 6744652";
 const SUPPORT_WHATSAPP_NUMBER = "923206744652";
@@ -26,29 +27,9 @@ export function ForgotPasswordModal({
   email,
   onClose,
 }: ForgotPasswordModalProps): ReactElement {
+  const { t } = useTranslation(["auth", "common"]);
   const [view, setView] = useState<"chooser" | "owner" | "staff">("chooser");
   const [copied, setCopied] = useState(false);
-  const [requestEmail, setRequestEmail] = useState(email);
-  const [requestName, setRequestName] = useState("");
-  const [requestSent, setRequestSent] = useState(false);
-
-  const sendRequest = async (): Promise<void> => {
-    try {
-      await fetch("/api/v1/auth/password-reset/staff-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          email: requestEmail.trim(),
-          display_name: requestName.trim(),
-        }),
-      });
-    } catch {
-      // Non-enumerating by design: the confirmation is identical either way.
-    }
-    setRequestSent(true);
-  };
-
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") onClose();
@@ -90,13 +71,13 @@ export function ForgotPasswordModal({
       >
         <header className={styles.header}>
           <h2 id="forgot-password-title" className={styles.title}>
-            Forgot password?
+            {t("auth:forgot.title")}
           </h2>
           <button
             type="button"
             className={styles.close}
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("common:actions.close")}
           >
             ✕
           </button>
@@ -104,21 +85,21 @@ export function ForgotPasswordModal({
 
         {view === "chooser" && (
           <>
-            <p className={styles.body}>Who is resetting their password?</p>
+            <p className={styles.body}>{t("auth:forgot.who")}</p>
             <div className={styles.choices}>
               <button
                 type="button"
                 className={styles.primary}
                 onClick={() => setView("owner")}
               >
-                I&#39;m the Lab Owner
+                {t("auth:forgot.i_am_owner")}
               </button>
               <button
                 type="button"
                 className={styles.ghost}
                 onClick={() => setView("staff")}
               >
-                I&#39;m Staff
+                {t("auth:forgot.i_am_staff")}
               </button>
             </div>
           </>
@@ -126,27 +107,35 @@ export function ForgotPasswordModal({
 
         {view === "owner" && (
           <>
-            <h3 className={styles.subtitle}>Contact LabFlow Support</h3>
-            <p className={styles.supportName}>{SUPPORT_NAME}</p>
+            <h3 className={styles.subtitle}>
+              {t("auth:forgot.support_title")}
+            </h3>
+            <p className={styles.supportName}>
+              <bdi>{SUPPORT_NAME}</bdi> — {t("auth:forgot.platform_owner")}
+            </p>
 
             <div className={styles.contactRow}>
               <div>
-                <p className={styles.label}>Email</p>
-                <p className={styles.value}>{SUPPORT_EMAIL}</p>
+                <p className={styles.label}>{t("auth:forgot.email")}</p>
+                <p className={styles.value} dir="ltr">
+                  {SUPPORT_EMAIL}
+                </p>
               </div>
               <button
                 type="button"
                 className={styles.ghostSmall}
                 onClick={() => void copyEmail()}
               >
-                {copied ? "Copied" : "Copy"}
+                {copied ? t("auth:forgot.copied") : t("auth:forgot.copy")}
               </button>
             </div>
 
             <div className={styles.contactRow}>
               <div>
-                <p className={styles.label}>WhatsApp</p>
-                <p className={styles.value}>{SUPPORT_WHATSAPP_DISPLAY}</p>
+                <p className={styles.label}>{t("auth:forgot.whatsapp")}</p>
+                <p className={styles.value} dir="ltr">
+                  {SUPPORT_WHATSAPP_DISPLAY}
+                </p>
               </div>
               <a
                 className={styles.primarySmall}
@@ -154,78 +143,38 @@ export function ForgotPasswordModal({
                 target="_blank"
                 rel="noreferrer noopener"
               >
-                Chat
+                {t("auth:forgot.chat")}
               </a>
             </div>
 
-            <p className={styles.hint}>
-              Please send: lab name, lab code, owner email.
-            </p>
+            <p className={styles.hint}>{t("auth:forgot.please_send")}</p>
             <p className={styles.dynamic}>
-              Lab: {labName} · Code: {slug} · Email: {loginEmail}
+              {t("auth:forgot.details_lab")}: <bdi>{labName}</bdi> ·{" "}
+              {t("auth:forgot.details_code")}: <bdi dir="ltr">{slug}</bdi> ·{" "}
+              {t("auth:forgot.email")}: <bdi dir="ltr">{loginEmail}</bdi>
             </p>
             <button
               type="button"
               className={styles.back}
               onClick={() => setView("chooser")}
             >
-              Back
+              {t("auth:forgot.back")}
             </button>
           </>
         )}
 
         {view === "staff" && (
           <>
-            {requestSent ? (
-              <p className={styles.success} role="status">
-                Request sent to your Lab Owner. They will issue a temporary
-                password from their dashboard.
-              </p>
-            ) : (
-              <form
-                className={styles.requestForm}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void sendRequest();
-                }}
-              >
-                <p className={styles.body}>
-                  Send a reset request to your Lab Owner / Lab Admin. Tell them
-                  your name and login email — only they can reset your password.
-                </p>
-                <label className={styles.label} htmlFor="forgot-email">
-                  Login email
-                </label>
-                <input
-                  id="forgot-email"
-                  type="email"
-                  required
-                  value={requestEmail}
-                  onChange={(event) => setRequestEmail(event.target.value)}
-                  className={styles.input}
-                  dir="ltr"
-                />
-                <label className={styles.label} htmlFor="forgot-name">
-                  Your name (optional)
-                </label>
-                <input
-                  id="forgot-name"
-                  type="text"
-                  value={requestName}
-                  onChange={(event) => setRequestName(event.target.value)}
-                  className={styles.input}
-                />
-                <button type="submit" className={styles.primary}>
-                  Send request to Lab Owner
-                </button>
-              </form>
-            )}
+            <p className={styles.body}>{t("auth:forgot.staff_body")}</p>
+            <a href="/enroll" className={styles.primary}>
+              {t("auth:forgot.enter_code")}
+            </a>
             <button
               type="button"
               className={styles.back}
               onClick={() => setView("chooser")}
             >
-              Back
+              {t("auth:forgot.back")}
             </button>
           </>
         )}

@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ForgotPasswordModal } from "@/features/auth/ForgotPasswordModal";
+import i18n from "@/i18n";
 
 describe("ForgotPasswordModal", () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
@@ -47,9 +48,7 @@ describe("ForgotPasswordModal", () => {
     await user.click(screen.getByRole("button", { name: "I'm the Lab Owner" }));
 
     expect(screen.getByText("Contact LabFlow Support")).toBeInTheDocument();
-    expect(
-      screen.getByText("Muhammad Kamran — Platform Owner"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Muhammad Kamran")).toBeInTheDocument();
     expect(screen.getByText("kamrandebugging@gmail.com")).toBeInTheDocument();
     expect(screen.getByText("+92 320 6744652")).toBeInTheDocument();
 
@@ -66,11 +65,9 @@ describe("ForgotPasswordModal", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the staff request form without owner contact details", async () => {
+  it("sends staff to the setup code and makes no request", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response("{}", { status: 202 }));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
     render(
       <ForgotPasswordModal
         tenantName="Abubakar Diagnostic Lab"
@@ -83,29 +80,24 @@ describe("ForgotPasswordModal", () => {
     await user.click(screen.getByRole("button", { name: "I'm Staff" }));
 
     expect(
-      screen.getByText(/only they can reset your password/i),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: "Enter setup code" }),
+    ).toHaveAttribute("href", "/enroll");
+    // Temporary passwords no longer exist, and no endpoint takes a request.
+    expect(screen.queryByText(/temporary password/i)).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(
       screen.queryByText("kamrandebugging@gmail.com"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("+92 320 6744652")).not.toBeInTheDocument();
-
-    // The request is addressed to the Lab Owner and the email is prefilled.
-    expect(screen.getByLabelText("Login email")).toHaveValue("staff@lab.pk");
-    await user.click(
-      screen.getByRole("button", { name: "Send request to Lab Owner" }),
-    );
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/auth/password-reset/staff-request",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ email: "staff@lab.pk", display_name: "" }),
-      }),
-    );
-    expect(
-      await screen.findByText(/Request sent to your Lab Owner/i),
-    ).toBeInTheDocument();
     fetchMock.mockRestore();
+  });
+
+  it("is translated into Urdu", async () => {
+    await i18n.changeLanguage("ur");
+    render(<ForgotPasswordModal slug="lab" email="" onClose={vi.fn()} />);
+
+    expect(
+      screen.getByRole("button", { name: "میں عملے میں ہوں" }),
+    ).toBeInTheDocument();
+    await i18n.changeLanguage("en");
   });
 });

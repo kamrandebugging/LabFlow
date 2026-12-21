@@ -31,7 +31,7 @@
     },
     "forgot_password": {
       "q": "I forgot my password — what do I do?",
-      "a": "LabFlow has no self-service email password reset. Staff members should ask their Lab Owner to issue a one-time temporary password (valid for 24 hours). A Lab Owner who is locked out should contact the Platform Owner."
+      "a": "LabFlow has no self-service email password reset. Staff members should ask their Lab Owner or manager to reset it. You get a one-time setup code (valid for 10 minutes); on the sign-in page choose “Enter your setup code” and set a new password. A Lab Owner who is locked out should contact the Platform Owner."
     },
     "register_patient": {
       "q": "How do I register a patient?",
@@ -107,7 +107,7 @@
     },
     "staff_roles": {
       "q": "How do I add staff and set roles?",
-      "a": "Open Staff and click Invite (Owner only) to create a staff account with a role and branch, generating a one-time temporary password. Use the Roles tab to view what each role can do."
+      "a": "Open Staff and click Add staff (Owner only), then pick a branch, a role and the person. They set their own password using a one-time code shown on your screen (valid for 10 minutes) or a link sent to their email (valid for 24 hours). Use the Roles tab to view what each role can do."
     },
     "price_range": {
       "q": "How do I change a test price or a reference range?",
