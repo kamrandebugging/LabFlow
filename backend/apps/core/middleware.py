@@ -79,6 +79,35 @@ class HealthzMiddleware:
         return self.get_response(request)
 
 
+class TlsAskMiddleware:
+    """Answer Caddy's on-demand TLS ``ask`` before host, SSL and tenant checks.
+
+    Caddy calls ``http://backend:8000/internal/tls-check`` inside the Compose
+    network. ``backend`` is neither an allowed host nor a tenant domain, and
+    prod settings redirect plain http, so the request never reached the view
+    and no certificate could be issued. Only private peers are answered;
+    Caddy refuses ``/internal/*`` from outside.
+    """
+
+    _PATHS = ("/internal/tls-check", "/internal/tls-check/")
+
+    def __init__(self, get_response: Any) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: Any) -> HttpResponse:
+        if request.path not in self._PATHS:
+            return self.get_response(request)
+        if _is_public_address(request.META.get("REMOTE_ADDR")):
+            return JsonResponse(_ERROR_404, status=404)
+
+        from django_tenants.utils import get_public_schema_name, schema_context
+
+        from apps.platform.tls import tls_check_view
+
+        with schema_context(get_public_schema_name()):
+            return tls_check_view(request)
+
+
 class PayloadLimitMiddleware:
     """Reject bodies larger than ``DATA_UPLOAD_MAX_MEMORY_SIZE`` with 413."""
 
