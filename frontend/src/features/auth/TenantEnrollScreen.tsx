@@ -160,7 +160,7 @@ export function TenantEnrollScreen(): ReactElement {
                 <button
                   type="button"
                   onClick={handleCopyCodes}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100/70 transition-colors shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-200 transition-colors shadow-xs"
                   title={t("auth:enroll.copy_title")}
                 >
                   {copiedCodes ? (
@@ -250,7 +250,7 @@ export function TenantEnrollScreen(): ReactElement {
               <div className="mb-2 rounded-lg border border-teal-200 bg-teal-50/80 p-3">
                 <p className="text-xs font-medium text-teal-950">
                   {t("auth:enroll.enter_code_for")}{" "}
-                  <strong className="font-semibold text-slate-900">
+                  <strong className="font-semibold text-teal-950">
                     <bdi dir="ltr">
                       {user?.email || t("auth:enroll.your_account")}
                     </bdi>
