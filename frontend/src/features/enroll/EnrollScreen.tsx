@@ -11,8 +11,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
-  Copy,
-  Download,
   Eye,
   EyeOff,
   Loader2,
@@ -44,6 +42,7 @@ import {
   type EnrollmentSessionInfo,
 } from "./enrollService";
 import { QrCard } from "./QrCard";
+import { RecoveryCodes } from "./RecoveryCodes";
 import { StepTrack } from "./StepTrack";
 import type { EnrollStep } from "./steps";
 import { useNarrow } from "./useNarrow";
@@ -80,8 +79,6 @@ export function EnrollScreen({
   const [attempt, setAttempt] = useState(0);
   const [mustUseTotp, setMustUseTotp] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
-  const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   // A translation key, so the banner follows a language switch.
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +96,6 @@ export function EnrollScreen({
     setTotp(null);
     setDigits(emptyOtp());
     setRecoveryCodes([]);
-    setSaved(false);
     setMustUseTotp(false);
     setError(message);
   }, []);
@@ -236,28 +232,6 @@ export function EnrollScreen({
         return true;
       },
     );
-  };
-
-  const complete = (event: FormEvent): void => {
-    event.preventDefault();
-    if (session && saved) void run(() => finish(session));
-  };
-
-  const copyCodes = (): void => {
-    void navigator.clipboard
-      ?.writeText(recoveryCodes.join("\n"))
-      .then(() => setCopied(true));
-  };
-
-  const downloadCodes = (): void => {
-    const url = URL.createObjectURL(
-      new Blob([`${recoveryCodes.join("\n")}\n`], { type: "text/plain" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "labflow-recovery-codes.txt";
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
   const labName = tenant?.name ?? "LabFlow";
@@ -520,61 +494,15 @@ export function EnrollScreen({
       )}
 
       {step === "recovery" && (
-        <form className={form.stack} onSubmit={complete}>
-          <div className={styles.document}>
-            <p className={styles.documentTitle}>
-              {t("auth:join.codes_heading")}
-              {email ? (
-                <>
-                  {" · "}
-                  <bdi dir="ltr">{email}</bdi>
-                </>
-              ) : null}
-            </p>
-            <ul className={styles.codes} dir="ltr">
-              {recoveryCodes.map((recoveryCode) => (
-                <li key={recoveryCode}>{recoveryCode}</li>
-              ))}
-            </ul>
-          </div>
-          <div className={styles.codeActions}>
-            <button
-              type="button"
-              className={form.secondary}
-              onClick={copyCodes}
-            >
-              {copied ? (
-                <Check size={15} aria-hidden="true" />
-              ) : (
-                <Copy size={15} aria-hidden="true" />
-              )}
-              {copied ? t("common:toast.copied") : t("auth:join.copy_codes")}
-            </button>
-            <button
-              type="button"
-              className={form.secondary}
-              onClick={downloadCodes}
-            >
-              <Download size={15} aria-hidden="true" />
-              {t("auth:join.download_codes")}
-            </button>
-          </div>
-          <label className={styles.confirmSaved}>
-            <input
-              type="checkbox"
-              checked={saved}
-              onChange={(event) => setSaved(event.target.checked)}
-            />
-            <span>{t("auth:join.saved_confirm")}</span>
-          </label>
-          <button
-            type="submit"
-            className={form.primary}
-            disabled={blocked || !saved}
-          >
-            {busy ? spinner : t("common:actions.continue")}
-          </button>
-        </form>
+        <RecoveryCodes
+          codes={recoveryCodes}
+          email={email}
+          disabled={blocked}
+          busy={busy}
+          onContinue={() => {
+            if (session) void run(() => finish(session));
+          }}
+        />
       )}
     </AuthShell>
   );

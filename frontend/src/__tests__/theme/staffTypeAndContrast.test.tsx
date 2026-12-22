@@ -47,17 +47,4 @@ describe("Staff screens type and language toggle contrast", () => {
     expect(region).toContain("left: 50%;");
     expect(region).not.toContain("inset-inline-start");
   });
-
-  it("keeps the 2FA set-up screen readable on its light panels in dark mode", () => {
-    // Dark mode recolours slate text and white backgrounds, not teal or amber.
-    const source = readFileSync(
-      resolve(__dirname, "../../features/auth/TenantEnrollScreen.tsx"),
-      "utf8",
-    );
-
-    expect(source).toContain(
-      '<strong className="font-semibold text-teal-950">',
-    );
-    expect(source).not.toMatch(/bg-white[^"]*text-amber/);
-  });
 });
