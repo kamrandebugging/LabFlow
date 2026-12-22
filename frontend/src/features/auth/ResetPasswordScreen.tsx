@@ -203,7 +203,11 @@ export function ResetPasswordScreen({
           </button>
         </form>
       ) : (
-        <button type="button" className={form.primary} onClick={onGoToSignIn}>
+        <button
+          type="button"
+          className={`${form.primary} ${form.action}`}
+          onClick={onGoToSignIn}
+        >
           {t("auth:join.go_sign_in")}
         </button>
       )}

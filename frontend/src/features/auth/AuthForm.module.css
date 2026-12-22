@@ -51,6 +51,11 @@
   color: var(--color-text-muted);
 }
 
+/* A lone action under a heading or message, outside any form. */
+.action {
+  margin-top: 28px;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

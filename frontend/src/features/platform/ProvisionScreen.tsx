@@ -36,7 +36,7 @@ export function ProvisionScreen(): JSX.Element {
     id: string;
     ownerEmail: string;
   } | null>(null);
-  const credentialRef = useRef<HTMLDivElement | null>(null);
+  const setupLinkRef = useRef<HTMLDivElement | null>(null);
 
   // Field validation and API errors
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -112,16 +112,16 @@ export function ProvisionScreen(): JSX.Element {
 
   // The result panel sits above the sticky action bar, so without this the
   // operator can create a lab and never notice the result off-screen.
-  const revealCredential = () => {
-    credentialRef.current?.scrollIntoView({
+  const revealSetupLink = () => {
+    setupLinkRef.current?.scrollIntoView({
       behavior: "smooth",
       block: "center",
     });
-    credentialRef.current?.focus({ preventScroll: true });
+    setupLinkRef.current?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
-    if (provisioned) revealCredential();
+    if (provisioned) revealSetupLink();
   }, [provisioned]);
 
   // Branches: Main Branch always exists; extras are created during provisioning.
@@ -280,7 +280,7 @@ export function ProvisionScreen(): JSX.Element {
             </h1>
             <p className="font-body-md text-body-md text-on-surface-variant mt-space-2xs max-w-3xl">
               Initialize an isolated tenant database, configure staff quotas,
-              and issue primary administrator credentials.
+              and email the Owner a set-up link.
             </p>
           </div>
           <div className="flex items-center gap-space-sm bg-surface-container-low px-space-md py-space-xs rounded border border-outline-variant/30">
@@ -511,7 +511,7 @@ export function ProvisionScreen(): JSX.Element {
 
             {/* The Owner sets their own password from an emailed link. */}
             <div
-              ref={credentialRef}
+              ref={setupLinkRef}
               id="owner-setup-link"
               tabIndex={-1}
               aria-live="polite"
@@ -1052,8 +1052,8 @@ export function ProvisionScreen(): JSX.Element {
               </div>
               <p className="font-body-xs text-body-xs text-on-surface-variant leading-relaxed">
                 Clicking <strong className="text-on-surface">Create Lab</strong>{" "}
-                provisions an isolated database tenant, issues master
-                credentials, and configures laboratory barcode numbering
+                provisions an isolated database tenant, emails the Owner a
+                set-up link, and configures laboratory barcode numbering
                 templates.
               </p>
             </div>
@@ -1076,13 +1076,13 @@ export function ProvisionScreen(): JSX.Element {
             {provisioned && (
               <button
                 type="button"
-                onClick={revealCredential}
+                onClick={revealSetupLink}
                 className="h-9 px-space-lg bg-error-container/30 hover:bg-error-container/50 text-error rounded font-label-sm text-label-sm transition-colors border border-error/30 flex items-center gap-space-xs font-bold"
               >
                 <span className="material-symbols-outlined text-[18px]">
                   key
                 </span>
-                <span>Show one-time credential</span>
+                <span>Show set-up link</span>
               </button>
             )}
             <button

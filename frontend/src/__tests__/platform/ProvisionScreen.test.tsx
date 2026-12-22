@@ -89,6 +89,6 @@ describe("ProvisionScreen one-time credential", () => {
 
     expect(await screen.findByText("owner@muselab.pk")).toBeInTheDocument();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-    expect(screen.queryByText(/temporary/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/temporary|credential/i)).not.toBeInTheDocument();
   });
 });
