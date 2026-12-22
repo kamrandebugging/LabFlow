@@ -24,7 +24,8 @@ def reset_link(request: Any, raw_token: str) -> str:
         scheme = "https" if request.is_secure() else "http"
         base = f"{scheme}://{request.get_host()}"
     path = str(getattr(settings, "FRONTEND_RESET_PATH", "/reset-password"))
-    return f"{base}{path}?{urlencode({'token': raw_token})}"
+    # A fragment is never sent to a server, so the token stays out of logs.
+    return f"{base}{path}#{urlencode({'token': raw_token})}"
 
 
 def send_password_reset_email_to(email: str, display_name: str, link: str) -> bool:

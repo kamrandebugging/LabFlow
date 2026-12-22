@@ -4,6 +4,15 @@ export const PASSWORD_MAX = 128;
 
 export const CODE_LENGTH = 10;
 
+/** Server password rules that have their own sentence. */
+export const PASSWORD_CODES = [
+  "password_too_short",
+  "password_too_long",
+  "password_matches_email",
+  "password_too_common",
+  "password_breached",
+];
+
 /** Uppercases, drops separators and groups as `XXXXX-XXXXX`. */
 export function formatSetupCode(raw: string): string {
   const clean = raw

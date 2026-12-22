@@ -21,6 +21,7 @@ from django.test import Client
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
+from apps.accounts.emails import reset_link
 from apps.accounts.models import AuditLog, PasswordResetToken, Role, StaffUser
 from apps.accounts.session_registry import get_user_revocation_marker
 from apps.accounts.token_service import InvalidResetTokenError, TokenService
@@ -902,3 +903,10 @@ class TestSubtask5CleanupAndSecurityVerification:
         with schema_context(tenant_a.schema_name):
             assert PasswordResetToken.objects.count() == 0
             assert Notification.objects.count() == 0
+
+
+def test_reset_link_keeps_the_token_out_of_server_logs(settings: Any) -> None:
+    """The token travels in the fragment, which is never sent to a server."""
+    settings.FRONTEND_BASE_URL = "https://lab.example.test"
+    link = reset_link(None, "raw-token")
+    assert link == "https://lab.example.test/reset-password#token=raw-token"

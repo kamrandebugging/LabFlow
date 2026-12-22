@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 
+import { requestResetLink } from "./passwordReset";
 import styles from "./ForgotPasswordModal.module.css";
 
 export interface ForgotPasswordModalProps {
@@ -18,8 +19,8 @@ const SUPPORT_WHATSAPP_DISPLAY = "+92 320 6744652";
 const SUPPORT_WHATSAPP_NUMBER = "923206744652";
 
 /**
- * Forgot-password chooser. Display-only: no lookup endpoint, no email is sent,
- * and the card never reveals whether an account exists.
+ * Forgot-password chooser. Staff can have a reset link emailed to them; the
+ * card never reveals whether an account exists.
  */
 export function ForgotPasswordModal({
   tenantName,
@@ -30,6 +31,16 @@ export function ForgotPasswordModal({
   const { t } = useTranslation(["auth", "common"]);
   const [view, setView] = useState<"chooser" | "owner" | "staff">("chooser");
   const [copied, setCopied] = useState(false);
+  const [requestEmail, setRequestEmail] = useState(email);
+  const [request, setRequest] = useState<
+    "idle" | "sending" | "sent" | "failed"
+  >("idle");
+
+  const sendLink = async (): Promise<void> => {
+    setRequest("sending");
+    const reached = await requestResetLink(requestEmail.trim());
+    setRequest(reached ? "sent" : "failed");
+  };
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") onClose();
@@ -165,8 +176,48 @@ export function ForgotPasswordModal({
 
         {view === "staff" && (
           <>
+            {request === "sent" ? (
+              <p className={styles.success} role="status">
+                {t("auth:forgot.link_sent")}
+              </p>
+            ) : (
+              <form
+                className={styles.requestForm}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void sendLink();
+                }}
+              >
+                <p className={styles.body}>{t("auth:forgot.link_body")}</p>
+                <label className={styles.label} htmlFor="forgot-email">
+                  {t("auth:login.email")}
+                </label>
+                <input
+                  id="forgot-email"
+                  type="email"
+                  required
+                  dir="ltr"
+                  autoComplete="username"
+                  value={requestEmail}
+                  onChange={(event) => setRequestEmail(event.target.value)}
+                  className={styles.input}
+                />
+                {request === "failed" && (
+                  <p className={styles.failed} role="alert">
+                    {t("auth:forgot.link_failed")}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className={styles.primary}
+                  disabled={request === "sending"}
+                >
+                  {t("auth:forgot.send_link")}
+                </button>
+              </form>
+            )}
             <p className={styles.body}>{t("auth:forgot.staff_body")}</p>
-            <a href="/enroll" className={styles.primary}>
+            <a href="/enroll" className={styles.ghost}>
               {t("auth:forgot.enter_code")}
             </a>
             <button

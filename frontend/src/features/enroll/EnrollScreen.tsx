@@ -30,6 +30,7 @@ import form from "../auth/AuthForm.module.css";
 import styles from "./EnrollScreen.module.css";
 import { captureEnrollLink, takeEnrollLink } from "./enrollLink";
 import {
+  PASSWORD_CODES,
   PASSWORD_MAX,
   PASSWORD_MIN,
   formatSetupCode,
@@ -52,15 +53,6 @@ export interface EnrollScreenProps {
   /** A full page load, so the sign-in screen starts from a clean state. */
   onGoToSignIn?: () => void;
 }
-
-/** Server password rules that have their own sentence. */
-const PASSWORD_CODES = [
-  "password_too_short",
-  "password_too_long",
-  "password_matches_email",
-  "password_too_common",
-  "password_breached",
-];
 
 const goToLogin = (): void => window.location.assign("/login");
 

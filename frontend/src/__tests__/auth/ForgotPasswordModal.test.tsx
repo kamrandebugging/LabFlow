@@ -65,7 +65,33 @@ describe("ForgotPasswordModal", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends staff to the setup code and makes no request", async () => {
+  it("emails a reset link and answers the same for any address", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 202 }));
+    render(
+      <ForgotPasswordModal slug="lab" email="staff@lab.pk" onClose={vi.fn()} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "I'm Staff" }));
+    await user.click(
+      screen.getByRole("button", { name: "Email me a reset link" }),
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/auth/password-reset/request",
+      expect.objectContaining({
+        body: JSON.stringify({ email: "staff@lab.pk" }),
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /if that email belongs to an active account/i,
+    );
+    fetchMock.mockRestore();
+  });
+
+  it("also sends staff to the setup code, never a temporary password", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.spyOn(globalThis, "fetch");
     render(

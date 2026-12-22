@@ -31,7 +31,7 @@
     },
     "forgot_password": {
       "q": "I forgot my password — what do I do?",
-      "a": "LabFlow has no self-service email password reset. Staff members should ask their Lab Owner or manager to reset it. You get a one-time setup code (valid for 10 minutes); on the sign-in page choose “Enter your setup code” and set a new password. A Lab Owner who is locked out should contact the Platform Owner."
+      "a": "Staff: on the sign-in page choose “Forgot password?”, then “I'm Staff”, and enter your work email. You get a link that works once and expires in 60 minutes. If you cannot reach that email, ask your Lab Owner or manager for a one-time setup code (valid for 10 minutes). A Lab Owner who is locked out should contact the Platform Owner."
     },
     "register_patient": {
       "q": "How do I register a patient?",
