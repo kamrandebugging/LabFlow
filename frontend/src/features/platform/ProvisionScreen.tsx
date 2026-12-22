@@ -31,12 +31,11 @@ export function ProvisionScreen(): JSX.Element {
     "pathologist",
   ]);
 
-  // One-time credential returned by the server after provisioning.
+  // The created lab, and where its Owner's set-up link is going.
   const [provisioned, setProvisioned] = useState<{
     id: string;
-    tempPassword: string;
+    ownerEmail: string;
   } | null>(null);
-  const [copiedPass, setCopiedPass] = useState<boolean>(false);
   const credentialRef = useRef<HTMLDivElement | null>(null);
 
   // Field validation and API errors
@@ -111,16 +110,8 @@ export function ProvisionScreen(): JSX.Element {
     );
   };
 
-  const handleCopyPass = () => {
-    if (!provisioned?.tempPassword) return;
-    navigator.clipboard.writeText(provisioned.tempPassword);
-    setCopiedPass(true);
-    setTimeout(() => setCopiedPass(false), 2000);
-  };
-
-  // The credential panel sits above the sticky action bar, so without this
-  // the operator can create a lab and never notice the one-time credential
-  // that just appeared off-screen.
+  // The result panel sits above the sticky action bar, so without this the
+  // operator can create a lab and never notice the result off-screen.
   const revealCredential = () => {
     credentialRef.current?.scrollIntoView({
       behavior: "smooth",
@@ -168,9 +159,8 @@ export function ProvisionScreen(): JSX.Element {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["platform", "tenants"] });
       queryClient.invalidateQueries({ queryKey: ["platform", "metrics"] });
-      // Hold the operator on this screen so the ONE-TIME credential the
-      // server just issued can be copied before it is gone forever.
-      setProvisioned({ id: data.id, tempPassword: data.temp_password ?? "" });
+      // Hold the operator on this screen to say where the set-up link went.
+      setProvisioned({ id: data.id, ownerEmail: data.owner_email });
     },
     onError: (err: unknown) => {
       const problem = (
@@ -448,8 +438,8 @@ export function ProvisionScreen(): JSX.Element {
                     Superadmin Access
                   </h2>
                   <p className="font-body-xs text-body-xs text-outline">
-                    Primary administrator profile, contact channels, and
-                    temporary credential
+                    Primary administrator profile, contact channels, and set-up
+                    link
                   </p>
                 </div>
               </div>
@@ -519,52 +509,27 @@ export function ProvisionScreen(): JSX.Element {
               </div>
             </div>
 
-            {/* One-time credential: issued by the server, never client-made */}
+            {/* The Owner sets their own password from an emailed link. */}
             <div
               ref={credentialRef}
-              id="master-temp-credential"
+              id="owner-setup-link"
               tabIndex={-1}
               aria-live="polite"
               className="flex flex-col gap-space-2xs bg-surface-container-low p-space-md rounded border border-outline-variant/60 mt-space-md scroll-mt-24 outline-none focus:ring-2 focus:ring-primary/40"
             >
-              <div className="flex items-center justify-between">
-                <label className="font-label-sm text-label-sm text-on-surface font-bold uppercase tracking-wider">
-                  Master Temporary Credential
-                </label>
-                <span className="font-body-xs text-body-xs text-error font-medium">
-                  Shown once
-                </span>
-              </div>
+              <p className="font-label-sm text-label-sm text-on-surface font-bold uppercase tracking-wider">
+                Owner Set-up Link
+              </p>
               {provisioned ? (
                 <>
-                  <div className="flex items-center justify-between gap-space-sm my-1">
-                    <button
-                      type="button"
-                      onClick={handleCopyPass}
-                      disabled={!provisioned.tempPassword}
-                      aria-label="Copy one-time temporary credential"
-                      title="Click to copy the one-time credential"
-                      className="font-code-sm text-base text-primary font-bold tracking-widest text-left select-all cursor-pointer hover:underline disabled:cursor-default disabled:no-underline"
-                    >
-                      {provisioned.tempPassword ||
-                        "The server did not return a credential."}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCopyPass}
-                      disabled={!provisioned.tempPassword}
-                      className="px-space-xs py-space-2xs bg-surface-container hover:bg-surface-container-high rounded text-xs text-on-surface flex items-center gap-1 transition-colors disabled:opacity-50"
-                    >
-                      <span className="material-symbols-outlined text-[14px]">
-                        {copiedPass ? "done" : "content_copy"}
-                      </span>
-                      <span>{copiedPass ? "Copied" : "Copy"}</span>
-                    </button>
-                  </div>
-                  <span className="font-body-xs text-body-xs text-error">
-                    {provisioned.tempPassword
-                      ? "Copy this now. It cannot be retrieved again; use reset-password to issue a new one."
-                      : "Provisioning succeeded, but no credential was returned. Issue a new one from the tenant's reset-password action."}
+                  <p className="font-body-sm text-body-sm text-on-surface">
+                    A set-up link is being emailed to{" "}
+                    <strong>{provisioned.ownerEmail}</strong>. It works once and
+                    expires after 24 hours.
+                  </p>
+                  <span className="font-body-xs text-body-xs text-outline">
+                    If it does not arrive, open the lab and use Email set-up
+                    link.
                   </span>
                   <button
                     type="button"
@@ -578,9 +543,8 @@ export function ProvisionScreen(): JSX.Element {
                 </>
               ) : (
                 <span className="font-body-xs text-body-xs text-outline">
-                  The server issues this credential after provisioning and shows
-                  it only once. It is never stored in plaintext or retrievable
-                  from the tenant detail page.
+                  After provisioning, the Owner gets a one-time link by email
+                  and sets their own password. No password is shown here.
                 </span>
               )}
             </div>

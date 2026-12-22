@@ -38,7 +38,7 @@ LIFECYCLE = [
 ROOT_ONLY = [
     ("post", "users/invite"),
     ("post", f"users/{ANY}/disable"),
-    ("post", f"tenants/{ANY}/owner/temp-password"),
+    ("post", f"tenants/{ANY}/owner/enrollment-link"),
     ("post", f"tenants/{ANY}/owner/reset-2fa"),
     ("post", "plans"),
     ("post", f"plans/{ANY}/retire"),

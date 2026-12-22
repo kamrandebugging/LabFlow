@@ -904,8 +904,8 @@ def _clear_tenant_totp_challenges(owner: StaffUser, schema: str) -> None:
     AuthService.clear_pending_totp_challenges(owner, schema)
 
 
-class PlatformTenantOwnerTempPasswordView(APIView):
-    """POST /api/v1/platform/tenants/{id}/owner/temp-password (Flow 1).
+class PlatformTenantOwnerEnrollmentLinkView(APIView):
+    """POST /api/v1/platform/tenants/{id}/owner/enrollment-link (Flow 1).
 
     TOTP-gated Owner-recovery action. Issues a one-time enrollment link (24h)
     for the lab Owner and emails it; the Owner redeems it to set their own

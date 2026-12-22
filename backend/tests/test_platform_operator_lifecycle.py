@@ -133,7 +133,7 @@ def test_owner_recovery_reports_whether_the_mail_was_sent(
                 role=Role.OWNER, branch=None, email="boss@a.test", totp_enabled=True
             ),
         )
-    url = f"/api/v1/platform/tenants/{tenant_a.id}/owner/temp-password"
+    url = f"/api/v1/platform/tenants/{tenant_a.id}/owner/enrollment-link"
     client = _admin()
 
     def _send(*args: Any, **kwargs: Any) -> int:
