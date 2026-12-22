@@ -12,6 +12,7 @@ Governed strictly by:
 
 import logging
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -910,3 +911,11 @@ def test_reset_link_keeps_the_token_out_of_server_logs(settings: Any) -> None:
     settings.FRONTEND_BASE_URL = "https://lab.example.test"
     link = reset_link(None, "raw-token")
     assert link == "https://lab.example.test/reset-password#token=raw-token"
+
+
+@pytest.mark.django_db
+def test_reset_link_uses_the_labs_own_address(settings: Any, tenant_a: Any) -> None:
+    """A platform-wide FRONTEND_BASE_URL must not send staff off their lab."""
+    settings.FRONTEND_BASE_URL = "https://labflow.example.test"
+    link = reset_link(SimpleNamespace(tenant=tenant_a), "raw-token")
+    assert link == "https://tenant-a.localhost/reset-password#token=raw-token"
