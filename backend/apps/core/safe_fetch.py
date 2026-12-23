@@ -115,6 +115,20 @@ def validate_host(host: str, port: int) -> None:
             raise UnsafeURLError(f"{host!r} resolves to non-public address {raw!r}.")
 
 
+def _read_capped(response: requests.Response) -> SafeResponse:
+    body = b""
+    try:
+        for chunk in response.iter_content(chunk_size=64 * 1024):
+            body += chunk
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise SafeFetchError("upstream response exceeded the 1 MB cap.")
+    except requests.RequestException as exc:
+        raise SafeFetchError(str(exc)) from exc
+    finally:
+        response.close()
+    return SafeResponse(status_code=response.status_code, content=body)
+
+
 def post(
     url: str,
     *,
@@ -137,18 +151,25 @@ def post(
         )
     except requests.RequestException as exc:
         raise SafeFetchError(str(exc)) from exc
+    return _read_capped(response)
 
-    body = b""
+
+def get(
+    url: str, *, headers: dict[str, str] | None = None, timeout: int = 15
+) -> SafeResponse:
+    """GET from a validated destination; never follow redirects."""
+    validate_url(url)
     try:
-        for chunk in response.iter_content(chunk_size=64 * 1024):
-            body += chunk
-            if len(body) > MAX_RESPONSE_BYTES:
-                raise SafeFetchError("upstream response exceeded the 1 MB cap.")
+        response = requests.get(
+            url,
+            headers=headers,
+            timeout=timeout,
+            allow_redirects=False,
+            stream=True,
+        )
     except requests.RequestException as exc:
         raise SafeFetchError(str(exc)) from exc
-    finally:
-        response.close()
-    return SafeResponse(status_code=response.status_code, content=body)
+    return _read_capped(response)
 
 
 def validate_configured_webhooks(*, resolve: bool = True) -> None:
