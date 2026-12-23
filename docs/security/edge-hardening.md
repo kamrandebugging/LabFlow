@@ -19,9 +19,12 @@ means a trivial request flood takes the lab down. Controls are layered:
 
 ## 2. Caddy (implemented)
 
-- `trusted_proxies static private_ranges` trusts the Docker/RFC1918 peer; the
-  app reads the **last** trusted hop and honours `CF-Connecting-IP` only when
-  the immediate peer is in `TRUSTED_PROXY_CIDRS`. A Cloudflare-proxied
+- `trusted_proxies static private_ranges` trusts the Docker/RFC1918 peer. When
+  the immediate peer is in `TRUSTED_PROXY_CIDRS`, `apps/core/ip.py` reads the
+  **last** `X-Forwarded-For` hop. It honours `CF-Connecting-IP` only when that
+  hop is also in `TRUSTED_PROXY_CIDRS`: Caddy forwards a client-supplied
+  `CF-Connecting-IP` unchanged, so the header alone proves nothing. Values that
+  are not valid IP addresses are ignored. A Cloudflare-proxied
   deployment **must** add Cloudflare's published ranges to both Caddy's
   `trusted_proxies` and `TRUSTED_PROXY_CIDRS`; with only `private_ranges`, all
   clients appear as one edge IP and per-IP limits/audit IPs are wrong.
@@ -31,6 +34,13 @@ means a trivial request flood takes the lab down. Controls are layered:
   `remote_ip` matcher using `ADMIN_ALLOWED_IPS` (the env var is documented in
   `.env.example`); until then Django's own auth is the only gate. The checked-in
   inventory records this as an operator step, not an implemented control.
+
+**Check on the real host:** if Docker's port publishing hides the visitor's
+address (userland proxy, IPv6 forwarded to an IPv4-only network, Docker
+Desktop), Caddy sees a private gateway address instead. That address is in the
+default `TRUSTED_PROXY_CIDRS`, so a forged `CF-Connecting-IP` would be honoured.
+Confirm that Caddy logs real public client addresses, over IPv4 and IPv6, before
+relying on any per-IP control.
 
 There is no `rate_limit` directive in the stock `caddy:2.8.4` image (it needs
 the `caddy-ratelimit` plugin). Application throttling is the enforced layer;

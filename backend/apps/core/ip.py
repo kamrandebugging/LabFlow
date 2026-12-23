@@ -4,6 +4,11 @@ The origin sits behind Caddy and, in production, Cloudflare. Only the
 immediate peer may assert a client IP; a direct request must never have its
 ``X-Forwarded-For`` / ``CF-Connecting-IP`` trusted.
 
+Caddy passes a client-supplied ``CF-Connecting-IP`` through unchanged, so a
+trusted peer alone does not make that header genuine. It is honoured only when
+the last ``X-Forwarded-For`` hop (the address that connected to Caddy) is also
+a trusted proxy, i.e. the request really came through Cloudflare.
+
 ``TRUSTED_PROXY_CIDRS`` defaults to loopback + RFC1918 (Docker/Caddy peers).
 A Cloudflare-proxied deployment MUST add Cloudflare's published ranges to this
 setting (and to Caddy's ``trusted_proxies``); see docs/security/edge-hardening.md.
@@ -34,27 +39,52 @@ def _networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, 
     return tuple(networks)
 
 
-def _peer_is_trusted(remote: str, raw_cidrs: str) -> bool:
+def _parse_ip(value: Any) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """Parse one address; ``None`` for anything that is not a plain IP."""
     try:
-        address = ipaddress.ip_address(remote)
+        address = ipaddress.ip_address(str(value or "").strip())
     except ValueError:
-        return False
-    return any(address in network for network in _networks(raw_cidrs))
+        return None
+    if isinstance(address, ipaddress.IPv6Address):
+        # A zone ID may hold arbitrary text, so it never passes as an address.
+        if address.scope_id is not None:
+            return None
+        # Dual-stack sockets report IPv4 peers as ::ffff:a.b.c.d.
+        if address.ipv4_mapped is not None:
+            return address.ipv4_mapped
+    return address
 
 
 def get_client_ip(request: Any) -> str:
-    """Return the client IP, trusting forwarding headers only from a proxy."""
+    """Return the client IP, trusting forwarding headers only from a proxy.
+
+    The result is always a valid IP address, or ``"unknown"``.
+    """
     meta = getattr(request, "META", {}) or {}
-    remote = str(meta.get("REMOTE_ADDR") or "")
-    cidrs = str(
-        getattr(settings, "TRUSTED_PROXY_CIDRS", _DEFAULT_TRUSTED) or _DEFAULT_TRUSTED
+    remote = _parse_ip(meta.get("REMOTE_ADDR"))
+    if remote is None:
+        return "unknown"
+    networks = _networks(
+        str(
+            getattr(settings, "TRUSTED_PROXY_CIDRS", _DEFAULT_TRUSTED)
+            or _DEFAULT_TRUSTED
+        )
     )
-    if remote and _peer_is_trusted(remote, cidrs):
-        cloudflare_ip = str(meta.get("HTTP_CF_CONNECTING_IP") or "").strip()
-        if cloudflare_ip:
-            return cloudflare_ip
-        forwarded = str(meta.get("HTTP_X_FORWARDED_FOR") or "")
-        if forwarded:
-            # Caddy appends the immediate peer; the last hop is the trusted one.
-            return forwarded.split(",")[-1].strip()
-    return remote or "unknown"
+
+    def is_trusted(
+        address: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    ) -> bool:
+        return any(address in network for network in networks)
+
+    if not is_trusted(remote):
+        return str(remote)
+    # Caddy appends the peer that connected to it, so only the last hop counts.
+    forwarded = str(meta.get("HTTP_X_FORWARDED_FOR") or "")
+    last_hop = _parse_ip(forwarded.split(",")[-1])
+    if last_hop is None:
+        return str(remote)
+    if is_trusted(last_hop):
+        cloudflare_ip = _parse_ip(meta.get("HTTP_CF_CONNECTING_IP"))
+        if cloudflare_ip is not None:
+            return str(cloudflare_ip)
+    return str(last_hop)
