@@ -110,3 +110,13 @@ def get_client_ip(request: Any) -> str:
         if cloudflare_ip is not None:
             return str(cloudflare_ip)
     return str(last_hop)
+
+
+def client_ip_or_blank(request: Any) -> str:
+    """``get_client_ip`` for audit rows and sessions: ``""`` when unknown.
+
+    Those columns are ``inet``; Django stores ``""`` as NULL but would fail on
+    the word ``"unknown"``.
+    """
+    client_ip = get_client_ip(request)
+    return "" if client_ip == "unknown" else client_ip

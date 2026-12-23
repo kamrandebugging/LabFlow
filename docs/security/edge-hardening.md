@@ -28,8 +28,12 @@ means a trivial request flood takes the lab down. Controls are layered:
   deployment **must** add Cloudflare's published ranges to both Caddy's
   `trusted_proxies` and `TRUSTED_PROXY_CIDRS`; with only `private_ranges`, all
   clients appear as one edge IP and per-IP limits/audit IPs are wrong.
+- Every view, throttle and audit row gets the client IP from `apps/core/ip.py`.
+  `tests/test_client_ip_paths.py` fails if other application code reads
+  `REMOTE_ADDR`, `X-Forwarded-For` or `CF-Connecting-IP` itself.
 - `request_body { max_size 5MB }` on `/api/*` (second 413 layer).
-- `/internal/*` blocked publicly.
+- `/internal/*` blocked publicly, and refused again in Django when the resolved
+  client IP is public.
 - `/admin/*` is proxied without an IP filter; Django enforces the allowlist
   (section 2a).
 
@@ -101,6 +105,39 @@ Cloudflare is already the DNS provider (Doc 10). In the dashboard:
 8. Set `TRUSTED_PROXY_CIDRS` (and Caddy `trusted_proxies`) to the Cloudflare
    ranges from <https://www.cloudflare.com/ips/> so the app sees the real client
    IP instead of the edge IP.
+
+## 3a. Values the owner must set at deploy
+
+Set all four together, before the release that contains the allowlist goes live.
+Compare the ranges with <https://www.cloudflare.com/ips/> first; the lists below
+were read on 2026-12-23.
+
+1. `.env`: your own fixed public IPs, space-separated. Empty locks everyone out
+   of `/admin/`.
+
+   ```
+   ADMIN_ALLOWED_IPS=<office IPv4> <office IPv6 prefix, e.g. 2001:db8:1::/64>
+   ```
+
+2. `.env`: the default private ranges plus Cloudflare, comma-separated, one line.
+
+   ```
+   TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+   ```
+
+3. `infra/Caddyfile`, in the `servers` block:
+
+   ```
+   trusted_proxies static private_ranges 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+   ```
+
+4. Firewall: allow ports 80 and 443 only from those Cloudflare ranges. Use the
+   hosting provider's firewall, or the `DOCKER-USER` iptables chain. A plain
+   `ufw` rule does not cover ports that Docker publishes.
+
+**Still unverified:** the Docker gateway case in section 2. It can only be
+checked on the real host. Until Caddy there is seen logging real public
+addresses over IPv4 and IPv6, do not treat the allowlist as proven.
 
 ## 4. Acceptance test (the "one laptop" test)
 

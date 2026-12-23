@@ -68,14 +68,8 @@ from apps.billing.services import (
 from apps.branches.scope_views import BranchScopedAPIView, IsInBranchScope
 from apps.catalog.services import TestNotPricedError
 from apps.core.authorization import OWNER_ONLY
+from apps.core.ip import client_ip_or_blank
 from apps.core.throttling import PickupCodeVerifyThrottle
-
-
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 def _format_error(code: str, message: str, details: Any = None) -> dict[str, Any]:
@@ -168,7 +162,7 @@ class InvoiceCollectionView(BranchScopedAPIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         try:
@@ -255,7 +249,7 @@ class PaymentCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         # LAB-49 Phase 2.8: a refund needs fresh TOTP proof.
@@ -486,7 +480,7 @@ class InvoiceDetailView(APIView):
                 payload["pickup_code"] = BillingService.issue_pickup_code(
                     invoice,
                     actor=user,
-                    ip=_get_client_ip(request),
+                    ip=client_ip_or_blank(request),
                     user_agent=request.META.get("HTTP_USER_AGENT", ""),
                 )
                 payload["pickup_code_expires_at"] = invoice.pickup_code_expires_at
@@ -526,7 +520,7 @@ class InvoiceDetailView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
         try:
             invoice = InvoiceQueryService.update_invoice(
@@ -772,7 +766,7 @@ class InvoiceCancelView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
         try:
             invoice = InvoiceQueryService.cancel_invoice(
@@ -833,7 +827,7 @@ class InvoiceVoidView(APIView):
                 invoice_id=iid,
                 reason=serializer.validated_data["reason"],
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BillingError as exc:
@@ -889,7 +883,7 @@ class InvoiceLineCancelView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
         try:
             invoice = InvoiceQueryService.cancel_line(
@@ -972,7 +966,7 @@ class CreditNoteCreateView(APIView):
                 idempotency_key=idempotency_key,
                 actor=user,
                 reversed_methods=data.get("reversed_methods"),
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BillingError as exc:
@@ -1036,7 +1030,7 @@ class CreditNoteVoidView(APIView):
                 note_id=nid,
                 reason=serializer.validated_data["reason"],
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BillingError as exc:
@@ -1245,7 +1239,7 @@ class DayCloseView(APIView):
                 approver_password=data.get("approver_password"),
                 approver_totp=data.get("approver_totp"),
                 approval_token=data.get("approval_token"),
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BillingError as exc:
@@ -1312,7 +1306,7 @@ class DayCloseReopenView(APIView):
                 branch_id=data["branch_id"],
                 day=data["date"],
                 reason=data["reason"],
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BillingError as exc:
@@ -1450,7 +1444,7 @@ class InvoiceReissuePickupCodeView(APIView):
             code = BillingService.issue_pickup_code(
                 invoice,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BillingError as exc:

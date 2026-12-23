@@ -36,6 +36,7 @@ from apps.accounts.staff_service import (
     compute_today_stats,
 )
 from apps.accounts.step_up import enforce_step_up
+from apps.core.ip import client_ip_or_blank
 
 # Issuing an enrollment credential for a privileged account (Manager or
 # Pathologist) requires fresh step-up TOTP where the framework is enabled
@@ -74,22 +75,6 @@ class StaffWriteThrottleMixin:
         if getattr(request, "method", "") in ("POST", "PUT", "PATCH", "DELETE"):
             return [StaffWriteThrottle()]
         return []
-
-
-def _get_client_ip(request: Request) -> str:
-    """Return a validated IP, never an attacker-chosen XFF string."""
-    import ipaddress
-
-    candidates = [
-        request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip(),
-        request.META.get("REMOTE_ADDR", ""),
-    ]
-    for candidate in candidates:
-        try:
-            return str(ipaddress.ip_address(candidate))
-        except ValueError:
-            continue
-    return ""
 
 
 def _error(exc: StaffBranchError) -> Response:
@@ -140,7 +125,7 @@ class StaffBranchesView(APIView):
                 actor=user,
                 staff_id=staff_id,
                 items=request.data,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffBranchError as exc:
@@ -180,7 +165,7 @@ class StaffCollectionView(StaffWriteThrottleMixin, APIView):
             payload = StaffService.create_staff(
                 actor,
                 request.data,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -208,7 +193,7 @@ class StaffDetailView(StaffWriteThrottleMixin, APIView):
                 actor,
                 staff_id,
                 request.data,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -227,7 +212,7 @@ class StaffDeactivateView(StaffWriteThrottleMixin, APIView):
             payload = StaffService.deactivate_staff(
                 actor,
                 staff_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -246,7 +231,7 @@ class StaffReactivateView(StaffWriteThrottleMixin, APIView):
             payload = StaffService.reactivate_staff(
                 actor,
                 staff_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -269,7 +254,7 @@ class StaffResetPasswordView(StaffWriteThrottleMixin, APIView):
                 actor,
                 staff_id,
                 request.data,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -288,7 +273,7 @@ class StaffRevokeEnrollmentView(StaffWriteThrottleMixin, APIView):
             payload = StaffService.revoke_enrollment(
                 actor,
                 staff_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -321,7 +306,7 @@ class StaffResetTotpView(StaffWriteThrottleMixin, APIView):
             payload = StaffService.reset_totp(
                 actor,
                 staff_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:

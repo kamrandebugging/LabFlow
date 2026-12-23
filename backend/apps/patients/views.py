@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import Role, StaffUser
 from apps.branches.scope_views import BranchScopedAPIView, IsInBranchScope
+from apps.core.ip import client_ip_or_blank
 from apps.patients.serializers import (
     PatientCandidateSerializer,
     PatientCreateSerializer,
@@ -35,13 +36,6 @@ from apps.patients.services import (
     SamplesInFlightError,
     VersionConflictError,
 )
-
-
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 class PatientListCreateView(BranchScopedAPIView):
@@ -77,7 +71,7 @@ class PatientListCreateView(BranchScopedAPIView):
                     status=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 )
 
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         patients = PatientService.list_patients(
@@ -121,7 +115,7 @@ class PatientListCreateView(BranchScopedAPIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         try:
@@ -176,7 +170,7 @@ class PatientDetailView(APIView):
 
     def get(self, request: Request, id: uuid.UUID) -> Response:
         user = cast(StaffUser, request.user)
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         try:
@@ -227,7 +221,7 @@ class PatientDetailView(APIView):
             )
 
         if_match = request.META.get("HTTP_IF_MATCH")
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         try:
@@ -277,7 +271,7 @@ class PatientDetailView(APIView):
 
     def delete(self, request: Request, id: uuid.UUID) -> Response:
         user = cast(StaffUser, request.user)
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         try:
@@ -338,7 +332,7 @@ class PatientHistoryView(APIView):
 
     def get(self, request: Request, id: uuid.UUID) -> Response:
         user = cast(StaffUser, request.user)
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         try:

@@ -150,10 +150,8 @@ class InternalPathMiddleware:
 
     def __call__(self, request: Any) -> HttpResponse:
         path = getattr(request, "path", "")
-        if path.startswith("/internal/"):
-            remote = (getattr(request, "META", {}) or {}).get("REMOTE_ADDR")
-            if _is_public_address(str(remote) if remote else None):
-                return JsonResponse(_ERROR_404, status=404)
+        if path.startswith("/internal/") and _is_public_address(get_client_ip(request)):
+            return JsonResponse(_ERROR_404, status=404)
         return self.get_response(request)
 
 
