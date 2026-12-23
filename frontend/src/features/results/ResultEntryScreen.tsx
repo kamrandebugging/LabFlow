@@ -101,13 +101,13 @@ function calculateFlag(p: TestParamEntry): Flag {
   return "normal";
 }
 
-/** Panic/critical detection uses the configured critical thresholds. */
+/** Critical means strictly beyond the threshold, as the server flags it (Doc 03 §8.3). */
 function isCriticalValue(p: TestParamEntry): boolean {
   if (!p.value.trim()) return false;
   const num = parseFloat(p.value);
   if (Number.isNaN(num)) return false;
-  if (p.criticalLow !== null && num <= p.criticalLow) return true;
-  if (p.criticalHigh !== null && num >= p.criticalHigh) return true;
+  if (p.criticalLow !== null && num < p.criticalLow) return true;
+  if (p.criticalHigh !== null && num > p.criticalHigh) return true;
   return false;
 }
 
