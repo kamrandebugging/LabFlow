@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -59,7 +60,7 @@ class RateLimit:
         sender = conversation.wa_number or conversation.wa_user_id or ""
         digest = hashlib.sha256(sender.encode()).hexdigest()[:32]
         base = f"whatsapp:{current_schema()}:{digest}"
-        self._count_key = f"{base}:failed"
+        self._times_key = f"{base}:failed_at"
         self._block_key = f"{base}:blocked"
 
     def blocked(self) -> bool:
@@ -69,10 +70,18 @@ class RateLimit:
             return True  # cannot count, so do not answer
 
     def record_failure(self) -> None:
-        cache.add(self._count_key, 0, timeout=LOOKUP_WINDOW_SECONDS)
-        if cache.incr(self._count_key) >= MAX_FAILED_LOOKUPS:
+        # Any 60 minutes, not clock hours. The locked conversation row makes
+        # this read-then-write safe.
+        now = time.time()
+        times = [
+            t
+            for t in cache.get(self._times_key) or []
+            if t > now - LOOKUP_WINDOW_SECONDS
+        ] + [now]
+        cache.set(self._times_key, times, timeout=LOOKUP_WINDOW_SECONDS)
+        if len(times) >= MAX_FAILED_LOOKUPS:
             cache.set(self._block_key, 1, timeout=LOOKUP_WINDOW_SECONDS)
-            cache.delete(self._count_key)
+            cache.delete(self._times_key)
 
 
 def handle(message: Message, conversation: Conversation, *, read_only: bool) -> str:
@@ -83,7 +92,10 @@ def handle(message: Message, conversation: Conversation, *, read_only: bool) -> 
     setting = get_setting()
     reason = _must_stay_silent(message, conversation, setting, read_only)
     if reason:
-        leave_for_staff(conversation)
+        # Paused means a person has it: the message is already marked waiting,
+        # or already answered if this task ran late.
+        if reason != "paused":
+            leave_for_staff(conversation)
         return reason
 
     language = intents.detect_language(message.body, conversation.language)
@@ -246,7 +258,7 @@ class _Turn:
         for sample in listed:
             if _approved_report(sample) is not None:
                 key, ready = "status_ready", True
-            elif sample.status == Sample.Status.REJECTED:
+            elif sample.status == Sample.Status.REJECTED or _is_void(sample):
                 key, attention = "status_attention", True
             else:
                 key = "status_progress"
@@ -309,11 +321,20 @@ def _approved_report(sample: Sample) -> Report | None:
     return None
 
 
-def whatsapp_contact(patient: Patient, number: str) -> PatientContact:
-    """The contact row this delivery went to (report_delivery needs one)."""
-    for contact in patient.contacts.filter(kind=PatientContact.Kind.WHATSAPP):
+def _is_void(sample: Sample) -> bool:
+    return any(r.status == Report.Status.VOID for r in sample.reports.all())
+
+
+def delivery_contact(patient: Patient, number: str) -> PatientContact:
+    """The contact row this delivery went to (report_delivery needs one).
+
+    A new row is a plain ``phone`` contact on purpose: a ``whatsapp`` contact
+    grants access to reports, and only the lab may give that.
+    """
+    kinds = [PatientContact.Kind.WHATSAPP, PatientContact.Kind.PHONE]
+    for contact in patient.contacts.filter(kind__in=kinds):
         if canonical_number(contact.value) == number:
             return contact
     return PatientContact.objects.create(
-        patient=patient, kind=PatientContact.Kind.WHATSAPP, value=number
+        patient=patient, kind=PatientContact.Kind.PHONE, value=number
     )

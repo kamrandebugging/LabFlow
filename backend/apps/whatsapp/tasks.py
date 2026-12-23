@@ -12,7 +12,7 @@ from django.utils import timezone
 from django_tenants.utils import schema_context
 
 from apps.accounts.models import AuditLog
-from apps.reports.models import ReportDelivery
+from apps.reports.models import ReportAccessToken, ReportDelivery
 from apps.whatsapp import bot
 from apps.whatsapp.client import Recipient, SendError, get_client
 from apps.whatsapp.models import (
@@ -31,6 +31,8 @@ from apps.whatsapp.services import (
 logger = logging.getLogger(__name__)
 
 STUCK_AFTER = timedelta(minutes=10)
+#: The sweep runs every 5 minutes; it need not re-read all history each time.
+SWEEP_BACK = timedelta(days=2)
 
 
 @shared_task(name="whatsapp.process_inbound", queue="notifications", max_retries=0)
@@ -75,6 +77,15 @@ def send_message_task(schema_name: str, message_id: str) -> str:
             return "already_failed"
         try:
             with transaction.atomic():
+                # Same lock as a staff reply, so the bot cannot speak after one.
+                paused = (
+                    Conversation.objects.select_for_update()
+                    .get(pk=message.conversation_id)
+                    .bot_paused
+                )
+                if paused and message.sender == Message.Sender.BOT:
+                    record_failure(message, "superseded")
+                    return "superseded"
                 MessageEvent.objects.create(
                     message=message, status=MessageEvent.Status.SENDING
                 )
@@ -108,6 +119,10 @@ def send_message_task(schema_name: str, message_id: str) -> str:
                     phone_number_id=setting.phone_number_id, to=recipient, body=body
                 )
         except SendError as exc:
+            if token_id and exc.refused:
+                ReportAccessToken.objects.filter(pk=token_id).update(
+                    revoked_at=timezone.now()
+                )
             record_failure(message, exc.code, exc.detail)
             return "failed"
         except Exception as exc:
@@ -118,17 +133,18 @@ def send_message_task(schema_name: str, message_id: str) -> str:
             record_failure(message, "not_sent", type(exc).__name__)
             return "failed"
 
-        MessageEvent.objects.create(
+        sent = MessageEvent(
             message=message,
             status=MessageEvent.Status.SENT,
             provider_message_id=provider_id,
         )
         if message.report_id is not None:
-            _record_report_delivery(message, token_id)
+            sent.report_delivery = _record_report_delivery(message, token_id)
+        sent.save()
         return "sent"
 
 
-def _record_report_delivery(message: Message, token_id: str) -> None:
+def _record_report_delivery(message: Message, token_id: str) -> ReportDelivery:
     """Show the bot's delivery on the report, like any other delivery."""
     report = message.report
     assert report is not None
@@ -138,7 +154,7 @@ def _record_report_delivery(message: Message, token_id: str) -> None:
         delivery = ReportDelivery.objects.create(
             report=report,
             channel=ReportDelivery.Channel.WHATSAPP,
-            contact=bot.whatsapp_contact(report.sample.invoice.patient, number),
+            contact=bot.delivery_contact(report.sample.invoice.patient, number),
             status=ReportDelivery.Status.SENT,
             sent_at=timezone.now(),
         )
@@ -156,6 +172,7 @@ def _record_report_delivery(message: Message, token_id: str) -> None:
                 "event": "report.delivery_sent",
             },
         )
+    return delivery
 
 
 @shared_task(name="whatsapp.apply_status", queue="notifications", max_retries=0)
@@ -179,7 +196,9 @@ def fail_stuck_messages_task() -> dict[str, Any]:
             with schema_context(schema):
                 stuck = (
                     Message.objects.filter(
-                        direction=Message.Direction.OUT, created_at__lt=cutoff
+                        direction=Message.Direction.OUT,
+                        created_at__lt=cutoff,
+                        created_at__gt=cutoff - SWEEP_BACK,
                     )
                     .exclude(
                         events__status__in=[

@@ -21,6 +21,7 @@ from django_tenants.utils import schema_context
 
 from apps.accounts.models import AuditLog, StaffUser
 from apps.patients.models import Patient, PatientConsent, PatientContact
+from apps.reports.models import ReportDelivery
 from apps.whatsapp.models import (
     Conversation,
     Message,
@@ -93,20 +94,39 @@ def patients_for_number(number: str | None) -> QuerySet[Patient]:
     )
 
 
-def has_opt_in(patients: QuerySet[Patient]) -> bool:
-    return PatientConsent.objects.filter(
-        patient__in=patients.values("pk"),
+def everyone_opted_in(patients: QuerySet[Patient]) -> bool:
+    """All of them, at least one. On a shared phone one "no" is a no."""
+    wanted = set(patients.values_list("pk", flat=True))
+    agreed = PatientConsent.objects.filter(
+        patient_id__in=wanted,
         channel=PatientConsent.Channel.WHATSAPP,
         revoked_at__isnull=True,
-    ).exists()
+    ).values_list("patient_id", flat=True)
+    return bool(wanted) and wanted == set(agreed)
 
 
 def _refresh_match(conversation: Conversation) -> None:
-    """Point the conversation at its patient / branch, from the number."""
-    matches = list(patients_for_number(conversation.wa_number)[:20])
+    """Point the conversation at its patient / branches, from the number."""
+    matches = list(patients_for_number(conversation.wa_number))
     conversation.patient = matches[0] if len(matches) == 1 else None
-    branches = {p.branch_id for p in matches}
-    conversation.branch_id = branches.pop() if len(branches) == 1 else None
+    conversation.branch_ids = sorted({p.branch_id for p in matches})
+
+
+def patient_numbers_changed(*numbers: str | None) -> None:
+    """Call when a patient gains, changes or loses a number.
+
+    Who may see a chat, and whose name is on it, must not wait for the next
+    message from that phone.
+    """
+    canonical = {canonical_number(n) for n in numbers} - {""}
+    if not canonical:
+        return
+    with transaction.atomic():
+        for row in Conversation.objects.select_for_update().filter(
+            wa_number__in=canonical
+        ):
+            _refresh_match(row)
+            row.save(update_fields=["patient", "branch_ids", "updated_at"])
 
 
 # ---------------------------------------------------------------------------
@@ -215,6 +235,13 @@ def record_status(
         return False
     if status == MessageEvent.Status.FAILED:
         record_failure(origin.message, error_code, error_detail)
+        if origin.report_delivery_id is not None:
+            # No next_attempt_at: the retry sweep must not send it again.
+            ReportDelivery.objects.filter(pk=origin.report_delivery_id).update(
+                status=ReportDelivery.Status.FAILED,
+                last_error=f"whatsapp:{error_code[:100]}",
+                updated_at=timezone.now(),
+            )
     else:
         MessageEvent.objects.bulk_create(
             [MessageEvent(message=origin.message, status=status)],
@@ -224,7 +251,10 @@ def record_status(
 
 
 def record_failure(message: Message, code: str, detail: str = "") -> None:
-    """Append a failure. A bot answer that failed needs a person."""
+    """Append a failure. A bot answer that failed needs a person.
+
+    Unless a person already took over: then nothing is waiting because of it.
+    """
     with transaction.atomic():
         conversation = Conversation.objects.select_for_update().get(
             pk=message.conversation_id
@@ -240,7 +270,7 @@ def record_failure(message: Message, code: str, detail: str = "") -> None:
             ],
             ignore_conflicts=True,
         )
-        if message.sender == Message.Sender.BOT:
+        if message.sender == Message.Sender.BOT and not conversation.bot_paused:
             leave_for_staff(conversation)
 
 
@@ -296,6 +326,8 @@ def hand_back(conversation_id: uuid.UUID, actor: StaffUser) -> None:
         conversation.bot_paused = False
         conversation.taken_over_by = None
         conversation.taken_over_at = None
+        # Whatever is unanswered now stays a person's job.
+        conversation.needs_staff = conversation.awaiting_since is not None
         conversation.save()
         _audit(actor, "whatsapp.handed_back", conversation.pk)
 
@@ -351,7 +383,16 @@ def send_staff_message(
         conversation = Conversation.objects.select_for_update().get(pk=conversation_id)
         repeat = Message.objects.filter(client_key=client_key).first()
         if repeat is not None:
-            if repeat.conversation_id != conversation.pk:
+            same = (
+                repeat.conversation_id == conversation.pk
+                and repeat.template_id == template_id
+                and (
+                    repeat.template_params == (params or [])
+                    if template_id
+                    else repeat.body == body
+                )
+            )
+            if not same:
                 raise InboxError("duplicate_key", "This send was already used.")
             return repeat
         setting = get_setting()
@@ -373,7 +414,7 @@ def send_staff_message(
             body = render_template_body(template.body, params)
             # Outside the window the lab is starting the conversation, so the
             # patient must have opted in (Doc 03 PT-7).
-            if not conversation.window_open and not has_opt_in(
+            if not conversation.window_open and not everyone_opted_in(
                 patients_for_number(conversation.wa_number)
             ):
                 raise InboxError(
@@ -487,6 +528,12 @@ def build_report_link(message: Message) -> tuple[str, str]:
     if report is None:
         raise UnsafeLinkError("no report on message")
     report.refresh_from_db()
+    # The number may have been corrected since the bot answered.
+    asked = message.in_reply_to
+    if not patients_for_number(asked.sender_number if asked else None).filter(
+        pk=report.sample.invoice.patient_id
+    ):
+        raise UnsafeLinkError("number no longer belongs to this patient")
     ReportDeliveryService.check_deliverable(
         report, PatientConsent.Channel.WHATSAPP.value
     )
@@ -512,4 +559,16 @@ def build_report_link(message: Message) -> tuple[str, str]:
     path = reverse("report-access", kwargs={"token": plain}, urlconf="config.urls")
     link = f"https://{host}{path}"
     assert_exact_https_host(link, host)
+    # Before the send: if Meta delivers it but we never hear back, the trail
+    # still shows that a working link was made.
+    AuditLog.objects.create(
+        actor_id=None,
+        action="report.link_issued",
+        entity_type="report",
+        entity_id=report.pk,
+        after_jsonb={
+            "token_id": str(token_row.pk),
+            "whatsapp_message_id": str(message.pk),
+        },
+    )
     return link, str(token_row.pk)

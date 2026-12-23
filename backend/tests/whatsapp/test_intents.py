@@ -54,6 +54,12 @@ def test_empty_number_matches_nothing() -> None:
         ("send my report, is my sugar normal?", intents.CLINICAL),
         ("report ready? what does high ALT mean", intents.CLINICAL),
         ("Are my results ok?", intents.CLINICAL),
+        ("any problem in my report?", intents.CLINICAL),
+        ("what does my report say", intents.CLINICAL),
+        ("mera result kya hai", intents.CLINICAL),
+        ("report mein koi masla hai?", intents.CLINICAL),
+        ("رپورٹ میں کوئی مسئلہ ہے؟", intents.CLINICAL),
+        ("is my test done", intents.STATUS),
         ("report theek hai?", intents.CLINICAL),
         ("kya mujhe koi bimari hai", intents.CLINICAL),
         ("sugar zyada hai kya karun", intents.CLINICAL),
@@ -70,6 +76,74 @@ def test_empty_number_matches_nothing() -> None:
     ],
 )
 def test_intent(text: str, intent: str) -> None:
+    assert intents.classify_intent(text) == intent
+
+
+@pytest.mark.parametrize(
+    "text",
+    """
+    do i have hepatitis? send report
+    chest hurts, send report
+    mera bacha behosh hai report bhejo
+    is my hemoglobin report bad
+    is everything fine in my report
+    is my report clear
+    report ready, creatinine 5 kidney failure?
+    is my report reactive
+    meri report kaisi hai
+    report ok hai?
+    report thk hai
+    report mein sugar kitni hai
+    mujhe dengue hai kya report mein
+    رپورٹ کیسی ہے
+    رپورٹ میں شوگر کتنی ہے
+    کیا مجھے ڈینگی ہے رپورٹ میں
+    meri report ٹھیک ہے
+    saans band ho rahi hai
+    سانس بند ہو رہی ہے
+    khoon band nahi ho raha
+    خون بند نہیں ہو رہا
+    خون بند ہو گیا کیا
+    i feel dizzy all the time
+    kya insulin lena band kar doon
+    what is in my report
+    how is my report
+    blood in my report
+    Do not send my report to this number
+    don't send report
+    never send my report here
+    report mat bhejna
+    report kisi aur ko na bhejein
+    رپورٹ مت بھیجیں
+    رپورٹ نہ بھیجیں
+    send the report of my neighbour
+    """.strip().splitlines(),
+)
+def test_anything_not_fully_understood_goes_to_a_person(text: str) -> None:
+    assert intents.classify_intent(text) in (intents.CLINICAL, intents.OTHER)
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [
+        ("Assalam o alaikum, meri report tayyar hai kya?", intents.STATUS),
+        ("Hello sir, is my blood test report ready?", intents.STATUS),
+        ("kal sample diya tha report kab milegi", intents.STATUS),
+        ("السلام علیکم میری رپورٹ کب ملے گی", intents.STATUS),
+        ("خون کی رپورٹ تیار ہے", intents.STATUS),
+        ("report bhej do please", intents.PDF),
+        ("meri report bhejdein ji", intents.PDF),
+        ("mujhe report ki pdf chahiye", intents.PDF),
+        ("can you send me my report please", intents.PDF),
+        ("رپورٹ کی پی ڈی ایف چاہیے", intents.PDF),
+        ("sunday ko lab khuli hai?", intents.TIMINGS),
+        ("lab ka address kya hai", intents.TIMINGS),
+        ("what time do you close today", intents.TIMINGS),
+        ("لیب کب کھلتی ہے", intents.TIMINGS),
+        ("lab band kab hoti hai", intents.TIMINGS),
+    ],
+)
+def test_everyday_requests_are_still_answered(text: str, intent: str) -> None:
     assert intents.classify_intent(text) == intent
 
 
@@ -91,6 +165,10 @@ def _says_status(text: str) -> str:
     return intents.STATUS
 
 
+def _says_pdf(text: str) -> str:
+    return intents.PDF
+
+
 def _says_nonsense(text: str) -> str:
     return "give_diagnosis"
 
@@ -110,6 +188,10 @@ class TestOptionalClassifier:
     def test_can_never_override_the_medical_rule(self, settings: Any) -> None:
         self._use(settings, "_says_status")
         assert intents.classify_intent("is it normal") == intents.CLINICAL
+
+    def test_cannot_release_a_report(self, settings: Any) -> None:
+        self._use(settings, "_says_pdf")
+        assert intents.classify_intent("anything new for me") == intents.OTHER
 
     @pytest.mark.parametrize("name", ["_says_nonsense", "_explodes"])
     def test_bad_answers_go_to_staff(self, settings: Any, name: str) -> None:

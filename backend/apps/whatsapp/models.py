@@ -12,6 +12,7 @@ already is that record (Doc 02 §5.2), and report delivery already depends on it
 
 import uuid
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
@@ -19,7 +20,10 @@ from django.db.models import Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
-from apps.branches.scoping import BranchScopedManager
+from apps.branches.scoping import BranchScopedManager, BranchScopedQuerySet
+
+if TYPE_CHECKING:
+    from apps.accounts.models import StaffUser
 
 #: Meta's customer-service window.
 WINDOW = timedelta(hours=24)
@@ -74,6 +78,22 @@ class WhatsAppSetting(models.Model):
         return f"WhatsAppSetting(enabled={self.is_enabled})"
 
 
+class ConversationQuerySet(BranchScopedQuerySet["Conversation"]):
+    def scoped_to(self, user: "StaffUser") -> "ConversationQuerySet":
+        """Branch scope where one chat can belong to several branches."""
+        if user.is_tenant_wide:
+            return self
+        assigned = list(user.assigned_branch_ids())
+        if not assigned:  # BS-2: no assignment, no rows
+            return self.none()
+        return self.filter(Q(branch_ids=[]) | Q(branch_ids__overlap=assigned))
+
+
+class ConversationManager(BranchScopedManager["Conversation"]):
+    def get_queryset(self) -> ConversationQuerySet:
+        return ConversationQuerySet(self.model, using=self._db)
+
+
 class Conversation(models.Model):
     """One chat with one WhatsApp user."""
 
@@ -99,17 +119,10 @@ class Conversation(models.Model):
         db_column="patient_id",
         db_index=False,
     )
-    # Branch scope (Doc 04 §8.5). NULL: not tied to one branch, so every
-    # front-desk user sees it and nobody's message is orphaned.
-    branch = models.ForeignKey(
-        "branches.Branch",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="whatsapp_conversations",
-        db_column="branch_id",
-        db_index=False,
-    )
+    # Branch scope (Doc 04 §8.5): the branches of every patient registered with
+    # this number. Empty means the number is on no record, so any front desk may
+    # answer and nobody's message is orphaned.
+    branch_ids = ArrayField(models.UUIDField(), default=list, blank=True, db_default=[])
     language = models.TextField(
         choices=Language.choices, default=Language.EN, db_default=Language.EN
     )
@@ -134,8 +147,8 @@ class Conversation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
     updated_at = models.DateTimeField(auto_now=True, db_default=Now())
 
-    branch_scope_field = "branch_id"
-    objects = BranchScopedManager()
+    branch_scope_field = "branch_ids"
+    objects = ConversationManager()
 
     class Meta:
         db_table = "whatsapp_conversation"
@@ -163,7 +176,6 @@ class Conversation(models.Model):
             models.Index(
                 fields=["patient"], name="idx_whatsapp_conversation_patient_id"
             ),
-            models.Index(fields=["branch"], name="idx_whatsapp_conversation_branch_id"),
             models.Index(
                 fields=["taken_over_by"],
                 name="idx_whatsapp_conversation_taken_over_by",
@@ -379,6 +391,16 @@ class MessageEvent(models.Model):
     )
     status = models.TextField(choices=Status.choices)
     provider_message_id = models.TextField(null=True, blank=True)  # noqa: DJ001
+    # "sent" on a bot PDF reply: the delivery shown on the report screen.
+    report_delivery = models.ForeignKey(
+        "reports.ReportDelivery",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="whatsapp_events",
+        db_column="report_delivery_id",
+        db_index=False,
+    )
     error_code = models.TextField(blank=True, default="", db_default="")
     error_detail = models.TextField(blank=True, default="", db_default="")
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
@@ -397,6 +419,11 @@ class MessageEvent(models.Model):
                 fields=["provider_message_id"],
                 condition=Q(provider_message_id__isnull=False),
                 name="idx_whatsapp_message_event_provider_message_id",
+            ),
+            models.Index(
+                fields=["report_delivery"],
+                condition=Q(report_delivery__isnull=False),
+                name="idx_whatsapp_message_event_report_delivery_id",
             ),
         ]
 

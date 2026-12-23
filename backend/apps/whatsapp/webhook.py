@@ -84,8 +84,10 @@ def _dict(value: Any) -> dict[str, Any]:
 
 
 def _text(value: Any) -> str:
-    # PostgreSQL text cannot hold NUL.
-    return value.replace("\x00", "") if isinstance(value, str) else ""
+    # PostgreSQL text can hold neither NUL nor half of a surrogate pair.
+    if not isinstance(value, str):
+        return ""
+    return value.replace("\x00", "").encode("utf-8", "replace").decode()
 
 
 def _message_changes(payload: Any) -> list[dict[str, Any]]:

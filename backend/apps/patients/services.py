@@ -209,6 +209,8 @@ class PatientService:
                     granted_by=actor,
                 )
 
+            cls._whatsapp_numbers_changed(phone, whatsapp_number)
+
             # Audit log row
             AuditLog.objects.create(
                 actor_id=actor.id,
@@ -422,6 +424,11 @@ class PatientService:
 
             patient.save()
 
+            if "phone" in after_values:
+                cls._move_whatsapp_number(
+                    patient, old=before_values["phone"], new=after_values["phone"]
+                )
+
             if after_values:
                 AuditLog.objects.create(
                     actor_id=actor.id,
@@ -435,6 +442,30 @@ class PatientService:
                 )
 
         return patient
+
+    @staticmethod
+    def _whatsapp_numbers_changed(*numbers: str | None) -> None:
+        from apps.whatsapp.services import patient_numbers_changed
+
+        patient_numbers_changed(*numbers)
+
+    @classmethod
+    def _move_whatsapp_number(
+        cls, patient: Patient, *, old: str | None, new: str | None
+    ) -> None:
+        """A WhatsApp contact copied from the old phone follows the new one.
+
+        That contact lets a phone receive this patient's reports, so leaving it
+        behind would keep sending them to a mistyped or handed-down number.
+        """
+        from apps.whatsapp.phone import canonical_number
+
+        if new:
+            for contact in patient.contacts.filter(kind=PatientContact.Kind.WHATSAPP):
+                if canonical_number(contact.value) == canonical_number(old):
+                    contact.value = new
+                    contact.save(update_fields=["value"])
+        cls._whatsapp_numbers_changed(old, new)
 
     @classmethod
     def soft_delete_patient(
@@ -489,6 +520,9 @@ class PatientService:
             now = timezone.now()
             patient.deleted_at = now
             patient.save(update_fields=["deleted_at", "updated_at"])
+            cls._whatsapp_numbers_changed(
+                patient.phone, *patient.contacts.values_list("value", flat=True)
+            )
 
             AuditLog.objects.create(
                 actor_id=actor.id,

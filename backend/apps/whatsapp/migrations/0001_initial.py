@@ -13,7 +13,6 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("accounts", "0015_enrollmentcredential_delivery_status"),
-        ("branches", "0002_enable_main_branch_result_entry"),
         ("patients", "0004_patient_sex_other_unknown"),
         ("reports", "0007_report_access_token_prefix"),
     ]
@@ -119,15 +118,13 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
-                    "branch",
-                    models.ForeignKey(
+                    "branch_ids",
+                    django.contrib.postgres.fields.ArrayField(
+                        base_field=models.UUIDField(),
                         blank=True,
-                        db_column="branch_id",
-                        db_index=False,
-                        null=True,
-                        on_delete=django.db.models.deletion.PROTECT,
-                        related_name="whatsapp_conversations",
-                        to="branches.branch",
+                        db_default=[],
+                        default=list,
+                        size=None,
                     ),
                 ),
                 (
@@ -289,6 +286,18 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 ("provider_message_id", models.TextField(blank=True, null=True)),
+                (
+                    "report_delivery",
+                    models.ForeignKey(
+                        blank=True,
+                        db_column="report_delivery_id",
+                        db_index=False,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="whatsapp_events",
+                        to="reports.reportdelivery",
+                    ),
+                ),
                 ("error_code", models.TextField(blank=True, db_default="", default="")),
                 (
                     "error_detail",
@@ -442,12 +451,6 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name="conversation",
             index=models.Index(
-                fields=["branch"], name="idx_whatsapp_conversation_branch_id"
-            ),
-        ),
-        migrations.AddIndex(
-            model_name="conversation",
-            index=models.Index(
                 fields=["taken_over_by"], name="idx_whatsapp_conversation_taken_over_by"
             ),
         ),
@@ -484,6 +487,14 @@ class Migration(migrations.Migration):
                 condition=models.Q(("provider_message_id__isnull", False)),
                 fields=["provider_message_id"],
                 name="idx_whatsapp_message_event_provider_message_id",
+            ),
+        ),
+        migrations.AddIndex(
+            model_name="messageevent",
+            index=models.Index(
+                condition=models.Q(("report_delivery__isnull", False)),
+                fields=["report_delivery"],
+                name="idx_whatsapp_message_event_report_delivery_id",
             ),
         ),
         migrations.AddConstraint(

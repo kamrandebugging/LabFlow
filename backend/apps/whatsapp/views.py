@@ -13,11 +13,11 @@ from django.db.models import OuterRef, Q, QuerySet, Subquery
 from rest_framework import permissions
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from apps.accounts.models import AuditLog, StaffUser
 from apps.billing.models import Invoice
-from apps.patients.models import Patient
+from apps.branches.scope_views import BranchScopedAPIView, IsInBranchScope
+from apps.patients.models import Patient, PatientContact
 from apps.reports.models import Report
 from apps.whatsapp import serializers as s
 from apps.whatsapp import services
@@ -53,15 +53,8 @@ def _limit(request: Request) -> int:
 
 
 def visible_conversations(user: StaffUser) -> QuerySet[Conversation]:
-    """Branch scope (Doc 04 §8.5), plus chats that belong to no single branch.
-
-    An unknown number has no branch; hiding it would orphan the message.
-    """
-    qs = Conversation.objects.select_related("patient", "taken_over_by")
-    if user.is_tenant_wide:
-        return qs
-    return qs.filter(
-        Q(branch__isnull=True) | Q(branch_id__in=user.assigned_branch_ids())
+    return Conversation.objects.scoped_to(user).select_related(
+        "patient", "taken_over_by"
     )
 
 
@@ -74,8 +67,12 @@ def _with_last_message(qs: QuerySet[Conversation]) -> QuerySet[Conversation]:
     )
 
 
-class _InboxView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+class _InboxView(BranchScopedAPIView):
+    """Out-of-scope chats are 404; writes with no branch assigned are 403."""
+
+    scoped_model = Conversation
+    permission_classes = [permissions.IsAuthenticated, IsInBranchScope]
+    scope_branch_source = None
 
     def conversation(self, request: Request, id: uuid.UUID) -> Conversation | None:
         return (
@@ -232,7 +229,18 @@ class PatientPanelView(_InboxView):
             "name": patient.name,
             "mrn": patient.mrn,
             "phone": patient.phone,
-            "opted_in": services.has_opt_in(Patient.objects.filter(pk=patient.pk)),
+            # Every number that can get this patient's reports from the bot.
+            "whatsapp_numbers": sorted(
+                {
+                    number
+                    for c in patient.contacts.filter(kind=PatientContact.Kind.WHATSAPP)
+                    if (number := services.canonical_number(c.value))
+                    and number != services.canonical_number(patient.phone)
+                }
+            ),
+            "opted_in": services.everyone_opted_in(
+                Patient.objects.filter(pk=patient.pk)
+            ),
             "reports": [
                 {
                     "id": str(r.pk),
@@ -284,6 +292,18 @@ class OptInView(_InboxView):
         return Response({"opted_in": opted_in})
 
 
+def _audit_quick_reply(
+    request: Request, action: str, id: uuid.UUID, title: str
+) -> None:
+    AuditLog.objects.create(
+        actor_id=_actor(request).id,
+        action=action,
+        entity_type="whatsapp_quick_reply",
+        entity_id=id,
+        after_jsonb={"title": title},
+    )
+
+
 class QuickReplyListView(_InboxView):
     def get(self, request: Request) -> Response:
         rows = QuickReply.objects.order_by("sort_order", "created_at")
@@ -296,14 +316,18 @@ class QuickReplyListView(_InboxView):
         if QuickReply.objects.count() >= 50:
             return _error("limit_reached", "Delete a quick reply first.", 409)
         row = QuickReply.objects.create(**serializer.validated_data)
+        _audit_quick_reply(request, "whatsapp.quick_reply_added", row.pk, row.title)
         return Response(s.quick_reply_payload(row), status=201)
 
 
 class QuickReplyDetailView(_InboxView):
     def delete(self, request: Request, id: uuid.UUID) -> Response:
-        deleted, _ = QuickReply.objects.filter(pk=id).delete()
-        if not deleted:
+        row = QuickReply.objects.filter(pk=id).first()
+        if row is None:
             return _error("not_found", "Quick reply not found.", 404)
+        title = row.title
+        row.delete()
+        _audit_quick_reply(request, "whatsapp.quick_reply_deleted", id, title)
         return Response(status=204)
 
 

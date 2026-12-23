@@ -27,9 +27,11 @@ FAKE_CLIENT_PATH = "apps.whatsapp.client.FakeClient"
 class SendError(Exception):
     """Meta (or the network) refused the message."""
 
-    def __init__(self, code: str, detail: str = "") -> None:
+    def __init__(self, code: str, detail: str = "", *, refused: bool = False) -> None:
         super().__init__(code)
         self.code = code
+        #: Meta said no, so nothing was delivered. A timeout is not a no.
+        self.refused = refused
         self.detail = detail[:500]
 
 
@@ -111,6 +113,7 @@ class CloudClient:
             raise SendError(
                 str(error.get("code") or f"http_{response.status_code}"),
                 str(error.get("message") or ""),
+                refused=400 <= response.status_code < 500,
             )
         messages = data.get("messages")
         if isinstance(messages, list) and messages and isinstance(messages[0], dict):

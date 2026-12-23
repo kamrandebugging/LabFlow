@@ -1,9 +1,13 @@
 """What is the patient asking, and in which language? Plain rules, no model.
 
-Order is the safety property. A message is checked for a medical question
-FIRST: "report ready? is my sugar normal?" must reach a person, so the clinical
-rule wins over everything. When unsure the answer is ``other``, which the bot
-does not answer at all — staff do.
+Two rules keep the bot out of medicine and out of guessing:
+
+1. A medical question is looked for FIRST and wins over everything:
+   "report ready? is my sugar normal?" must reach a person.
+2. The bot answers only when it knows EVERY word of the message. A list of
+   medical words can never be complete ("chest hurts, send report"), and one
+   unknown word can turn a request round ("do NOT send my report"). Anything
+   not fully understood is ``other``, which only staff answer.
 """
 
 from __future__ import annotations
@@ -27,7 +31,8 @@ OTHER = "other"
 
 #: What an optional classifier may return. Never ``clinical`` → something else:
 #: the clinical rule has already run by then.
-_CLASSIFIER_MAY_RETURN = frozenset({STATUS, PDF, TIMINGS, CLINICAL, OTHER})
+#: Never ``send_pdf``: a report link is not sent on a guess.
+_CLASSIFIER_MAY_RETURN = frozenset({STATUS, TIMINGS, CLINICAL, OTHER})
 
 MAX_CLASSIFIED_LENGTH = 400
 
@@ -71,6 +76,10 @@ _CLINICAL = (
         r"infection",
         r"pregnan\w*",
         r"advi[cs]e",
+        r"problems?",
+        r"issues?",
+        r"wh?at (?:do|does|did) (?:it|my|the) .{0,20}(?:say|show|tell)s?",
+        r"wh?at(?: is|'?s| are| was) (?:in )?(?:my|the) (?:\w+ )?results?",
         r"(?:is|are|was) (?:it|my \w+|the \w+|\w+ results?|results?) "
         r"(?:ok(?:ay)?|good|bad|fine|alright)",
         # Roman Urdu
@@ -89,6 +98,10 @@ _CLINICAL = (
         r"pareshaa?n",
         r"hamal",
         r"kya kar(?:oo|u)n?",
+        r"ma?sa?la",
+        r"kya hu(?:w)?a (?:hai|he|h)",
+        r"(?:reports?|results?|natija) (?:mein |me |main |ka |ki )?k(?:y|i)a "
+        r"(?:hai|he|h|aa?ya|aa?yi|nikla|kehti|kehta)",
         r"(?:reports?|results?|natija|natije|sab|sb|kya|kia)\W.{0,25}"
         r"(?:theek|thek|thik|theak|sahi|sahih|achi|acha|kharab)",
         r"(?:theek|thek|thik|sahi) (?:hai|he|h) (?:na|ya)",
@@ -114,6 +127,9 @@ _CLINICAL = (
         r"(?<!\w)حمل",
         r"کینسر",
         r"کیا کروں",
+        r"مسئلہ",
+        r"کیا ہوا ہے",
+        r"(?:رپورٹ|نتیجہ|رزلٹ) (?:میں |کا )?کیا (?:ہے|آیا|آئی|نکلا|کہت)",
         r"(?:رپورٹ|نتیج|رزلٹ|سب|کیا).{0,25}(?:ٹھیک|صحیح|خراب|اچھ)",
     ),
 )
@@ -167,6 +183,7 @@ _PDF = _any(
 _STATUS = _any(
     rf"(?<!\w){_REPORT_WORD}(?!\w)",
     r"(?<!\w)(?:status|ready|samples?|ta[iy]+aa?r|tyar|tayar)(?!\w)",
+    r"(?<!\w)tests? (?:done|complete\w*)(?!\w)",
     r"تیار",
     r"سیمپل",
     r"نمونہ",
@@ -186,6 +203,63 @@ _TIMINGS = _any(
     r"ایڈریس",
     r"لوکیشن",
 )
+
+# Every word that may stand in a message the bot answers. Leave a word out when
+# in doubt: the cost is that staff answer. Deliberately missing: every "not",
+# "how", "in", "ok", "good", numbers, body parts and names of substances.
+_ENGLISH_WORDS = """
+a the my our your you i we me us it is are am was were be been has have can could
+will would do does did for to of on at from by and or this that what whats when
+where which s please pls plz kindly hello hi hey dear sir madam thanks thank here
+there now yet today tomorrow yesterday still waiting report reports riport result
+results test tests sample samples status ready done complete completed arrived
+available come came check update pdf copy soft file link send sent share forward
+download get give gave given need want show lab laboratory whatsapp mrn timing
+timings time times hours open opens opening opened close closes closed closing
+address location located direction directions map maps branch branches day daily
+sunday monday tuesday wednesday thursday friday saturday
+"""
+_ROMAN_WORDS = """
+hai hain he h hy hen ho hoga hogi hogya hogaya hogai hogayi hua hui gai gayi gaya
+gya ga gi ge kya kia kab kb tak kahan kahaan kidhar kidher mera meri mere mujhe mjhe
+muje hamari hamara hamein humein ap aap apka apki apke aapka aapki aapke ka ki ke k
+ko se par pe aur ya ye yeh wo woh jo do de den dein dena dijiye dijye dedo dedein
+kar kr karo kro karen karein krden kardo kardein karden krdo aa a aya aaya ayi aayi
+aye aaye ayegi aayegi ayega aayega mil mili mila mile milegi milega sakti sakta
+sakte skti skta diya di tha thi tayyar tayar taiyar tyar tayyaar abhi aaj kal subah
+shaam sham raat din roz ji jee bhai janab sahib salam salaam assalam assalamualaikum
+asalam alaikum walaikum o aoa shukriya meherbani barah karam natija natije khula
+khuli khulti khulta khulte khulne khulega hoti hota hote band waqt auqat auqaat taim
+pata itwar jumma juma hafta peer
+"""
+_URDU_WORDS = """
+ہے ہیں ہو ہوگی ہوگا ہوئی ہوا ہوگئی گئی گیا گی گا گے کیا کب تک کہاں کدھر میری میرا
+میرے مجھے ہمیں ہماری ہمارا آپ آپکا آپکی آپکے کا کی کے کو سے پر اور یا یہ وہ براہ کرم
+مہربانی برائے پلیز جی شکریہ السلام علیکم سلام وعلیکم و رپورٹ رپورٹس رپورٹیں ریپورٹ
+نتیجہ نتیجے نتائج رزلٹ ٹیسٹ نمونہ نمونے سیمپل تیار مکمل آ آئی آئے آئیں آیا آئیگی مل
+ملی ملا ملے ملیگی سکتی سکتا سکتے دی دیا تھا تھی دیں دو دے دیجیے دیجئے کر کریں کردیں
+چاہیے چاہئے چاہیئے لنک پی ڈی ایف واٹس ایپ اوقات وقت ٹائم ٹائمنگ کھلی کھلا کھلتی
+کھلتا کھلتے کھلے کھلنے بند لیب لیبارٹری پتہ پتا ایڈریس لوکیشن ابھی آج کل صبح شام رات
+دن روز اتوار جمعہ ہفتہ پیر منگل بدھ جمعرات بھیج بھیجیں بھیجو بھیجئے بھیجیے بھیجدیں
+بھیجنا
+"""
+_KNOWN_WORDS = frozenset((_ENGLISH_WORDS + _ROMAN_WORDS + _URDU_WORDS).split())
+#: Harmless only as a pair: "blood" alone is a symptom.
+_KNOWN_PHRASES = _any(
+    r"(?<!\w)(?:blood|cbc) (?=(?:tests?|reports?|results?|samples?)(?!\w))",
+    r"(?<!\w)خون ک[یےا] (?=(?:رپورٹ|ٹیسٹ|نمون))",
+    r"(?<!\w)good (?:morning|afternoon|evening|day)(?!\w)",
+    r"(?<!\w)(?:bh[ei]+j|bhj)(?:o|do|na|en|ein|dein|den|iye|dijiye|dijye)?(?!\w)",
+    r"(?<!\w)chah?i?ye(?!\w)|(?<!\w)chahy?e(?!\w)",
+)
+
+
+def _knows_every_word(text: str) -> bool:
+    rest = _ACCESSION.sub(" ", _MRN.sub(" ", text))
+    rest = re.sub(r"[\u064B-\u0652\u0670\u200c-\u200f]", "", rest)
+    rest = _KNOWN_PHRASES.sub(" ", rest).lower().replace("_", " _ ")
+    return all(word in _KNOWN_WORDS for word in re.findall(r"\w+", rest))
+
 
 _ARABIC_SCRIPT = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
 _ROMAN_URDU = frozenset(
@@ -367,6 +441,8 @@ def classify_intent(text: str) -> str:
         return CLINICAL
     if len(text) > MAX_CLASSIFIED_LENGTH or _match(_FOR_STAFF, text):
         return OTHER
+    if not _knows_every_word(text):
+        return _optional_classifier(text)
     if _PDF.search(text):
         return PDF
     if _STATUS.search(text) or is_only_reference(text):
