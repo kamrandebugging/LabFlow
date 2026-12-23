@@ -50,7 +50,7 @@ from django_tenants.utils import schema_context
 from apps.accounts.models import AuditLog, Role, StaffUser, TenantSetting
 from apps.billing.models import Invoice
 from apps.branches.scoping import effective_branch_ids
-from apps.patients.models import PatientConsent, PatientContact
+from apps.patients.models import Patient, PatientConsent, PatientContact
 from apps.reports.models import (
     Report,
     ReportAccessToken,
@@ -777,27 +777,16 @@ class ReportDeliveryService:
         return row is not None and row.value.lower() == "true"
 
     @staticmethod
-    def deliver_report(
-        *,
-        report_id: uuid.UUID,
-        channel: str,
-        contact_id: uuid.UUID,
-        actor: StaffUser,
-        ip: str | None = None,
-        user_agent: str | None = None,
-    ) -> dict[str, Any]:
-        """Create a delivery intent and enqueue reports.deliver.
+    def check_deliverable(report: Report, channel: str) -> Patient:
+        """The §6.7 guards every patient delivery must pass, in order.
 
-        Returns {"delivery", "deduplicated", ...}: deduplicated=True ->
-        the view answers 200 with the existing PENDING row (no new token,
-        no new audit, no second enqueue); otherwise 202 with the row plus
-        token_id/link. Audit: report.delivery_created, same transaction.
+        Shared by the staff deliver endpoint and the WhatsApp bot so the two
+        can never disagree about what may leave the lab. Returns the patient.
         """
         # Local import: apps.results.services imports this module lazily,
         # so a top-level samples import would risk a cycle.
         from apps.samples.models import Sample
 
-        report = ReportService._get_report(report_id, actor)
         if report.status == Report.Status.VOID:
             raise ReportVoidError("Report is void; nothing may be delivered.")
         if (
@@ -822,6 +811,27 @@ class ReportDeliveryService:
             raise BillingHoldError(
                 "Billing hold is on and the invoice is not fully paid."
             )
+        return patient
+
+    @staticmethod
+    def deliver_report(
+        *,
+        report_id: uuid.UUID,
+        channel: str,
+        contact_id: uuid.UUID,
+        actor: StaffUser,
+        ip: str | None = None,
+        user_agent: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a delivery intent and enqueue reports.deliver.
+
+        Returns {"delivery", "deduplicated", ...}: deduplicated=True ->
+        the view answers 200 with the existing PENDING row (no new token,
+        no new audit, no second enqueue); otherwise 202 with the row plus
+        token_id/link. Audit: report.delivery_created, same transaction.
+        """
+        report = ReportService._get_report(report_id, actor)
+        patient = ReportDeliveryService.check_deliverable(report, channel)
         try:
             contact = PatientContact.objects.get(pk=contact_id, patient=patient)
         except (PatientContact.DoesNotExist, ValueError, TypeError) as exc:
