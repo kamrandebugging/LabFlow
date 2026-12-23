@@ -214,6 +214,22 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "integrations-connect": {"POST": OWNER_ONLY},
     "integrations-status": {"PATCH": OWNER_ONLY},
     "integrations-test": {"POST": OWNER_ONLY},
+    # --- WhatsApp Inbox -------------------------------------------------------
+    # Front desk only: Technician and Pathologist have no Inbox.
+    "whatsapp-summary": {"GET": FRONT_DESK},
+    "whatsapp-conversations": {"GET": FRONT_DESK},
+    "whatsapp-conversation": {"GET": FRONT_DESK},
+    "whatsapp-messages": {"GET": FRONT_DESK, "POST": FRONT_DESK},
+    "whatsapp-patient": {"GET": FRONT_DESK},
+    "whatsapp-opt-in": {"POST": FRONT_DESK},
+    "whatsapp-read": {"POST": FRONT_DESK},
+    "whatsapp-take-over": {"POST": FRONT_DESK},
+    "whatsapp-hand-back": {"POST": FRONT_DESK},
+    "whatsapp-mark-answered": {"POST": FRONT_DESK},
+    "whatsapp-quick-replies": {"GET": FRONT_DESK, "POST": ADMIN},
+    "whatsapp-quick-reply": {"DELETE": ADMIN},
+    "whatsapp-templates": {"GET": FRONT_DESK},
+    "whatsapp-settings": {"GET": FRONT_DESK, "PATCH": ADMIN},
     # --- Staff management ----------------------------------------------------
     # GET is ADMIN: the Manager dashboard needs the (server-narrowed)
     # Receptionist/Technician list for the "Staff passwords" section.
@@ -260,6 +276,8 @@ PUBLIC_URL_NAMES: Final[frozenset[str]] = frozenset(
         "webhook-report-delivery-callback",
         "webhook-settlement-delivery-callback",
         "demo-requests-capture",
+        # Meta's webhook: the credential is X-Hub-Signature-256.
+        "whatsapp-webhook",
         # platform (apex) and infrastructure routes
         "public-healthz",
         "public-readyz",
