@@ -63,7 +63,9 @@ describe("InvoiceCreationSuccessModal", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("INV-20261124001")).toBeInTheDocument();
     expect(screen.getByText("Tariq Mahmood")).toBeInTheDocument();
-    expect(screen.getAllByText("PKR 3000.00").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("PKR 3,000.00").length).toBeGreaterThanOrEqual(
+      1,
+    );
     expect(screen.getByText("Complete Blood Count")).toBeInTheDocument();
     expect(screen.getByText("Lipid Profile")).toBeInTheDocument();
     expect(screen.getByTestId("record-payment-btn")).toBeInTheDocument();

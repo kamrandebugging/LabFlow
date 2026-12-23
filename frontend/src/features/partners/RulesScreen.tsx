@@ -431,7 +431,7 @@ export const RulesScreen: React.FC = () => {
   return (
     <div className={styles.page}>
       <ResultsToastHost />
-      <main className={styles.main}>
+      <div className={styles.main}>
         <div className={styles.topBar}>
           <div className={styles.breadcrumbs}>
             <Link
@@ -550,7 +550,7 @@ export const RulesScreen: React.FC = () => {
                   <span className={styles.metaLabel}>
                     {t("partners:rules.phone_label")}
                   </span>
-                  <span className={`${styles.metaValue} ${styles.metaMono}`}>
+                  <span className={styles.metaValue}>
                     <bdi dir="ltr">{partner.phone}</bdi>
                   </span>
                 </div>
@@ -574,7 +574,7 @@ export const RulesScreen: React.FC = () => {
             <span className={styles.compactStatLabel}>
               {t("partners:rules.kpi_total")}:
             </span>{" "}
-            <strong className={styles.metaMono}>
+            <strong>
               <bdi dir="ltr">{rules.length}</bdi>
             </strong>
           </span>
@@ -582,7 +582,7 @@ export const RulesScreen: React.FC = () => {
             <span className={styles.compactStatLabel}>
               {t("partners:rules.kpi_active")}:
             </span>{" "}
-            <strong className={styles.metaMono}>
+            <strong>
               <bdi dir="ltr">{activeRulesCount}</bdi>
             </strong>
           </span>
@@ -590,7 +590,7 @@ export const RulesScreen: React.FC = () => {
             <span className={styles.compactStatLabel}>
               {t("partners:rules.kpi_closed")}:
             </span>{" "}
-            <strong className={styles.metaMono}>
+            <strong>
               <bdi dir="ltr">{closedRulesCount}</bdi>
             </strong>
           </span>
@@ -688,7 +688,7 @@ export const RulesScreen: React.FC = () => {
             </div>
           </div>
         </div>
-      </main>
+      </div>
 
       {isCreateModalOpen && (
         <div
@@ -790,7 +790,7 @@ export const RulesScreen: React.FC = () => {
                     value={createPercent}
                     onChange={(e) => setCreatePercent(e.target.value)}
                     placeholder={t("partners:rules.percent_placeholder")}
-                    className={`${styles.fieldInput} ${styles.noSpinner} ${styles.metaMono}`}
+                    className={`${styles.fieldInput} ${styles.noSpinner}`}
                   />
                   <p className={styles.fieldHint}>
                     {t("partners:rules.percent_hint")}
@@ -806,7 +806,7 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={createEffectiveFrom}
                     onChange={(e) => setCreateEffectiveFrom(e.target.value)}
-                    className={`${styles.fieldInput} ${styles.metaMono}`}
+                    className={`${styles.fieldInput}`}
                   />
                   <p className={styles.fieldHint}>
                     <bdi dir="ltr">{formatDate(createEffectiveFrom)}</bdi>
@@ -915,7 +915,7 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={editPercent}
                     onChange={(e) => setEditPercent(e.target.value)}
-                    className={`${styles.fieldInput} ${styles.noSpinner} ${styles.metaMono}`}
+                    className={`${styles.fieldInput} ${styles.noSpinner}`}
                   />
                 </div>
                 <div>
@@ -928,7 +928,7 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={editEffectiveFrom}
                     onChange={(e) => setEditEffectiveFrom(e.target.value)}
-                    className={`${styles.fieldInput} ${styles.metaMono}`}
+                    className={`${styles.fieldInput}`}
                   />
                   <p className={styles.fieldHint}>
                     <bdi dir="ltr">{formatDate(editEffectiveFrom)}</bdi>

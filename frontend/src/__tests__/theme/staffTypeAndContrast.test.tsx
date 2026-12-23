@@ -20,10 +20,9 @@ describe("Staff screens type and language toggle contrast", () => {
   it("draws the inactive language in a shade that meets 4.5:1", () => {
     render(<LanguageSwitcher compact />);
 
-    // slate-500 on slate-100 is 4.34:1.
     const inactive = screen.getByRole("button", { name: "اردو" });
-    expect(inactive).toHaveClass("text-slate-600");
-    expect(inactive).not.toHaveClass("text-slate-500");
+    expect(inactive).toHaveClass("text-[color:var(--color-body)]");
+    expect(inactive).not.toHaveClass("text-[color:var(--color-text-muted)]");
   });
 
   it("colours the active language from the theme, not a fixed dark teal", () => {

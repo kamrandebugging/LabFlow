@@ -149,7 +149,7 @@
   border-radius: 18px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-raised);
+  box-shadow: var(--shadow-veyla-card);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -160,7 +160,7 @@
   border-radius: 18px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-raised);
+  box-shadow: var(--shadow-veyla-card);
 }
 
 .headerTop {
@@ -263,7 +263,7 @@
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-control);
+  box-shadow: var(--shadow-control);
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: 15px;
@@ -276,7 +276,7 @@
 }
 
 .secondaryButton:active {
-  box-shadow: var(--shadow-neu-control-pressed);
+  box-shadow: none;
 }
 
 .secondaryButton:focus-visible {
@@ -654,7 +654,7 @@
   border-radius: 18px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-raised);
+  box-shadow: var(--shadow-veyla-card);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -714,7 +714,6 @@
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-well);
-  box-shadow: var(--shadow-neu-inset);
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: 16px;
@@ -783,7 +782,7 @@
   border-radius: 12px;
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-control);
+  box-shadow: var(--shadow-control);
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: 15px;
@@ -979,7 +978,7 @@
   border-radius: 18px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-card);
+  box-shadow: var(--shadow-veyla-card);
 }
 
 .modalTitle {

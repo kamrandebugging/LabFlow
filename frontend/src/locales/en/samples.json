@@ -20,7 +20,7 @@
     "print_labels": "Print labels ({{n}})",
     "reprint": "Reprint",
     "continue_to_verification": "Continue to verification",
-    "open_now": "Open now →"
+    "open_now": "Open now"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -237,12 +237,11 @@
     "samples_subtitle": "Central specimen accessioning and chain of custody tracking",
     "print_labels": "Print labels ({{n}})",
     "collect_sample": "Collect sample",
-    "collect_cta": "Collect →",
+    "collect_cta": "Collect",
     "view": "View ›",
     "refresh": "Refresh",
     "dismiss": "Dismiss error",
-    "showing_records": "Showing {{n}} records",
-    "iso_compliant": "Audit logged"
+    "showing_records": "Showing {{n}} records"
   },
   "kpi": {
     "awaiting_collection": "Awaiting collection",
@@ -281,7 +280,7 @@
     "col_ordered_at": "Ordered At",
     "col_action": "Action",
     "col_accession": "Accession ID",
-    "col_route": "Route (From → To)",
+    "col_route": "Route (From / To)",
     "col_dispatched": "Dispatched At",
     "col_status": "Status",
     "col_actions": "Actions",
@@ -304,7 +303,11 @@
     "mark_lost_title": "Mark Transfer as Lost",
     "mark_lost_desc": "A clinical non-conformance event will be logged in the audit trail. Please provide a required reason note:",
     "mark_lost_placeholder": "e.g. Courier vehicle accident / package unreceived at destination",
-    "confirm_lost": "Confirm Lost"
+    "confirm_lost": "Confirm Lost",
+    "direction_aria": "Filter by transfer direction",
+    "branch_aria": "Filter by branch",
+    "status_aria": "Filter by status",
+    "sort_aria": "Sort order"
   },
   "collect_page": {
     "title": "Collect sample",
@@ -431,7 +434,10 @@
     "close": "Close",
     "print": "Print",
     "printing": "Printing...",
-    "printing_note": "Printing Note: Ensure browser print margins are set to 'None' and Headers & Footers are unchecked for optimal thermal sticker alignment."
+    "printing_note": "Printing Note: Ensure browser print margins are set to 'None' and Headers & Footers are unchecked for optimal thermal sticker alignment.",
+    "none_title": "No samples selected",
+    "none_body": "Choose one or more samples in the list, then select Print labels.",
+    "back_to_list": "Back to samples"
   },
   "label_print": {
     "mrn": "MRN:",

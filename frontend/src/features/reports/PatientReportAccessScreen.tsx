@@ -82,18 +82,18 @@ export function PatientReportAccessScreen(): JSX.Element {
   }, [token]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between items-center px-4 py-8">
+    <div className="min-h-screen bg-[var(--color-well)] text-[color:var(--color-text)] flex flex-col justify-between items-center px-4 py-8">
       {/* Top Header */}
-      <header className="w-full max-w-3xl flex flex-col sm:flex-row items-center justify-between gap-4 pb-6 border-b border-slate-200">
+      <header className="w-full max-w-3xl flex flex-col sm:flex-row items-center justify-between gap-4 pb-6 border-b border-[color:var(--color-border)]">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 font-bold">
+          <div className="w-10 h-10 rounded-xl bg-[var(--color-accent)] border border-[color:var(--color-border)] flex items-center justify-center text-[color:var(--color-brand)] font-bold">
             LF
           </div>
           <div>
-            <h1 className="text-base font-bold text-slate-900 leading-tight">
+            <h1 className="text-base font-bold text-[color:var(--color-text)] leading-tight">
               {t("common:brand.labflow")}
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[color:var(--color-text-muted)]">
               {t("reports:public.portal_subtitle")}
             </p>
           </div>
@@ -101,8 +101,8 @@ export function PatientReportAccessScreen(): JSX.Element {
 
         <div className="flex items-center gap-3">
           <LanguageSwitcher compact />
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold">
-            <Lock className="w-3.5 h-3.5 text-teal-700" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-accent)] border border-[color:var(--color-border)] text-[color:var(--color-brand)] text-xs font-semibold">
+            <Lock className="w-3.5 h-3.5 text-[color:var(--color-brand)]" />
             <span>{t("reports:public.token_access")}</span>
           </div>
         </div>
@@ -113,20 +113,20 @@ export function PatientReportAccessScreen(): JSX.Element {
         {/* Status Strip */}
         <section
           aria-live="polite"
-          className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col gap-3"
+          className="bg-[var(--color-surface)] border border-[color:var(--color-border)] rounded-xl p-5 shadow-xs flex flex-col gap-3"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span
                 className={`w-2.5 h-2.5 rounded-full ${
                   checking
-                    ? "bg-teal-600 animate-pulse"
+                    ? "bg-[var(--color-veyla-worst-bg)]"
                     : serverError
-                      ? "bg-rose-600"
-                      : "bg-emerald-600"
+                      ? "bg-[var(--color-danger)]"
+                      : "bg-[var(--color-success)]"
                 }`}
               ></span>
-              <span className="font-semibold text-slate-900 text-sm">
+              <span className="font-semibold text-[color:var(--color-text)] text-sm">
                 {checking
                   ? t("reports:public.opening")
                   : serverError
@@ -134,7 +134,7 @@ export function PatientReportAccessScreen(): JSX.Element {
                     : t("reports:public.ready")}
               </span>
             </div>
-            <span className="text-xs text-slate-600">
+            <span className="text-xs text-[color:var(--color-body)]">
               {serverError
                 ? t("reports:public.signature_check_failed")
                 : t("reports:public.ready_detail")}
@@ -144,28 +144,28 @@ export function PatientReportAccessScreen(): JSX.Element {
           {serverError && (
             <div
               role="alert"
-              className="p-3 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-between gap-3"
+              className="p-3 text-xs text-[color:var(--color-danger)] bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-lg flex items-center justify-between gap-3"
             >
               <span>{serverError}</span>
               <button
                 type="button"
                 onClick={verify}
-                className="px-3 py-1 bg-white border border-rose-300 rounded font-semibold text-rose-800 hover:bg-rose-100 transition-colors shrink-0"
+                className="px-3 py-1 bg-[var(--color-surface)] border border-[color:var(--color-danger-border)] rounded font-semibold text-[color:var(--color-danger)] hover:bg-[var(--color-danger-tint)] transition-colors shrink-0"
               >
                 {t("reports:public.retry")}
               </button>
             </div>
           )}
 
-          <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
+          <div className="flex items-center justify-between text-xs text-[color:var(--color-body)] pt-1 border-t border-[color:var(--color-border)]">
             <div className="flex items-center gap-1.5 text-[11px]">
               <Shield
-                className="w-3.5 h-3.5 text-teal-700"
+                className="w-3.5 h-3.5 text-[color:var(--color-brand)]"
                 aria-hidden="true"
               />
               <span>{t(statusKey)}</span>
             </div>
-            <span className="text-[11px] text-slate-600">
+            <span className="text-[11px] text-[color:var(--color-body)]">
               {checking
                 ? t("reports:public.checking")
                 : serverError
@@ -179,13 +179,13 @@ export function PatientReportAccessScreen(): JSX.Element {
         </section>
 
         {/* Clinical Document Card */}
-        <article className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-10 flex flex-col gap-6 relative">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b-2 border-slate-800">
+        <article className="bg-[var(--color-surface)] border border-[color:var(--color-border)] rounded-2xl shadow-sm p-6 sm:p-10 flex flex-col gap-6 relative">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b-2 border-[color:var(--color-border)]">
             <div>
-              <h2 className="text-xl font-bold uppercase tracking-tight text-slate-900">
+              <h2 className="text-xl font-bold uppercase tracking-tight text-[color:var(--color-text)]">
                 {t("reports:public.official_report")}
               </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-[color:var(--color-body)] mt-0.5">
                 {t("reports:public.official_report")}
               </p>
             </div>
@@ -196,7 +196,7 @@ export function PatientReportAccessScreen(): JSX.Element {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={t("reports:public.download_pdf_aria")}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700 transition-colors shadow-sm focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold bg-[var(--color-veyla-worst-bg)] text-[color:var(--color-veyla-worst-text)] hover:bg-[var(--color-veyla-worst-bg)] transition-colors shadow-sm focus-visible:ring-2 focus-visible:ring-[color:var(--ring-color)] focus-visible:ring-offset-2"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>{t("reports:public.download_pdf")}</span>
@@ -208,37 +208,37 @@ export function PatientReportAccessScreen(): JSX.Element {
           </div>
 
           {/* Report Information Overview */}
-          <div className="p-5 bg-slate-50 rounded-xl border border-slate-200 text-xs flex flex-col sm:flex-row justify-between gap-4">
+          <div className="p-5 bg-[var(--color-well)] rounded-xl border border-[color:var(--color-border)] text-xs flex flex-col sm:flex-row justify-between gap-4">
             <div>
-              <span className="text-slate-400 font-medium uppercase block text-[10px]">
+              <span className="text-[color:var(--color-text-muted)] font-medium uppercase block text-[10px]">
                 {t("reports:public.authentication")}
               </span>
-              <span className="font-semibold text-slate-800 text-sm block mt-0.5">
+              <span className="font-semibold text-[color:var(--color-text)] text-sm block mt-0.5">
                 {t("reports:public.authenticated_token")}
               </span>
-              <span className="text-slate-500">
+              <span className="text-[color:var(--color-text-muted)]">
                 {t("reports:public.expiry_note")}
               </span>
             </div>
             <div className="sm:text-end">
-              <span className="text-slate-400 font-medium uppercase block text-[10px]">
+              <span className="text-[color:var(--color-text-muted)] font-medium uppercase block text-[10px]">
                 {t("reports:public.support")}
               </span>
-              <span className="text-slate-700 block mt-0.5 font-medium">
+              <span className="text-[color:var(--color-body)] block mt-0.5 font-medium">
                 {t("reports:public.helpdesk")}
               </span>
             </div>
           </div>
 
           {/* Guidance note */}
-          <div className="text-xs text-slate-500 leading-relaxed border-t border-slate-100 pt-4">
+          <div className="text-xs text-[color:var(--color-text-muted)] leading-relaxed border-t border-[color:var(--color-border)] pt-4">
             <p>{t("reports:public.guidance")}</p>
           </div>
         </article>
       </main>
 
       {/* Muted Footer */}
-      <footer className="w-full max-w-3xl text-center text-xs text-slate-400 pt-4">
+      <footer className="w-full max-w-3xl text-center text-xs text-[color:var(--color-text-muted)] pt-4">
         {t("reports:public.footer")}
       </footer>
     </div>

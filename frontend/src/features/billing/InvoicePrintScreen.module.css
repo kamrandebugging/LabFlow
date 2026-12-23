@@ -135,7 +135,7 @@
   min-width: 0;
   background: #ffffff;
   color: #000000;
-  font-family: Urbanist, system-ui, "Segoe UI", "Noto Sans Arabic", sans-serif;
+  font-family: Urbanist, "Noto Sans Arabic", system-ui, sans-serif;
   font-size: 8.5pt;
   line-height: 1.4;
   font-variant-numeric: lining-nums tabular-nums;

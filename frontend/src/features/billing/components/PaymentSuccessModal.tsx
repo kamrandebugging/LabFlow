@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { formatInvoiceId } from "../../../lib/format";
+import { formatInvoiceId, formatMoney } from "../../../lib/format";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -128,8 +128,8 @@ export function PaymentSuccessModal({
           >
             {copied ? (
               <>
-                <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="text-emerald-500">
+                <CheckCheck className="w-3.5 h-3.5 text-[color:var(--color-success)]" />
+                <span className="text-[color:var(--color-success)]">
                   {t("billing:payment_success_modal.copied")}
                 </span>
               </>
@@ -150,12 +150,12 @@ export function PaymentSuccessModal({
                 {t("billing:payment_success_modal.amount_received")}
               </span>
               <span
-                className={`${styles.detailValue} text-emerald-600 font-bold`}
+                className={`${styles.detailValue} text-[color:var(--color-success)] font-bold`}
                 dir="ltr"
               >
-                PKR {amount}
+                {formatMoney(amount)}
               </span>
-              <span className="text-xs uppercase tracking-wider text-slate-500">
+              <span className="text-xs uppercase tracking-wider text-[color:var(--color-text-muted)]">
                 {method}
               </span>
             </div>
@@ -180,17 +180,19 @@ export function PaymentSuccessModal({
               </span>
               <span
                 className={`${styles.detailValue} ${
-                  isFullySettled ? "text-emerald-600" : "text-amber-600"
+                  isFullySettled
+                    ? "text-[color:var(--color-success)]"
+                    : "text-[color:var(--color-warning)]"
                 }`}
                 dir="ltr"
               >
                 {isFullySettled
                   ? t("billing:payment_success_modal.settled")
-                  : `PKR ${remaining.toFixed(2)}`}
+                  : formatMoney(remaining.toFixed(2))}
               </span>
               <span className={styles.detailSub}>
-                {t("billing:payment_success_modal.invoice_total")}: PKR{" "}
-                {invoice.total}
+                {t("billing:payment_success_modal.invoice_total")}:{" "}
+                {formatMoney(invoice.total)}
               </span>
             </div>
 

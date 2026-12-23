@@ -1,14 +1,9 @@
 /* Staff (locked Veyla Team design, Admin Foundation Screen 3). Tokens only. */
 
-/* The app shell forces the system font; these screens use the design font. */
+/* The modal backdrop sits outside the shell, so it names the font itself. */
 .page,
 .modalBackdrop {
   font-family: var(--font-body);
-}
-
-:global(html[lang="ur"]) .page,
-:global(html[lang="ur"]) .modalBackdrop {
-  font-family: "Noto Sans Arabic", "Segoe UI", system-ui, sans-serif;
 }
 
 .page {

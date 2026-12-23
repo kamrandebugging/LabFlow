@@ -80,7 +80,7 @@ export interface ReportResultItem {
   test_code: string;
   value: string;
   unit: string;
-  flag: string;
+  flag: string | null;
   status: string;
   amend_reason: string | null;
 }

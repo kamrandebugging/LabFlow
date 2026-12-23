@@ -607,7 +607,12 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
         <VeylaDrawer
           open
           onClose={() => onBack?.()}
-          title={patient?.name ?? t("patients:details.loading")}
+          title={
+            patient?.name ??
+            (isLoading
+              ? t("patients:details.loading")
+              : t("patients:details.errors.unavailable"))
+          }
           header={identity}
           footer={
             <div className={styles.drawerFooterActions}>

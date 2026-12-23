@@ -9,6 +9,7 @@ import {
   Truck,
   X,
   AlertTriangle,
+  ArrowRight,
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
 import { sampleService } from "./sampleService";
@@ -458,14 +459,14 @@ export function SampleAccessioningListScreen({
       {errorMessage && (
         <div
           role="alert"
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className="p-3 bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-xl text-xs text-[color:var(--color-danger)] flex items-center justify-between"
         >
           <span>{errorMessage}</span>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
             aria-label={t("samples:page.dismiss")}
-            className="text-red-500 hover:text-red-700"
+            className="text-[color:var(--color-danger)] hover:text-[color:var(--color-danger)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -492,6 +493,11 @@ export function SampleAccessioningListScreen({
               ref={searchInputRef}
               id={searchInputId}
               type="text"
+              aria-label={
+                activeTab === "awaiting_collection"
+                  ? t("samples:list_page.search_awaiting")
+                  : t("samples:list_page.search_all")
+              }
               placeholder={
                 activeTab === "awaiting_collection"
                   ? t("samples:list_page.search_awaiting")
@@ -509,6 +515,7 @@ export function SampleAccessioningListScreen({
           {activeTab === "all" && (
             <select
               id={statusSelectId}
+              aria-label={t("samples:list_page.status_aria")}
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
               className={styles.selectDropdown}
@@ -537,6 +544,7 @@ export function SampleAccessioningListScreen({
 
           {activeTab === "transfers" && (
             <select
+              aria-label={t("samples:list_page.direction_aria")}
               value={transferDirection}
               onChange={(e) =>
                 setTransferDirection(e.target.value as TransferDirection)
@@ -557,6 +565,7 @@ export function SampleAccessioningListScreen({
 
           <select
             id={branchSelectId}
+            aria-label={t("samples:list_page.branch_aria")}
             value={selectedBranch}
             onChange={(e) => setSelectedBranch(e.target.value)}
             className={styles.selectDropdown}
@@ -570,6 +579,7 @@ export function SampleAccessioningListScreen({
           </select>
 
           <select
+            aria-label={t("samples:list_page.sort_aria")}
             value={sortOrder}
             onChange={(e) =>
               setSortOrder(e.target.value as "oldest" | "newest")
@@ -607,7 +617,7 @@ export function SampleAccessioningListScreen({
             }}
             className={styles.outlinePill}
           >
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+            <AlertTriangle className="w-3.5 h-3.5 text-[color:var(--color-warning)]" />
             <span>
               {showExceptions
                 ? t("samples:list_page.hide_exceptions")
@@ -621,7 +631,7 @@ export function SampleAccessioningListScreen({
       {activeTab === "transfers" && showExceptions && exceptionsData && (
         <div className={styles.exceptionPanel}>
           <h2 className={styles.exceptionTitle}>
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
+            <AlertTriangle className="w-4 h-4 text-[color:var(--color-warning)]" />
             <span>{t("samples:list_page.exceptions_title")}</span>
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -754,7 +764,9 @@ export function SampleAccessioningListScreen({
                             <span>{t("samples:page.collect_cta")}</span>
                           </button>
                         ) : (
-                          <span className="text-slate-400 text-xs">—</span>
+                          <span className="text-[color:var(--color-text-muted)] text-xs">
+                            —
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -845,11 +857,14 @@ export function SampleAccessioningListScreen({
                           </div>
                         </td>
                         <td className={styles.td}>
-                          <span className="font-semibold text-slate-800">
+                          <span className="font-semibold text-[color:var(--color-text)]">
                             {tItem.from_branch?.name}
                           </span>{" "}
-                          →{" "}
-                          <span className="font-semibold text-slate-800">
+                          <ArrowRight
+                            className="inline w-3.5 h-3.5 rtl:rotate-180"
+                            aria-hidden="true"
+                          />{" "}
+                          <span className="font-semibold text-[color:var(--color-text)]">
                             {tItem.to_branch?.name}
                           </span>
                         </td>
@@ -942,7 +957,7 @@ export function SampleAccessioningListScreen({
                         selectedIds.size === samples.length
                       }
                       onChange={toggleSelectAll}
-                      className="w-4 h-4 rounded border-slate-300 text-teal-600 cursor-pointer"
+                      className="w-4 h-4 rounded border-[color:var(--color-border)] text-[color:var(--color-brand)] cursor-pointer"
                     />
                   </th>
                   <th className={styles.th}>
@@ -1037,7 +1052,7 @@ export function SampleAccessioningListScreen({
                                 e as unknown as React.MouseEvent,
                               )
                             }
-                            className="w-4 h-4 rounded border-slate-300 text-teal-600 cursor-pointer"
+                            className="w-4 h-4 rounded border-[color:var(--color-border)] text-[color:var(--color-brand)] cursor-pointer"
                           />
                         </td>
                         <td className={styles.td}>
@@ -1116,9 +1131,6 @@ export function SampleAccessioningListScreen({
                     : samples.length,
             })}
           </span>
-          <span className="font-mono text-xs">
-            {t("samples:page.iso_compliant")}
-          </span>
         </footer>
       </div>
 
@@ -1137,14 +1149,14 @@ export function SampleAccessioningListScreen({
           aria-labelledby="mark-lost-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 veyla-modal-scrim"
         >
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-slate-200 veyla-modal space-y-4">
+          <div className="bg-[var(--color-surface)] rounded-2xl p-6 max-w-md w-full shadow-2xl border border-[color:var(--color-border)] veyla-modal space-y-4">
             <h2
               id="mark-lost-title"
-              className="text-base font-bold text-slate-900"
+              className="text-base font-bold text-[color:var(--color-text)]"
             >
               {t("samples:list_page.mark_lost_title")}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[color:var(--color-text-muted)]">
               {t("samples:list_page.mark_lost_desc")}
             </p>
             <textarea
@@ -1152,7 +1164,7 @@ export function SampleAccessioningListScreen({
               value={markLostNote}
               onChange={(e) => setMarkLostNote(e.target.value)}
               placeholder={t("samples:list_page.mark_lost_placeholder")}
-              className="w-full p-2.5 text-xs border border-slate-200 rounded-xl outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+              className="w-full p-2.5 text-xs border border-[color:var(--color-border)] rounded-xl outline-none focus:border-[color:var(--ring-color)] focus:ring-1 focus:ring-[color:var(--ring-color)]"
             />
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

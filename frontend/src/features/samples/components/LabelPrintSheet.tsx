@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Code128Barcode } from "./Code128Barcode";
+import { formatDate, formatDateTime } from "../../../lib/format";
 import type { SampleLabelData } from "../types";
 import styles from "./LabelPrintSheet.module.css";
 
@@ -45,7 +46,7 @@ export function LabelPrintSheet({
             {labelData.date_of_birth && (
               <span>
                 · {t("samples:label_print.dob")}{" "}
-                <bdi dir="ltr">{labelData.date_of_birth}</bdi>
+                <bdi dir="ltr">{formatDate(labelData.date_of_birth)}</bdi>
               </span>
             )}
           </div>
@@ -63,7 +64,7 @@ export function LabelPrintSheet({
               })}
             />
           ) : (
-            <div className="p-2 text-xs text-red-600 bg-red-50 rounded">
+            <div className="p-2 text-xs text-[color:var(--color-danger)] bg-[var(--color-danger-tint)] rounded">
               {t("samples:label_print.unsupported", {
                 symbology: labelData.barcode.symbology,
               })}
@@ -89,7 +90,7 @@ export function LabelPrintSheet({
         <footer className={styles.collectionMeta}>
           <span>
             {t("samples:label_print.collected")}{" "}
-            <bdi dir="ltr">{labelData.collected_at}</bdi>
+            <bdi dir="ltr">{formatDateTime(labelData.collected_at)}</bdi>
           </span>
           {labelData.collected_by && (
             <span>

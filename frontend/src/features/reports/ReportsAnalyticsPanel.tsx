@@ -173,6 +173,14 @@ export function ReportsAnalyticsPanel(): ReactElement {
     </div>
   );
 
+  // Naming a few tied days helps; naming thirteen fills the card.
+  const tiedDays = (ties: { label: string }[]): string =>
+    ties.length > 3
+      ? t("reports:analytics.tied_many", { count: ties.length })
+      : t("reports:analytics.tied_days", {
+          days: ties.map((day) => day.label).join(", "),
+        });
+
   return (
     <div className={styles.page} data-testid="reports-analytics">
       {error && (
@@ -295,7 +303,7 @@ export function ReportsAnalyticsPanel(): ReactElement {
                       <bdi dir="ltr">
                         {formatMetricValue(metric, data.best_day.value)}
                         {data.best_day.ties && data.best_day.ties.length > 0
-                          ? ` ${t("reports:analytics.tied_days", { days: data.best_day.ties.map((x) => x.label).join(", ") })}`
+                          ? ` ${tiedDays(data.best_day.ties)}`
                           : ""}
                       </bdi>
                     ) : (
@@ -321,7 +329,7 @@ export function ReportsAnalyticsPanel(): ReactElement {
                         {formatMetricValue(metric, data.hardest_day.value)}
                         {data.hardest_day.ties &&
                         data.hardest_day.ties.length > 0
-                          ? ` ${t("reports:analytics.tied_days", { days: data.hardest_day.ties.map((x) => x.label).join(", ") })}`
+                          ? ` ${tiedDays(data.hardest_day.ties)}`
                           : ""}
                       </bdi>
                     ) : (

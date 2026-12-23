@@ -73,7 +73,7 @@
 }
 
 .breadcrumbSep {
-  color: var(--color-border-strong);
+  color: var(--color-text-muted);
 }
 
 .accessionBadge {
@@ -108,7 +108,7 @@
 }
 
 .patientDivider {
-  color: var(--color-border-strong);
+  color: var(--color-text-muted);
 }
 
 .patientMeta {
@@ -540,7 +540,11 @@
 
 .paramRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name actions"
+    "input input"
+    "ref ref";
   gap: 0.75rem;
   padding: 0.875rem;
   border-radius: var(--radius-panel);

@@ -26,21 +26,21 @@ export function MustChangePasswordModal(): ReactElement | null {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--color-overlay)] p-4"
       role="alertdialog"
       aria-modal="true"
       aria-label={t("auth:modal.title")}
     >
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl bg-[var(--color-surface)] p-6 shadow-2xl">
         <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-full bg-amber-50 flex items-center justify-center shrink-0">
-            <ShieldAlert className="h-6 w-6 text-amber-600" />
+          <div className="w-11 h-11 rounded-full bg-[var(--color-warning-tint)] flex items-center justify-center shrink-0">
+            <ShieldAlert className="h-6 w-6 text-[color:var(--color-warning)]" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+            <h2 className="text-lg font-bold text-[color:var(--color-text)] tracking-tight">
               {t("auth:modal.title")}
             </h2>
-            <p className="text-sm text-slate-600 mt-1">
+            <p className="text-sm text-[color:var(--color-body)] mt-1">
               {t("auth:modal.body")}
             </p>
           </div>
@@ -50,14 +50,14 @@ export function MustChangePasswordModal(): ReactElement | null {
           <button
             type="button"
             onClick={() => setDismissed(true)}
-            className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 text-sm font-medium transition-colors"
+            className="px-4 py-2 border border-[color:var(--color-border)] rounded-lg text-[color:var(--color-body)] hover:bg-[var(--color-well)] text-sm font-medium transition-colors"
           >
             {t("auth:modal.later")}
           </button>
           <button
             type="button"
             onClick={() => navigate("/settings/tenant?tab=security")}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white rounded-lg text-sm font-semibold shadow-sm transition-all"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--color-veyla-worst-bg)] hover:bg-[var(--color-veyla-worst-bg)] active:bg-[var(--color-veyla-worst-bg)] text-[color:var(--color-veyla-worst-text)] rounded-lg text-sm font-semibold shadow-sm transition-all"
           >
             <span className="material-symbols-outlined text-[18px]">lock</span>
             <span>{t("auth:modal.now")}</span>

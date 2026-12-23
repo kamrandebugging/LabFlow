@@ -30,7 +30,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
   FlaskConical,
   Info,
   RefreshCw,
@@ -811,6 +810,7 @@ export function ResultEntryScreen(): JSX.Element {
 
   return (
     <div className={styles.pageContainer}>
+      <h1 className="sr-only">{t("results:entry.page_title")}</h1>
       {/* Sticky patient header */}
       <header className={styles.stickyHeader}>
         <div className={styles.stickyTopRow}>
@@ -1005,10 +1005,7 @@ export function ResultEntryScreen(): JSX.Element {
               </div>
               <div className={styles.metaRow}>
                 <dt>{t("results:entry.collection_timestamp")}</dt>
-                <dd
-                  className={styles.monoValue}
-                  data-testid="collection-timestamp"
-                >
+                <dd data-testid="collection-timestamp">
                   <bdi dir="ltr">{formatTimestamp(sample.collected_at)}</bdi>
                 </dd>
               </div>
@@ -1066,7 +1063,7 @@ export function ResultEntryScreen(): JSX.Element {
         </aside>
 
         {/* Right entry area */}
-        <main className={styles.entryArea} data-density={density}>
+        <div className={styles.entryArea} data-density={density}>
           {successMessage && (
             <div
               role="status"
@@ -1277,7 +1274,7 @@ export function ResultEntryScreen(): JSX.Element {
               </footer>
             </form>
           )}
-        </main>
+        </div>
       </div>
 
       {/* Critical-value confirmation gate */}
@@ -1388,15 +1385,6 @@ export function ResultEntryScreen(): JSX.Element {
           </div>
         </div>
       )}
-
-      {/* Quiet footer provenance, matching the rest of the app */}
-      <div className={styles.provenance}>
-        <span>{t("results:entry.direct_lis")}</span>
-        <span className={styles.protocol}>
-          <Trans i18nKey="results:entry.protocol" components={BDI} />
-        </span>
-        <Clock className={styles.provenanceIcon} aria-hidden="true" />
-      </div>
     </div>
   );
 }

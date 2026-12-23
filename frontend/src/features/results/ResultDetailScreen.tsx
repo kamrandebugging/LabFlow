@@ -384,7 +384,8 @@ export function ResultDetailScreen(): JSX.Element {
     { label: t("results:detail.analyzer_label"), value: detail.analyzer ?? "" },
   ].filter((row) => row.value.trim().length > 0);
 
-  const canShowDecisionForm = canApprove;
+  // Only an entered result can be decided; the server refuses the rest.
+  const canShowDecisionForm = canApprove && detail.status === "entered";
   const noteInvalid = formError === t("results:detail.rejection_note_required");
 
   return (
@@ -533,7 +534,9 @@ export function ResultDetailScreen(): JSX.Element {
               >
                 {detail.is_critical
                   ? t("results:detail.flag_critical")
-                  : detail.flag || t("results:detail.no_flag")}
+                  : detail.flag
+                    ? t(`common:status.flag.${detail.flag}`)
+                    : t("results:detail.no_flag")}
               </span>
             </div>
             {verdictKey ? (
@@ -583,10 +586,10 @@ export function ResultDetailScreen(): JSX.Element {
                   />
                 </div>
                 <div className={styles.rangeScale}>
-                  <span>
+                  <span style={{ insetInlineStart: `${scale.bandStart}%` }}>
                     <bdi dir="ltr">{scale.low}</bdi>
                   </span>
-                  <span>
+                  <span style={{ insetInlineStart: `${scale.bandEnd}%` }}>
                     <bdi dir="ltr">{scale.high}</bdi>
                   </span>
                 </div>
@@ -937,7 +940,11 @@ export function ResultDetailScreen(): JSX.Element {
             </button>
           </form>
         ) : (
-          <p className={styles.mutedPanel}>{t("results:detail.read_only")}</p>
+          <p className={styles.mutedPanel}>
+            {canApprove
+              ? t("results:detail.already_decided")
+              : t("results:detail.read_only")}
+          </p>
         )}
       </section>
 
@@ -952,7 +959,9 @@ export function ResultDetailScreen(): JSX.Element {
           flag={
             detail.is_critical
               ? t("results:detail.flag_critical")
-              : detail.flag || t("results:detail.no_flag")
+              : detail.flag
+                ? t(`common:status.flag.${detail.flag}`)
+                : t("results:detail.no_flag")
           }
           lines={[
             <>

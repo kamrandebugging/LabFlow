@@ -22,7 +22,10 @@ import { reportsService } from "./reportsService";
 import { formatDate, formatDateTime, statusLabel } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
 import { ResultsToastHost } from "../results/ResultsToastHost";
-import { pushSuccessToast } from "../results/resultsNotifications";
+import {
+  pushErrorToast,
+  pushSuccessToast,
+} from "../results/resultsNotifications";
 import {
   ControlsDetailDrawer,
   ControlsTimeline,
@@ -325,8 +328,11 @@ export function ReportsListScreen(): JSX.Element {
     const token = useAuthStore.getState().accessToken;
     const res = await fetch(url, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) return;
+    }).catch(() => null);
+    if (!res?.ok) {
+      pushErrorToast(t("reports:analytics.export_failed"));
+      return;
+    }
     const blob = await res.blob();
     const href = URL.createObjectURL(blob);
     const a = document.createElement("a");

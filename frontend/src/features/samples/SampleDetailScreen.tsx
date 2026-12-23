@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -12,8 +12,10 @@ import {
   Truck,
   X,
   AlertCircle,
+  ArrowRight,
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
+import { formatInvoiceId } from "../../lib/format";
 import { useDialogFocus } from "../../lib/dialogFocus";
 import { sampleService } from "./sampleService";
 import { useAuthStore } from "../auth/authStore";
@@ -86,7 +88,7 @@ export function SampleDetailScreen({
   onViewPatient,
   service = sampleService,
 }: SampleDetailScreenProps): JSX.Element {
-  const { t } = useTranslation(["samples", "common"]);
+  const { t } = useTranslation(["samples", "patients", "common"]);
   const navigate = useNavigate();
   const location = useLocation();
   const toastFromLocation =
@@ -190,20 +192,22 @@ export function SampleDetailScreen({
 
   if (isLoading && !sample) {
     return (
-      <main className="w-full min-h-[60vh] flex flex-col items-center justify-center p-8 text-slate-600">
-        <RotateCw className="w-8 h-8 animate-spin text-teal-600 mb-3" />
+      <div className="w-full min-h-[60vh] flex flex-col items-center justify-center p-8 text-[color:var(--color-body)]">
+        <RotateCw className="w-8 h-8 animate-spin text-[color:var(--color-brand)] mb-3" />
         <p className="text-sm font-medium">
           {t("samples:detail_page.loading")}
         </p>
-      </main>
+      </div>
     );
   }
 
   if (errorMessage && !sample) {
     return (
-      <main className="w-full min-h-[60vh] flex flex-col items-center justify-center p-8">
-        <div className="bg-white border border-red-200 rounded-2xl p-6 max-w-md w-full shadow-sm text-center">
-          <p className="text-sm text-red-600 mb-4">{errorMessage}</p>
+      <div className="w-full min-h-[60vh] flex flex-col items-center justify-center p-8">
+        <div className="bg-[var(--color-surface)] border border-[color:var(--color-danger-border)] rounded-2xl p-6 max-w-md w-full shadow-sm text-center">
+          <p className="text-sm text-[color:var(--color-danger)] mb-4">
+            {errorMessage}
+          </p>
           <button
             type="button"
             onClick={onBack || (() => navigate("/samples"))}
@@ -213,7 +217,7 @@ export function SampleDetailScreen({
             <span>{t("samples:detail_page.back")}</span>
           </button>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -401,7 +405,7 @@ export function SampleDetailScreen({
             <button
               type="button"
               onClick={onBack || (() => navigate("/samples"))}
-              className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 transition-colors"
+              className="text-xs text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text)] flex items-center gap-1 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
               <span>{t("samples:detail_page.back")}</span>
@@ -411,7 +415,7 @@ export function SampleDetailScreen({
             <bdi dir="ltr">{sample.accession_id}</bdi>
           </h1>
           <div className={styles.subtitle}>
-            <span className="font-semibold text-slate-900">
+            <span className="font-semibold text-[color:var(--color-text)]">
               {sample.patient_name}
             </span>
             <span>·</span>
@@ -454,16 +458,16 @@ export function SampleDetailScreen({
       {errorMessage && (
         <div
           role="alert"
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className="p-3 bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-xl text-xs text-[color:var(--color-danger)] flex items-center justify-between"
         >
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[color:var(--color-danger)] shrink-0" />
             <span>{errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="text-red-500 hover:text-red-700"
+            className="text-[color:var(--color-danger)] hover:text-[color:var(--color-danger)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -484,47 +488,47 @@ export function SampleDetailScreen({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
               <div>
-                <span className="text-slate-400 block font-medium">
+                <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.collected_at")}
                 </span>
-                <span className="font-mono text-slate-800 font-semibold mt-0.5 block">
+                <span className="font-mono text-[color:var(--color-text)] font-semibold mt-0.5 block">
                   <bdi dir="ltr">{formatPkt(sample.collected_at)}</bdi>
                 </span>
               </div>
               {sample.collected_by && (
                 <div>
-                  <span className="text-slate-400 block font-medium">
+                  <span className="text-[color:var(--color-text-muted)] block font-medium">
                     {t("samples:detail_page.collected_by")}
                   </span>
-                  <span className="text-slate-800 font-semibold mt-0.5 block">
+                  <span className="text-[color:var(--color-text)] font-semibold mt-0.5 block">
                     {sample.collected_by}
                   </span>
                 </div>
               )}
               {sample.custody_location && (
                 <div>
-                  <span className="text-slate-400 block font-medium">
+                  <span className="text-[color:var(--color-text-muted)] block font-medium">
                     {t("samples:detail_page.custody_location")}
                   </span>
-                  <span className="text-slate-800 font-semibold mt-0.5 block">
+                  <span className="text-[color:var(--color-text)] font-semibold mt-0.5 block">
                     {sample.custody_location}
                   </span>
                 </div>
               )}
               {sample.bench_code && (
                 <div>
-                  <span className="text-slate-400 block font-medium">
+                  <span className="text-[color:var(--color-text-muted)] block font-medium">
                     {t("samples:detail_page.bench_code")}
                   </span>
-                  <span className="font-mono text-slate-800 font-semibold mt-0.5 block">
+                  <span className="font-mono text-[color:var(--color-text)] font-semibold mt-0.5 block">
                     <bdi dir="ltr">{sample.bench_code}</bdi>
                   </span>
                 </div>
               )}
             </div>
             {sample.collection_notes && (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700">
-                <span className="font-bold text-slate-900 block mb-0.5">
+              <div className="p-3 bg-[var(--color-well)] border border-[color:var(--color-border)] rounded-xl text-xs text-[color:var(--color-body)]">
+                <span className="font-bold text-[color:var(--color-text)] block mb-0.5">
                   {t("samples:detail_page.collection_notes")}
                 </span>
                 <span>{sample.collection_notes}</span>
@@ -542,7 +546,7 @@ export function SampleDetailScreen({
                 <button
                   type="button"
                   onClick={() => onViewPatient(sample.patient_id)}
-                  className="text-xs font-semibold text-teal-700 hover:text-teal-900 flex items-center gap-1"
+                  className="text-xs font-semibold text-[color:var(--color-brand)] hover:text-[color:var(--color-brand)] flex items-center gap-1"
                 >
                   <span>{t("samples:detail_page.view_record")}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -551,40 +555,53 @@ export function SampleDetailScreen({
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
               <div>
-                <span className="text-slate-400 block font-medium">
+                <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.full_name")}
                 </span>
-                <span className="font-semibold text-slate-900 mt-0.5 block">
+                <span className="font-semibold text-[color:var(--color-text)] mt-0.5 block">
                   {sample.patient_name}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block font-medium">
+                <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.mrn")}
                 </span>
-                <span className="font-mono font-semibold text-slate-900 mt-0.5 block">
+                <span className="font-mono font-semibold text-[color:var(--color-text)] mt-0.5 block">
                   <bdi dir="ltr">{sample.patient_mrn}</bdi>
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block font-medium">
+                <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.age_gender")}
                 </span>
-                <span className="text-slate-800 font-medium mt-0.5 block">
+                <span className="text-[color:var(--color-text)] font-medium mt-0.5 block">
                   {sample.patient_age_years
                     ? t("samples:detail_page.age_years", {
                         n: sample.patient_age_years,
                       })
                     : "—"}{" "}
-                  {sample.patient_sex ? `· ${sample.patient_sex}` : ""}
+                  {sample.patient_sex
+                    ? `· ${t(`patients:sex.${{ M: "male", F: "female", O: "other" }[sample.patient_sex] ?? "unknown"}`)}`
+                    : ""}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block font-medium">
+                <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.linked_invoice")}
                 </span>
-                <span className="font-mono text-slate-800 font-medium mt-0.5 block">
-                  <bdi dir="ltr">{sample.invoice_id}</bdi>
+                <span className="font-mono text-[color:var(--color-text)] font-medium mt-0.5 block">
+                  {sample.invoice_id ? (
+                    <Link
+                      to={`/invoices/${sample.invoice_id}`}
+                      className="underline underline-offset-2"
+                    >
+                      <bdi dir="ltr">
+                        {formatInvoiceId({ id: sample.invoice_id })}
+                      </bdi>
+                    </Link>
+                  ) : (
+                    "—"
+                  )}
                 </span>
               </div>
             </div>
@@ -596,7 +613,7 @@ export function SampleDetailScreen({
               <h2 className={styles.cardTitle}>
                 {t("samples:detail_page.tests_panels")}
               </h2>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-[color:var(--color-text-muted)]">
                 {t("samples:detail_page.assigned_count", {
                   n: (sample.sample_tests || []).length,
                 })}
@@ -606,16 +623,16 @@ export function SampleDetailScreen({
               {(sample.sample_tests || []).map((tItem) => (
                 <div
                   key={tItem.id}
-                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs"
+                  className="p-3.5 bg-[var(--color-well)] border border-[color:var(--color-border)] rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs"
                 >
                   <div>
-                    <div className="font-bold text-slate-900 text-sm">
+                    <div className="font-bold text-[color:var(--color-text)] text-sm">
                       {tItem.test_name}{" "}
-                      <span className="text-slate-400 font-mono text-xs font-normal">
+                      <span className="text-[color:var(--color-text-muted)] font-mono text-xs font-normal">
                         (<bdi dir="ltr">{tItem.test_code}</bdi>)
                       </span>
                     </div>
-                    <div className="text-slate-500 mt-0.5 flex items-center gap-2">
+                    <div className="text-[color:var(--color-text-muted)] mt-0.5 flex items-center gap-2">
                       {tItem.category && (
                         <span>
                           {t("samples:detail_page.category", {
@@ -641,7 +658,7 @@ export function SampleDetailScreen({
                       )}
                     </div>
                   </div>
-                  <div className="text-slate-600 font-mono">
+                  <div className="text-[color:var(--color-body)] font-mono">
                     {(() => {
                       const rangeText = formatReferenceRange(
                         tItem.reference_range,
@@ -653,7 +670,7 @@ export function SampleDetailScreen({
                           })}
                         </span>
                       ) : (
-                        <span className="text-slate-400 italic">
+                        <span className="text-[color:var(--color-text-muted)] italic">
                           {t("samples:detail_page.not_configured")}
                         </span>
                       );
@@ -670,7 +687,7 @@ export function SampleDetailScreen({
               <h2 className={styles.cardTitle}>
                 {t("samples:detail_page.timeline_title")}
               </h2>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-[color:var(--color-text-muted)]">
                 {t("samples:detail_page.timeline_log")}
               </span>
             </div>
@@ -684,14 +701,18 @@ export function SampleDetailScreen({
           {hasOpenTransfer && sample.open_transfer && (
             <div className={styles.openTransferBanner}>
               <div className={styles.transferBannerHeader}>
-                <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
-                  <Truck className="w-4 h-4 text-teal-600" />
+                <span className="text-xs font-bold text-[color:var(--color-brand)] uppercase tracking-wider flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-[color:var(--color-brand)]" />
                   <span>{t("samples:detail_page.transfer_in_transit")}</span>
                 </span>
                 <SampleStatusPill status={sample.open_transfer.status} />
               </div>
               <div className={styles.transferRouteText}>
-                {sample.open_transfer.from_branch.name} →{" "}
+                {sample.open_transfer.from_branch.name}{" "}
+                <ArrowRight
+                  className="inline w-3.5 h-3.5 rtl:rotate-180"
+                  aria-hidden="true"
+                />{" "}
                 {sample.open_transfer.to_branch.name}
               </div>
               <div className={styles.transferMetaText}>
@@ -838,12 +859,12 @@ export function SampleDetailScreen({
           aria-live="polite"
           className={styles.floatingToast}
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          <CheckCircle2 className="w-4 h-4 text-[color:var(--color-success)]" />
           <span>{toastMessage}</span>
           <button
             type="button"
             onClick={() => setToastMessage(null)}
-            className="ms-2 text-white/70 hover:text-white"
+            className="ms-2 opacity-70 hover:opacity-100"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -870,7 +891,7 @@ export function SampleDetailScreen({
             <div>
               <label
                 htmlFor="reject-reason-code"
-                className="block text-xs font-bold text-slate-700 mb-1"
+                className="block text-xs font-bold text-[color:var(--color-body)] mb-1"
               >
                 {t("samples:detail_page.reason_code")}
               </label>
@@ -896,11 +917,11 @@ export function SampleDetailScreen({
             <div>
               <label
                 htmlFor="reject-note"
-                className="block text-xs font-bold text-slate-700 mb-1"
+                className="block text-xs font-bold text-[color:var(--color-body)] mb-1"
               >
                 {t("samples:detail_page.clinical_justification")}{" "}
                 {rejectionCode === "other" && (
-                  <span className="text-red-600">*</span>
+                  <span className="text-[color:var(--color-danger)]">*</span>
                 )}
               </label>
               <textarea
@@ -962,7 +983,7 @@ export function SampleDetailScreen({
             <div>
               <label
                 htmlFor="transfer-to-branch"
-                className="block text-xs font-bold text-slate-700 mb-1"
+                className="block text-xs font-bold text-[color:var(--color-body)] mb-1"
               >
                 {t("samples:detail_page.destination_branch")}
               </label>
@@ -988,7 +1009,7 @@ export function SampleDetailScreen({
             <div>
               <label
                 htmlFor="transfer-note"
-                className="block text-xs font-bold text-slate-700 mb-1"
+                className="block text-xs font-bold text-[color:var(--color-body)] mb-1"
               >
                 {t("samples:detail_page.courier_notes")}
               </label>
@@ -1036,7 +1057,7 @@ export function SampleDetailScreen({
             <h2 id="cancel-modal-title" className={styles.modalTitle}>
               {t("samples:detail_page.cancel_title")}
             </h2>
-            <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-xl border border-red-200">
+            <p className="text-xs text-[color:var(--color-danger)] bg-[var(--color-danger-tint)] p-2.5 rounded-xl border border-[color:var(--color-danger-border)]">
               <strong>{t("samples:detail_page.warning")}</strong>{" "}
               {t("samples:detail_page.cancel_warning")}
             </p>
@@ -1044,10 +1065,10 @@ export function SampleDetailScreen({
             <div>
               <label
                 htmlFor="cancel-reason"
-                className="block text-xs font-bold text-slate-700 mb-1"
+                className="block text-xs font-bold text-[color:var(--color-body)] mb-1"
               >
                 {t("samples:detail_page.cancellation_reason")}{" "}
-                <span className="text-red-600">*</span>
+                <span className="text-[color:var(--color-danger)]">*</span>
               </label>
               <textarea
                 id="cancel-reason"
@@ -1137,10 +1158,10 @@ export function SampleDetailScreen({
             <div>
               <label
                 htmlFor="lost-note"
-                className="block text-xs font-bold text-slate-700 mb-1"
+                className="block text-xs font-bold text-[color:var(--color-body)] mb-1"
               >
                 {t("samples:detail_page.incident_note")}{" "}
-                <span className="text-red-600">*</span>
+                <span className="text-[color:var(--color-danger)]">*</span>
               </label>
               <textarea
                 id="lost-note"

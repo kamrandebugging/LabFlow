@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { formatInvoiceId } from "../../../lib/format";
+import { formatInvoiceId, formatMoney } from "../../../lib/format";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -127,8 +127,8 @@ export function InvoiceCreationSuccessModal({
           >
             {copied ? (
               <>
-                <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="text-emerald-500">
+                <CheckCheck className="w-3.5 h-3.5 text-[color:var(--color-success)]" />
+                <span className="text-[color:var(--color-success)]">
                   {t("billing:invoice_success_modal.copied")}
                 </span>
               </>
@@ -163,11 +163,11 @@ export function InvoiceCreationSuccessModal({
                 {t("billing:invoice_success_modal.total_amount")}
               </span>
               <span className={styles.detailValue} dir="ltr">
-                PKR {invoice.total}
+                {formatMoney(invoice.total)}
               </span>
               <span className={styles.detailSub}>
                 {t("billing:invoice_success_modal.status")}:{" "}
-                <span className="capitalize font-semibold text-emerald-600">
+                <span className="capitalize font-semibold text-[color:var(--color-success)]">
                   {invoice.status}
                 </span>
               </span>

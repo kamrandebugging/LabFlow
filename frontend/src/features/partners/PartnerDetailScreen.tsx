@@ -436,9 +436,7 @@ export const PartnerDetailScreen: React.FC = () => {
               {t("partners:detail.configure_rules_desc")}
             </div>
           </div>
-          <span className={styles.chip}>
-            {t("partners:detail.upcoming_38")}
-          </span>
+          <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
         </Link>
 
         <Link to={`/settlements?partner_id=${id}`} className={styles.navCard}>
@@ -448,12 +446,7 @@ export const PartnerDetailScreen: React.FC = () => {
               {t("partners:detail.settlement_history_desc")}
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className={styles.chip}>
-              {t("partners:detail.upcoming_41")}
-            </span>
-            <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
-          </div>
+          <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
         </Link>
       </div>
 

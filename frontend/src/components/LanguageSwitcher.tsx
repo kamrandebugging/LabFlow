@@ -34,7 +34,7 @@ export function LanguageSwitcher({
       role="group"
       aria-label={t("language.switcher_aria")}
       className={clsx(
-        "flex items-center bg-slate-100 p-0.5 rounded-full border border-slate-200/60",
+        "flex items-center bg-[var(--color-well)] p-0.5 rounded-full border border-[color:var(--color-border)]",
         className,
       )}
     >
@@ -46,8 +46,8 @@ export function LanguageSwitcher({
           "rounded-full font-semibold transition-all",
           compact ? "px-2.5 py-1 text-[11px]" : "px-3 py-1 text-xs",
           current === "en"
-            ? "bg-white text-[var(--color-brand)] shadow-sm"
-            : "text-slate-600 hover:text-slate-900",
+            ? "bg-[var(--color-surface)] text-[var(--color-brand)] shadow-sm"
+            : "text-[color:var(--color-body)] hover:text-[color:var(--color-text)]",
         )}
       >
         {t("language.english")}
@@ -62,8 +62,8 @@ export function LanguageSwitcher({
           "rounded-full transition-colors font-urdu",
           compact ? "px-2.5 py-1 text-[11px]" : "px-3 py-1 text-xs",
           current === "ur"
-            ? "bg-white text-[var(--color-brand)] font-semibold shadow-sm"
-            : "text-slate-600 hover:text-slate-900",
+            ? "bg-[var(--color-surface)] text-[var(--color-brand)] font-semibold shadow-sm"
+            : "text-[color:var(--color-body)] hover:text-[color:var(--color-text)]",
         )}
       >
         {t("language.urdu")}

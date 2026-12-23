@@ -142,20 +142,22 @@ export function SampleLabelScreen({
 
   if (isLoading && labels.length === 0) {
     return (
-      <main className="w-full min-h-[60vh] flex flex-col items-center justify-center p-8 text-slate-600">
-        <RotateCw className="w-8 h-8 animate-spin text-teal-600 mb-3" />
+      <div className="w-full min-h-[60vh] flex flex-col items-center justify-center p-8 text-[color:var(--color-body)]">
+        <RotateCw className="w-8 h-8 animate-spin text-[color:var(--color-brand)] mb-3" />
         <p className="text-sm font-medium">
           {t("samples:label_page.generating")}
         </p>
-      </main>
+      </div>
     );
   }
 
   if (errorMessage && labels.length === 0) {
     return (
-      <main className="w-full min-h-[60vh] flex flex-col items-center justify-center p-8">
-        <div className="bg-white border border-red-200 rounded-2xl p-6 max-w-md w-full shadow-sm text-center">
-          <p className="text-sm text-red-600 mb-4">{errorMessage}</p>
+      <div className="w-full min-h-[60vh] flex flex-col items-center justify-center p-8">
+        <div className="bg-[var(--color-surface)] border border-[color:var(--color-danger-border)] rounded-2xl p-6 max-w-md w-full shadow-sm text-center">
+          <p className="text-sm text-[color:var(--color-danger)] mb-4">
+            {errorMessage}
+          </p>
           <button
             type="button"
             onClick={onBack || (() => navigate(fallbackBackPath))}
@@ -165,11 +167,28 @@ export function SampleLabelScreen({
             <span>{t("samples:label_page.back")}</span>
           </button>
         </div>
-      </main>
+      </div>
     );
   }
 
-  if (labels.length === 0) return <div />;
+  if (labels.length === 0) {
+    return (
+      <div className={styles.emptyState}>
+        <h1 className={styles.emptyTitle}>
+          {t("samples:label_page.none_title")}
+        </h1>
+        <p className={styles.emptyText}>{t("samples:label_page.none_body")}</p>
+        <button
+          type="button"
+          onClick={onBack || (() => navigate("/samples"))}
+          className={styles.primaryBlackPill}
+        >
+          <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+          <span>{t("samples:label_page.back_to_list")}</span>
+        </button>
+      </div>
+    );
+  }
 
   const primaryLabel = labels[0]!;
 
@@ -182,7 +201,7 @@ export function SampleLabelScreen({
             <button
               type="button"
               onClick={onBack || (() => navigate(fallbackBackPath))}
-              className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 transition-colors"
+              className="text-xs text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text)] flex items-center gap-1 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
               <span>{t("samples:label_page.back")}</span>
@@ -232,16 +251,16 @@ export function SampleLabelScreen({
         <div
           role="alert"
           data-print-hide
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className="p-3 bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-xl text-xs text-[color:var(--color-danger)] flex items-center justify-between"
         >
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[color:var(--color-danger)] shrink-0" />
             <span>{errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="text-red-500 hover:text-red-700"
+            className="text-[color:var(--color-danger)] hover:text-[color:var(--color-danger)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -250,7 +269,7 @@ export function SampleLabelScreen({
 
       {/* Instruction Note (never printed) */}
       <div className={styles.instructionCard} data-print-hide>
-        <Info className="w-4 h-4 text-slate-500 shrink-0" />
+        <Info className="w-4 h-4 text-[color:var(--color-text-muted)] shrink-0" />
         <span>{t("samples:label_page.printing_note")}</span>
       </div>
 

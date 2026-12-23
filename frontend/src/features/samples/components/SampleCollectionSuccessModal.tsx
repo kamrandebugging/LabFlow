@@ -126,8 +126,8 @@ export function SampleCollectionSuccessModal({
           >
             {copied ? (
               <>
-                <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="text-emerald-500">
+                <CheckCheck className="w-3.5 h-3.5 text-[color:var(--color-success)]" />
+                <span className="text-[color:var(--color-success)]">
                   {t("samples:success_modal.copied")}
                 </span>
               </>
@@ -225,7 +225,7 @@ export function SampleCollectionSuccessModal({
                 {draft.tubes_required.map((tube, idx) => (
                   <span key={idx} className={styles.tubePill}>
                     <span
-                      className="w-2.5 h-2.5 rounded-full border border-slate-300 shrink-0"
+                      className="w-2.5 h-2.5 rounded-full border border-[color:var(--color-border)] shrink-0"
                       style={{ backgroundColor: tube.color }}
                     />
                     <span>

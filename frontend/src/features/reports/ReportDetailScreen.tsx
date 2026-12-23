@@ -510,14 +510,26 @@ export function ReportDetailScreen(): JSX.Element | null {
                     </span>
                   );
                 }
-                if (res.flag === "abnormal") {
+                if (
+                  res.flag === "high" ||
+                  res.flag === "low" ||
+                  res.flag === "abnormal"
+                ) {
                   return (
                     <span className={styles.flagAbnormal}>
-                      {t("common:status.flag.abnormal")}
+                      {t(`common:status.flag.${res.flag}`)}
                     </span>
                   );
                 }
-                return <span>{t("common:status.flag.normal")}</span>;
+                // Never read a missing flag as "Normal": the server sends none
+                // when it could not judge the value.
+                return res.flag === "normal" ? (
+                  <span>{t("common:status.flag.normal")}</span>
+                ) : (
+                  <span className={styles.mutedNotRecorded}>
+                    {t("reports:detail.no_flag")}
+                  </span>
+                );
               };
               const renderRow = (res: ReportDetail["results"][number]) => (
                 <tr key={res.id} className={styles.tbodyRow}>

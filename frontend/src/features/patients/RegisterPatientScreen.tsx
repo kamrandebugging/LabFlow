@@ -612,13 +612,13 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
           </div>
           <div className={styles.previewRow}>
             <dt className={styles.previewLabel}>{t("common:labels.phone")}</dt>
-            <dd className={`${styles.previewValue} ${styles.previewValueMono}`}>
+            <dd className={styles.previewValue}>
               <FadeValue value={phone || "—"} />
             </dd>
           </div>
           <div className={styles.previewRow}>
             <dt className={styles.previewLabel}>{t("patients:mrn")}</dt>
-            <dd className={`${styles.previewValue} ${styles.previewValueMono}`}>
+            <dd className={styles.previewValue}>
               <FadeValue value={savedPatient?.mrn || "—"} />
             </dd>
           </div>

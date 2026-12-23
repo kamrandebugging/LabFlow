@@ -226,7 +226,8 @@
     "regenerate_success": "New PDF rendering enqueued. Refreshing in a moment…",
     "deliver_success": "Report dispatched successfully via {{channel}}.",
     "no_contact_channel": "No {{channel}} contact is recorded for this patient. Add one on the patient record before delivering.",
-    "not_recorded": "Not recorded"
+    "not_recorded": "Not recorded",
+    "no_flag": "No flag"
   },
   "analytics": {
     "title": "Reports",
@@ -258,6 +259,8 @@
     "col_passed": "Passed",
     "col_review": "Review",
     "col_declined": "Declined",
-    "col_median": "Median"
+    "col_median": "Median",
+    "export_failed": "The file could not be exported. Try again.",
+    "tied_many": "(same on {{count}} other days)"
   }
 }

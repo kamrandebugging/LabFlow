@@ -18,7 +18,6 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
-  Clock,
   Info,
   Lock,
   RefreshCw,
@@ -266,10 +265,6 @@ export function AmendResultScreen(): JSX.Element {
               {t("results:amend.iso_badge")}
             </span>
           </div>
-          <div className={styles.sessionActive}>
-            <Clock className={styles.sessionIcon} aria-hidden="true" />
-            <span>{t("results:amend.session_active")}</span>
-          </div>
         </div>
       </header>
 
@@ -373,7 +368,10 @@ export function AmendResultScreen(): JSX.Element {
               >
                 {detail?.is_critical
                   ? t("results:critical_badge")
-                  : (detail?.flag || t("results:amend.no_flag")).toUpperCase()}
+                  : (detail?.flag
+                      ? t(`common:status.flag.${detail.flag}`)
+                      : t("results:amend.no_flag")
+                    ).toUpperCase()}
               </span>
             </div>
           </div>

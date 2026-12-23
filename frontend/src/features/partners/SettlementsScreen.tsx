@@ -630,7 +630,7 @@ export function SettlementsScreen(): ReactElement {
               aria-label={t("partners:settlements.filter_month")}
               value={monthFilter}
               onChange={(e) => setMonthFilter(e.target.value)}
-              className={styles.selectInput}
+              className={styles.filterSelect}
             >
               <option value="">{t("partners:settlements.all_months")}</option>
               {Array.from(

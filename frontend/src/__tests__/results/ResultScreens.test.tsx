@@ -1900,7 +1900,7 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
     unit: "pg/mL",
     flag: null as null,
     is_critical: false,
-    status: "approved" as const,
+    status: "entered" as const,
     matched_range: "7.2 – 63.3 pg/mL",
     entered_by_name: "Usman Tariq",
     entered_at: "2026-10-20T09:38:00Z",
@@ -1985,7 +1985,7 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
     const block = cssBlock(detailCss, ".refMissing {");
     expect(block).toContain("var(--color-warning-tint)");
     expect(block).toContain("var(--color-warning-border)");
-    expect(block).toContain("var(--color-warning-text");
+    expect(block).toContain("color: var(--color-warning)");
     expect(block).not.toContain("danger");
 
     // A missing panic threshold is the same amber, not red.
@@ -2028,6 +2028,21 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
     await screen.findByTestId("verdict-value");
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("shows no decision form once a result has been decided", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...detailFixture,
+      status: "approved",
+    });
+
+    renderDetail();
+    await screen.findByTestId("verdict-value");
+
+    expect(
+      screen.queryByRole("button", { name: /Submit decision/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/already has a decision/i)).toBeInTheDocument();
   });
 
   it("keeps the decision rules: attestation gates approve, note gates reject", async () => {
@@ -2351,7 +2366,7 @@ describe("Screen 25: Amend Result (/results/:id/amend)", () => {
     const block = cssBlock(amendCss, ".rangeMissing {");
     expect(block).toContain("var(--color-warning-tint)");
     expect(block).toContain("var(--color-warning-border)");
-    expect(block).toContain("var(--color-warning-text");
+    expect(block).toContain("color: var(--color-warning)");
     expect(block).not.toContain("danger");
 
     // Bare dashes are gone: missing metadata reads "Not recorded".

@@ -527,7 +527,7 @@ export function WorklistScreen(): JSX.Element {
                         )}
                       </td>
                       <td className={styles.td}>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-[color:var(--color-text-muted)]">
                           {item.collected_at ? (
                             <bdi dir="ltr">
                               {formatCollected(item.collected_at)}
@@ -602,9 +602,6 @@ export function WorklistScreen(): JSX.Element {
                 shown: filteredItems.length,
                 total: items.length,
               })}
-            </span>
-            <span className="text-xs">
-              {t("results:worklist.queue_version")}
             </span>
           </footer>
         ) : null}

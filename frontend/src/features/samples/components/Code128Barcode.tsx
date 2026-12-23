@@ -198,7 +198,7 @@ export function Code128Barcode({
         ))}
       </svg>
       {showText && (
-        <span className="font-mono text-xs font-semibold tracking-wider text-slate-800 mt-1">
+        <span className="font-mono text-xs font-semibold tracking-wider text-black mt-1">
           {value}
         </span>
       )}
