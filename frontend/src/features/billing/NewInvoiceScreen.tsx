@@ -13,7 +13,7 @@ import type { DiagnosticPanel, DiagnosticTest } from "../catalog/types";
 import { patientService } from "../patients/patientService";
 import type { PatientSummary } from "../patients/types";
 import { partnersService } from "../partners/partnersService";
-import type { ReferralPartner } from "../partners/types";
+import type { PartnerName } from "../partners/types";
 import { billingService } from "./billingService";
 import { SearchSelect } from "./SearchSelect";
 import { formatMoney } from "../../lib/format";
@@ -88,7 +88,7 @@ export function NewInvoiceScreen({
   const [discountReason, setDiscountReason] = useState<string>("");
 
   // Referral: the patient's partner carries onto the invoice and can be changed.
-  const [partners, setPartners] = useState<ReferralPartner[]>([]);
+  const [partners, setPartners] = useState<PartnerName[]>([]);
   const [referralPartnerId, setReferralPartnerId] = useState<string>("");
 
   // Submission & Feedback
@@ -131,9 +131,9 @@ export function NewInvoiceScreen({
   useEffect(() => {
     let active = true;
     partnersService
-      .getPartners()
+      .getPartnerNames()
       .then((rows) => {
-        if (active) setPartners(rows.filter((p) => p.is_active));
+        if (active) setPartners(rows);
       })
       .catch(() => {
         // The picker degrades to Walk-in only; the server still validates.

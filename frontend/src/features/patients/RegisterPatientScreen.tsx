@@ -18,7 +18,7 @@ import { FadeValue } from "../../components/ui/FadeValue";
 import styles from "./PatientForm.module.css";
 import { DuplicatePatientError, patientService } from "./patientService";
 import { partnersService } from "../partners/partnersService";
-import type { ReferralPartner } from "../partners/types";
+import type { PartnerName } from "../partners/types";
 import { VeylaDrawer as PatientRegisterDrawer } from "./VeylaDrawer";
 import { calculatePatientAge } from "./patientAge";
 import { PatientRegistrationSuccessModal } from "./components/PatientRegistrationSuccessModal";
@@ -78,7 +78,7 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [consentReports, setConsentReports] = useState(false);
   // Referral link: walk-in by default, otherwise the existing partner master.
-  const [partners, setPartners] = useState<ReferralPartner[]>([]);
+  const [partners, setPartners] = useState<PartnerName[]>([]);
   const [referralPartnerId, setReferralPartnerId] = useState<string>("");
 
   const [isLoading, setIsLoading] = useState(false);
@@ -137,9 +137,9 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
   useEffect(() => {
     let active = true;
     partnersService
-      .getPartners()
+      .getPartnerNames()
       .then((rows) => {
-        if (active) setPartners(rows.filter((p) => p.is_active));
+        if (active) setPartners(rows);
       })
       .catch(() => {
         // Degrade to Walk-in only; the server still validates the id.
