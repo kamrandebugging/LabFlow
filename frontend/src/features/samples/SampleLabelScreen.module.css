@@ -114,6 +114,7 @@
   }
   .pageContainer {
     padding: 0 !important;
+    display: block !important;
     max-width: 100% !important;
   }
 }

@@ -180,6 +180,7 @@ export function Code128Barcode({
         width={totalWidth}
         height={height}
         viewBox={`0 0 ${totalWidth} ${height}`}
+        preserveAspectRatio="none"
         className="shape-crispEdges"
         style={{ shapeRendering: "crispEdges" }}
         role="img"
