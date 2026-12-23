@@ -131,7 +131,7 @@ export function InvoiceRecordDrawer({
       });
       if (kind === "payment") {
         setLastPayment({
-          amount,
+          amount: Number(amount).toFixed(2),
           method,
           reference: reference || null,
         });
@@ -635,7 +635,7 @@ export function InvoiceRecordDrawer({
                         })}
                       </p>
 
-                      <div className={record.field}>
+                      <label className={record.field}>
                         <span className={record.fieldLabel}>
                           {t("billing:detail.credit_note_reason")} *
                         </span>
@@ -648,9 +648,9 @@ export function InvoiceRecordDrawer({
                             "billing:detail.credit_note_reason_hint",
                           )}
                         />
-                      </div>
+                      </label>
 
-                      <div className={record.field}>
+                      <label className={record.field}>
                         <span className={record.fieldLabel}>
                           {t("billing:detail.credit_note_method")}
                         </span>
@@ -672,7 +672,7 @@ export function InvoiceRecordDrawer({
                             </option>
                           ))}
                         </select>
-                      </div>
+                      </label>
 
                       <div className={record.field}>
                         <span className={record.fieldLabel}>
@@ -727,7 +727,7 @@ export function InvoiceRecordDrawer({
                     </div>
                   ) : null}
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
                       {t("common:labels.amount")}
                     </span>
@@ -740,11 +740,11 @@ export function InvoiceRecordDrawer({
                       className={`${styles.input} ${styles.moneyMono}`}
                       dir="ltr"
                     />
-                  </div>
+                  </label>
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
-                      {t("billing:detail.method.cash")}
+                      {t("billing:detail.payment_method_label")}
                     </span>
                     <select
                       value={method}
@@ -768,9 +768,9 @@ export function InvoiceRecordDrawer({
                         </option>
                       ))}
                     </select>
-                  </div>
+                  </label>
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
                       {t("common:labels.reason")}{" "}
                       <span style={{ color: "var(--color-danger)" }}>*</span>
@@ -783,7 +783,7 @@ export function InvoiceRecordDrawer({
                       placeholder={t("common:labels.reason")}
                       required
                     />
-                  </div>
+                  </label>
 
                   <div
                     style={{
@@ -950,7 +950,7 @@ export function InvoiceRecordDrawer({
                     </div>
                   ) : null}
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
                       {t("common:labels.amount")}
                     </span>
@@ -964,11 +964,11 @@ export function InvoiceRecordDrawer({
                       className={`${styles.input} ${styles.moneyMono}`}
                       dir="ltr"
                     />
-                  </div>
+                  </label>
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
-                      {t("billing:detail.method.cash")}
+                      {t("billing:detail.payment_method_label")}
                     </span>
                     <select
                       value={method}
@@ -992,11 +992,11 @@ export function InvoiceRecordDrawer({
                         </option>
                       ))}
                     </select>
-                  </div>
+                  </label>
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
-                      {t("billing:detail.reference_label")}
+                      {t("billing:detail.reference_field_label")}
                     </span>
                     <input
                       type="text"
@@ -1005,7 +1005,7 @@ export function InvoiceRecordDrawer({
                       className={styles.input}
                       dir="ltr"
                     />
-                  </div>
+                  </label>
 
                   <div
                     style={{

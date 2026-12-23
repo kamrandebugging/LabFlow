@@ -167,8 +167,10 @@ export function InvoiceCreationSuccessModal({
               </span>
               <span className={styles.detailSub}>
                 {t("billing:invoice_success_modal.status")}:{" "}
-                <span className="capitalize font-semibold text-[color:var(--color-success)]">
-                  {invoice.status}
+                <span
+                  className={`font-semibold ${isUnpaidOrPartial ? "text-[color:var(--color-warning)]" : "text-[color:var(--color-success)]"}`}
+                >
+                  {t(`common:status.invoice.${invoice.status}`)}
                 </span>
               </span>
             </div>
@@ -178,9 +180,10 @@ export function InvoiceCreationSuccessModal({
                 {t("billing:invoice_success_modal.balance_due")}
               </span>
               <span className={styles.detailValue} dir="ltr">
-                PKR{" "}
-                {invoice.balance ??
-                  (isUnpaidOrPartial ? invoice.total : "0.00")}
+                {formatMoney(
+                  invoice.balance ??
+                    (isUnpaidOrPartial ? invoice.total : "0.00"),
+                )}
               </span>
             </div>
 

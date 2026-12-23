@@ -70,7 +70,7 @@
     "select_test_placeholder": "— Select Diagnostic Test —",
     "price_not_configured": "Price not configured",
     "panel_only_prefix": "Billed through a panel:",
-    "panel_only_suffix": "Add the panel instead.",
+    "panel_only_suffix": "Tests sold only in a panel are not listed here. Add the panel instead.",
     "add_panel_label": "Bulk Add by Panel / Package",
     "select_panel_placeholder": "— Select Panel Package —",
     "package_suffix": "(Package)",

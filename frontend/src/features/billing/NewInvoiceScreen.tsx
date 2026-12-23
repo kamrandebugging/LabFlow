@@ -306,7 +306,12 @@ export function NewInvoiceScreen({
         discount_reason: discountVal > 0 ? discountReason.trim() : null,
       });
 
-      setCreatedInvoice(created);
+      // The create response carries only patient_id; the dialog needs the label.
+      setCreatedInvoice({
+        ...created,
+        patient_name: created.patient_name || selectedPatient.name,
+        patient_mrn: created.patient_mrn || selectedPatient.mrn,
+      });
       if (onSuccess) {
         onSuccess(created);
       }
@@ -583,7 +588,6 @@ export function NewInvoiceScreen({
                     ariaLabel={t("billing:new.select_test_placeholder")}
                     placeholder={t("billing:new.select_test_placeholder")}
                     disabled={catalogLoading}
-                    className={styles.select}
                     inputClassName={styles.select}
                     options={selectableTests.map((test) => ({
                       id: test.id,
@@ -611,7 +615,6 @@ export function NewInvoiceScreen({
                     ariaLabel={t("billing:new.select_panel_placeholder")}
                     placeholder={t("billing:new.select_panel_placeholder")}
                     disabled={catalogLoading}
-                    className={styles.select}
                     inputClassName={styles.select}
                     options={availablePanels.map((panel) => ({
                       id: panel.id,

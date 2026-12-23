@@ -70,7 +70,7 @@
     "select_test_placeholder": "— تشخیصی ٹیسٹ منتخب کریں —",
     "price_not_configured": "قیمت درج نہیں کی گئی",
     "panel_only_prefix": "پینل کے ذریعے بل کیے جاتے ہیں:",
-    "panel_only_suffix": "اس کے بجائے پینل شامل کریں۔",
+    "panel_only_suffix": "جو ٹیسٹ صرف پینل میں دستیاب ہیں وہ یہاں درج نہیں۔ اس کے بجائے پینل شامل کریں۔",
     "add_panel_label": "پینل / پیکج کے ذریعے یکجا شامل کریں",
     "select_panel_placeholder": "— پینل پیکج منتخب کریں —",
     "package_suffix": "(پیکج)",
