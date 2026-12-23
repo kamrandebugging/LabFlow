@@ -67,8 +67,8 @@ function dueDateForPeriod(period: string): string {
   const y = Number(parts[0]);
   const m = Number(parts[1]);
   if (!y || !m) return "—";
-  const next = m === 12 ? new Date(y + 1, 0, 1) : new Date(y, m, 1);
-  return formatDate(next.toISOString());
+  const next = m === 12 ? [y + 1, 1] : [y, m + 1];
+  return formatDate(`${next[0]}-${String(next[1]).padStart(2, "0")}-01`);
 }
 
 export function SettlementsScreen(): ReactElement {

@@ -51,6 +51,24 @@ export function formatMoney(
 /** The one money formatter (task 20); same as formatMoney. */
 export const formatPKR = formatMoney;
 
+const PKT_OFFSET_MS = 5 * 60 * 60 * 1000;
+
+/**
+ * Bring a timestamp to Pakistan wall-clock before its fields are read.
+ *
+ * Most endpoints already send +05:00, but some send UTC; reading those as they
+ * stand prints a time five hours early. Pakistan has no daylight saving, so a
+ * fixed offset is exact. Plain dates and zone-less values are left untouched.
+ */
+function toPktWall(value: string): string {
+  const text = value.trim();
+  const match = /^\d{4}-\d{2}-\d{2}[T ].*?(Z|[+-]\d{2}:?\d{2})$/i.exec(text);
+  if (!match || match[1] === "+05:00" || match[1] === "+0500") return text;
+  const stamp = Date.parse(text.replace(" ", "T"));
+  if (Number.isNaN(stamp)) return text;
+  return new Date(stamp + PKT_OFFSET_MS).toISOString();
+}
+
 interface DateParts {
   year: string;
   month: string;
@@ -58,7 +76,7 @@ interface DateParts {
 }
 
 function parseDateParts(value: string): DateParts | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(toPktWall(value));
   if (!match) return null;
   return {
     year: match[1] as string,
@@ -82,8 +100,7 @@ export function formatDate(
 
 /**
  * ISO 8601 datetime → DD MMM YYYY, HH:mm.
- * The wall-clock fields are read from the wire string, so the stored +05:00
- * offset is honoured and the browser's own zone never re-derives the time.
+ * Always Pakistan time: the browser's own zone never re-derives it.
  */
 export function formatDateTime(
   value: string | null | undefined,
@@ -91,7 +108,7 @@ export function formatDateTime(
 ): string {
   if (!value) return fallback;
   const date = formatDate(value, fallback);
-  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(value.trim());
+  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(toPktWall(value));
   if (!match) return date;
   return `${date}, ${match[1]}:${match[2]}`;
 }
@@ -101,7 +118,7 @@ export function formatDateTime(
  */
 export function formatClock(value: string | null | undefined): string {
   if (!value) return "—";
-  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(value.trim());
+  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(toPktWall(value));
   return match ? `${match[1]}:${match[2]}` : "—";
 }
 

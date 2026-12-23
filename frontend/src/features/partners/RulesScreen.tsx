@@ -21,6 +21,7 @@ import {
 import { useAuthStore } from "../auth/authStore";
 import { catalogService } from "../catalog/catalogService";
 import { settingsService } from "../settings/settingsService";
+import { businessTodayIso } from "../billing/dayCloseDefaults";
 import type { Branch } from "../settings/types";
 import { messageForError } from "../../lib/errors";
 import { formatDate, formatPercent } from "../../lib/format";
@@ -69,14 +70,12 @@ export const RulesScreen: React.FC = () => {
   const [createBranchId, setCreateBranchId] = useState<string>("");
   const [createCategory, setCreateCategory] = useState<string>("");
   const [createPercent, setCreatePercent] = useState<string>("");
-  const [createEffectiveFrom, setCreateEffectiveFrom] = useState<string>(
-    new Date().toISOString().split("T")[0] || "",
-  );
+  const [createEffectiveFrom, setCreateEffectiveFrom] =
+    useState<string>(businessTodayIso());
 
   const [editPercent, setEditPercent] = useState<string>("");
-  const [editEffectiveFrom, setEditEffectiveFrom] = useState<string>(
-    new Date().toISOString().split("T")[0] || "",
-  );
+  const [editEffectiveFrom, setEditEffectiveFrom] =
+    useState<string>(businessTodayIso());
 
   useModalContract(
     isCreateModalOpen,
@@ -166,7 +165,7 @@ export const RulesScreen: React.FC = () => {
     setCreateBranchId("");
     setCreateCategory("");
     setCreatePercent("");
-    setCreateEffectiveFrom(new Date().toISOString().split("T")[0] || "");
+    setCreateEffectiveFrom(businessTodayIso());
     setIsCreateModalOpen(true);
   };
 
@@ -217,7 +216,7 @@ export const RulesScreen: React.FC = () => {
     setActionError(null);
     setEditingRule(rule);
     setEditPercent(rule.percent);
-    const today = new Date().toISOString().split("T")[0] || "";
+    const today = businessTodayIso();
     setEditEffectiveFrom(
       today > rule.effective_from ? today : rule.effective_from,
     );
@@ -263,7 +262,7 @@ export const RulesScreen: React.FC = () => {
     setActionError(null);
     setIsSubmitting(true);
     try {
-      const today = new Date().toISOString().split("T")[0] || "";
+      const today = businessTodayIso();
       await partnersService.updatePartnerRule(retireTarget.id, {
         effective_from:
           today > retireTarget.effective_from

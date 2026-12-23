@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ageBand,
   formatAge,
+  formatClock,
   formatDate,
   formatDateTime,
   formatId,
@@ -26,6 +27,18 @@ describe("shared formatting (Doc 07 §10)", () => {
     expect(formatDateTime("2026-11-03T09:15:00+05:00")).toBe(
       "03 Nov 2026, 09:15",
     );
+  });
+
+  it("shows UTC timestamps in Pakistan time, crossing midnight", () => {
+    expect(formatDateTime("2026-12-23T20:16:36.054158+00:00")).toBe(
+      "24 Dec 2026, 01:16",
+    );
+    expect(formatDateTime("2026-12-23T20:16:36Z")).toBe("24 Dec 2026, 01:16");
+    expect(formatClock("2026-12-23T20:16:36Z")).toBe("01:16");
+    expect(formatDate("2026-12-31T19:00:00Z")).toBe("01 Jan 2027");
+    // Plain dates and zone-less values carry no offset to convert.
+    expect(formatDate("2026-12-31")).toBe("31 Dec 2026");
+    expect(formatDateTime("2026-12-23T20:16:36")).toBe("23 Dec 2026, 20:16");
   });
 
   it("selects the age band exactly as Doc 07 §10 states", () => {

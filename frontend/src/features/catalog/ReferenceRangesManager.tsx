@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { businessTodayIso } from "../billing/dayCloseDefaults";
 import {
   AlertCircle,
   AlertTriangle,
@@ -152,7 +153,7 @@ function splitActiveAndHistory(ranges: ReferenceRange[]): {
   activeRanges: ReferenceRange[];
   historyRanges: ReferenceRange[];
 } {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = businessTodayIso();
   const activeRanges: ReferenceRange[] = [];
   const historyRanges: ReferenceRange[] = [];
   for (const range of ranges) {
@@ -194,7 +195,7 @@ function createInitialForm(defaultUnit: string): RangeFormState {
     critical_low: "",
     critical_high: "",
     unit: defaultUnit,
-    effective_from: new Date().toISOString().slice(0, 10),
+    effective_from: businessTodayIso(),
     effective_to: "",
   };
 }
@@ -390,7 +391,7 @@ export function ReferenceRangesManager({
     setError(null);
     try {
       const updated = await service.updateTestRange(testId, rangeId, {
-        effective_to: new Date().toISOString().slice(0, 10),
+        effective_to: businessTodayIso(),
       });
       setRanges((prev) => prev.map((r) => (r.id === rangeId ? updated : r)));
       onRangesChanged?.();
