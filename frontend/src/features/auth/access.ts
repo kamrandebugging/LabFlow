@@ -76,6 +76,7 @@ export function roleHome(role: UserRole | undefined): string {
 const OPS_NAV: NavItem[] = [
   { to: "/", labelKey: "home", icon: "home", end: true },
   { to: "/patients", labelKey: "patients", icon: "personal_injury" },
+  { to: "/inbox", labelKey: "inbox", icon: "forum" },
   { to: "/invoices", labelKey: "invoices", icon: "receipt_long" },
   { to: "/samples", labelKey: "samples", icon: "colorize" },
   { to: "/worklist", labelKey: "worklist", icon: "assignment" },
@@ -117,6 +118,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   manager: pick([
     "/",
     "/patients",
+    "/inbox",
     "/invoices",
     "/samples",
     "/reports",
@@ -128,6 +130,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   reception: pick([
     "/",
     "/patients",
+    "/inbox",
     "/invoices",
     "/samples",
     "/reports",
@@ -182,6 +185,7 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
   owner: ["/"],
   manager: [
     "/patients",
+    "/inbox",
     "/invoices",
     "/samples",
     "/results",
@@ -194,6 +198,7 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
   ],
   reception: [
     "/patients",
+    "/inbox",
     "/invoices",
     "/samples",
     "/results",

@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuthStore } from "../../features/auth/authStore";
 import type { UserRole } from "../../features/auth/types";
 import { TenantLayout } from "../../features/layout/TenantLayout";
+import { inboxService } from "../../features/inbox/inboxService";
 import { partnersService } from "../../features/partners/partnersService";
 import { reportsService } from "../../features/reports/reportsService";
 import { resultsService } from "../../features/results/resultsService";
+import { queryClient } from "../../lib/queryClient";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
 vi.mock("../../features/auth/tenantContext", () => ({
@@ -23,6 +25,9 @@ vi.mock("../../features/results/resultsService", () => ({
 }));
 vi.mock("../../features/partners/partnersService", () => ({
   partnersService: { getSettlements: vi.fn() },
+}));
+vi.mock("../../features/inbox/inboxService", () => ({
+  inboxService: { summary: vi.fn() },
 }));
 vi.mock("../../features/reports/reportsService", () => ({
   reportsService: { getExceptions: vi.fn() },
@@ -47,6 +52,11 @@ function renderShell(): void {
 describe("TenantLayout role sidebar and Veyla shell", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    queryClient.clear();
+    vi.mocked(inboxService.summary).mockResolvedValue({
+      unread: 4,
+      waiting: 1,
+    });
     vi.mocked(resultsService.getApprovalsQueue).mockResolvedValue([]);
     vi.mocked(partnersService.getSettlements).mockResolvedValue({
       results: [],
@@ -63,6 +73,36 @@ describe("TenantLayout role sidebar and Veyla shell", () => {
         stuck_sample: 0,
       },
     });
+  });
+
+  it("counts unread WhatsApp conversations for reception", async () => {
+    useAuthStore.getState().setSession("token", {
+      id: "r1",
+      email: "reception@lab.pk",
+      role: "reception",
+      branch_ids: ["b1"],
+      totp_enabled: true,
+    });
+    renderShell();
+    expect(
+      await screen.findByTitle("4 unread WhatsApp conversations"),
+    ).toHaveTextContent("4");
+  });
+
+  it("never asks for WhatsApp news on behalf of the bench", async () => {
+    useAuthStore.getState().setSession("token", {
+      id: "t1",
+      email: "tech@lab.pk",
+      role: "technician",
+      branch_ids: ["b1"],
+      totp_enabled: true,
+    });
+    renderShell();
+    await screen.findAllByText("Test Lab");
+    expect(
+      screen.queryByRole("link", { name: /WhatsApp/ }),
+    ).not.toBeInTheDocument();
+    expect(inboxService.summary).not.toHaveBeenCalled();
   });
 
   it("shows the manager only the nav items the policy allows and groups into DESK and CONTROLS", async () => {

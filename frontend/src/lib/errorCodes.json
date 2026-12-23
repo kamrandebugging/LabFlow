@@ -125,5 +125,13 @@
   "staff_branch_error": "errors.generic",
   "integration_service_unavailable": "errors.not_available",
   "integration_already_connected": "errors.already_exists",
-  "test_connection_failed": "errors.generic"
+  "test_connection_failed": "errors.generic",
+  "window_closed": "inbox:errors.window_closed",
+  "opt_in_required": "inbox:errors.opt_in_required",
+  "whatsapp_disabled": "inbox:errors.whatsapp_disabled",
+  "template_params": "inbox:errors.template_params",
+  "template_not_found": "inbox:errors.template_not_found",
+  "duplicate_key": "inbox:errors.duplicate_key",
+  "not_connected": "inbox:errors.not_connected",
+  "limit_reached": "inbox:errors.limit_reached"
 }
