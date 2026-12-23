@@ -17,13 +17,17 @@ WEB = ROOT / "frontend" / "public" / "fonts"
 PDF = ROOT / "backend" / "apps" / "reports" / "pdf" / "fonts"
 
 REQUIRED = "پچژگٹڈڑںےھی" + "0123456789" + "٠١٢٣٤٥٦٧٨٩"
-BUDGET_KIB = 900
+REQUIRED_LATIN = "ABCXYZabcxyz0123456789–—’…é"
+LATIN_STEMS = ("urbanist", "jetbrains-mono", "plus-jakarta-sans")
+BUDGET_KIB = 1100
 
 
 def check(path: pathlib.Path) -> int:
     font = TTFont(path)
     cmap = font.getBestCmap()
-    missing = [ch for ch in REQUIRED if ord(ch) not in cmap]
+    latin = path.stem.startswith(LATIN_STEMS)
+    required = REQUIRED_LATIN if latin else REQUIRED
+    missing = [ch for ch in required if ord(ch) not in cmap]
     if missing:
         print(f"FAIL {path.name}: missing {''.join(missing)!r}")
         return 1
@@ -47,7 +51,14 @@ def main() -> int:
     if total > BUDGET_KIB:
         failures += 1
 
-    for family in ("NotoSansArabic", "NotoNaskhArabic", "NotoNastaliqUrdu"):
+    for family in (
+        "NotoSansArabic",
+        "NotoNaskhArabic",
+        "NotoNastaliqUrdu",
+        "Urbanist",
+        "JetBrainsMono",
+        "PlusJakartaSans",
+    ):
         if not (WEB / f"OFL-{family}.txt").exists():
             print(f"FAIL missing OFL-{family}.txt")
             failures += 1
