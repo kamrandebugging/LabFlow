@@ -63,7 +63,9 @@ class TestCorrectedPhone:
         assert "https://" in say(lab, "send my report", number=NEW_NUMBER)[0]
         with schema_context(lab.schema):
             old = Conversation.objects.get(wa_number=PATIENT_NUMBER)
-            assert (old.patient, old.branch_ids) == (None, [])
+            assert old.patient is None
+            # The chat stays private to the branch that had the patient.
+            assert old.branch_ids == [lab.branch.pk]
 
     def test_a_separate_whatsapp_number_is_kept(self, lab: Any, say: Any) -> None:
         patient = lab.patient(phone="0300-5550005")
@@ -237,6 +239,23 @@ class TestTakeoverRaces:
             row = Conversation.objects.get()
             assert (row.awaiting_since, row.needs_staff) == (None, False)
 
+    def test_hand_back_does_not_revive_old_work(
+        self, lab: Any, say: Any, monkeypatch: Any
+    ) -> None:
+        monkeypatch.setattr(tasks.process_inbound_task, "delay", lambda *a: None)
+        say(lab, "what are your timings")
+        actor = lab.staff(Role.RECEPTION)
+        with schema_context(lab.schema):
+            inbound = Message.objects.get()
+            services.send_staff_message(
+                conversation_id=inbound.conversation_id,
+                actor=actor,
+                client_key=uuid.uuid4(),
+                body="We open at 9.",
+            )
+            services.hand_back(inbound.conversation_id, actor)
+        assert tasks.process_inbound_task(lab.schema, str(inbound.pk)) == "paused"
+
     def test_reused_key_with_other_words_is_refused(self, lab: Any, say: Any) -> None:
         say(lab, "hello")
         actor = lab.staff(Role.RECEPTION)
@@ -277,6 +296,7 @@ class TestLinkTrail:
             token = ReportAccessToken.objects.get()
             assert (token.revoked_at is not None) is revoked
             issued = AuditLog.objects.get(action="report.link_issued")
+            assert issued.after_jsonb is not None
             assert issued.after_jsonb["token_id"] == str(token.pk)
 
     def test_later_failure_shows_on_the_report(self, lab: Any, say: Any) -> None:

@@ -22,6 +22,7 @@ from apps.whatsapp.models import (
     MessageEvent,
 )
 from apps.whatsapp.services import (
+    answered_by_staff_since,
     build_report_link,
     get_setting,
     record_failure,
@@ -83,7 +84,9 @@ def send_message_task(schema_name: str, message_id: str) -> str:
                     .get(pk=message.conversation_id)
                     .bot_paused
                 )
-                if paused and message.sender == Message.Sender.BOT:
+                if message.sender == Message.Sender.BOT and (
+                    paused or answered_by_staff_since(message)
+                ):
                     record_failure(message, "superseded")
                     return "superseded"
                 MessageEvent.objects.create(

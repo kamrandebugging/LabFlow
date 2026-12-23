@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -79,7 +80,9 @@ _CLINICAL = (
         r"problems?",
         r"issues?",
         r"wh?at (?:do|does|did) (?:it|my|the) .{0,20}(?:say|show|tell)s?",
-        r"wh?at(?: is|'?s| are| was) (?:in )?(?:my|the) (?:\w+ )?results?",
+        r"wh?at (?!time|day).{0,20}(?:results?|reports?) (?:is|are|be)(?! ready)",
+        r"wh?at(?: is|'?s| are| was) (?:in |on )?(?:my|the) "
+        r"(?:\w+ )?(?:results?|reports?)",
         r"(?:is|are|was) (?:it|my \w+|the \w+|\w+ results?|results?) "
         r"(?:ok(?:ay)?|good|bad|fine|alright)",
         # Roman Urdu
@@ -100,8 +103,8 @@ _CLINICAL = (
         r"kya kar(?:oo|u)n?",
         r"ma?sa?la",
         r"kya hu(?:w)?a (?:hai|he|h)",
-        r"(?:reports?|results?|natija) (?:mein |me |main |ka |ki )?k(?:y|i)a "
-        r"(?:hai|he|h|aa?ya|aa?yi|nikla|kehti|kehta)",
+        r"(?:reports?|results?|natija) (?:mein |me |main |par |pe |ka |ki )?k(?:y|i)a "
+        r"(?:hain?|hen|he|h|aa?ya|aa?yi|nikla|kehti|kehta)",
         r"(?:reports?|results?|natija|natije|sab|sb|kya|kia)\W.{0,25}"
         r"(?:theek|thek|thik|theak|sahi|sahih|achi|acha|kharab)",
         r"(?:theek|thek|thik|sahi) (?:hai|he|h) (?:na|ya)",
@@ -129,7 +132,7 @@ _CLINICAL = (
         r"کیا کروں",
         r"مسئلہ",
         r"کیا ہوا ہے",
-        r"(?:رپورٹ|نتیجہ|رزلٹ) (?:میں |کا )?کیا (?:ہے|آیا|آئی|نکلا|کہت)",
+        r"(?:رپورٹ|نتیجہ|نتائج|رزلٹ) (?:میں |پر |کا )?کیا (?:ہے|ہیں|آیا|آئی|نکلا|کہت)",
         r"(?:رپورٹ|نتیج|رزلٹ|سب|کیا).{0,25}(?:ٹھیک|صحیح|خراب|اچھ)",
     ),
 )
@@ -207,6 +210,27 @@ _TIMINGS = _any(
 # Every word that may stand in a message the bot answers. Leave a word out when
 # in doubt: the cost is that staff answer. Deliberately missing: every "not",
 # "how", "in", "ok", "good", numbers, body parts and names of substances.
+# "Stop sending it" and "I got it", said entirely in known words. ``band`` is
+# both "closed" (the lab) and "stop" (sending), so it only counts as a question
+# about hours when nothing else is being stopped.
+_STOP = r"(?<!\w)(?:band|clos(?:e|ed|ing)|بند)(?!\w)"
+_STOPPABLE = (
+    r"(?<!\w)(?:reports?|riport|results?|natij[ae]|pdf|links?|files?|whatsapp|"
+    r"send|sent|share|forward|bh[ei]*j\w*)(?!\w)|رپورٹ|ریپورٹ|نتیج|رزلٹ|بھیج|واٹس|لنک|ایف"
+)
+_NOT_A_REQUEST = _any(
+    rf"{_STOP}.*(?:{_STOPPABLE})",
+    rf"(?:{_STOPPABLE}).*{_STOP}",
+    r"(?<!\w)band (?:kar|kr|kro|krdo|krden|do|den|dein)",
+    r"بند (?:کر|دو|دیں)",
+    r"(?<!\w)(?:mil|aa) ?(?:ga|gy|gi|chuk)\w*",
+    r"(?<!\w)mil[aie](?!\w)",
+    r"(?<!\w)bh[ei]*j ?(?:diy[ae]|di)(?!\w)",
+    r"(?<!\w)(?:sent|did|got|received|came|gave|given)(?!\w)",
+    r"مل گ|(?<!\w)مل[یاے](?!\w)(?! گ)|بھیج دی(?:ا|ے)?(?!\w)",
+)
+
+
 _ENGLISH_WORDS = """
 a the my our your you i we me us it is are am was were be been has have can could
 will would do does did for to of on at from by and or this that what whats when
@@ -254,10 +278,17 @@ _KNOWN_PHRASES = _any(
 )
 
 
+_FRIENDLY = frozenset("🙏👍😊🙂❤🌹💐")
+
+
 def _knows_every_word(text: str) -> bool:
     rest = _ACCESSION.sub(" ", _MRN.sub(" ", text))
     rest = re.sub(r"[\u064B-\u0652\u0670\u200c-\u200f]", "", rest)
     rest = _KNOWN_PHRASES.sub(" ", rest).lower().replace("_", " _ ")
+    if any(
+        unicodedata.category(char) == "So" and char not in _FRIENDLY for char in rest
+    ):
+        return False  # a cross or a sick face changes the meaning
     return all(word in _KNOWN_WORDS for word in re.findall(r"\w+", rest))
 
 
@@ -441,7 +472,7 @@ def classify_intent(text: str) -> str:
         return CLINICAL
     if len(text) > MAX_CLASSIFIED_LENGTH or _match(_FOR_STAFF, text):
         return OTHER
-    if not _knows_every_word(text):
+    if _NOT_A_REQUEST.search(text) or not _knows_every_word(text):
         return _optional_classifier(text)
     if _PDF.search(text):
         return PDF

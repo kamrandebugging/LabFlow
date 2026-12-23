@@ -34,6 +34,7 @@ from apps.whatsapp.models import (
 )
 from apps.whatsapp.phone import canonical_number
 from apps.whatsapp.services import (
+    answered_by_staff_since,
     current_schema,
     enqueue_send,
     get_setting,
@@ -123,7 +124,7 @@ def _must_stay_silent(
 ) -> str:
     if setting is None or not setting.is_enabled:
         return "disabled"
-    if conversation.bot_paused:
+    if conversation.bot_paused or answered_by_staff_since(message):
         return "paused"
     if read_only:  # past-due lab: Doc 06 §12.8 pauses patient delivery
         return "read_only"

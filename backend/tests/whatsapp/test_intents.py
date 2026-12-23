@@ -117,6 +117,25 @@ def test_intent(text: str, intent: str) -> None:
     رپورٹ مت بھیجیں
     رپورٹ نہ بھیجیں
     send the report of my neighbour
+    report bhejna band karo
+    report bhejna band kar do
+    whatsapp pe report bhejna band karein
+    رپورٹ بھیجنا بند کر دیں
+    رپورٹ بھیجنا بند کریں
+    whatsapp band karo
+    report band karo
+    pdf mil gayi shukriya
+    report ka link mil gaya
+    report bhej diya kya
+    did you send my report
+    رپورٹ مل گئی شکریہ
+    send report ❌
+    🚫 report bhejo
+    report 😷 send
+    results kya hain
+    what is on my report
+    what could my results be
+    رپورٹ پر کیا آیا ہے
     """.strip().splitlines(),
 )
 def test_anything_not_fully_understood_goes_to_a_person(text: str) -> None:
@@ -133,6 +152,11 @@ def test_anything_not_fully_understood_goes_to_a_person(text: str) -> None:
         ("خون کی رپورٹ تیار ہے", intents.STATUS),
         ("report bhej do please", intents.PDF),
         ("meri report bhejdein ji", intents.PDF),
+        ("report bhej dein 🙏", intents.PDF),
+        ("kya meri report mil sakti hai", intents.STATUS),
+        ("رپورٹ کب تک مل سکتی ہے", intents.STATUS),
+        ("lab kab band hoti hai", intents.TIMINGS),
+        ("کیا لیب اتوار کو بند ہے", intents.TIMINGS),
         ("mujhe report ki pdf chahiye", intents.PDF),
         ("can you send me my report please", intents.PDF),
         ("رپورٹ کی پی ڈی ایف چاہیے", intents.PDF),

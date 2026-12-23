@@ -109,7 +109,10 @@ def _refresh_match(conversation: Conversation) -> None:
     """Point the conversation at its patient / branches, from the number."""
     matches = list(patients_for_number(conversation.wa_number))
     conversation.patient = matches[0] if len(matches) == 1 else None
-    conversation.branch_ids = sorted({p.branch_id for p in matches})
+    # No match keeps the old branches: what was private to a branch must not
+    # open to all of them because a patient was deleted or a phone corrected.
+    if matches:
+        conversation.branch_ids = sorted({p.branch_id for p in matches})
 
 
 def patient_numbers_changed(*numbers: str | None) -> None:
@@ -122,8 +125,10 @@ def patient_numbers_changed(*numbers: str | None) -> None:
     if not canonical:
         return
     with transaction.atomic():
-        for row in Conversation.objects.select_for_update().filter(
-            wa_number__in=canonical
+        for row in (
+            Conversation.objects.select_for_update()
+            .filter(wa_number__in=canonical)
+            .order_by("pk")
         ):
             _refresh_match(row)
             row.save(update_fields=["patient", "branch_ids", "updated_at"])
@@ -277,6 +282,15 @@ def record_failure(message: Message, code: str, detail: str = "") -> None:
 # ---------------------------------------------------------------------------
 # Waiting / takeover
 # ---------------------------------------------------------------------------
+
+
+def answered_by_staff_since(message: Message) -> bool:
+    """A person has replied after this message, even if they then handed back."""
+    return Message.objects.filter(
+        conversation_id=message.conversation_id,
+        sender=Message.Sender.STAFF,
+        created_at__gt=message.created_at,
+    ).exists()
 
 
 def leave_for_staff(conversation: Conversation) -> None:
