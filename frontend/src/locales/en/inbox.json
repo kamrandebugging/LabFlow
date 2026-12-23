@@ -9,7 +9,9 @@
   },
   "banner": {
     "off": "WhatsApp is switched off for this lab. The bot is silent and nothing can be sent.",
-    "not_connected": "No WhatsApp number is connected to this lab yet. Messages will appear here once it is."
+    "not_connected": "No WhatsApp number is connected to this lab yet. Messages will appear here once it is.",
+    "unknown": "Could not check the WhatsApp connection, so sending is paused.",
+    "retry": "Try again"
   },
   "list": {
     "label": "Conversations",
@@ -76,7 +78,8 @@
       "network_error": "WhatsApp could not be reached, so this may not have been sent.",
       "interrupted": "Sending was interrupted, so this may not have been sent.",
       "whatsapp_disabled": "Not sent: WhatsApp was switched off.",
-      "other": "Not sent. WhatsApp refused this message."
+      "other": "Not sent. WhatsApp refused this message.",
+      "superseded": "Not sent: a staff member took over first."
     }
   },
   "composer": {
@@ -87,7 +90,8 @@
     "templates": "Templates",
     "quick_replies": "Quick replies",
     "closing": "The 24-hour reply window closes in {{time}}. After that, only templates can be sent.",
-    "closed": "More than 24 hours since the patient last wrote. Only an approved template can be sent."
+    "closed": "More than 24 hours since the patient last wrote. Only an approved template can be sent.",
+    "placeholder_blocked": "Sending is paused"
   },
   "templates": {
     "title": "Send a template",
@@ -113,7 +117,8 @@
     "no_reports": "No reports yet.",
     "invoices": "Recent invoices",
     "no_invoices": "No invoices yet.",
-    "voided": "Voided"
+    "voided": "Voided",
+    "whatsapp_number": "WhatsApp number"
   },
   "settings": {
     "open": "WhatsApp settings",
@@ -140,11 +145,11 @@
   },
   "errors": {
     "window_closed": "The 24-hour reply window has closed. Send a template instead.",
-    "opt_in_required": "This patient has not agreed to WhatsApp messages. Record that in their details first.",
+    "opt_in_required": "Not everyone on this number has agreed to WhatsApp messages. Record it in the patient details first.",
     "whatsapp_disabled": "WhatsApp is switched off for this lab.",
     "template_params": "Fill in every blank in the template.",
     "template_not_found": "This template is no longer available.",
-    "duplicate_key": "This message was already sent.",
+    "duplicate_key": "This send was already used for a different message. Check the chat, then send again.",
     "not_connected": "No WhatsApp number is connected yet.",
     "limit_reached": "The quick reply list is full. Delete one first."
   }

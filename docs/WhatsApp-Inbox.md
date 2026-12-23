@@ -27,10 +27,20 @@ Built from the owner-approved design of 5 Dec 2026. No campaigns, no marketing.
 | Five failed lookups from one number in an hour | Silent to that number for an hour; staff still see messages |
 | Any question about what a result means, symptoms or medicine | "Please contact the lab", left for staff |
 | Timings or location | The hours typed in WhatsApp settings, and the branch address |
-| Anything else | Says staff will reply, left for staff |
+| Anything else, or any message with a word the bot does not know | Says nothing; left waiting for staff |
 
 "On a patient record" means `patient.phone`, or a patient contact of kind
-`whatsapp`. The bot trusts only the sender number Meta attached to that same
+`whatsapp`. Correcting a patient's phone moves a WhatsApp contact that was
+copied from it, so the old number loses access at once. The patient panel shows
+any extra WhatsApp number that still has access.
+
+**Known words only.** A list of medical words is never complete, so the bot
+answers only when it recognises every word of a message. "Do *not* send my
+report" or "chest hurts, send report" therefore reach a person. The cost is
+that some ordinary questions, such as ones that name a person, also wait for
+staff. The word lists are in `backend/apps/whatsapp/intents.py`.
+
+The bot trusts only the sender number Meta attached to that same
 message. It sends at most 20 replies an hour in one conversation.
 
 **Takeover.** A staff reply, or **Take over**, silences the bot in that
@@ -38,7 +48,11 @@ conversation until someone presses **Hand back to bot**. There is no timer.
 
 **24-hour window.** Free text is allowed for 24 hours after the patient's last
 message. The API enforces it (`409 window_closed`); the screen only explains it.
-Afterwards staff can send an approved template, if the patient has agreed.
+Afterwards staff can send an approved template, if every patient on that number
+has agreed.
+
+**Branches.** A chat is visible to the branches of the patients on that number;
+a number on no record is visible to every front desk until it is registered.
 
 **Failures.** A message is attempted once and never retried automatically,
 because a retry could send twice. The failure shows on the message. Anything
@@ -75,7 +89,8 @@ rules, and no n8n workflow is shipped or implied.
 
 The seam is `WHATSAPP_CLASSIFIER`: a dotted path to `fn(text) -> intent`.
 It is asked only about messages the rules did not understand, an unknown answer
-or an error counts as "other", and it can never override the clinical rule. An
+or an error counts as "other", it can never override the clinical rule, and it
+can never release a report link. An
 n8n or model-backed function can go there later without touching the bot.
 
 ## Departures from the docs that need an amendment
@@ -92,5 +107,11 @@ n8n or model-backed function can go there later without touching the bot.
 - Photos, voice notes and documents are recorded but not downloaded.
 - Meta may hide a sender's number behind a business-scoped id. Staff can still
   reply; the bot cannot match such a sender to a patient.
+- A phone shared by patients of two branches is one chat, so both branches read
+  all of it.
+- The Inbox shows at most the latest 500 messages of a chat and 500 chats; older
+  chats are found by search.
+- Matching a number to patients reads the whole patient list. Fine for one lab's
+  size today; add an index if a lab passes roughly 100,000 patients.
 - The Urdu wording awaits a native reader:
   `frontend/src/locales/ur/REVIEW-NEEDED-inbox.md`.

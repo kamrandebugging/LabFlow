@@ -237,6 +237,25 @@ describe("chat", () => {
     expect(await composer()).toHaveValue("Please come at 5.");
   });
 
+  it("never shows one patient's messages under another's name", async () => {
+    openInbox({
+      rows: [chat(), chat({ id: "c2", patient_name: "Test Patient Two" })],
+    });
+    const log = await screen.findByRole("log");
+    expect(log).toHaveTextContent("Is it ready?");
+    api.conversation.mockImplementation((id) =>
+      Promise.resolve(chat({ id, patient_name: "Test Patient Two" })),
+    );
+    api.messages.mockReturnValue(new Promise(() => undefined));
+    await userEvent.click(
+      screen.getByRole("button", { name: /Test Patient Two/ }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Test Patient Two" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("log")).not.toBeInTheDocument();
+  });
+
   it("clears the unread badge when the chat is opened", async () => {
     openInbox({ rows: [chat({ unread_count: 2 })] });
     await waitFor(() => expect(api.act).toHaveBeenCalledWith("c1", "read"));
@@ -303,6 +322,58 @@ describe("composer", () => {
     expect(api.send.mock.calls[1]?.[1]).toBe(api.send.mock.calls[0]?.[1]);
   });
 
+  it("keeps the key after visiting another chat, so nothing is sent twice", async () => {
+    api.send.mockRejectedValueOnce({ status: 503 });
+    openInbox({
+      rows: [chat(), chat({ id: "c2", patient_name: "Test Patient Two" })],
+    });
+    await userEvent.type(await composer(), "Yes{Enter}");
+    await screen.findByRole("alert");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Test Patient Two/ }),
+    );
+    expect(await composer()).toHaveValue("");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Test Patient One/ }),
+    );
+    expect(await composer()).toHaveValue("Yes");
+    await userEvent.type(await composer(), "{Enter}");
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(2));
+    expect(api.send.mock.calls[1]?.[1]).toBe(api.send.mock.calls[0]?.[1]);
+  });
+
+  it("keeps what is typed while a message is on its way", async () => {
+    let arrive: (value: ChatMessage) => void = () => undefined;
+    api.send.mockReturnValueOnce(new Promise((done) => (arrive = done)));
+    openInbox();
+    await userEvent.type(await composer(), "One{Enter}");
+    await userEvent.clear(await composer());
+    await userEvent.type(await composer(), "Two");
+    await act(async () => arrive(message({ id: "m9", direction: "out" })));
+    expect(await composer()).toHaveValue("Two");
+  });
+
+  it("gives a corrected template a new key", async () => {
+    api.send.mockRejectedValueOnce({ status: 503 });
+    openInbox({ rows: [chat({ window_expires_at: ago(5) })] });
+    await screen.findByText(/Only an approved template/);
+    await userEvent.click(screen.getByRole("button", { name: "Templates" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /please call us/ }),
+    );
+    await userEvent.type(screen.getByLabelText("Blank 1"), "A");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Send template" }),
+    );
+    await screen.findByRole("alert");
+    await userEvent.type(screen.getByLabelText("Blank 1"), "B");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Send template" }),
+    );
+    await waitFor(() => expect(api.send).toHaveBeenCalledTimes(2));
+    expect(api.send.mock.calls[1]?.[1]).not.toBe(api.send.mock.calls[0]?.[1]);
+  });
+
   it("puts a quick reply in the box for staff to check first", async () => {
     openInbox();
     await userEvent.click(
@@ -359,8 +430,17 @@ describe("composer", () => {
       screen.getByRole("button", { name: "Send template" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "has not agreed to WhatsApp messages",
+      "Not everyone on this number has agreed",
     );
+  });
+
+  it("says why when the connection could not be checked", async () => {
+    api.settings.mockRejectedValue(new Error("down"));
+    openInbox();
+    expect(
+      await screen.findByText(/Could not check the WhatsApp connection/),
+    ).toBeInTheDocument();
+    expect(await composer()).toBeDisabled();
   });
 
   it("cannot send while WhatsApp is off", async () => {
@@ -383,6 +463,7 @@ describe("patient panel", () => {
           name: "Test Patient One",
           mrn: "LAB-000001",
           phone: "0300-1110001",
+          whatsapp_numbers: ["923001110099"],
           opted_in: false,
           reports: [
             {
@@ -410,6 +491,7 @@ describe("patient panel", () => {
     });
     expect(await within(panel).findByText("LAB-000001")).toBeInTheDocument();
     expect(panel).toHaveTextContent("1,234,567.50");
+    expect(panel).toHaveTextContent("+92 300 1110099");
     expect(within(panel).getByRole("link", { name: "ACC-1" })).toHaveAttribute(
       "href",
       "/reports/r1",

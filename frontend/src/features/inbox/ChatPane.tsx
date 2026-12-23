@@ -12,11 +12,12 @@ import { useTranslation } from "react-i18next";
 import { messageForError } from "../../lib/errors";
 import { formatClock, formatDate } from "../../lib/format";
 import { Composer } from "./Composer";
+import { newDraft } from "./draft";
 import { Icon, Notice, Skeleton } from "./InboxParts";
 import { cx, formatNumber, useConversationName } from "./inboxText";
 import { inboxService, type ConversationAction } from "./inboxService";
 import { CHAT_POLL_MS } from "./inboxTime";
-import type { ChatMessage, Conversation } from "./types";
+import type { ChatMessage, Conversation, Draft } from "./types";
 import styles from "./InboxScreen.module.css";
 
 const LINK = "{{report_link}}";
@@ -26,8 +27,8 @@ interface Props {
   limit: number;
   now: number;
   sendingBlocked: boolean;
-  draft: string;
-  onDraft: (text: string) => void;
+  draft: Draft | undefined;
+  onDraft: (update: (draft: Draft | undefined) => Draft) => void;
   onMore: () => void;
   onBack: () => void;
   onOpenPatient: () => void;
@@ -88,7 +89,7 @@ export function ChatPane({
           <Icon name="arrow_back" flip />
         </button>
         <div className={styles.chatWho}>
-          <h2 className={styles.chatName}>
+          <h2 tabIndex={-1} data-view-heading className={styles.chatName}>
             <bdi>{nameOf(conversation)}</bdi>
           </h2>
           <p className={styles.chatMeta}>
@@ -150,11 +151,10 @@ export function ChatPane({
 
       {messages.data ? (
         <Messages
-          key={id}
           rows={messages.data.results}
           hasMore={messages.data.has_more}
           onMore={onMore}
-          onReuse={onDraft}
+          onReuse={(text) => onDraft(() => newDraft(text))}
         />
       ) : (
         <div className={styles.messages}>
@@ -167,7 +167,6 @@ export function ChatPane({
       )}
 
       <Composer
-        key={`composer-${id}`}
         conversation={conversation}
         now={now}
         blocked={sendingBlocked}

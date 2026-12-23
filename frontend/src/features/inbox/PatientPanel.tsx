@@ -6,7 +6,7 @@ import { VeylaToggle } from "../../components/ui/VeylaToggle";
 import { messageForError } from "../../lib/errors";
 import { formatDate, formatMoney } from "../../lib/format";
 import { Icon, Notice, Skeleton } from "./InboxParts";
-import { cx } from "./inboxText";
+import { cx, formatNumber } from "./inboxText";
 import { inboxService } from "./inboxService";
 import type { PanelPatient } from "./types";
 import styles from "./InboxScreen.module.css";
@@ -35,7 +35,9 @@ export function PatientPanel({
         >
           <Icon name="arrow_back" flip />
         </button>
-        <h2 className={styles.panelTitle}>{t("patient.title")}</h2>
+        <h2 tabIndex={-1} data-view-heading className={styles.panelTitle}>
+          {t("patient.title")}
+        </h2>
       </header>
       <div className={styles.panelScroll}>
         {rows === undefined ? (
@@ -107,6 +109,14 @@ function Patient({
             <bdi dir="ltr">{patient.phone}</bdi>
           </dd>
         </div>
+        {patient.whatsapp_numbers.map((number) => (
+          <div key={number}>
+            <dt>{t("patient.whatsapp_number")}</dt>
+            <dd>
+              <bdi dir="ltr">{formatNumber(number)}</bdi>
+            </dd>
+          </div>
+        ))}
       </dl>
       <div className={styles.optIn}>
         <div>

@@ -5,10 +5,11 @@ import { useTranslation } from "react-i18next";
 import { messageForError } from "../../lib/errors";
 import { Icon } from "./InboxParts";
 import { cx, useDurationText } from "./inboxText";
+import { newDraft } from "./draft";
 import { inboxService } from "./inboxService";
 import { windowState } from "./inboxTime";
 import { TemplatePicker } from "./TemplatePicker";
-import type { Conversation, OutgoingMessage } from "./types";
+import type { Conversation, Draft, OutgoingMessage } from "./types";
 import styles from "./InboxScreen.module.css";
 
 const MAX_LENGTH = 4096;
@@ -18,8 +19,8 @@ interface Props {
   now: number;
   /** WhatsApp is off or not connected: nothing can be sent at all. */
   blocked: boolean;
-  draft: string;
-  onDraft: (text: string) => void;
+  draft: Draft | undefined;
+  onDraft: (update: (draft: Draft | undefined) => Draft) => void;
 }
 
 export function Composer({
@@ -38,9 +39,9 @@ export function Composer({
   const window = windowState(conversation, now);
   const canType = window.kind !== "closed" && !blocked;
 
-  // One key per message, kept until it is accepted: if the reply is lost and
-  // staff press Send again, the server recognises it and sends once.
-  const clientKey = useRef(crypto.randomUUID());
+  const text = draft?.text ?? "";
+  // A template has its own key, renewed when the choice or a blank changes.
+  const templateSend = useRef({ message: "", key: "" });
 
   const quickReplies = useQuery({
     queryKey: ["inbox", "quick-replies"],
@@ -48,12 +49,17 @@ export function Composer({
   });
 
   const send = useMutation({
-    mutationFn: (message: OutgoingMessage) =>
-      inboxService.send(conversation.id, clientKey.current, message),
-    onSuccess: (_, message) => {
-      clientKey.current = crypto.randomUUID();
-      if ("body" in message) onDraft("");
+    mutationFn: ({ key, message }: { key: string; message: OutgoingMessage }) =>
+      inboxService.send(conversation.id, key, message),
+    onSuccess: (_, sent) => {
+      templateSend.current = { message: "", key: "" };
       setPicking(false);
+      if ("body" in sent.message) {
+        // Keep anything typed since; only the sent words go.
+        onDraft((now) =>
+          now && now.key !== sent.key ? now : { text: "", key: "" },
+        );
+      }
     },
     // Also on failure: "window closed" means our copy is out of date.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["inbox"] }),
@@ -65,20 +71,18 @@ export function Composer({
     if (!element) return;
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
-  }, [draft]);
+  }, [text]);
 
-  const edit = (text: string): void => {
-    // Different words are a different message.
-    clientKey.current = crypto.randomUUID();
-    send.reset();
-    onDraft(text);
+  const edit = (next: string): void => {
+    if (!send.isPending) send.reset();
+    onDraft(() => newDraft(next));
   };
 
   const submit = (event?: FormEvent): void => {
     event?.preventDefault();
-    const body = draft.trim();
-    if (!body || !canType || send.isPending) return;
-    send.mutate({ body });
+    const body = text.trim();
+    if (!draft || !body || !canType || send.isPending) return;
+    send.mutate({ key: draft.key, message: { body } });
   };
 
   return (
@@ -108,9 +112,7 @@ export function Composer({
               dir="auto"
               title={reply.body}
               onClick={() => {
-                edit(
-                  draft.trim() ? `${draft.trim()} ${reply.body}` : reply.body,
-                );
+                edit(text.trim() ? `${text.trim()} ${reply.body}` : reply.body);
                 input.current?.focus();
               }}
             >
@@ -147,12 +149,16 @@ export function Composer({
           ref={input}
           rows={1}
           dir="auto"
-          value={draft}
+          value={text}
           maxLength={MAX_LENGTH}
           disabled={!canType}
           aria-label={t("composer.label")}
           placeholder={t(
-            canType ? "composer.placeholder" : "composer.placeholder_closed",
+            blocked
+              ? "composer.placeholder_blocked"
+              : canType
+                ? "composer.placeholder"
+                : "composer.placeholder_closed",
           )}
           onChange={(event) => edit(event.target.value)}
           onKeyDown={(event) => {
@@ -170,7 +176,7 @@ export function Composer({
           type="submit"
           className={styles.sendButton}
           aria-label={t("composer.send")}
-          disabled={!canType || !draft.trim() || send.isPending}
+          disabled={!canType || !text.trim() || send.isPending}
         >
           <Icon name="arrow_upward" />
         </button>
@@ -182,9 +188,17 @@ export function Composer({
           busy={send.isPending}
           error={send.isError ? messageForError(send.error, t) : null}
           onClose={() => setPicking(false)}
-          onSend={(templateId, params) =>
-            send.mutate({ template_id: templateId, params })
-          }
+          onSend={(templateId, params) => {
+            const message = { template_id: templateId, params };
+            const same = JSON.stringify(message);
+            if (templateSend.current.message !== same) {
+              templateSend.current = {
+                message: same,
+                key: crypto.randomUUID(),
+              };
+            }
+            send.mutate({ key: templateSend.current.key, message });
+          }}
         />
       ) : null}
     </form>

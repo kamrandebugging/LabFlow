@@ -66,6 +66,7 @@ export interface PanelPatient {
   name: string;
   mrn: string;
   phone: string;
+  whatsapp_numbers: string[];
   opted_in: boolean;
   reports: Array<{
     id: string;
@@ -79,6 +80,12 @@ export interface PanelPatient {
     total: string;
     created_at: string;
   }>;
+}
+
+/** Unsent words and their send key; the key survives leaving the chat. */
+export interface Draft {
+  text: string;
+  key: string;
 }
 
 export type OutgoingMessage =

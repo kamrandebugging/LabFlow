@@ -5,7 +5,7 @@
  * phone, where only one of the three columns is on screen. It is a query and
  * not a path because the shell replays its page transition on every new path.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -19,7 +19,7 @@ import { cx } from "./inboxText";
 import { inboxService } from "./inboxService";
 import { CHAT_POLL_MS, LIST_POLL_MS, useNow } from "./inboxTime";
 import { PatientPanel } from "./PatientPanel";
-import type { ConversationFilter } from "./types";
+import type { ConversationFilter, Draft } from "./types";
 import styles from "./InboxScreen.module.css";
 
 const PAGE = 50;
@@ -38,7 +38,7 @@ export function InboxScreen(): JSX.Element {
   const query = useDebounced(search.trim(), 300);
   const [listLimit, setListLimit] = useState(PAGE);
   const [chatLimit, setChatLimit] = useState(PAGE);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsButton = useRef<HTMLButtonElement>(null);
 
@@ -69,6 +69,8 @@ export function InboxScreen(): JSX.Element {
     // Opening from the list adds a step to go back to; switching does not.
     setParams({ c: id }, { replace: selectedId !== null });
   };
+  const columns = useRef<HTMLDivElement>(null);
+  useFocusOnHiddenColumn(columns, selectedId, showPatient);
   const connection = settings.data;
   const blocked = !connection?.is_connected || !connection.is_enabled;
 
@@ -101,7 +103,22 @@ export function InboxScreen(): JSX.Element {
         </p>
       ) : null}
 
+      {settings.isError && !connection ? (
+        <p role="alert" className={styles.banner}>
+          <Icon name="error" />
+          {t("banner.unknown")}
+          <button
+            type="button"
+            className={styles.textButton}
+            onClick={() => void settings.refetch()}
+          >
+            {t("banner.retry")}
+          </button>
+        </p>
+      ) : null}
+
       <div
+        ref={columns}
         className={styles.columns}
         data-view={selectedId ? (showPatient ? "patient" : "chat") : "list"}
       >
@@ -128,13 +145,18 @@ export function InboxScreen(): JSX.Element {
         ) : chat.data ? (
           <>
             <ChatPane
+              // A new pane per chat, so one never shows another's messages.
+              key={selectedId}
               conversation={chat.data}
               limit={chatLimit}
               now={now}
               sendingBlocked={blocked}
-              draft={drafts[selectedId] ?? ""}
-              onDraft={(text) =>
-                setDrafts((all) => ({ ...all, [selectedId]: text }))
+              draft={drafts[selectedId]}
+              onDraft={(update) =>
+                setDrafts((all) => ({
+                  ...all,
+                  [selectedId]: update(all[selectedId]),
+                }))
               }
               onMore={() => setChatLimit((limit) => limit + PAGE)}
               onBack={() => setParams({}, { replace: true })}
@@ -175,6 +197,42 @@ export function InboxScreen(): JSX.Element {
       ) : null}
     </div>
   );
+}
+
+/**
+ * On a phone, changing view hides the column that held the focus. Move it to
+ * the heading that replaced it, or back to the chat's row in the list.
+ */
+function useFocusOnHiddenColumn(
+  columns: RefObject<HTMLElement>,
+  selectedId: string | null,
+  showPatient: boolean,
+): void {
+  const last = useRef({ selectedId, showPatient });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { selectedId, showPatient };
+    if (
+      before.selectedId === selectedId &&
+      before.showPatient === showPatient
+    ) {
+      return;
+    }
+    const isShown = (element: Element | null): boolean =>
+      element instanceof HTMLElement &&
+      element !== document.body &&
+      element.getClientRects().length > 0;
+    if (isShown(document.activeElement)) return;
+    const targets = selectedId
+      ? [...(columns.current?.querySelectorAll("[data-view-heading]") ?? [])]
+      : [
+          columns.current?.querySelector(
+            `[data-conversation="${before.selectedId}"]`,
+          ) ?? null,
+        ];
+    const target = targets.find(isShown);
+    if (target instanceof HTMLElement) target.focus();
+  }, [columns, selectedId, showPatient]);
 }
 
 function useDebounced(value: string, ms: number): string {

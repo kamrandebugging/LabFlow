@@ -123,6 +123,7 @@ function Row({
   return (
     <button
       type="button"
+      data-conversation={row.id}
       aria-current={selected ? "true" : undefined}
       className={cx(styles.row, selected && styles.rowSelected)}
       onClick={() => onSelect(row.id)}
