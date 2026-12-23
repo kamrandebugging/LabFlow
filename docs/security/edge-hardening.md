@@ -22,13 +22,14 @@ means a trivial request flood takes the lab down. Controls are layered:
 - `trusted_proxies static private_ranges` trusts the Docker/RFC1918 peer. When
   the immediate peer is in `TRUSTED_PROXY_CIDRS`, `apps/core/ip.py` reads the
   **last** `X-Forwarded-For` hop. It honours `CF-Connecting-IP` only when that
-  hop is also in `TRUSTED_PROXY_CIDRS`: Caddy forwards a client-supplied
-  `CF-Connecting-IP` unchanged, so the header alone proves nothing. Values that
+  hop is also in `TRUSTED_PROXY_CIDRS` and is not a private address: Caddy
+  forwards a client-supplied `CF-Connecting-IP` unchanged, so the header alone
+  proves nothing. Values that
   are not valid IP addresses are ignored. A Cloudflare-proxied
   deployment **must** add Cloudflare's published ranges to both Caddy's
   `trusted_proxies` and `TRUSTED_PROXY_CIDRS`; with only `private_ranges`, all
   clients appear as one edge IP and per-IP limits/audit IPs are wrong.
-- Every view, throttle and audit row gets the client IP from `apps/core/ip.py`.
+- Application code gets the client IP only from `apps/core/ip.py`.
   `tests/test_client_ip_paths.py` fails if other application code reads
   `REMOTE_ADDR`, `X-Forwarded-For` or `CF-Connecting-IP` itself.
 - `request_body { max_size 5MB }` on `/api/*` (second 413 layer).
@@ -39,9 +40,11 @@ means a trivial request flood takes the lab down. Controls are layered:
 
 **Check on the real host:** if Docker's port publishing hides the visitor's
 address (userland proxy, IPv6 forwarded to an IPv4-only network, Docker
-Desktop), Caddy sees a private gateway address instead. That address is in the
-default `TRUSTED_PROXY_CIDRS`, so a forged `CF-Connecting-IP` would be honoured.
-Confirm that Caddy logs real public client addresses, over IPv4 and IPv6, before
+Desktop), Caddy sees a private gateway address instead. A forged
+`CF-Connecting-IP` is ignored in that case, but every such visitor then shares
+the gateway's address: `/admin/` returns 404 to them, per-IP limits are shared
+and audit IPs are wrong. Never add a private range to `ADMIN_ALLOWED_IPS` to work
+around this. Confirm that Caddy logs real public client addresses, over IPv4 and IPv6, before
 relying on any per-IP control.
 
 There is no `rate_limit` directive in the stock `caddy:2.8.4` image (it needs
@@ -102,9 +105,9 @@ Cloudflare is already the DNS provider (Doc 10). In the dashboard:
 6. Under Attack Mode is the manual break-glass switch.
 7. Keep the origin IP out of DNS history (proxied records only); firewall the
    VPS so only Cloudflare IP ranges reach ports 80/443.
-8. Set `TRUSTED_PROXY_CIDRS` (and Caddy `trusted_proxies`) to the Cloudflare
-   ranges from <https://www.cloudflare.com/ips/> so the app sees the real client
-   IP instead of the edge IP.
+8. Add the Cloudflare ranges to `TRUSTED_PROXY_CIDRS` and Caddy's
+   `trusted_proxies`, keeping the private ranges (exact values in section 3a), so
+   the app sees the real client IP instead of the edge IP.
 
 ## 3a. Values the owner must set at deploy
 
@@ -132,7 +135,7 @@ were read on 2026-12-23.
    ```
 
 4. Firewall: allow ports 80 and 443 only from those Cloudflare ranges. Use the
-   hosting provider's firewall, or the `DOCKER-USER` iptables chain. A plain
+   hosting provider's firewall, for IPv4 and IPv6. On the host itself, a plain
    `ufw` rule does not cover ports that Docker publishes.
 
 **Still unverified:** the Docker gateway case in section 2. It can only be

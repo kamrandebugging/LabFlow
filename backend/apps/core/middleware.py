@@ -21,7 +21,11 @@ from urllib.parse import urlparse
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 
-from apps.core.ip import get_client_ip, parse_admin_allowlist
+from apps.core.ip import (
+    get_client_ip,
+    parse_admin_allowlist,
+    trusted_proxy_networks,
+)
 
 _ERROR_413 = {
     "error": {
@@ -167,6 +171,9 @@ class AdminIPAllowlistMiddleware:
     def __init__(self, get_response: Any) -> None:
         self.get_response = get_response
         self.networks = parse_admin_allowlist(settings.ADMIN_ALLOWED_IPS)
+        # The allowlist is only as good as the client IP, so a bad proxy list
+        # stops the server too.
+        trusted_proxy_networks()
         self.enforced = bool(self.networks) or settings.ADMIN_IP_ALLOWLIST_REQUIRED
 
     def __call__(self, request: Any) -> HttpResponse:

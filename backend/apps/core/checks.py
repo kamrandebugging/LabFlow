@@ -42,3 +42,14 @@ def check_admin_allowlist(app_configs: Any, **kwargs: Any) -> list[Error]:
     except ImproperlyConfigured as exc:
         return [Error(str(exc), id="core.E002")]
     return []
+
+
+@register()
+def check_trusted_proxies(app_configs: Any, **kwargs: Any) -> list[Error]:
+    from apps.core.ip import trusted_proxy_networks
+
+    try:
+        trusted_proxy_networks()
+    except ImproperlyConfigured as exc:
+        return [Error(str(exc), id="core.E003")]
+    return []

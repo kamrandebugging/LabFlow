@@ -87,6 +87,14 @@ def test_only_the_shared_helper_reads_client_address_headers() -> None:
     ]
     assert offenders == ["core/ip.py"]
 
+    # DRF's own IP throttles key on the whole X-Forwarded-For string.
+    drf_throttle = re.compile(r"\b(Anon|User|Scoped)RateThrottle\b")
+    assert not [
+        path.relative_to(APPS_DIR).as_posix()
+        for path in APPS_DIR.rglob("*.py")
+        if drf_throttle.search(path.read_text(encoding="utf-8"))
+    ]
+
 
 @pytest.mark.parametrize(
     ("meta", "expected"),

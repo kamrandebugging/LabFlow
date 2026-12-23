@@ -51,9 +51,9 @@ FIVE_MINUTES_SECONDS = 300
 
 
 def _get_client_ip(request: Request) -> str:
-    from apps.core.ip import get_client_ip
+    from apps.core.ip import client_ip_or_blank
 
-    return get_client_ip(request)
+    return client_ip_or_blank(request)
 
 
 def _get_tenant_id(request: Request) -> str:

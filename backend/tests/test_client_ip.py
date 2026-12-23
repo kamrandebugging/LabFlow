@@ -5,9 +5,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 
+from apps.core.checks import check_trusted_proxies
 from apps.core.ip import get_client_ip
+from apps.core.middleware import AdminIPAllowlistMiddleware
 
 CADDY = "172.18.0.5"
 ATTACKER = "198.51.100.66"
@@ -61,6 +64,31 @@ def test_cloudflare_path_honours_cloudflare_header(edge: str, client: str) -> No
         )
         == client
     )
+
+
+@pytest.mark.parametrize("cidrs", ["", CLOUDFLARE_CIDRS])
+@pytest.mark.parametrize("hop", ["172.18.0.1", "10.0.0.9", "192.168.1.4", "::1"])
+def test_private_last_hop_never_unlocks_the_cloudflare_header(
+    hop: str, cidrs: str
+) -> None:
+    """Docker's gateway or the n8n container is not Cloudflare."""
+    with override_settings(TRUSTED_PROXY_CIDRS=cidrs):
+        assert (
+            _resolve(
+                REMOTE_ADDR=CADDY,
+                HTTP_X_FORWARDED_FOR=f"{OPERATOR}, {hop}",
+                HTTP_CF_CONNECTING_IP=OPERATOR,
+            )
+            == hop
+        )
+
+
+@pytest.mark.parametrize("raw", ["10.0.0.0/8 172.16.0.0/12", "10.0.0.0/99", "nope"])
+def test_invalid_proxy_list_stops_startup(raw: str) -> None:
+    with override_settings(TRUSTED_PROXY_CIDRS=raw):
+        with pytest.raises(ImproperlyConfigured, match="TRUSTED_PROXY_CIDRS"):
+            AdminIPAllowlistMiddleware(lambda request: request)
+        assert [error.id for error in check_trusted_proxies(None)] == ["core.E003"]
 
 
 @pytest.mark.parametrize("peer", [ATTACKER, "2001:db8::66"])

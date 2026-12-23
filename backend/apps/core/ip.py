@@ -6,8 +6,10 @@ immediate peer may assert a client IP; a direct request must never have its
 
 Caddy passes a client-supplied ``CF-Connecting-IP`` through unchanged, so a
 trusted peer alone does not make that header genuine. It is honoured only when
-the last ``X-Forwarded-For`` hop (the address that connected to Caddy) is also
-a trusted proxy, i.e. the request really came through Cloudflare.
+the last ``X-Forwarded-For`` hop (the address that connected to Caddy) is a
+trusted proxy with a public address, i.e. a Cloudflare edge. A private last hop
+is the Docker gateway or another container, never Cloudflare, so the header is
+ignored and the private address is returned.
 
 ``TRUSTED_PROXY_CIDRS`` defaults to loopback + RFC1918 (Docker/Caddy peers).
 A Cloudflare-proxied deployment MUST add Cloudflare's published ranges to this
@@ -35,9 +37,24 @@ def _networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, 
             continue
         try:
             networks.append(ipaddress.ip_network(value, strict=False))
-        except ValueError:
-            continue
+        except ValueError as exc:
+            raise ImproperlyConfigured(
+                f"TRUSTED_PROXY_CIDRS entry {value!r} is not a valid IP or CIDR "
+                f"({exc}). Use comma-separated values."
+            ) from exc
     return tuple(networks)
+
+
+def trusted_proxy_networks() -> tuple[
+    ipaddress.IPv4Network | ipaddress.IPv6Network, ...
+]:
+    """Parse ``TRUSTED_PROXY_CIDRS`` or raise ``ImproperlyConfigured``."""
+    return _networks(
+        str(
+            getattr(settings, "TRUSTED_PROXY_CIDRS", _DEFAULT_TRUSTED)
+            or _DEFAULT_TRUSTED
+        )
+    )
 
 
 def parse_admin_allowlist(
@@ -45,9 +62,8 @@ def parse_admin_allowlist(
 ) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
     """Parse ``ADMIN_ALLOWED_IPS`` (space-separated IPs/CIDRs) or raise.
 
-    Unlike ``TRUSTED_PROXY_CIDRS``, a bad entry is an error rather than being
-    skipped. Host bits are refused too: ``203.0.113.10/8`` is far more likely a
-    typo than a request to admit sixteen million addresses.
+    Unlike in ``TRUSTED_PROXY_CIDRS``, host bits are refused: ``203.0.113.10/8``
+    is far more likely a typo than a request to admit sixteen million addresses.
     """
     networks = []
     for item in raw.split():
@@ -86,12 +102,7 @@ def get_client_ip(request: Any) -> str:
     remote = _parse_ip(meta.get("REMOTE_ADDR"))
     if remote is None:
         return "unknown"
-    networks = _networks(
-        str(
-            getattr(settings, "TRUSTED_PROXY_CIDRS", _DEFAULT_TRUSTED)
-            or _DEFAULT_TRUSTED
-        )
-    )
+    networks = trusted_proxy_networks()
 
     def is_trusted(
         address: ipaddress.IPv4Address | ipaddress.IPv6Address,
@@ -105,7 +116,8 @@ def get_client_ip(request: Any) -> str:
     last_hop = _parse_ip(forwarded.split(",")[-1])
     if last_hop is None:
         return str(remote)
-    if is_trusted(last_hop):
+    is_internal = any(last_hop in network for network in _networks(_DEFAULT_TRUSTED))
+    if is_trusted(last_hop) and not is_internal:
         cloudflare_ip = _parse_ip(meta.get("HTTP_CF_CONNECTING_IP"))
         if cloudflare_ip is not None:
             return str(cloudflare_ip)
