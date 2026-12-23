@@ -129,5 +129,5 @@
     "paid": "Paid",
     "sent": "Statement sent"
   },
-  "unknown_partner": "Unknown partner"
+  "unknown_partner": "Partner name not available"
 }

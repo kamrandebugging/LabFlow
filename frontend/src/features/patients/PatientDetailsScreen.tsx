@@ -277,13 +277,15 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
         <History className={styles.buttonIcon} aria-hidden="true" />
         <span>{t("patients:details.audit_history")}</span>
       </button>
-      <button
-        type="button"
-        onClick={() => onNewVisit?.(patient.id)}
-        className={styles.primaryButton}
-      >
-        <span>{t("patients:details.new_accession")}</span>
-      </button>
+      {onNewVisit ? (
+        <button
+          type="button"
+          onClick={() => onNewVisit(patient.id)}
+          className={styles.primaryButton}
+        >
+          <span>{t("patients:details.new_accession")}</span>
+        </button>
+      ) : null}
       {canDelete ? (
         <span className={styles.dangerSeparator}>
           <button

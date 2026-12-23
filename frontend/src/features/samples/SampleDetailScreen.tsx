@@ -18,6 +18,7 @@ import { messageForError } from "../../lib/errors";
 import { formatInvoiceId } from "../../lib/format";
 import { useDialogFocus } from "../../lib/dialogFocus";
 import { sampleService } from "./sampleService";
+import { canAccessPath } from "../auth/access";
 import { useAuthStore } from "../auth/authStore";
 import { settingsService } from "../settings/settingsService";
 import type { Branch } from "../settings/types";
@@ -590,7 +591,9 @@ export function SampleDetailScreen({
                   {t("samples:detail_page.linked_invoice")}
                 </span>
                 <span className="font-mono text-[color:var(--color-text)] font-medium mt-0.5 block">
-                  {sample.invoice_id ? (
+                  {!sample.invoice_id ? (
+                    "—"
+                  ) : canAccessPath(user?.role, "/invoices") ? (
                     <Link
                       to={`/invoices/${sample.invoice_id}`}
                       className="underline underline-offset-2"
@@ -600,7 +603,9 @@ export function SampleDetailScreen({
                       </bdi>
                     </Link>
                   ) : (
-                    "—"
+                    <bdi dir="ltr">
+                      {formatInvoiceId({ id: sample.invoice_id })}
+                    </bdi>
                   )}
                 </span>
               </div>
@@ -790,6 +795,15 @@ export function SampleDetailScreen({
                 {t("samples:detail_page.sample_actions")}
               </h2>
             </div>
+            {!canReceive &&
+            !canRecollect &&
+            !canCreateTransfer &&
+            !canReject &&
+            !canCancelSample ? (
+              <p className="m-0 text-sm text-[color:var(--color-text-muted)]">
+                {t("samples:detail_page.no_actions")}
+              </p>
+            ) : null}
             <div className={styles.actionButtonGroup}>
               {canReceive && (
                 <button

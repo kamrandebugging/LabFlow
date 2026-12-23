@@ -293,10 +293,14 @@ function DetailDrawerHost({
       tab={tab}
       onTabChange={onTabChange}
       onViewHistory={() => onTabChange("history")}
-      onNewVisit={() => {
-        onClose();
-        navigate(`/invoices?createForPatientId=${patientId}`);
-      }}
+      onNewVisit={
+        canAccessPath(role, "/invoices/new")
+          ? () => {
+              onClose();
+              navigate(`/invoices?createForPatientId=${patientId}`);
+            }
+          : undefined
+      }
       canManage={canManage}
       canDelete={canDelete}
     />

@@ -58,6 +58,8 @@ export function SampleAccessioningListScreen({
     userRole === "manager" ||
     userRole === "reception" ||
     userRole === "technician";
+  // The API refuses transfers and labels to a Pathologist.
+  const canHandleSamples = userRole !== "pathologist";
   const isManagerOrOwner = userRole === "owner" || userRole === "manager";
 
   // Tab State
@@ -147,7 +149,9 @@ export function SampleAccessioningListScreen({
         await Promise.allSettled([
           service.listSamples({ order: sortOrder }),
           service.listAwaitingCollection(),
-          service.listTransfers({ status: "open", direction: "all" }),
+          canHandleSamples
+            ? service.listTransfers({ status: "open", direction: "all" })
+            : Promise.resolve({ results: [] }),
         ]);
 
       if (samplesResult.status === "fulfilled") {
@@ -185,7 +189,7 @@ export function SampleAccessioningListScreen({
     } finally {
       setSummaryLoading(false);
     }
-  }, [service, sortOrder, t]);
+  }, [service, sortOrder, t, canHandleSamples]);
 
   // Fetch filtered samples for the standard queue
   const loadSamples = useCallback(async () => {
@@ -394,11 +398,15 @@ export function SampleAccessioningListScreen({
       label: t("samples:tabs.all_samples"),
       count: summaryTotal,
     },
-    {
-      id: "transfers",
-      label: t("samples:tabs.transfers"),
-      count: transfers.length,
-    },
+    ...(canHandleSamples
+      ? [
+          {
+            id: "transfers",
+            label: t("samples:tabs.transfers"),
+            count: transfers.length,
+          },
+        ]
+      : []),
   ];
 
   // Filtered Awaiting Items
@@ -428,17 +436,19 @@ export function SampleAccessioningListScreen({
           </p>
         </div>
         <div className={styles.headerActions}>
-          <button
-            type="button"
-            onClick={handleBatchPrint}
-            disabled={selectedIds.size === 0}
-            className={styles.outlinePill}
-          >
-            <Printer className="w-4 h-4" />
-            <span>
-              {t("samples:page.print_labels", { n: selectedIds.size })}
-            </span>
-          </button>
+          {canHandleSamples ? (
+            <button
+              type="button"
+              onClick={handleBatchPrint}
+              disabled={selectedIds.size === 0}
+              className={styles.outlinePill}
+            >
+              <Printer className="w-4 h-4" />
+              <span>
+                {t("samples:page.print_labels", { n: selectedIds.size })}
+              </span>
+            </button>
+          ) : null}
           {onCollectNew && canCollect && (
             <button
               type="button"
@@ -951,6 +961,7 @@ export function SampleAccessioningListScreen({
                   <th className={styles.thCenter}>
                     <input
                       type="checkbox"
+                      disabled={!canHandleSamples}
                       aria-label={t("samples:list.select_all_aria")}
                       checked={
                         samples.length > 0 &&
@@ -1042,6 +1053,7 @@ export function SampleAccessioningListScreen({
                         >
                           <input
                             type="checkbox"
+                            disabled={!canHandleSamples}
                             aria-label={t("samples:list.select_one_aria", {
                               accession: sample.accession_id,
                             })}
