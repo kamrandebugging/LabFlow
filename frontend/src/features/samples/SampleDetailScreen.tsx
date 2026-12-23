@@ -15,6 +15,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
+import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import { formatInvoiceId } from "../../lib/format";
 import { useDialogFocus } from "../../lib/dialogFocus";
 import { sampleService } from "./sampleService";
@@ -133,6 +134,11 @@ export function SampleDetailScreen({
 
   const [recollectModalOpen, setRecollectModalOpen] = useState(false);
   const [markLostModalOpen, setMarkLostModalOpen] = useState(false);
+  const [cancelTransferOpen, setCancelTransferOpen] = useState(false);
+  const closeCancelTransfer = useCallback(
+    () => setCancelTransferOpen(false),
+    [],
+  );
   const [markLostNote, setMarkLostNote] = useState("");
 
   // WCAG Focus Traps for Modals
@@ -363,15 +369,14 @@ export function SampleDetailScreen({
 
   const handleCancelTransferAction = async () => {
     if (!sample.open_transfer) return;
-    if (!window.confirm(t("samples:detail_page.cancel_transfer_confirm"))) {
-      return;
-    }
     try {
       setActionLoading(true);
       await service.cancelTransfer(sample.open_transfer.id);
+      setCancelTransferOpen(false);
       setToastMessage(t("samples:detail_page.toast_transfer_cancelled"));
       await loadDetail();
     } catch (err) {
+      setCancelTransferOpen(false);
       setErrorMessage(messageForError(err, t));
     } finally {
       setActionLoading(false);
@@ -750,7 +755,7 @@ export function SampleDetailScreen({
                     <button
                       type="button"
                       disabled={actionLoading}
-                      onClick={handleCancelTransferAction}
+                      onClick={() => setCancelTransferOpen(true)}
                       className={styles.outlinePill}
                     >
                       {t("samples:detail_page.cancel_transfer")}
@@ -1153,6 +1158,18 @@ export function SampleDetailScreen({
       )}
 
       {/* MODAL 5: Mark Lost Modal */}
+      <ControlsConfirmModal
+        isOpen={cancelTransferOpen}
+        title={t("samples:detail_page.cancel_transfer")}
+        body={t("samples:detail_page.cancel_transfer_confirm")}
+        confirmLabel={t("samples:detail_page.cancel_transfer")}
+        cancelLabel={t("samples:detail_page.keep_transfer")}
+        closeAriaLabel={t("common:actions.close")}
+        busy={actionLoading}
+        onConfirm={() => void handleCancelTransferAction()}
+        onCancel={closeCancelTransfer}
+      />
+
       {markLostModalOpen && (
         <div className={styles.modalBackdrop}>
           <div

@@ -425,6 +425,7 @@
     "incident_note": "Mandatory Incident Note",
     "lost_placeholder": "Explain the circumstance of loss...",
     "confirm_lost": "Confirm Lost",
+    "keep_transfer": "Keep transfer",
     "cancel_transfer_confirm": "Are you sure you want to cancel this transfer? Specimen remains at sending branch.",
     "no_actions": "There is nothing to do for this sample right now."
   },
