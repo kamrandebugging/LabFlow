@@ -812,7 +812,11 @@ def test_render_failure_is_clean() -> None:
 def test_format_age_never_prints_not_recorded() -> None:
     from datetime import date
 
-    assert format_age(date(1990, 1, 1), date(2026, 12, 5)) == "37 years"
+    assert format_age(date(1990, 1, 1), date(2026, 12, 5)) == "36 years"
+    # The birthday itself turns the year over; the day before does not.
+    assert format_age(date(1985, 12, 5), date(2026, 12, 4)) == "40 years"
+    assert format_age(date(1985, 12, 5), date(2026, 12, 5)) == "41 years"
+    assert format_age(date(2025, 11, 6), date(2026, 12, 5)) == "12 months"
     assert format_age(date(2026, 11, 1), date(2026, 12, 5)) == "34 days"
     assert format_age(None, date(2026, 12, 5)) == ""
 

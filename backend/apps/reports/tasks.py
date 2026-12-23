@@ -196,7 +196,9 @@ def generate_pdf_task(
         # visible failure, no partial version row (§10).
         finalised_at = timezone.now()
         try:
-            ctx = build_report_context(report, next_version, finalised_at=finalised_at)
+            ctx = build_report_context(
+                report, next_version, finalised_at=finalised_at, releasing=True
+            )
             pdf_bytes = render_report_pdf(ctx)
             ReportStorage().save_pdf(pdf_key, pdf_bytes)
         except Exception as exc:

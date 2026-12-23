@@ -145,7 +145,8 @@ def format_age(dob: date | None, on: date) -> str:
         return ""
     if days < 60:
         return f"{days} days"
-    months = days // 30
+    # Calendar months, not 30-day blocks: those add a year by about age 36.
+    months = (on.year - dob.year) * 12 + on.month - dob.month - (on.day < dob.day)
     if months < 24:
         return f"{months} months"
     return f"{months // 12} years"
@@ -553,7 +554,11 @@ def _build_hero(
 
 
 def build_report_context(
-    report: Report, version: int, *, finalised_at: datetime | None = None
+    report: Report,
+    version: int,
+    *,
+    finalised_at: datetime | None = None,
+    releasing: bool = False,
 ) -> ReportContext:
     """
     Assemble the render context for one report version.
@@ -561,8 +566,11 @@ def build_report_context(
     KAN-155 / LAB-30: the version being built does NOT need to exist yet —
     the generate_pdf task builds the context BEFORE inserting the
     report_version row (upload-then-insert, §10). A draft report builds fine
-    (RP-2: first generation runs on a draft; the chip then reads
-    PRELIMINARY REPORT); only a void report is refused.
+    (the chip then reads PRELIMINARY REPORT); only a void report is refused.
+
+    ``releasing=True`` is the generate_pdf task saying this build becomes the
+    released version. The row is still ``draft`` at that moment, but RP-2 makes
+    version 1 the final report, so it must not print PRELIMINARY.
 
     Raises ValueError for a void report (T-34: a failed generation leaves no
     report_version row and the report stays draft).
@@ -604,7 +612,7 @@ def build_report_context(
     )
 
     # --- One report state -> one status chip (no contradictions)
-    if report.status == "draft":
+    if report.status == "draft" and not releasing:
         status = "preliminary"
     elif report.status == "amended" or version > 1:
         status = "amended"

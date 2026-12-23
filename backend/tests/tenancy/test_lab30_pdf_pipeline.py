@@ -232,6 +232,33 @@ def test_task_happy_path(tenant_a: Any, lab30_setup: dict[str, Any]) -> None:
         assert ReportStorage().pdf_exists(version.pdf_key)
 
 
+def test_first_released_version_prints_final_not_preliminary(
+    tenant_a: Any, lab30_setup: dict[str, Any], monkeypatch: Any
+) -> None:
+    """RP-2: version 1 is the final report, though its row is still draft
+    while the PDF renders. It must not promise a later "final" report."""
+    from apps.reports import tasks
+
+    seen: list[str] = []
+    render = tasks.render_report_pdf
+
+    def _spy(ctx: Any) -> bytes:
+        seen.append(ctx.status)
+        assert ctx.qr_data_uri
+        return render(ctx)
+
+    monkeypatch.setattr(tasks, "render_report_pdf", _spy)
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        sample = Sample.objects.get(pk=s["sample"].id)
+        _ready_sample_for_task(s)
+        report = ReportFactory(sample=sample)
+        assert report.status == Report.Status.DRAFT
+        result = tasks.generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
+    assert result["status"] == "ok"
+    assert seen == ["final"]
+
+
 def test_task_idempotent_rerun(tenant_a: Any, lab30_setup: dict[str, Any]) -> None:
     """A repeat run that finds the version row exits as success (no dup)."""
     from apps.reports.tasks import generate_pdf_task
