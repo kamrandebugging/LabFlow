@@ -64,7 +64,7 @@ export function TemplatePicker({
         {templates.isPending ? (
           <Skeleton rows={3} />
         ) : templates.isError ? (
-          <Notice icon="cloud_off" title={t("templates.failed")} />
+          <Notice icon="error" title={t("templates.failed")} />
         ) : templates.data.results.length === 0 ? (
           <Notice icon="description" title={t("templates.empty")} />
         ) : (

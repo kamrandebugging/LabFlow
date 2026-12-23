@@ -112,7 +112,7 @@ export function ChatPane({
 
       <div className={styles.handler}>
         <p role="status">
-          <Icon name={conversation.bot_paused ? "person" : "smart_toy"} />
+          <Icon name={conversation.bot_paused ? "person" : "chat"} />
           {conversation.bot_paused
             ? conversation.taken_over_by
               ? t("chat.handled_by", { name: conversation.taken_over_by })
@@ -159,7 +159,7 @@ export function ChatPane({
       ) : (
         <div className={styles.messages}>
           {messages.isError ? (
-            <Notice icon="cloud_off" title={t("chat.failed")} />
+            <Notice icon="error" title={t("chat.failed")} />
           ) : (
             <Skeleton rows={4} />
           )}
@@ -251,7 +251,7 @@ function Messages({
           <Fragment key={row.id}>
             {!previous || formatDate(previous.occurred_at) !== day ? (
               <p className={styles.day}>
-                <bdi>{day}</bdi>
+                <bdi dir="ltr">{day}</bdi>
               </p>
             ) : null}
             <Bubble row={row} entering={isNew.has(row.id)} onReuse={onReuse} />
@@ -299,7 +299,7 @@ function Bubble({
         ) : null}
         {isMedia ? (
           <p className={styles.media}>
-            <Icon name="attach_file" />
+            <Icon name="description" />
             {t(`chat.kind.${row.kind}`, t("chat.kind.other"))}
           </p>
         ) : null}

@@ -71,7 +71,7 @@ export function ConversationList({
       <div className={styles.listScroll}>
         {page === undefined ? (
           failed ? (
-            <Notice icon="cloud_off" title={t("list.failed")} />
+            <Notice icon="error" title={t("list.failed")} />
           ) : (
             <Skeleton rows={6} />
           )
@@ -129,7 +129,11 @@ function Row({
     >
       <span className={styles.rowTop}>
         <bdi className={styles.rowName}>{nameOf(row)}</bdi>
-        <time className={styles.rowTime} dateTime={row.last_message_at ?? ""}>
+        <time
+          dir="ltr"
+          className={styles.rowTime}
+          dateTime={row.last_message_at ?? ""}
+        >
           {rowTime(row.last_message_at, now)}
         </time>
       </span>
@@ -171,11 +175,12 @@ function Preview({ row }: { row: Conversation }): JSX.Element {
   return (
     <span className={styles.rowPreview}>
       {sender === "bot" || sender === "staff" ? (
-        <span className={styles.rowSender}>{t(`list.from_${sender}`)} </span>
+        <span className={styles.rowSender}>{t(`list.from_${sender}`)}</span>
       ) : null}
-      <bdi>
+      {/* Its own direction, so the cut always falls at the end of the words. */}
+      <span dir="auto" className={styles.rowWords}>
         {words || (isMedia ? t(`chat.kind.${kind}`, t("chat.kind.other")) : "")}
-      </bdi>
+      </span>
     </span>
   );
 }

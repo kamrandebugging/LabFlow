@@ -172,7 +172,7 @@ export function Composer({
           aria-label={t("composer.send")}
           disabled={!canType || !draft.trim() || send.isPending}
         >
-          <Icon name="send" flip />
+          <Icon name="arrow_upward" />
         </button>
       </div>
 

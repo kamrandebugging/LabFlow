@@ -6,7 +6,7 @@ Built from the owner-approved design of 5 Dec 2026. No campaigns, no marketing.
 ## How a message travels
 
 1. Meta calls `POST https://<platform domain>/api/v1/webhooks/whatsapp` on the
-   apex host. The body must carry a valid `X-Hub-Signature-256`; otherwise 403.
+   apex host. The body must carry a valid `X-Hub-Signature-256`; otherwise 401.
 2. `phone_number_id` picks the lab from the public table `whatsapp_number`.
    Unknown numbers and suspended labs are acknowledged and ignored.
 3. The message is stored once (Meta's message id is unique per lab) in that

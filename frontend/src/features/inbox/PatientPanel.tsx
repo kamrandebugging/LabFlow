@@ -40,12 +40,12 @@ export function PatientPanel({
       <div className={styles.panelScroll}>
         {rows === undefined ? (
           patients.isError ? (
-            <Notice icon="cloud_off" title={t("patient.failed")} />
+            <Notice icon="error" title={t("patient.failed")} />
           ) : (
             <Skeleton rows={5} />
           )
         ) : rows.length === 0 ? (
-          <Notice icon="person_off" title={t("patient.unknown")}>
+          <Notice icon="person_search" title={t("patient.unknown")}>
             <p>{t("patient.unknown_hint")}</p>
           </Notice>
         ) : (
@@ -137,7 +137,7 @@ function Patient({
                 <bdi dir="ltr">{report.accession_id}</bdi>
               </Link>
               <span>{t(`common:status.report.${report.status}`)}</span>
-              <span className={styles.hint}>
+              <span dir="ltr" className={styles.hint}>
                 {formatDate(report.created_at)}
               </span>
             </li>
@@ -164,7 +164,7 @@ function Patient({
                     : `common:status.invoice.${invoice.status}`,
                 )}
               </span>
-              <span className={styles.hint}>
+              <span dir="ltr" className={styles.hint}>
                 {formatDate(invoice.created_at)}
               </span>
             </li>
