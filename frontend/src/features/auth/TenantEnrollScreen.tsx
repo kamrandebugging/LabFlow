@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import enroll from "../enroll/EnrollScreen.module.css";
@@ -29,6 +29,7 @@ export function TenantEnrollScreen(): ReactElement {
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
   const setSession = useAuthStore((state) => state.setSession);
+  const logout = useAuthStore((state) => state.logout);
 
   const [totp, setTotp] = useState<{
     secret: string;
@@ -41,6 +42,7 @@ export function TenantEnrollScreen(): ReactElement {
   // A translation key, so the banner follows a language switch.
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [wait, startWait] = useRetryCountdown();
   const inFlight = useRef(false);
 
@@ -118,9 +120,19 @@ export function TenantEnrollScreen(): ReactElement {
     }
   };
 
+  // Set-up is mandatory, so the only way out is to end this session; going
+  // back while signed in would only return here.
+  const leave = async (): Promise<void> => {
+    if (leaving) return;
+    setLeaving(true);
+    await logout();
+    navigate("/login", { replace: true });
+  };
+
   const email = user?.email ?? "";
   const step = backupCodes ? "recovery" : "totp";
-  const blocked = busy || wait > 0;
+  const blocked = busy || leaving || wait > 0;
+  const startFailed = !totp && error !== null;
   const errorText =
     wait > 0
       ? t("auth:errors.rate_limited", { time: formatWait(wait) })
@@ -175,25 +187,53 @@ export function TenantEnrollScreen(): ReactElement {
           {!totp && !error ? (
             <p className={enroll.hint}>{t("auth:enroll.preparing")}</p>
           ) : null}
-          <OtpCells
-            label={t("auth:join.totp_label")}
-            value={digits}
-            onChange={setDigits}
-            onComplete={(value) => void confirm(value)}
-            disabled={blocked || !totp}
-            focusKey={attempt}
-          />
-          <button
-            type="submit"
-            className={form.primary}
-            disabled={blocked || !totp || digits.some((digit) => !digit)}
-          >
-            {busy ? (
-              <Loader2 className={form.spin} size={16} />
-            ) : (
-              t("auth:join.totp_confirm")
-            )}
-          </button>
+          {startFailed ? (
+            <button
+              type="button"
+              className={form.primary}
+              onClick={() => void leave()}
+              disabled={leaving}
+            >
+              {t("auth:totp.sign_in_again")}
+            </button>
+          ) : (
+            <>
+              <OtpCells
+                label={t("auth:join.totp_label")}
+                value={digits}
+                onChange={setDigits}
+                onComplete={(value) => void confirm(value)}
+                disabled={blocked || !totp}
+                focusKey={attempt}
+              />
+              <button
+                type="submit"
+                className={form.primary}
+                disabled={blocked || !totp || digits.some((digit) => !digit)}
+              >
+                {busy ? (
+                  <Loader2 className={form.spin} size={16} />
+                ) : (
+                  t("auth:join.totp_confirm")
+                )}
+              </button>
+              <div className={form.linkRow}>
+                <button
+                  type="button"
+                  className={form.link}
+                  onClick={() => void leave()}
+                  disabled={busy || leaving}
+                >
+                  <ArrowLeft
+                    size={13}
+                    aria-hidden="true"
+                    className={form.rtlFlip}
+                  />
+                  {t("auth:enroll.sign_out")}
+                </button>
+              </div>
+            </>
+          )}
         </form>
       )}
     </AuthShell>
