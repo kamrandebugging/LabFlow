@@ -21,6 +21,7 @@ from functools import lru_cache
 from typing import Any
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
 _DEFAULT_TRUSTED = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
@@ -36,6 +37,27 @@ def _networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, 
             networks.append(ipaddress.ip_network(value, strict=False))
         except ValueError:
             continue
+    return tuple(networks)
+
+
+def parse_admin_allowlist(
+    raw: str,
+) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    """Parse ``ADMIN_ALLOWED_IPS`` (space-separated IPs/CIDRs) or raise.
+
+    Unlike ``TRUSTED_PROXY_CIDRS``, a bad entry is an error rather than being
+    skipped. Host bits are refused too: ``203.0.113.10/8`` is far more likely a
+    typo than a request to admit sixteen million addresses.
+    """
+    networks = []
+    for item in raw.split():
+        try:
+            networks.append(ipaddress.ip_network(item))
+        except ValueError as exc:
+            raise ImproperlyConfigured(
+                f"ADMIN_ALLOWED_IPS entry {item!r} is not a valid IP or CIDR "
+                f"({exc}). Use space-separated values."
+            ) from exc
     return tuple(networks)
 
 

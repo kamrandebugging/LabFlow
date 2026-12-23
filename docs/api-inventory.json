@@ -1,7 +1,7 @@
 {
   "gated_surfaces": [
     {
-      "note": "Django admin; the Caddy ADMIN_ALLOWED_IPS allowlist is an operator step and is NOT enabled by default",
+      "note": "Django admin; restricted to ADMIN_ALLOWED_IPS by AdminIPAllowlistMiddleware (empty denies all outside dev/test)",
       "path": "/admin/"
     },
     {

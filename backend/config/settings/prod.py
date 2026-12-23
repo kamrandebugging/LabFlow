@@ -19,6 +19,8 @@ STEP_UP_ENABLED = True
 N8N_CALLBACK_REQUIRE_SIGNATURE = True
 ALLOW_INSECURE_LOCAL_WEBHOOKS = False
 HIBP_ENABLED = True
+# An empty ADMIN_ALLOWED_IPS denies all access to the Django admin.
+ADMIN_IP_ALLOWLIST_REQUIRED = True
 # Force the transport posture regardless of a stray local .env.
 SECURE_SSL_REDIRECT = True
 SECURE_HSTS_SECONDS = 63072000

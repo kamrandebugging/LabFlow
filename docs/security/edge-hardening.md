@@ -30,10 +30,8 @@ means a trivial request flood takes the lab down. Controls are layered:
   clients appear as one edge IP and per-IP limits/audit IPs are wrong.
 - `request_body { max_size 5MB }` on `/api/*` (second 413 layer).
 - `/internal/*` blocked publicly.
-- `/admin/*` is **not** IP-gated by default. Before production, add a Caddy
-  `remote_ip` matcher using `ADMIN_ALLOWED_IPS` (the env var is documented in
-  `.env.example`); until then Django's own auth is the only gate. The checked-in
-  inventory records this as an operator step, not an implemented control.
+- `/admin/*` is proxied without an IP filter; Django enforces the allowlist
+  (section 2a).
 
 **Check on the real host:** if Docker's port publishing hides the visitor's
 address (userland proxy, IPv6 forwarded to an IPv4-only network, Docker
@@ -45,6 +43,24 @@ relying on any per-IP control.
 There is no `rate_limit` directive in the stock `caddy:2.8.4` image (it needs
 the `caddy-ratelimit` plugin). Application throttling is the enforced layer;
 add the plugin only if you also rebuild the Caddy image.
+
+## 2a. Django admin IP allowlist (implemented in Django, not Caddy)
+
+`AdminIPAllowlistMiddleware` compares the client IP from `apps/core/ip.py` with
+`ADMIN_ALLOWED_IPS`, a space-separated list of IPs and CIDRs (IPv4 or IPv6).
+
+| `ADMIN_ALLOWED_IPS` | Result on `/admin/*` |
+|---|---|
+| Set, client matches | Normal Django admin login |
+| Set, client does not match | 404 |
+| Empty, production (any settings module except dev/test) | 404 for everyone |
+| Empty, dev or test settings | Open, Django login only |
+| Contains an invalid entry | The backend refuses to start (`core.E002`) |
+
+Commas are not separators, and a CIDR with host bits set (`203.0.113.10/24`) is
+invalid; write `203.0.113.0/24`. Other paths are not affected. The allowlist is
+only as reliable as the client IP, so `TRUSTED_PROXY_CIDRS` must be correct
+(section 3, step 8) and the host check in section 2 must be done.
 
 ## 2b. Client-facing 429 contract (implemented)
 
