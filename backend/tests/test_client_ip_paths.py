@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 import pytest
 from django.core.cache import cache
-from django.test import Client, RequestFactory
+from django.test import Client, RequestFactory, override_settings
 from django_tenants.utils import tenant_context
 from rest_framework.test import APIClient
 
@@ -414,6 +414,7 @@ def test_platform_login_audit_records_the_real_visitor() -> None:
 
 
 @pytest.mark.django_db
+@override_settings(PLATFORM_BASE_DOMAIN="localhost")
 def test_internal_paths_refuse_a_proxied_public_visitor() -> None:
     """Forging a private address does not make a public visitor internal."""
     # Not VISITOR: Python counts the documentation ranges as private.
