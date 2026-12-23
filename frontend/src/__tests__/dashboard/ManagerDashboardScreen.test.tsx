@@ -3,10 +3,8 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "../../features/auth/authStore";
-import {
-  DASHBOARD_TIMEOUT_MS,
-  ManagerDashboardScreen,
-} from "../../features/dashboard/ManagerDashboardScreen";
+import { ManagerDashboardScreen } from "../../features/dashboard/ManagerDashboardScreen";
+import { DASHBOARD_TIMEOUT_MS } from "../../features/dashboard/useDashboardData";
 import { billingService } from "../../features/billing/billingService";
 import { patientService } from "../../features/patients/patientService";
 import { reportsService } from "../../features/reports/reportsService";
@@ -208,7 +206,9 @@ describe("Manager dashboard", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("stat-revenue-today")).getByText("PKR 5650.00"),
+      within(screen.getByTestId("stat-revenue-today")).getByText(
+        "PKR 5,650.00",
+      ),
     ).toBeInTheDocument();
     expect(
       within(screen.getByTestId("stat-pending-approvals")).getByText("3"),
@@ -218,7 +218,7 @@ describe("Manager dashboard", () => {
     ).toBeInTheDocument();
 
     expect(screen.getByText("2 late sample transfers")).toBeInTheDocument();
-    expect(screen.getByText("1 failed report deliveries")).toBeInTheDocument();
+    expect(screen.getByText("1 failed report delivery")).toBeInTheDocument();
     expect(screen.getByText("Ali Raza")).toBeInTheDocument();
   });
 
@@ -236,7 +236,9 @@ describe("Manager dashboard", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Unavailable — the patient API did not respond.");
+    await screen.findByText(
+      "Patients could not be loaded. Refresh the page to try again.",
+    );
 
     expect(
       within(screen.getByTestId("stat-pending-approvals")).getByText("—"),

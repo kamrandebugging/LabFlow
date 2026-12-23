@@ -150,7 +150,7 @@ describe("Pathologist dashboard", () => {
 
     expect(
       await screen.findByText(
-        "Unavailable — the approvals API did not respond.",
+        "Approvals could not be loaded. Refresh the page to try again.",
       ),
     ).toBeInTheDocument();
     expect(

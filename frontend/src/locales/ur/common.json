@@ -234,25 +234,34 @@
     "notice_password_action": "ابھی تبدیل کریں",
     "notice_totp_title": "دو مرحلہ تصدیق (2FA) بند ہے",
     "notice_totp_body": "اپنے اکاؤنٹ کو تصدیقی ایپ سے محفوظ بنائیں۔",
-    "notice_totp_action": "2FA فعال کریں"
+    "notice_totp_action": "2FA فعال کریں",
+    "workspace": "لیب ورک اسپیس",
+    "status_offline": "آف لائن",
+    "breadcrumb": "صفحے کا راستہ",
+    "badge_approvals_one": "{{count}} نتیجہ منظوری کا منتظر",
+    "badge_approvals_other": "{{count}} نتائج منظوری کے منتظر",
+    "badge_exceptions_one": "{{count}} کھلی استثناء",
+    "badge_exceptions_other": "{{count}} کھلی استثناءات",
+    "badge_settlements_one": "{{count}} ڈرافٹ تصفیہ",
+    "badge_settlements_other": "{{count}} ڈرافٹ تصفیے",
+    "new_invoice": "نیا بل"
   },
   "dashboard": {
     "pkt_label": "اوقات PKT میں ہیں",
-    "live_data": "لائیو ٹیننٹ ڈیٹا",
     "samples_by_status": "حیثیت کے مطابق نمونے",
     "exceptions": "استثناءات",
-    "requires_action": "کارروائی ضروری",
-    "requires_action_inline": "کارروائی ضروری",
     "critical_badge": "critical",
     "view_all": "سب دیکھیں",
     "unavailable": {
-      "samples": "دستیاب نہیں — نمونوں کا ڈیٹا موصول نہیں ہو سکا۔",
-      "exceptions": "دستیاب نہیں — استثناءات کا ڈیٹا موصول نہیں ہو سکا۔",
-      "patients": "دستیاب نہیں — مریضوں کا ڈیٹا موصول نہیں ہو سکا۔",
-      "invoices": "دستیاب نہیں — بلوں کا ڈیٹا موصول نہیں ہو سکا۔",
-      "worklist": "دستیاب نہیں — ورک لسٹ کا ڈیٹا موصول نہیں ہو سکا۔",
-      "results": "دستیاب نہیں — نتائج کا ڈیٹا موصول نہیں ہو سکا۔",
-      "approvals": "دستیاب نہیں — منظوریوں کا ڈیٹا موصول نہیں ہو سکا۔"
+      "samples": "نمونے لوڈ نہیں ہو سکے۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔",
+      "exceptions": "استثناءات لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔",
+      "patients": "مریض لوڈ نہیں ہو سکے۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔",
+      "invoices": "بل لوڈ نہیں ہو سکے۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔",
+      "worklist": "ورک لسٹ لوڈ نہیں ہو سکی۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔",
+      "results": "نتائج لوڈ نہیں ہو سکے۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔",
+      "approvals": "منظوریاں لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔",
+      "settlements": "تصفیے لوڈ نہیں ہو سکے۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔",
+      "checks": "ٹیسٹوں کا ریکارڈ لوڈ نہیں ہو سکا۔ دوبارہ کوشش کے لیے صفحہ ریفریش کریں۔"
     },
     "loading": {
       "registrations": "رجسٹریشن لوڈ ہو رہی ہے…",
@@ -264,7 +273,9 @@
       "worklist": "ورک لسٹ لوڈ ہو رہی ہے…",
       "critical_results": "critical نتائج لوڈ ہو رہے ہیں…",
       "approvals": "منظوریاں لوڈ ہو رہی ہیں…",
-      "recent_approvals": "حالیہ منظوریاں لوڈ ہو رہی ہیں…"
+      "recent_approvals": "حالیہ منظوریاں لوڈ ہو رہی ہیں…",
+      "settlements": "تصفیے لوڈ ہو رہے ہیں…",
+      "checks": "ٹیسٹوں کا ریکارڈ لوڈ ہو رہا ہے…"
     },
     "links": {
       "open_samples": "نمونے کھولیں",
@@ -273,14 +284,15 @@
       "open_exceptions": "استثناءات کھولیں",
       "open_worklist": "ورک لسٹ کھولیں",
       "open_approvals": "منظوریاں کھولیں",
-      "review_settlements": "تصفیوں کا جائزہ لیں"
+      "review_settlements": "تصفیوں کا جائزہ لیں",
+      "collect_sample": "نمونہ لیں"
     },
     "table": {
       "patient": "مریض",
       "mrn": "MRN",
       "branch": "برانچ",
       "balance": "بقایا",
-      "accession": "accession",
+      "accession": "نمونہ نمبر",
       "tests": "ٹیسٹ",
       "test": "ٹیسٹ",
       "value": "نتیجہ",
@@ -289,7 +301,7 @@
     },
     "panel": {
       "today_registrations": "آج کی رجسٹریشن",
-      "today_registrations_subtitle": "آج بنائے گئے اصل مریض ریکارڈ (PKT)"
+      "today_registrations_subtitle": "آج رجسٹرڈ مریض، نئے پہلے"
     },
     "empty": {
       "no_patients_today": "آج کوئی مریض رجسٹرڈ نہیں ہوا۔",
@@ -302,21 +314,19 @@
       "no_recent_approvals": "ابھی کوئی منظور شدہ نتیجہ دستیاب نہیں۔"
     },
     "counts": {
-      "late_transfers": "{{count}} نمونے دیر سے منتقل ہوئے",
-      "failed_deliveries": "{{count}} رپورٹس کی ترسیل ناکام ہوئی",
-      "critical_unacknowledged": "{{count}} critical نتیجہ غیر تصدیق شدہ",
-      "critical_results_unacknowledged": "{{count}} critical نتائج غیر تصدیق شدہ",
-      "failed_generations": "{{count}} رپورٹ تیار کرنے میں ناکامی",
-      "stuck_samples": "{{count}} نمونے اٹکے ہوئے",
-      "late_transfers_unknown": "— نمونے دیر سے منتقل ہوئے",
-      "failed_deliveries_unknown": "— رپورٹس کی ترسیل ناکام ہوئی",
-      "critical_unacknowledged_unknown": "— critical نتیجہ غیر تصدیق شدہ"
+      "late_transfers_one": "{{count}} نمونہ دیر سے منتقل ہوا",
+      "late_transfers_other": "{{count}} نمونے دیر سے منتقل ہوئے",
+      "failed_deliveries_one": "{{count}} رپورٹ کی ترسیل ناکام ہوئی",
+      "failed_deliveries_other": "{{count}} رپورٹس کی ترسیل ناکام ہوئی",
+      "critical_unacknowledged_one": "{{count}} critical نتیجہ غیر تصدیق شدہ",
+      "critical_unacknowledged_other": "{{count}} critical نتائج غیر تصدیق شدہ",
+      "failed_generations_one": "{{count}} رپورٹ تیار نہیں ہو سکی",
+      "failed_generations_other": "{{count}} رپورٹس تیار نہیں ہو سکیں",
+      "stuck_samples_one": "{{count}} نمونہ اٹکا ہوا",
+      "stuck_samples_other": "{{count}} نمونے اٹکے ہوئے"
     },
     "samples": {
-      "accessions_in_scope": "دائرہ کار میں <acc>{{total}} accessions</acc>",
-      "live_accession_counts": "لائیو <acc>accession</acc> گنتی",
-      "total_accessions_scope": "دائرہ کار میں کل <acc>{{total}} accessions</acc>",
-      "totals_unavailable": "نمونوں کے کل اعداد دستیاب نہیں"
+      "all_time": "آپ کی برانچوں کے تمام نمونے، موجودہ حیثیت کے مطابق"
     },
     "stat": {
       "registrations_today": "آج کی رجسٹریشن",
@@ -335,43 +345,53 @@
       "outstanding_unavailable": "بقایا رقم دستیاب نہیں"
     },
     "hint": {
-      "registrations_manager": "آج آپ کی برانچوں میں رجسٹرڈ مریض (PKT)۔",
-      "registrations_reception": "آج آپ کے ڈیسک پر رجسٹرڈ مریض (PKT)۔",
-      "revenue_today": "آج کے غیر منسوخ بلوں کا سرور کل مجموعہ؛ نقد وصولی نہیں۔",
-      "pending_approvals": "وہ نتائج جو پیتھالوجسٹ یا مالک کے فیصلے کے منتظر ہیں۔",
-      "exceptions": "پوری لیب میں کھلی استثناءات۔",
-      "collected_awaiting_receipt": "ڈیسک پر لیے گئے اور ابھی لیب میں موصول نہ ہوئے نمونے۔",
-      "awaiting_collection": "وہ ٹیسٹ جن کے نمونے ابھی نہیں لیے گئے (برانچ کے دائرہ کار میں)۔",
-      "worklist": "لیے گئے، موصول، زیر عمل اور مسترد <acc>accessions</acc> کی گنتی۔",
-      "awaiting_receipt": "لیے گئے وہ نمونے جو ابھی لیب میں موصول نہیں ہوئے۔",
-      "awaiting_result_entry": "بینچ پر موصول اور زیر عمل نمونوں کی گنتی۔",
-      "critical_pending": "درج شدہ نتائج جنہیں critical قرار دیا گیا اور وہ تصدیق کے منتظر ہیں۔",
-      "awaiting_verification": "درج شدہ نتائج جو کلینیکل فیصلے کے منتظر ہیں۔",
-      "critical": "قطار میں موجود انتہائی نازک critical نتائج۔",
-      "routine": "قطار میں موجود غیر critical نتائج۔",
-      "approved_today": "وہ منظور شدہ نتائج جن کی منظوری کا وقت آج (PKT) ہے۔"
+      "registrations_manager": "آج آپ کی برانچوں میں رجسٹرڈ",
+      "registrations_reception": "آج آپ کی برانچوں میں رجسٹرڈ",
+      "revenue_today": "آج کا بل، ریفنڈ نکال کر۔ یہ نقد وصولی نہیں۔",
+      "pending_approvals": "پیتھالوجسٹ یا مالک کے منتظر",
+      "exceptions": "پوری لیب میں کھلی",
+      "collected_awaiting_receipt": "لیے گئے، لیب کو ابھی موصول نہیں ہوئے",
+      "awaiting_collection": "وہ ٹیسٹ جن کا نمونہ ابھی نہیں لیا گیا",
+      "worklist": "لیے گئے، موصول، زیر عمل یا مسترد",
+      "awaiting_receipt": "لیے گئے، لیب کو ابھی موصول نہیں ہوئے",
+      "awaiting_result_entry": "بینچ پر موصول یا زیر عمل",
+      "critical_pending": "درج شدہ، تصدیق کے منتظر",
+      "awaiting_verification": "آپ کے فیصلے کے منتظر درج شدہ نتائج",
+      "critical": "قطار میں موجود critical نتائج",
+      "routine": "قطار میں موجود باقی نتائج",
+      "approved_today": "آج کسی بھی منظور کنندہ کے منظور کردہ"
     },
     "owner": {
       "title": "کاروبار کا جائزہ",
-      "today_business": "آج کا کاروبار",
-      "day_to_date_batch": "آج کا بیچ",
-      "invoices_label": "بل",
-      "invoiced_total": "کل بل شدہ رقم",
-      "collections_today": "وصولی (آج کے بلوں پر)",
-      "business_footer": "موجودہ <zone>Asia/Karachi</zone> دن کے سرور ریکارڈ۔ ناکام ریڈ پر ڈیش (—) دکھایا جاتا ہے، صفر کبھی نہیں۔",
-      "pending_hint": "آپ کے فیصلے کے منتظر نتائج، critical پہلے",
-      "review_badge": "جائزہ",
+      "invoices_label": "آج کے بل",
+      "invoiced_total": "آج بل کی گئی رقم",
+      "collections_today": "آج کی وصولی",
+      "pending_hint": "آپ کے فیصلے کے منتظر نتائج",
       "settlements": "تصفیے",
-      "draft_settlements": "منظوری کے منتظر ڈرافٹ تصفیے",
-      "counts_only": "صرف گنتی — اس اسکرین پر پارٹنر کے نام یا پارٹنر کے اعداد و شمار نہیں۔"
+      "draft_settlements": "منظوری کے منتظر پارٹنر تصفیے",
+      "welcome": "خوش آمدید، {{name}}",
+      "start_check": "ٹیسٹ شروع کریں",
+      "open_reports": "رپورٹس",
+      "invoices_hint": "منسوخ شدہ بل شامل نہیں",
+      "invoiced_hint": "تمام برانچوں کے آج کے بلوں کا مجموعہ",
+      "collections_hint": "آج کے بلوں پر اب تک ادا شدہ",
+      "drafts_one": "ڈرافٹ جائزے کا منتظر",
+      "drafts_other": "ڈرافٹ جائزے کے منتظر",
+      "exceptions_subtitle": "وہ امور جن پر توجہ درکار ہے",
+      "channel_title": "چینل کے مطابق ترسیل",
+      "channel_subtitle": "واٹس ایپ، ای میل اور ایس ایم ایس سے رپورٹس کی ترسیل",
+      "channel_empty": "چینل کے مطابق ترسیل کی گنتی ابھی جمع نہیں کی جاتی، اس لیے یہاں دکھانے کو کچھ نہیں۔",
+      "turnaround_title": "گھنٹے کے مطابق تکمیل کا وقت",
+      "turnaround_subtitle": "نمونہ موصول ہونے سے نتیجے تک، دن کے گھنٹوں کے مطابق",
+      "turnaround_empty": "گھنٹے کے مطابق تکمیل کا وقت ابھی جمع نہیں کیا جاتا، اس لیے یہاں دکھانے کو کچھ نہیں۔"
     },
     "manager": {
       "title": "برانچ کے امور",
       "badge": "مینیجر ویو",
-      "subtitle_suffix": "ریڈ اونلی جائزہ",
-      "triage_subtitle": "ریڈ اونلی آپریشنل ٹرائیج",
-      "scope_title": "مینیجر کا دائرہ کار",
-      "scope_subtitle": "صرف خلاصے — کلینیکل اور مالی فیصلے متعلقہ کرداروں کے پاس رہتے ہیں"
+      "subtitle_suffix": "آپ کی برانچوں کا جائزہ",
+      "triage_subtitle": "پوری لیب میں کھلے امور",
+      "scope_title": "آپ یہاں کیا کر سکتے ہیں",
+      "scope_subtitle": "کلینیکل اور مالی فیصلے متعلقہ کرداروں کے پاس رہتے ہیں"
     },
     "reception": {
       "title": "فرنٹ ڈیسک",
@@ -381,38 +401,68 @@
       "awaiting_receipt_title": "لیب میں موصولی کے منتظر نمونے",
       "awaiting_receipt_subtitle": "فی الحال ڈیسک پر موجود لیے گئے نمونے",
       "awaiting_collection_subtitle": "درخواست شدہ ٹیسٹ جن کے نمونے ابھی نہیں لیے گئے",
-      "showing_first": "لیے گئے {{total}} نمونوں میں سے پہلے {{shown}} دکھائے جا رہے ہیں۔",
-      "collected_badge": "لیا گیا"
+      "showing_first": "لیے گئے {{total}} نمونوں میں سے پہلے {{shown}} دکھائے جا رہے ہیں۔"
     },
     "technician": {
       "title": "بینچ ورک لسٹ",
       "badge": "ٹیکنیشن",
       "subtitle_suffix": "موصولی یا نتیجہ درج ہونے کے منتظر نمونے",
-      "worklist_subtitle": "سب سے پرانا <acc>accession</acc> پہلے — ورک لسٹ سے اصل ریکارڈ",
+      "worklist_subtitle": "سب سے پرانا نمونہ پہلے",
       "critical_title": "تصدیق کے منتظر critical نتائج",
-      "critical_subtitle": "درج شدہ ریکارڈ جنہیں حوالہ رینج انجن نے critical قرار دیا",
-      "scope_title": "بینچ کا دائرہ کار"
+      "critical_subtitle": "درج شدہ نتائج جو critical قرار پائے",
+      "scope_title": "آپ یہاں کیا کر سکتے ہیں"
     },
     "pathologist": {
       "title": "کلینیکل منظوریاں",
       "subtitle_suffix": "آپ کی تصدیق کے منتظر نتائج",
       "priority_queue": "ترجیحی منظوریوں کی قطار",
-      "priority_subtitle": "پہلے critical، پھر سب سے زیادہ انتظار — اصل نتائج",
+      "priority_subtitle": "پہلے critical، پھر سب سے زیادہ انتظار",
       "recent_title": "حالیہ منظوریاں",
-      "recent_subtitle": "سب سے نئی منظوری پہلے — نتائج کے سسٹم سے اصل ریکارڈ",
-      "scope_title": "کلینیکل دائرہ کار"
+      "recent_subtitle": "سب سے نئی منظوری پہلے",
+      "scope_title": "آپ یہاں کیا کر سکتے ہیں"
     },
     "scope": {
       "subtitle": "یہ کردار کیا کر سکتا ہے اور کیا نہیں",
-      "manager_restricted": "نتائج کی منظوری صرف پیتھالوجسٹ اور مالک کے لیے مخصوص ہے۔",
-      "manager_catalog_owner": "کیٹلاگ اور قیمتوں میں ترمیم صرف مالک کر سکتا ہے؛ یہ ڈیش بورڈ کبھی ترمیم کا آپشن نہیں دکھاتا۔",
-      "manager_partner_ledger": "پارٹنر رجسٹری اور حصہ لیجر میں اندراج صرف مالک کے پاس رہتا ہے۔",
+      "manager_restricted": "نتائج کی منظوری صرف پیتھالوجسٹ یا مالک دے سکتا ہے۔",
+      "manager_catalog_owner": "کیٹلاگ اور قیمتوں میں ترمیم صرف مالک کر سکتا ہے۔",
+      "manager_partner_ledger": "پارٹنرز اور حصہ لیجر میں تبدیلی صرف مالک کر سکتا ہے۔",
       "technician_receive": "نمونے موصول کریں، نتائج درج کریں، اور بینچ کے نمونوں کو نشان زد یا مسترد کریں۔",
-      "technician_billing_hidden": "بلنگ، ادائیگیاں، تصفیے اور پارٹنر لیجر چھپے ہوئے ہیں اور سسٹم ان کی اجازت نہیں دیتا۔",
+      "technician_billing_hidden": "بلنگ، ادائیگیاں، تصفیے اور پارٹنر لیجر اس کردار کا حصہ نہیں۔",
       "technician_approval_owner": "کلینیکل منظوری پیتھالوجسٹ یا مالک کے پاس رہتی ہے۔",
       "pathologist_approve": "درج شدہ نتائج منظور یا مسترد کریں، نتائج میں ترمیم کریں، اور critical اطلاعات درج کریں۔",
       "pathologist_reference": "منظوری سے پہلے ہر نتیجے کا حوالہ رینج سے موازنہ کریں۔",
       "pathologist_billing": "بلنگ، ادائیگیاں اور پارٹنر تصفیے اس کردار کا حصہ نہیں۔"
+    },
+    "urgent": "فوری",
+    "not_available": "ابھی دستیاب نہیں",
+    "today": "آج اب تک",
+    "queue": {
+      "critical_one": "{{count}} critical",
+      "critical_other": "{{count}} critical",
+      "routine_one": "{{count}} روٹین",
+      "routine_other": "{{count}} روٹین",
+      "title": "جائزے کی قطار",
+      "subtitle": "منظوری کے منتظر نتائج",
+      "next_title": "اگلے نتائج",
+      "next_subtitle": "پہلے critical، پھر سب سے زیادہ انتظار",
+      "clear": "جائزے کی قطار خالی ہے۔ کوئی نتیجہ منظوری کا منتظر نہیں۔",
+      "review": "جائزہ لیں"
+    },
+    "waffle": {
+      "title": "روزانہ ٹیسٹ",
+      "subtitle": "ہر ٹیسٹ کا نتیجہ، اندراج کے دن کے مطابق",
+      "range": "تاریخ کی حد",
+      "days_one": "{{count}} دن",
+      "days_other": "{{count}} دن",
+      "checks_one": "{{count}} ٹیسٹ",
+      "checks_other": "{{count}} ٹیسٹ",
+      "tile_one": "1 خانہ = {{count}} ٹیسٹ",
+      "tile_other": "1 خانہ = {{count}} ٹیسٹ تک",
+      "passed": "کامیاب",
+      "review": "زیر جائزہ",
+      "declined": "مسترد",
+      "empty": "اس مدت میں کوئی ٹیسٹ نہیں۔",
+      "view_reports": "رپورٹس دیکھیں"
     }
   },
   "timezone_pill": "Asia/Karachi (PKT, UTC+5)",

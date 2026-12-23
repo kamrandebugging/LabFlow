@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -30,6 +30,8 @@ import { revealThemeChange } from "../../lib/motion";
 import { PatientsDrawerProvider } from "../patients/PatientDrawerHost";
 import { InvoiceDrawerProvider } from "../billing/InvoiceDrawerHost";
 import { PageTransition } from "./PageTransition";
+import { useOnline } from "./useOnline";
+import styles from "./TenantLayout.module.css";
 
 const DESK_PATHS = [
   "/",
@@ -40,6 +42,9 @@ const DESK_PATHS = [
   "/results/approvals",
   "/exceptions",
 ];
+
+const cx = (...names: Array<string | false | undefined>): string =>
+  names.filter(Boolean).join(" ");
 
 const CONTROL_PATHS = [
   "/catalog",
@@ -72,6 +77,8 @@ export function TenantLayout(): ReactElement {
   const [noticeDismissedLocally, setNoticeDismissedLocally] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const online = useOnline();
   const [badges, setBadges] = useState({
     pendingApprovals: 0,
     draftSettlements: 0,
@@ -183,6 +190,18 @@ export function TenantLayout(): ReactElement {
     };
   }, [location.pathname, accessToken, user?.role, user?.enabled_roles]);
 
+  // Escape closes the off-canvas menu and hands focus back to its button.
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      setIsMobileMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isMobileMenuOpen]);
+
   // Circular reveal theme toggle — the shared helper owns the View
   // Transition, the clip-path origin and the reduced-motion fallback.
   const toggleTheme = useCallback(
@@ -199,12 +218,11 @@ export function TenantLayout(): ReactElement {
   // Compute breadcrumb label
   const breadcrumb = useMemo(() => {
     const p = location.pathname;
-    if (p === "/")
-      return { section: "Desk", page: t("nav.home") || "Overview" };
-    if (p.startsWith("/patients"))
-      return { section: "Desk", page: t("nav.patients") };
     const desk = t("nav.section_desk");
     const controls = t("nav.section_controls");
+    if (p === "/") return { section: desk, page: t("nav.home") };
+    if (p.startsWith("/patients"))
+      return { section: desk, page: t("nav.patients") };
     if (p.startsWith("/invoices"))
       return { section: desk, page: t("nav.invoices") };
     if (p.startsWith("/billing"))
@@ -287,8 +305,8 @@ export function TenantLayout(): ReactElement {
     return <Navigate to="/login/enroll" replace />;
   }
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async (): Promise<void> => {
+    await logout();
     navigate("/login", { replace: true });
   };
 
@@ -316,120 +334,120 @@ export function TenantLayout(): ReactElement {
     return location.pathname === to || location.pathname.startsWith(`${to}/`);
   };
 
-  const renderNavSection = (label: string, items: NavItem[]) => {
-    if (items.length === 0) return null;
+  // The off-canvas menu always shows labels; collapsing is a desktop choice.
+  const collapsed = isSidebarCollapsed && !isMobileMenuOpen;
+
+  const badgeFor = (
+    to: string,
+  ): { count: number; label: string; tone?: string } | null => {
+    if (to === "/results/approvals" && badges.pendingApprovals > 0) {
+      return {
+        count: badges.pendingApprovals,
+        label: t("topbar.badge_approvals", { count: badges.pendingApprovals }),
+        tone: styles.badgeAttention,
+      };
+    }
+    if (to === "/exceptions" && badges.exceptions > 0) {
+      return {
+        count: badges.exceptions,
+        label: t("topbar.badge_exceptions", { count: badges.exceptions }),
+        tone: styles.badgeDanger,
+      };
+    }
+    if (to === "/settlements" && badges.draftSettlements > 0) {
+      return {
+        count: badges.draftSettlements,
+        label: t("topbar.badge_settlements", {
+          count: badges.draftSettlements,
+        }),
+      };
+    }
+    return null;
+  };
+
+  const renderNavLink = (item: NavItem): ReactElement => {
+    const active = isLinkActive(item.to);
+    const label = t(`nav.${item.labelKey}`);
+    const badge = badgeFor(item.to);
     return (
-      <div className="space-y-1">
-        {!isSidebarCollapsed ? (
-          <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1">
-            {label}
-          </p>
+      <Link
+        key={item.to}
+        to={item.to}
+        title={collapsed ? label : undefined}
+        aria-label={collapsed ? label : undefined}
+        aria-current={active ? "page" : undefined}
+        onClick={() => setIsMobileMenuOpen(false)}
+        className={cx(styles.navLink, active && styles.navLinkActive)}
+      >
+        <span
+          aria-hidden="true"
+          className={cx("material-symbols-outlined", styles.icon)}
+        >
+          {item.icon}
+        </span>
+        {collapsed ? null : <span className={styles.navText}>{label}</span>}
+        {badge ? (
+          <span title={badge.label} className={cx(styles.badge, badge.tone)}>
+            {badge.count}
+          </span>
         ) : null}
-        <nav className="space-y-0.5">
-          {items.map((item) => {
-            const active = isLinkActive(item.to);
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                title={
-                  isSidebarCollapsed ? t(`nav.${item.labelKey}`) : undefined
-                }
-                onClick={() => setIsMobileMenuOpen(false)}
-                className={`group flex items-center justify-between px-3 py-2 rounded-full text-xs font-semibold transition-colors ${
-                  active
-                    ? "bg-[var(--veyla-black)] text-[var(--color-surface)] dark:bg-[var(--color-surface)] dark:text-[var(--veyla-black)] shadow-[var(--shadow-veyla-pill)]"
-                    : "text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--veyla-well)]"
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    aria-hidden="true"
-                    className="material-symbols-outlined text-[19px] shrink-0"
-                  >
-                    {item.icon}
-                  </span>
-                  {!isSidebarCollapsed ? (
-                    <span className="truncate">
-                      {t(`nav.${item.labelKey}`)}
-                    </span>
-                  ) : null}
-                </div>
-                {!isSidebarCollapsed ? (
-                  <>
-                    {item.to === "/results/approvals" &&
-                      badges.pendingApprovals > 0 && (
-                        <span
-                          title={`${badges.pendingApprovals} pending approvals`}
-                          className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#e6f4ea] text-[#0e6b3a] dark:bg-[rgba(82,183,136,0.2)] dark:text-[#7cd3a2]"
-                        >
-                          {badges.pendingApprovals}
-                        </span>
-                      )}
-                    {item.to === "/exceptions" && badges.exceptions > 0 && (
-                      <span
-                        title={`${badges.exceptions} active exceptions`}
-                        className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#fee2e2] text-[#b91c1c] dark:bg-[rgba(239,68,68,0.2)] dark:text-[#fca5a5]"
-                      >
-                        {badges.exceptions}
-                      </span>
-                    )}
-                    {item.to === "/settlements" &&
-                      badges.draftSettlements > 0 && (
-                        <span
-                          title={`${badges.draftSettlements} draft settlements`}
-                          className="ms-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--veyla-well)] text-[var(--color-text-muted)] border border-[var(--color-border)]"
-                        >
-                          {badges.draftSettlements}
-                        </span>
-                      )}
-                  </>
-                ) : null}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
+      </Link>
     );
   };
 
+  const renderNavSection = (
+    label: string,
+    items: NavItem[],
+  ): ReactElement | null =>
+    items.length === 0 ? null : (
+      <div className={styles.navSection}>
+        {collapsed ? null : <p className={styles.navLabel}>{label}</p>}
+        <nav aria-label={label} className={styles.nav}>
+          {items.map(renderNavLink)}
+        </nav>
+      </div>
+    );
+
+  const themeLabel =
+    resolved === "dark"
+      ? t("topbar.theme_to_light")
+      : t("topbar.theme_to_dark");
+  const collapseLabel = isSidebarCollapsed
+    ? t("topbar.expand_sidebar")
+    : t("topbar.collapse_sidebar");
+
   return (
-    <div
-      data-app-shell
-      className="min-h-screen bg-[var(--veyla-page)] text-[var(--color-body)] flex font-sans"
-    >
-      {/* Sidebar Overlay on Mobile */}
+    <div data-app-shell className={styles.shell}>
       {isMobileMenuOpen ? (
         <div
           aria-hidden="true"
           data-print-hide
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
+          className={cx(styles.scrim, "lg:hidden")}
           onClick={() => setIsMobileMenuOpen(false)}
         />
       ) : null}
 
-      {/* Veyla Left Sidebar */}
       <aside
+        id="tenant-sidebar"
         data-print-hide
-        className={`fixed lg:sticky top-0 z-50 h-screen bg-[var(--veyla-card)] border-e border-[var(--color-border)] shadow-[var(--shadow-veyla-card)] flex flex-col justify-between transition-all duration-300 ease-in-out ${
-          isSidebarCollapsed ? "w-20" : "w-64"
-        } ${
-          isMobileMenuOpen
-            ? "translate-x-0"
-            : "-translate-x-full lg:translate-x-0 rtl:translate-x-full rtl:lg:translate-x-0"
-        }`}
+        className={cx(
+          styles.sidebar,
+          collapsed && styles.collapsed,
+          isMobileMenuOpen && styles.sidebarOpen,
+        )}
       >
-        {/* Sidebar Header: Logo & Collapse Toggle */}
-        <div className="p-4 border-b border-[var(--color-card-border)] flex items-center justify-between gap-2">
+        <div className={styles.brand}>
           <Link
             to="/"
-            className="flex items-center gap-2.5 min-w-0 group"
+            className={styles.brandLink}
             title={t("topbar.dashboard_title")}
+            onClick={() => setIsMobileMenuOpen(false)}
           >
-            <div className="w-9 h-9 rounded-full bg-[var(--veyla-teal)] text-[var(--veyla-teal-text)] flex items-center justify-center shrink-0 shadow-sm">
+            <span className={styles.brandMark}>
               <svg
                 aria-hidden="true"
-                className="w-5 h-5"
+                width="20"
+                height="20"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -440,96 +458,78 @@ export function TenantLayout(): ReactElement {
                 <path d="M9 3h6" />
                 <path d="M10 3v6l-4.5 9.5A1.8 1.8 0 0 0 7.1 21h9.8a1.8 1.8 0 0 0 1.6-2.5L14 9V3" />
               </svg>
-            </div>
-            {!isSidebarCollapsed ? (
-              <div className="min-w-0">
-                <span className="block font-bold text-sm text-[var(--color-text)] tracking-tight truncate">
+            </span>
+            {collapsed ? null : (
+              <span className={styles.brandText}>
+                <span
+                  dir="auto"
+                  className={styles.brandName}
+                  title={tenantName ?? undefined}
+                >
                   {tenantName ?? "LabFlow"}
                 </span>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  LIS Workspace
-                </span>
-              </div>
-            ) : null}
+                <span className={styles.brandTag}>{t("topbar.workspace")}</span>
+              </span>
+            )}
           </Link>
 
           <button
             type="button"
             onClick={() => setIsSidebarCollapsed((prev) => !prev)}
-            aria-label={
-              isSidebarCollapsed
-                ? t("topbar.expand_sidebar")
-                : t("topbar.collapse_sidebar")
-            }
-            className="hidden lg:flex w-7 h-7 rounded-full items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--veyla-well)] transition-colors"
+            aria-label={collapseLabel}
+            title={collapseLabel}
+            className={cx(styles.iconButton, styles.collapseButton)}
           >
             <span
               aria-hidden="true"
-              className="material-symbols-outlined text-[18px]"
+              className={cx(
+                "material-symbols-outlined rtl:-scale-x-100",
+                styles.icon,
+              )}
             >
               {isSidebarCollapsed ? "chevron_right" : "chevron_left"}
             </span>
           </button>
         </div>
 
-        {/* Grouped Nav Items: DESK & CONTROLS */}
-        <div className="flex-1 overflow-y-auto px-3 pt-4 pb-8 space-y-6">
+        <div className={styles.navScroll}>
           {renderNavSection(t("nav.section_desk"), deskNav)}
           {renderNavSection(t("nav.section_controls"), controlsNav)}
         </div>
 
-        {/* Sidebar Footer: Help, Account card with queue-progress ring */}
-        <div className="p-3 border-t border-[var(--color-card-border)] space-y-2 bg-[var(--veyla-card)]">
-          {!isSidebarCollapsed ? (
-            <div className="flex items-center justify-end px-2 text-xs text-[var(--color-text-muted)]">
-              <Link
-                to="/help"
-                className="hover:text-[var(--color-text)] font-semibold transition-colors inline-flex items-center gap-1"
-              >
-                <span className="material-symbols-outlined text-[15px]">
-                  help
-                </span>
-                <span>{t("nav.help")}</span>
-              </Link>
-            </div>
-          ) : null}
+        <div className={styles.sidebarFoot}>
+          {renderNavLink({ to: "/help", labelKey: "help", icon: "help" })}
 
-          {/* Account Card with Queue-Progress Ring */}
-          <div className="bg-[var(--veyla-well)] rounded-2xl p-2.5 flex items-center justify-between gap-2 border border-[var(--color-border)]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative shrink-0">
-                <div className="w-8 h-8 rounded-full bg-[var(--veyla-teal)] text-[var(--veyla-teal-text)] font-bold text-xs flex items-center justify-center">
-                  {userInitials}
-                </div>
-                {badges.pendingApprovals > 0 ? (
-                  <span
-                    title={`${badges.pendingApprovals} pending in queue`}
-                    className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[var(--color-brand)] border-2 border-[var(--veyla-well)] text-[8px] font-mono font-bold text-white flex items-center justify-center"
-                  >
-                    •
-                  </span>
-                ) : null}
+          <div className={styles.account}>
+            <span className={styles.avatar} aria-hidden="true">
+              {userInitials}
+            </span>
+            {collapsed ? null : (
+              <div className={styles.accountText}>
+                <p
+                  dir="auto"
+                  className={styles.accountName}
+                  title={displayName}
+                >
+                  {displayName}
+                </p>
+                <p className={styles.accountRole}>{userRole}</p>
               </div>
-              {!isSidebarCollapsed ? (
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-[var(--color-text)] truncate">
-                    {displayName}
-                  </p>
-                  <p className="text-[10px] text-[var(--color-text-muted)] font-medium truncate">
-                    {userRole}
-                  </p>
-                </div>
-              ) : null}
-            </div>
-
+            )}
             <button
-              onClick={handleLogout}
+              onClick={() => void handleLogout()}
               type="button"
               title={t("topbar.logout")}
               aria-label={t("topbar.logout")}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-danger)] hover:bg-[var(--veyla-card)] transition-colors shrink-0"
+              className={styles.iconButton}
             >
-              <span className="material-symbols-outlined text-[17px]">
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "material-symbols-outlined rtl:-scale-x-100",
+                  styles.icon,
+                )}
+              >
                 logout
               </span>
             </button>
@@ -537,119 +537,105 @@ export function TenantLayout(): ReactElement {
         </div>
       </aside>
 
-      {/* Main Workspace Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Veyla Top Bar */}
-        <header
-          data-print-hide
-          className="sticky top-0 z-40 h-16 bg-[var(--veyla-card)] border-b border-[var(--color-border)] px-4 sm:px-6 flex items-center justify-between gap-3 shadow-sm isolate"
-        >
-          {/* Left: Mobile Toggle + Breadcrumb */}
-          <div className="flex items-center gap-3 min-w-0">
+      <div className={styles.workspace}>
+        <header data-print-hide className={styles.topbar}>
+          <div className={styles.topStart}>
             <button
+              ref={menuButtonRef}
               type="button"
-              onClick={() => setIsMobileMenuOpen((p) => !p)}
-              className="lg:hidden w-8 h-8 rounded-full flex items-center justify-center text-[var(--color-text)] hover:bg-[var(--veyla-well)]"
+              onClick={() => setIsMobileMenuOpen((open) => !open)}
+              className={cx(styles.iconButton, styles.menuButton)}
               aria-label={t("topbar.toggle_nav")}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="tenant-sidebar"
             >
-              <span className="material-symbols-outlined text-[20px]">
+              <span
+                aria-hidden="true"
+                className={cx("material-symbols-outlined", styles.icon)}
+              >
                 menu
               </span>
             </button>
 
             <nav
-              aria-label="Breadcrumb"
-              className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)] truncate"
+              aria-label={t("topbar.breadcrumb")}
+              className={styles.breadcrumb}
             >
-              <span className="font-semibold text-[var(--color-text)]">
+              <span className={styles.breadcrumbSection}>
                 {breadcrumb.section}
+                <span aria-hidden="true">{" / "}</span>
               </span>
-              <span>/</span>
-              <span className="text-[var(--color-text-muted)] truncate">
-                {breadcrumb.page}
-              </span>
+              <span className={styles.breadcrumbPage}>{breadcrumb.page}</span>
             </nav>
           </div>
 
-          {/* Right: System Status, Lang, Theme Toggle, Bell, Tenant Info, "+ New" Button */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {/* System Status Pill */}
-            <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[var(--veyla-well)] text-[var(--color-text)] border border-[var(--color-border)]">
-              <span
-                aria-hidden="true"
-                className="w-2 h-2 rounded-full bg-[var(--color-success)] animate-pulse"
-              />
-              <span>{t("topbar.status_live")}</span>
-            </div>
+          <div className={styles.topEnd}>
+            {/* Reflects the browser's real connection, not a fixed label. */}
+            <span
+              role="status"
+              className={cx(
+                styles.chip,
+                styles.statusChip,
+                !online && styles.offline,
+              )}
+            >
+              <span aria-hidden="true" className={styles.statusDot} />
+              <span>
+                {online ? t("topbar.status_live") : t("topbar.status_offline")}
+              </span>
+            </span>
 
-            {/* Language Switcher */}
-            <div className="flex items-center">
+            <div className={styles.lang}>
               <LanguageSwitcher compact />
             </div>
 
-            {/* Circular Reveal Theme Toggle */}
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={
-                resolved === "dark"
-                  ? t("topbar.theme_to_light")
-                  : t("topbar.theme_to_dark")
-              }
-              title={
-                resolved === "dark"
-                  ? t("topbar.theme_to_light")
-                  : t("topbar.theme_to_dark")
-              }
-              className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--veyla-well)] text-[var(--color-text)] hover:bg-[var(--veyla-teal)]/40 transition-colors border border-[var(--color-border)]"
+              aria-label={themeLabel}
+              title={themeLabel}
+              className={cx(styles.iconButton, styles.themeButton)}
             >
               <span
                 aria-hidden="true"
-                className="material-symbols-outlined text-[18px]"
+                className={cx("material-symbols-outlined", styles.icon)}
               >
                 {resolved === "dark" ? "light_mode" : "dark_mode"}
               </span>
             </button>
 
-            {/* Notification Bell — persistent record of the results desk alerts */}
             <ResultsNotificationBell />
 
-            {/* Tenant Chip — renders only once the real tenant context is
-                loaded; never a placeholder name (G-69). */}
+            {/* Shown only once the real lab name has loaded (G-69). */}
             {tenantName ? (
-              <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--veyla-well)] text-[var(--color-text)] border border-[var(--color-border)]">
-                <span className="truncate max-w-[120px]">{tenantName}</span>
+              <span className={cx(styles.chip, styles.tenantChip)}>
+                <bdi className={styles.chipName}>{tenantName}</bdi>
                 {tenantCity ? (
-                  <span className="text-[var(--color-text-muted)] font-normal truncate">
-                    • {tenantCity}
-                  </span>
+                  <bdi className={styles.chipMeta}>{tenantCity}</bdi>
                 ) : null}
-              </div>
+              </span>
             ) : null}
 
-            {/* Global "+ New" Quick-Create Button. Task 19: only roles that
-                can create invoices (owner, manager, reception) see it, and it
-                opens the New Invoice drawer instead of a dead route. */}
+            {/* Only roles that can create an invoice see it (task 19). */}
             {canCreateInvoice ? (
               <button
                 type="button"
                 onClick={() =>
                   navigate("/invoices", { state: { openNewInvoice: true } })
                 }
-                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full font-bold text-xs bg-[var(--veyla-black)] text-[var(--color-surface)] dark:bg-[var(--color-surface)] dark:text-[var(--veyla-black)] shadow-[var(--shadow-veyla-pill)] hover:opacity-90 active:scale-95 transition-all"
+                aria-label={t("topbar.new_invoice")}
+                title={t("topbar.new_invoice")}
+                className={styles.newButton}
               >
-                <span className="text-base leading-none">+</span>
-                <span>{t("topbar.new")}</span>
+                <span aria-hidden="true">+</span>
+                <span className={styles.newLabel}>{t("topbar.new")}</span>
               </button>
             ) : null}
           </div>
         </header>
 
-        {/* Content Outlet — only the content area animates on navigation. */}
-        <main
-          data-app-main
-          className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto"
-        >
+        {/* Only the content area animates on navigation. */}
+        <main data-app-main className={styles.content}>
           <PatientsDrawerProvider>
             <InvoiceDrawerProvider>
               <PageTransition />

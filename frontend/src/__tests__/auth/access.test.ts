@@ -140,4 +140,13 @@ describe("role-aware navigation and route capability map", () => {
     expect(needsTotpEnrolment("technician", false)).toBe(false);
     expect(needsTotpEnrolment("owner", true)).toBe(false);
   });
+
+  it("gives Day Close to the Owner and Manager only, in the menu and by address", () => {
+    const paths = (role: Parameters<typeof navForRole>[0]): string[] =>
+      navForRole(role).management.map((item) => item.to);
+    expect(paths("manager")).toContain("/billing/day-close");
+    expect(canAccessPath("manager", "/billing/day-close")).toBe(true);
+    expect(canAccessPath("reception", "/billing/day-close")).toBe(false);
+    expect(canAccessPath("technician", "/billing/day-close")).toBe(false);
+  });
 });

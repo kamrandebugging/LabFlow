@@ -156,7 +156,7 @@ describe("Receptionist dashboard", () => {
     ).toBeInTheDocument();
     expect(
       within(screen.getByTestId("stat-unpaid-invoices")).getByText(
-        /PKR 1800\.00/,
+        /PKR 1,800\.00/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -194,7 +194,9 @@ describe("Receptionist dashboard", () => {
     );
 
     expect(
-      await screen.findByText("Unavailable — the invoice API did not respond."),
+      await screen.findByText(
+        "Invoices could not be loaded. Refresh the page to try again.",
+      ),
     ).toBeInTheDocument();
     expect(
       within(screen.getByTestId("stat-unpaid-invoices")).getByText("—"),

@@ -43,11 +43,11 @@ export function StaffPasswordSection(): ReactElement {
       setRows(response.results.filter((row) => !row.is_owner));
       setError(null);
     } catch (err: unknown) {
-      setError(translateError(err, "Could not load staff accounts."));
+      setError(translateError(err, t("settings:staff.error_load")));
     } finally {
       setLoading(false);
     }
-  }, [translateError]);
+  }, [translateError, t]);
 
   useEffect(() => {
     void load();
@@ -78,7 +78,7 @@ export function StaffPasswordSection(): ReactElement {
   const resetTotp = async (row: StaffRow): Promise<void> => {
     if (
       !window.confirm(
-        `Reset two-factor authentication for ${row.display_name}? They will be asked to enrol again (optional).`,
+        t("settings:staff.confirm_reset_totp", { name: row.display_name }),
       )
     ) {
       return;
@@ -88,12 +88,10 @@ export function StaffPasswordSection(): ReactElement {
     setNotice(null);
     try {
       await staffService.resetTotp(row.id);
-      setNotice(`Two-factor authentication reset for ${row.display_name}.`);
+      setNotice(t("settings:staff.notice_reset_totp"));
       void load();
     } catch (err: unknown) {
-      setError(
-        translateError(err, "Could not reset two-factor authentication."),
-      );
+      setError(translateError(err, t("settings:staff.error_reset_totp")));
     } finally {
       setBusyId(null);
     }
@@ -104,7 +102,7 @@ export function StaffPasswordSection(): ReactElement {
       <div className={styles.header}>
         <div>
           <h2 id="staff-passwords-title" className={styles.title}>
-            Staff passwords
+            {t("settings:staff.passwords_title")}
           </h2>
           <p className={styles.subtitle}>
             {t("settings:staff.issue_code_help")}
@@ -138,19 +136,23 @@ export function StaffPasswordSection(): ReactElement {
         {loading ? (
           <div className={styles.skeleton} />
         ) : rows.length === 0 ? (
-          <p className={styles.empty}>
-            No staff accounts available for password resets.
-          </p>
+          <p className={styles.empty}>{t("settings:staff.passwords_empty")}</p>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th className={styles.th}>Staff member</th>
-                  <th className={styles.th}>Role</th>
-                  <th className={styles.th}>2FA</th>
+                  <th scope="col" className={styles.th}>
+                    {t("settings:staff.col_member")}
+                  </th>
+                  <th scope="col" className={styles.th}>
+                    {t("settings:staff.col_role")}
+                  </th>
+                  <th scope="col" className={styles.th}>
+                    {t("settings:staff.col_2fa")}
+                  </th>
                   <th className={`${styles.th} ${styles.thActions}`}>
-                    Actions
+                    {t("settings:staff.col_actions")}
                   </th>
                 </tr>
               </thead>
@@ -159,15 +161,21 @@ export function StaffPasswordSection(): ReactElement {
                   <tr key={row.id} className={styles.row}>
                     <td className={styles.td}>
                       <p className={styles.name}>{row.display_name}</p>
-                      <p className={styles.email} dir="ltr">
-                        {row.email}
-                      </p>
+                      {row.email !== row.display_name ? (
+                        <p className={styles.email} dir="ltr">
+                          {row.email}
+                        </p>
+                      ) : null}
                     </td>
                     <td className={styles.td}>
-                      <span className={styles.badge}>{row.role}</span>
+                      <span className={styles.badge}>
+                        {t(`role.${row.role}`)}
+                      </span>
                     </td>
                     <td className={styles.td}>
-                      {row.totp_status === "enabled" ? "Enabled" : "Off"}
+                      {row.totp_status === "enabled"
+                        ? t("settings:staff.totp_enabled")
+                        : t("settings:staff.totp_disabled")}
                     </td>
                     <td className={styles.tdActions}>
                       <div className={styles.actions}>
@@ -178,7 +186,7 @@ export function StaffPasswordSection(): ReactElement {
                           className={styles.primary}
                         >
                           {busyId === row.id
-                            ? "Working…"
+                            ? t("settings:staff.working")
                             : t("settings:staff.issue_code")}
                         </button>
                         <button
@@ -187,7 +195,7 @@ export function StaffPasswordSection(): ReactElement {
                           onClick={() => void resetTotp(row)}
                           className={styles.secondary}
                         >
-                          Reset 2FA
+                          {t("settings:staff.reset_totp")}
                         </button>
                       </div>
                     </td>

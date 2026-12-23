@@ -122,7 +122,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     "/reports",
     "/exceptions",
     "/settlements",
-    "/billing",
+    "/billing/day-close",
     "/settings/tenant",
   ]),
   reception: pick([
@@ -188,6 +188,7 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
     "/reports",
     "/exceptions",
     "/settlements",
+    "/billing/day-close",
     "/settings/tenant",
     "/help",
   ],
