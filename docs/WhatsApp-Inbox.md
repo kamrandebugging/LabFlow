@@ -107,6 +107,10 @@ n8n or model-backed function can go there later without touching the bot.
 - Photos, voice notes and documents are recorded but not downloaded.
 - Meta may hide a sender's number behind a business-scoped id. Staff can still
   reply; the bot cannot match such a sender to a patient.
+- A *separate* WhatsApp number typed wrongly at registration can be seen in the
+  patient panel but not edited anywhere in LabFlow today. Switch off **Agrees to
+  WhatsApp** to stop reports; that phone can still ask for report status until
+  the platform operator corrects the `patient_contact` row.
 - A phone shared by patients of two branches is one chat, so both branches read
   all of it.
 - The Inbox shows at most the latest 500 messages of a chat and 500 chats; older

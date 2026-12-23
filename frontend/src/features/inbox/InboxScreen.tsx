@@ -70,7 +70,7 @@ export function InboxScreen(): JSX.Element {
     setParams({ c: id }, { replace: selectedId !== null });
   };
   const columns = useRef<HTMLDivElement>(null);
-  useFocusOnHiddenColumn(columns, selectedId, showPatient);
+  useFocusOnHiddenColumn(columns, selectedId, showPatient, Boolean(chat.data));
   const connection = settings.data;
   const blocked = !connection?.is_connected || !connection.is_enabled;
 
@@ -207,17 +207,20 @@ function useFocusOnHiddenColumn(
   columns: RefObject<HTMLElement>,
   selectedId: string | null,
   showPatient: boolean,
+  chatReady: boolean,
 ): void {
   const last = useRef({ selectedId, showPatient });
   useEffect(() => {
     const before = last.current;
-    last.current = { selectedId, showPatient };
     if (
       before.selectedId === selectedId &&
       before.showPatient === showPatient
     ) {
       return;
     }
+    // Its heading is not there yet; this runs again when it is.
+    if (selectedId && !chatReady) return;
+    last.current = { selectedId, showPatient };
     const isShown = (element: Element | null): boolean =>
       element instanceof HTMLElement &&
       element !== document.body &&
@@ -232,7 +235,7 @@ function useFocusOnHiddenColumn(
         ];
     const target = targets.find(isShown);
     if (target instanceof HTMLElement) target.focus();
-  }, [columns, selectedId, showPatient]);
+  }, [columns, selectedId, showPatient, chatReady]);
 }
 
 function useDebounced(value: string, ms: number): string {

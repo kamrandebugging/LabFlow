@@ -256,6 +256,35 @@ describe("chat", () => {
     expect(screen.queryByRole("log")).not.toBeInTheDocument();
   });
 
+  it("moves focus to the chat when a phone hides the list, and back", async () => {
+    // jsdom has no layout: say what a 390px screen would show.
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getClientRects")
+      .mockImplementation(function (this: HTMLElement) {
+        const view = this.closest("[data-view]")?.getAttribute("data-view");
+        const inList = this.hasAttribute("data-conversation");
+        const shown = inList ? view === "list" : view === "chat";
+        return (shown ? [{}] : []) as unknown as DOMRectList;
+      });
+    openInbox({}, "/inbox");
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Test Patient One/ }),
+    );
+    const heading = await screen.findByRole("heading", {
+      name: "Test Patient One",
+    });
+    await waitFor(() => expect(heading).toHaveFocus());
+    await userEvent.click(
+      screen.getByRole("button", { name: "Back to conversations" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Test Patient One/ }),
+      ).toHaveFocus(),
+    );
+    spy.mockRestore();
+  });
+
   it("clears the unread badge when the chat is opened", async () => {
     openInbox({ rows: [chat({ unread_count: 2 })] });
     await waitFor(() => expect(api.act).toHaveBeenCalledWith("c1", "read"));
