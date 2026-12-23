@@ -130,6 +130,7 @@ TENANT_APPS: tuple[str, ...] = (
     "apps.automation",
     "apps.support",
     "apps.integrations",
+    "apps.whatsapp",
 )
 
 INSTALLED_APPS: list[str] = list(SHARED_APPS) + [
@@ -492,6 +493,40 @@ ALLOW_INSECURE_LOCAL_WEBHOOKS = env.bool(
     "ALLOW_INSECURE_LOCAL_WEBHOOKS", default=_IS_LOCAL_DEV
 )
 
+# -----------------------------------------------------------------------------
+# WhatsApp inbox (Meta Cloud API). One Meta app serves every lab.
+# -----------------------------------------------------------------------------
+# Meta's webhook handshake token and the app secret behind X-Hub-Signature-256.
+# Empty means the webhook refuses everything (fail closed).
+WHATSAPP_VERIFY_TOKEN = env("WHATSAPP_VERIFY_TOKEN", default="")
+WHATSAPP_APP_SECRET = env("WHATSAPP_APP_SECRET", default="")
+WHATSAPP_ACCESS_TOKEN = env("WHATSAPP_ACCESS_TOKEN", default="")
+WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", default="v24.0")
+# Dev/test send nothing; everywhere else talks to Meta.
+WHATSAPP_CLIENT = env(
+    "WHATSAPP_CLIENT",
+    default=(
+        "apps.whatsapp.client.FakeClient"
+        if _IS_LOCAL_DEV
+        else "apps.whatsapp.client.CloudClient"
+    ),
+)
+if not _IS_LOCAL_DEV:
+    if WHATSAPP_CLIENT.endswith("FakeClient"):
+        raise ImproperlyConfigured("WHATSAPP_CLIENT: FakeClient is for dev/test only.")
+    for _wa_name, _wa_value in (
+        ("WHATSAPP_VERIFY_TOKEN", WHATSAPP_VERIFY_TOKEN),
+        ("WHATSAPP_APP_SECRET", WHATSAPP_APP_SECRET),
+        ("WHATSAPP_ACCESS_TOKEN", WHATSAPP_ACCESS_TOKEN),
+    ):
+        if _wa_value.upper().startswith("CHANGE_ME"):
+            raise ImproperlyConfigured(f"{_wa_name} is still a placeholder.")
+# Optional second-opinion classifier: dotted path to fn(text) -> intent.
+WHATSAPP_CLASSIFIER = env("WHATSAPP_CLASSIFIER", default="")
+# Exact hostname signed report files are served from (R2/MinIO). Required once
+# object storage is on; the bot will not send a report link without it.
+REPORT_STORAGE_HOST = env("REPORT_STORAGE_HOST", default="")
+
 # Celery resource limits (LAB-49 Phase 2.6, API4 G-6): a hung render must not
 # hold a worker slot forever, and PDF bursts must not starve delivery queues.
 CELERY_TASK_TIME_LIMIT = env.int("CELERY_TASK_TIME_LIMIT", default=300)
@@ -508,6 +543,8 @@ CELERY_TASK_ANNOTATIONS = {
         "time_limit": 120,
         "rate_limit": "30/m",
     },
+    "whatsapp.process_inbound": {"time_limit": 60},
+    "whatsapp.send_message": {"time_limit": 60},
     "tenants.export_tenant": {"time_limit": 600, "soft_time_limit": 540},
 }
 
@@ -555,5 +592,10 @@ CELERY_BEAT_SCHEDULE = {
     "notifications-morning-digest-daily-0800": {
         "task": "notifications.send_morning_digest",
         "schedule": crontab(minute=0, hour=8),
+    },
+    # A send that never finished becomes a visible failure, not a silent gap.
+    "whatsapp-fail-stuck-messages-5min": {
+        "task": "whatsapp.fail_stuck_messages",
+        "schedule": 300.0,
     },
 }

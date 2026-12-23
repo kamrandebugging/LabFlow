@@ -47,6 +47,8 @@ TENANT_APPEND_ONLY_TABLES: tuple[str, ...] = (
     "report_version",
     "critical_notification",
     "share_ledger_entry",
+    "whatsapp_message",
+    "whatsapp_message_event",
 )
 
 RESERVED_SLUGS: frozenset[str] = frozenset(
