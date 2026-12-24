@@ -47,7 +47,7 @@ def test_partner_name_boundary_for_every_role(tenant_a: Tenant) -> None:
 
     for role, client in clients.items():
         names = client.get(NAMES_URL)
-        if role in (Role.OWNER, Role.MANAGER, Role.RECEPTION):
+        if role in (Role.OWNER, Role.MANAGER):
             assert names.status_code == 200, role
             # Exact match: no contact details, rules, counts or money.
             assert names.json() == {

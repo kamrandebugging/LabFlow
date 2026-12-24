@@ -17,6 +17,8 @@ import { useDialogFocus } from "../../lib/dialogFocus";
 import { FadeValue } from "../../components/ui/FadeValue";
 import styles from "./PatientForm.module.css";
 import { DuplicatePatientError, patientService } from "./patientService";
+import { canSeePartnerNames } from "../auth/access";
+import { useAuthStore } from "../auth/authStore";
 import { partnersService } from "../partners/partnersService";
 import type { PartnerName } from "../partners/types";
 import { VeylaDrawer as PatientRegisterDrawer } from "./VeylaDrawer";
@@ -78,6 +80,10 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [consentReports, setConsentReports] = useState(false);
   // Referral link: walk-in by default, otherwise the existing partner master.
+  // Reception never sees partner names, so it has no picker (Doc 05 RM-8).
+  const showPartners = useAuthStore((state) =>
+    canSeePartnerNames(state.user?.role),
+  );
   const [partners, setPartners] = useState<PartnerName[]>([]);
   const [referralPartnerId, setReferralPartnerId] = useState<string>("");
 
@@ -135,6 +141,7 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
 
   // Referral partners for the "Referred by" picker (Walk-in when empty).
   useEffect(() => {
+    if (!showPartners) return;
     let active = true;
     partnersService
       .getPartnerNames()
@@ -147,7 +154,7 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [showPartners]);
 
   const nameError = useMemo(() => {
     const trimmed = name.trim();
@@ -500,25 +507,27 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
       </div>
 
       {/* Referred by */}
-      <div className={styles.field}>
-        <label htmlFor="referralPartner" className={styles.label}>
-          {t("patients:register.referred_by")}
-        </label>
-        <select
-          id="referralPartner"
-          value={referralPartnerId}
-          onChange={(e) => setReferralPartnerId(e.target.value)}
-          className={styles.input}
-          disabled={isLoading}
-        >
-          <option value="">{t("patients:register.walk_in")}</option>
-          {partners.map((partner) => (
-            <option key={partner.id} value={partner.id}>
-              {partner.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {showPartners && (
+        <div className={styles.field}>
+          <label htmlFor="referralPartner" className={styles.label}>
+            {t("patients:register.referred_by")}
+          </label>
+          <select
+            id="referralPartner"
+            value={referralPartnerId}
+            onChange={(e) => setReferralPartnerId(e.target.value)}
+            className={styles.input}
+            disabled={isLoading}
+          >
+            <option value="">{t("patients:register.walk_in")}</option>
+            {partners.map((partner) => (
+              <option key={partner.id} value={partner.id}>
+                {partner.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </section>
   );
 

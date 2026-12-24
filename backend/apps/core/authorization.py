@@ -187,8 +187,8 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "settlement-exceptions": {"GET": ADMIN},
     "settlement-statement-pdf": {"GET": ADMIN},
     "partner-collection": {"GET": OWNER_ONLY, "POST": OWNER_ONLY},
-    # Names only, for the invoice and patient pickers.
-    "partner-names": {"GET": FRONT_DESK},
+    # Names only, for the invoice and patient pickers (Doc 05 §4, RM-8).
+    "partner-names": {"GET": ADMIN},
     "partner-detail": {
         "GET": OWNER_ONLY,
         "PATCH": OWNER_ONLY,

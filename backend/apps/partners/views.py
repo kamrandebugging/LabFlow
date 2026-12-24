@@ -24,7 +24,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import Role, StaffUser
-from apps.core.authorization import FRONT_DESK
 from apps.core.throttling import CallbackThrottle
 from apps.notifications.models import Notification
 from apps.partners.delivery import (
@@ -48,6 +47,7 @@ from apps.partners.services import (
     PartnerService,
     RuleService,
 )
+from apps.partners.visibility import can_see_partner_names
 
 OWNER_ONLY = {Role.OWNER}
 
@@ -183,10 +183,10 @@ class PartnerCollectionView(APIView):
 
 
 class PartnerNamesView(APIView):
-    """GET /api/v1/referral-partner-names — O, M, R: id and name only.
+    """GET /api/v1/referral-partner-names — O, M: id and name only (RM-8).
 
-    Feeds the partner picker on the new-invoice and patient forms, which those
-    roles use (Doc 07 §9). Contact details, rules and money stay in the
+    Feeds the partner picker on the new-invoice and patient forms. Reception
+    uses those forms without the picker. Contact details, rules and money stay in the
     Owner-only registry. Inactive partners are left out: an invoice cannot
     name one.
     """
@@ -195,7 +195,7 @@ class PartnerNamesView(APIView):
 
     def get(self, request: Request) -> Response:
         user = cast(StaffUser, request.user)
-        if user.role not in FRONT_DESK:
+        if not can_see_partner_names(user.role):
             return Response(
                 _format_error("forbidden", "You may not list referral partners."),
                 status=status.HTTP_403_FORBIDDEN,

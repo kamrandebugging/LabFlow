@@ -16,6 +16,7 @@ import {
   formatInvoiceId,
 } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
+import { canSeePartnerNames } from "../auth/access";
 import { useAuthStore } from "../auth/authStore";
 import { VeylaDrawer } from "../patients/VeylaDrawer";
 import record from "../patients/PatientRecord.module.css";
@@ -511,17 +512,19 @@ export function InvoiceRecordDrawer({
                           {formatMoney(invoice.total, "en")}
                         </p>
                       </div>
-                      <div>
-                        <p className={record.fieldLabel}>
-                          {t("billing:detail.referred_by")}
-                        </p>
-                        <p className={record.fieldValue}>
-                          {invoice.referral_partner_name ||
-                            (invoice.referral_partner_id
-                              ? t("billing:detail.referral_partner_selected")
-                              : t("billing:detail.walk_in"))}
-                        </p>
-                      </div>
+                      {canSeePartnerNames(role) && (
+                        <div>
+                          <p className={record.fieldLabel}>
+                            {t("billing:detail.referred_by")}
+                          </p>
+                          <p className={record.fieldValue}>
+                            {invoice.referral_partner_name ||
+                              (invoice.referral_partner_id
+                                ? t("billing:detail.referral_partner_selected")
+                                : t("billing:detail.walk_in"))}
+                          </p>
+                        </div>
+                      )}
                       <div>
                         <p className={record.fieldLabel}>
                           {t("billing:detail.balance_due")}

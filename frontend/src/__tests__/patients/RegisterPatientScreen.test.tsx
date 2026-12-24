@@ -7,6 +7,8 @@ import {
   patientService,
 } from "@/features/patients/patientService";
 import type { PatientSummary } from "@/features/patients/types";
+import { useAuthStore } from "@/features/auth/authStore";
+import { partnersService } from "@/features/partners/partnersService";
 
 describe("Screen 09: Register Patient (09-register-patient.html & Doc 03 §6.2)", () => {
   const mockCreatedPatient: PatientSummary = {
@@ -165,4 +167,31 @@ describe("Screen 09: Register Patient (09-register-patient.html & Doc 03 §6.2)"
       expect(mockOnSuccess).toHaveBeenCalledWith(mockCreatedPatient);
     });
   });
+
+  it.each([
+    ["owner", true],
+    ["manager", true],
+    ["reception", false],
+  ] as const)(
+    "partner picker for %s: %s (Doc 05 RM-8)",
+    async (role, shown) => {
+      const names = vi
+        .spyOn(partnersService, "getPartnerNames")
+        .mockResolvedValue([{ id: "partner-1", name: "Dr. Tariq" }]);
+      useAuthStore.setState({
+        user: { id: "u1", email: "u@lab.test", name: "U", role },
+      } as never);
+      render(<RegisterPatientScreen service={mockService} />);
+      if (shown) {
+        expect(
+          await screen.findByRole("option", { name: "Dr. Tariq" }),
+        ).toBeInTheDocument();
+      } else {
+        expect(screen.queryByLabelText("Referred by")).not.toBeInTheDocument();
+        expect(names).not.toHaveBeenCalled();
+      }
+      useAuthStore.setState({ user: null });
+      names.mockRestore();
+    },
+  );
 });
