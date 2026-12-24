@@ -919,3 +919,24 @@ def test_backdated_report_renders_release_time_ranges(
         ]
         assert glu_rows, "glucose row missing"
         assert glu_rows[0].reference == "70 – 99"
+
+
+def test_report_does_not_name_the_referral_partner(
+    tenant_a: Any, lab30_setup: dict[str, Any]
+) -> None:
+    """Doc 05 RM-8: Reception, Technician and Pathologist can open the PDF."""
+    from apps.reports.pdf import render_report_html
+    from apps.reports.pdf.builder import build_report_context
+    from tests.factories.partners import ReferralPartnerFactory
+
+    with tenant_context(tenant_a):
+        _ready_sample_for_task(lab30_setup)
+        sample = Sample.objects.get(pk=lab30_setup["sample"].id)
+        partner: Any = ReferralPartnerFactory(name="Dr. Zubaida Partnername")
+        sample.invoice.referral_partner = partner
+        sample.invoice.save(update_fields=["referral_partner"])
+        report: Any = ReportFactory(sample=sample)
+        html = render_report_html(build_report_context(report, version=1))
+    assert sample.accession_id in html
+    assert "Partnername" not in html
+    assert "Referred by" not in html
