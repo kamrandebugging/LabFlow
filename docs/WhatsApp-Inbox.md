@@ -31,8 +31,12 @@ Built from the owner-approved design of 5 Dec 2026. No campaigns, no marketing.
 
 "On a patient record" means `patient.phone`, or a patient contact of kind
 `whatsapp`. Correcting a patient's phone moves a WhatsApp contact that was
-copied from it, so the old number loses access at once. The patient panel shows
-any extra WhatsApp number that still has access.
+copied from it, so the old number loses access at once. A separate WhatsApp
+number is changed or removed in **Edit patient**, with the same effect.
+
+**Consent follows the number.** Adding or changing either number withdraws the
+patient's WhatsApp consent. The new number can ask for report status, but gets
+no PDF until staff record consent again, in **Edit patient** or the Inbox.
 
 **Known words only.** A list of medical words is never complete, so the bot
 answers only when it recognises every word of a message. "Do *not* send my
@@ -93,13 +97,12 @@ or an error counts as "other", it can never override the clinical rule, and it
 can never release a report link. An
 n8n or model-backed function can go there later without touching the bot.
 
-## Departures from the docs that need an amendment
+## Where this changed the docs
 
-- **Doc 06 §16 and ADR-012** rule out the WhatsApp Cloud API and unattended
-  sending. The later locked design asks for both. It ships switched off.
-- **Doc 02** needs the new tables: `whatsapp_setting`, `whatsapp_conversation`,
-  `whatsapp_message`, `whatsapp_message_event`, `whatsapp_quick_reply`,
-  `whatsapp_template`, and `public.whatsapp_number`.
+- **Doc 06 §16 and ADR-012** (Doc 01 §18) were amended on 2026-12-24: the locked
+  design of 5 Dec 2026 allows the Cloud API and bot replies. Ships switched off.
+- **Doc 02** §4.1, §5.13 and §6 describe the new tables; **Doc 04 §13.3** the
+  tenant cache wrapper the lookup limit uses.
 - **Opt-in** reuses `patient_consent` (Doc 02 §5.2) instead of a new table.
 
 ## Known limits
@@ -107,10 +110,8 @@ n8n or model-backed function can go there later without touching the bot.
 - Photos, voice notes and documents are recorded but not downloaded.
 - Meta may hide a sender's number behind a business-scoped id. Staff can still
   reply; the bot cannot match such a sender to a patient.
-- A *separate* WhatsApp number typed wrongly at registration can be seen in the
-  patient panel but not edited anywhere in LabFlow today. Switch off **Agrees to
-  WhatsApp** to stop reports; that phone can still ask for report status until
-  the platform operator corrects the `patient_contact` row.
+- A report link already sent to a wrong number keeps working until it expires
+  (7 days) or an Owner or Manager revokes it on the report.
 - A phone shared by patients of two branches is one chat, so both branches read
   all of it.
 - The Inbox shows at most the latest 500 messages of a chat and 500 chats; older
