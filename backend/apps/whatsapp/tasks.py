@@ -54,7 +54,10 @@ def process_inbound_task(schema_name: str, message_id: str) -> str:
         conversation = Conversation.objects.select_for_update().get(
             pk=message.conversation_id
         )
-        if message.kind == "reaction" or message.replies.exists():
+        if (
+            message.kind == "reaction"
+            or Message.objects.filter(in_reply_to=message).exists()
+        ):
             return "skipped"
         outcome = bot.handle(message, conversation, read_only=read_only)
     logger.info("whatsapp: message %s -> %s", message_id, outcome)

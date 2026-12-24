@@ -332,6 +332,12 @@ class Message(models.Model):
     occurred_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
 
+    if TYPE_CHECKING:  # django-stubs misses these on a cold mypy cache
+        conversation_id: uuid.UUID
+        template_id: uuid.UUID | None
+        report_id: uuid.UUID | None
+        events: models.Manager["MessageEvent"]
+
     class Meta:
         db_table = "whatsapp_message"
         constraints = [
@@ -404,6 +410,10 @@ class MessageEvent(models.Model):
     error_code = models.TextField(blank=True, default="", db_default="")
     error_detail = models.TextField(blank=True, default="", db_default="")
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+
+    if TYPE_CHECKING:  # django-stubs misses these on a cold mypy cache
+        message_id: uuid.UUID
+        report_delivery_id: uuid.UUID | None
 
     class Meta:
         db_table = "whatsapp_message_event"
