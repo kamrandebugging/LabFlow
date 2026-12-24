@@ -50,31 +50,23 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
   });
 
   describe("UI Rendering and Compliance Elements", () => {
-    it("renders LabFlow branding and portal badge, with no invented version", () => {
+    it("renders the mint slab with language and theme controls", () => {
       renderLogin();
 
-      expect(screen.getByText("LabFlow")).toBeInTheDocument();
-      // Task 17: no invented "LIS v4.2" version label.
+      expect(screen.getByText("Software by LabFlow")).toBeInTheDocument();
       expect(screen.queryByText(/LIS v4\.2/i)).not.toBeInTheDocument();
-      expect(screen.getByText(/Portal/i)).toBeInTheDocument();
-      // The locked Light/Dark switcher ships on the login screen.
       expect(
-        screen.getByRole("button", { name: /Light theme/i }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: /Dark theme/i }),
+        screen.getByRole("button", { name: /Switch to dark theme/i }),
       ).toBeInTheDocument();
     });
 
-    it("renders lab name without an invented node badge", () => {
-      renderLogin({
-        tenantName: "City Diagnostic Lab — Lahore",
-      });
+    it("names the lab and city without an invented node badge", () => {
+      renderLogin({ tenantName: "City Diagnostic Lab", city: "Lahore" });
 
+      expect(screen.getByText("Lahore")).toBeInTheDocument();
       expect(
-        screen.getByText("City Diagnostic Lab — Lahore"),
+        screen.getByText(/Sign in to City Diagnostic Lab\./),
       ).toBeInTheDocument();
-      // Task 17: node IDs like PK-LHE-01 were made up; none is shown.
       expect(screen.queryByText(/PK-[A-Z]{3}-0\d/)).not.toBeInTheDocument();
       expect(screen.getByText("Staff sign in")).toBeInTheDocument();
     });
@@ -95,17 +87,6 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
       expect(
         screen.getByRole("button", { name: /Sign in/i }),
       ).toBeInTheDocument();
-    });
-
-    it("renders the access footer without an ISO 15189 claim", () => {
-      renderLogin();
-
-      // Task 17: no unverified ISO 15189 compliance claim.
-      expect(screen.queryByText(/ISO 15189/i)).not.toBeInTheDocument();
-      expect(
-        screen.getByText(/Authorized staff access only\. Activity is logged/i),
-      ).toBeInTheDocument();
-      expect(screen.getByText(/Secured Clinical Node/i)).toBeInTheDocument();
     });
   });
 
@@ -160,21 +141,16 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
     });
   });
 
-  describe("Credential Reset Notice", () => {
-    it("displays admin contact guidance when clicking 'Reset via Lab Admin'", async () => {
+  describe("Forgot password", () => {
+    it("opens the existing forgot-password chooser", async () => {
       const user = userEvent.setup();
       renderLogin();
 
-      const resetLink = screen.getByRole("button", {
-        name: /Reset via Lab Admin/i,
-      });
-      await user.click(resetLink);
+      await user.click(
+        screen.getByRole("button", { name: "Forgot password?" }),
+      );
 
-      expect(
-        await screen.findByText(
-          /Please contact your Lab Supervisor or Technical Administrator to trigger an authorized credential reissue/i,
-        ),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
     });
   });
 
@@ -273,7 +249,7 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
   });
 
   describe("Loading State ('Authenticating...')", () => {
-    it("displays 'Authenticating...', disables submit button, and shows spinner during request", async () => {
+    it("displays 'Signing in…', disables submit button, and shows spinner during request", async () => {
       const user = userEvent.setup();
 
       let resolvePromise: (value: unknown) => void = () => {};
@@ -291,7 +267,7 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
       await user.click(screen.getByRole("button", { name: /Sign in/i }));
 
       const submitBtn = screen.getByRole("button", {
-        name: /Authenticating\.\.\./i,
+        name: /Signing in…/i,
       });
       expect(submitBtn).toBeInTheDocument();
       expect(submitBtn).toBeDisabled();
@@ -308,6 +284,38 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
   });
 
   describe("Generic Error Handling (Doc 07 §5.1)", () => {
+    it.each([
+      ["ACCOUNT_LOCKED:3600", /This account is locked.*(1:00:00|59:5\d)/],
+      ["RATE_LIMITED:90", /Too many attempts\. Try again in 1:(30|29)/],
+    ])("shows the wait and disables submit for %s", async (thrown, text) => {
+      const user = userEvent.setup();
+      vi.mocked(mockAuthService.login).mockRejectedValueOnce(new Error(thrown));
+      renderLogin();
+
+      await user.type(screen.getByLabelText(/Email/i), "a@citylab.pk");
+      await user.type(screen.getByLabelText(/^Password/i), "whatever-pass");
+      await user.click(screen.getByRole("button", { name: /Sign in/i }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(text);
+      expect(screen.getByRole("button", { name: /Sign in/i })).toBeDisabled();
+    });
+
+    it("does not call an unreachable server a wrong password", async () => {
+      const user = userEvent.setup();
+      vi.mocked(mockAuthService.login).mockRejectedValueOnce(
+        new TypeError("Failed to fetch"),
+      );
+      renderLogin();
+
+      await user.type(screen.getByLabelText(/Email/i), "a@citylab.pk");
+      await user.type(screen.getByLabelText(/^Password/i), "whatever-pass");
+      await user.click(screen.getByRole("button", { name: /Sign in/i }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /temporarily unavailable/i,
+      );
+    });
+
     it("displays exact generic error message on 401 or invalid credentials without leaking reason", async () => {
       const user = userEvent.setup();
       vi.mocked(mockAuthService.login).mockRejectedValueOnce(

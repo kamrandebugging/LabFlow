@@ -141,16 +141,16 @@ export function CollectSampleStep1Screen({
       {errorMessage && (
         <div
           role="alert"
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className="p-3 bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-xl text-xs text-[color:var(--color-danger)] flex items-center justify-between"
         >
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[color:var(--color-danger)] shrink-0" />
             <span>{errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="text-red-500 hover:text-red-700"
+            className="text-[color:var(--color-danger)] hover:text-[color:var(--color-danger)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -169,6 +169,7 @@ export function CollectSampleStep1Screen({
             <input
               id={searchInputId}
               type="text"
+              aria-label={t("samples:collect_page.locate_invoice")}
               placeholder={t("samples:collect_page.invoice_placeholder")}
               value={invoiceQuery}
               onChange={(e) => setInvoiceQuery(e.target.value)}
@@ -229,7 +230,7 @@ export function CollectSampleStep1Screen({
               <span className={styles.previewMetaLabel}>
                 {t("samples:collect_page.accession_id")}
               </span>
-              <span className="text-xs text-slate-500 italic">
+              <span className="text-xs text-[color:var(--color-text-muted)] italic">
                 {t("samples:collect_page.assigned_after_collect")}
               </span>
             </div>
@@ -251,7 +252,7 @@ export function CollectSampleStep1Screen({
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggleItem(item.id)}
-                      className="w-4 h-4 rounded border-slate-300 text-teal-600 cursor-pointer"
+                      className="w-4 h-4 rounded border-[color:var(--color-border)] text-[color:var(--color-brand)] cursor-pointer"
                     />
                     <div className={styles.itemInfo}>
                       <span className={styles.itemName}>

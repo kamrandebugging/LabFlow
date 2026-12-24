@@ -76,6 +76,7 @@ export function roleHome(role: UserRole | undefined): string {
 const OPS_NAV: NavItem[] = [
   { to: "/", labelKey: "home", icon: "home", end: true },
   { to: "/patients", labelKey: "patients", icon: "personal_injury" },
+  { to: "/inbox", labelKey: "inbox", icon: "forum" },
   { to: "/invoices", labelKey: "invoices", icon: "receipt_long" },
   { to: "/samples", labelKey: "samples", icon: "colorize" },
   { to: "/worklist", labelKey: "worklist", icon: "assignment" },
@@ -117,17 +118,19 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   manager: pick([
     "/",
     "/patients",
+    "/inbox",
     "/invoices",
     "/samples",
     "/reports",
     "/exceptions",
     "/settlements",
-    "/billing",
+    "/billing/day-close",
     "/settings/tenant",
   ]),
   reception: pick([
     "/",
     "/patients",
+    "/inbox",
     "/invoices",
     "/samples",
     "/reports",
@@ -182,17 +185,20 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
   owner: ["/"],
   manager: [
     "/patients",
+    "/inbox",
     "/invoices",
     "/samples",
     "/results",
     "/reports",
     "/exceptions",
     "/settlements",
+    "/billing/day-close",
     "/settings/tenant",
     "/help",
   ],
   reception: [
     "/patients",
+    "/inbox",
     "/invoices",
     "/samples",
     "/results",
@@ -268,6 +274,11 @@ export function canAccessPath(
   return ALLOWED_PREFIXES[role].some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   );
+}
+
+/** Partner names are for Owner and Manager only (Doc 05 RM-8). */
+export function canSeePartnerNames(role: UserRole | undefined): boolean {
+  return role === "owner" || role === "manager";
 }
 
 export function needsTotpEnrolment(

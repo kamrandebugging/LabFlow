@@ -90,7 +90,7 @@ export function PlatformEnrollScreen(): ReactElement {
     <div
       className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-10"
       style={{
-        fontFamily: "'Inter', 'Plus Jakarta Sans', system-ui, sans-serif",
+        fontFamily: "'Urbanist', 'Plus Jakarta Sans', system-ui, sans-serif",
       }}
     >
       <div className="w-full max-w-lg rounded-2xl bg-white p-8 shadow-xl">
@@ -99,7 +99,9 @@ export function PlatformEnrollScreen(): ReactElement {
           <div>
             <p
               className="text-lg font-bold leading-tight text-slate-900"
-              style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}
+              style={{
+                fontFamily: "'Plus Jakarta Sans', 'Urbanist', sans-serif",
+              }}
             >
               Enable two-factor authentication
             </p>

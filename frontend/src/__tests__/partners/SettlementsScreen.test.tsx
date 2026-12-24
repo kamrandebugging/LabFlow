@@ -16,7 +16,6 @@ vi.mock("../../features/partners/partnersService", async () => {
     partnersService: {
       getSettlements: vi.fn(),
       getSettlement: vi.fn(),
-      getPartners: vi.fn(),
       getSettlementsAnalytics: vi.fn(),
       createManualDraft: vi.fn(),
       approveSettlement: vi.fn(),
@@ -54,6 +53,7 @@ const ANALYTICS = {
 const SETTLEMENT = {
   id: "s1",
   referral_partner_id: "p1",
+  referral_partner_name: "Dr. Tariq",
   period: "2026-12",
   status: "DRAFT" as const,
   total: "5000.00",
@@ -87,18 +87,6 @@ describe("SettlementsScreen (locked Veyla Settlements design)", () => {
       results: [SETTLEMENT],
       next_cursor: null,
     });
-    vi.mocked(partnersService.getPartners).mockResolvedValue([
-      {
-        id: "p1",
-        name: "Dr. Tariq",
-        organisation: "Shifa Clinic",
-        phone: "+92 300 1234567",
-        email: null,
-        is_active: true,
-        created_at: "2026-10-01T00:00:00Z",
-        updated_at: "2026-10-01T00:00:00Z",
-      },
-    ]);
     vi.mocked(partnersService.getSettlement).mockResolvedValue(SETTLEMENT);
   });
 

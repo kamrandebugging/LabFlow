@@ -3,10 +3,8 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "../../features/auth/authStore";
-import {
-  DASHBOARD_TIMEOUT_MS,
-  ManagerDashboardScreen,
-} from "../../features/dashboard/ManagerDashboardScreen";
+import { ManagerDashboardScreen } from "../../features/dashboard/ManagerDashboardScreen";
+import { DASHBOARD_TIMEOUT_MS } from "../../features/dashboard/useDashboardData";
 import { billingService } from "../../features/billing/billingService";
 import { patientService } from "../../features/patients/patientService";
 import { reportsService } from "../../features/reports/reportsService";
@@ -34,10 +32,8 @@ vi.mock("../../features/samples/sampleService", () => ({
 vi.mock("../../features/staff/staffService", () => ({
   staffService: {
     list: vi.fn(),
-    listPasswordRequests: vi.fn(),
     resetPassword: vi.fn(),
     resetTotp: vi.fn(),
-    resolvePasswordRequest: vi.fn(),
   },
 }));
 
@@ -183,9 +179,6 @@ describe("Manager dashboard", () => {
       enabled_roles: [],
       branches: [],
     } as never);
-    vi.mocked(staffService.listPasswordRequests).mockResolvedValue({
-      requests: [],
-    });
     vi.mocked(sampleService.listSamples).mockImplementation(
       async ({ status } = {}) => {
         const rows = status
@@ -213,7 +206,9 @@ describe("Manager dashboard", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("stat-revenue-today")).getByText("PKR 5650.00"),
+      within(screen.getByTestId("stat-revenue-today")).getByText(
+        "PKR 5,650.00",
+      ),
     ).toBeInTheDocument();
     expect(
       within(screen.getByTestId("stat-pending-approvals")).getByText("3"),
@@ -223,7 +218,7 @@ describe("Manager dashboard", () => {
     ).toBeInTheDocument();
 
     expect(screen.getByText("2 late sample transfers")).toBeInTheDocument();
-    expect(screen.getByText("1 failed report deliveries")).toBeInTheDocument();
+    expect(screen.getByText("1 failed report delivery")).toBeInTheDocument();
     expect(screen.getByText("Ali Raza")).toBeInTheDocument();
   });
 
@@ -241,7 +236,9 @@ describe("Manager dashboard", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Unavailable — the patient API did not respond.");
+    await screen.findByText(
+      "Patients could not be loaded. Refresh the page to try again.",
+    );
 
     expect(
       within(screen.getByTestId("stat-pending-approvals")).getByText("—"),
@@ -285,7 +282,7 @@ describe("Manager dashboard", () => {
     expect(await screen.findByText("Sana Reception")).toBeInTheDocument();
     expect(screen.getByText("Usman Technician")).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: /issue temp password/i }).length,
+      screen.getAllByRole("button", { name: /issue setup code/i }).length,
     ).toBeGreaterThan(0);
     expect(
       screen.getAllByRole("button", { name: /reset 2fa/i }).length,

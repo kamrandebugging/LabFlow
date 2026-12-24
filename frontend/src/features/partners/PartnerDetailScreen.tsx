@@ -161,18 +161,30 @@ export const PartnerDetailScreen: React.FC = () => {
       {
         key: "earned",
         label: t("partners:detail.earned_ytd"),
-        value: formatMoney(dashboard.ytd_earned, lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.ytd_earned, lang)}
+          </span>
+        ),
       },
       {
         key: "settled",
         label: t("partners:detail.settled_ytd"),
-        value: formatMoney(dashboard.ytd_settled, lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.ytd_settled, lang)}
+          </span>
+        ),
         tone: "success",
       },
       {
         key: "pending",
         label: t("partners:detail.pending"),
-        value: formatMoney(dashboard.pending_total, lang),
+        value: (
+          <span className={styles.moneyMono}>
+            {formatMoney(dashboard.pending_total, lang)}
+          </span>
+        ),
         tone: "warning",
       },
     ];
@@ -395,7 +407,7 @@ export const PartnerDetailScreen: React.FC = () => {
                       {rule.test_category ||
                         t("partners:detail.all_categories")}
                     </td>
-                    <td className={`${styles.td} ${styles.moneyMono}`}>
+                    <td className={styles.td}>
                       <bdi dir="ltr">{formatPercent(rule.percent)}</bdi>
                     </td>
                     <td className={styles.td}>
@@ -424,9 +436,7 @@ export const PartnerDetailScreen: React.FC = () => {
               {t("partners:detail.configure_rules_desc")}
             </div>
           </div>
-          <span className={styles.chip}>
-            {t("partners:detail.upcoming_38")}
-          </span>
+          <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
         </Link>
 
         <Link to={`/settlements?partner_id=${id}`} className={styles.navCard}>
@@ -436,12 +446,7 @@ export const PartnerDetailScreen: React.FC = () => {
               {t("partners:detail.settlement_history_desc")}
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className={styles.chip}>
-              {t("partners:detail.upcoming_41")}
-            </span>
-            <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
-          </div>
+          <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
         </Link>
       </div>
 

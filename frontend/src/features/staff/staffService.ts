@@ -1,16 +1,17 @@
 /**
- * Staff CRUD API service (Owner-only).
+ * Staff API service. The server decides what the Owner and a Manager may do.
  * Every mutation is audited server-side; the client never sends a tenant id.
  */
 
 import { apiRequest } from "../../lib/apiClient";
 import type {
   CreateStaffInput,
+  PendingEnrollment,
   StaffDetail,
   StaffListResponse,
   StaffRoleMatrixResponse,
   StaffRow,
-  StaffTempPasswordResponse,
+  StaffIssueResponse,
   StaffTodayStatsResponse,
   UpdateStaffInput,
 } from "./types";
@@ -40,8 +41,8 @@ export const staffService = {
     return apiRequest<StaffDetail>(`/staff/${id}`);
   },
 
-  create(payload: CreateStaffInput): Promise<StaffTempPasswordResponse> {
-    return apiRequest<StaffTempPasswordResponse>("/staff", {
+  create(payload: CreateStaffInput): Promise<StaffIssueResponse> {
+    return apiRequest<StaffIssueResponse>("/staff", {
       method: "POST",
       body: payload,
     });
@@ -68,9 +69,24 @@ export const staffService = {
     });
   },
 
-  resetPassword(id: string): Promise<StaffTempPasswordResponse> {
-    return apiRequest<StaffTempPasswordResponse>(
-      `/staff/${id}/reset-password`,
+  resetPassword(id: string): Promise<StaffIssueResponse> {
+    return apiRequest<StaffIssueResponse>(`/staff/${id}/reset-password`, {
+      method: "POST",
+      body: {},
+    });
+  },
+
+  pendingEnrollments(): Promise<{ pending: PendingEnrollment[] }> {
+    return apiRequest<{ pending: PendingEnrollment[] }>(
+      "/staff/enrollment/pending",
+    );
+  },
+
+  revokeEnrollment(
+    id: string,
+  ): Promise<{ staff_user_id: string; revoked: number }> {
+    return apiRequest<{ staff_user_id: string; revoked: number }>(
+      `/staff/${id}/enrollment/revoke`,
       { method: "POST", body: {} },
     );
   },
@@ -80,25 +96,6 @@ export const staffService = {
       `/staff/${id}/reset-totp`,
       { method: "POST", body: {} },
     );
-  },
-
-  listPasswordRequests(): Promise<{
-    requests: Array<{
-      id: string;
-      email: string;
-      display_name: string;
-      status: string;
-      created_at: string;
-    }>;
-  }> {
-    return apiRequest("/staff/password-requests");
-  },
-
-  resolvePasswordRequest(id: string): Promise<{ id: string; status: string }> {
-    return apiRequest(`/staff/password-requests/${id}/resolve`, {
-      method: "POST",
-      body: {},
-    });
   },
 
   getStats(): Promise<StaffTodayStatsResponse> {

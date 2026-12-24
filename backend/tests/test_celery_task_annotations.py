@@ -20,6 +20,7 @@ _TASK_MODULES = [
     "apps.notifications.tasks",
     "apps.partners.tasks",
     "apps.platform.tasks",
+    "apps.whatsapp.tasks",
 ]
 
 

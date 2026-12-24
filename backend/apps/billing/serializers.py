@@ -6,6 +6,7 @@
 """
 
 import re
+from collections.abc import Mapping
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -13,6 +14,10 @@ from typing import Any
 from rest_framework import serializers
 
 from apps.billing.models import Payment
+from apps.partners.visibility import (
+    redact_partner_name,
+    request_can_see_partner_names,
+)
 
 
 class MoneyField(serializers.Field):
@@ -138,6 +143,22 @@ class InvoiceItemSerializer(serializers.Serializer):
         return None
 
 
+def _hide_partner_name(
+    data: dict[str, Any], context: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Doc 05 RM-8: only Owner and Manager responses carry the partner's name.
+
+    A referral discount's reason names the partner by design, so it goes too.
+    """
+    name = data["referral_partner_name"]
+    if name is None or request_can_see_partner_names(context):
+        return data
+    data["referral_partner_name"] = None
+    data["discount_reason"] = None
+    redacted: dict[str, Any] = redact_partner_name(data, name)
+    return redacted
+
+
 class InvoiceSerializer(serializers.Serializer):
     """Response shape for a created / replayed invoice."""
 
@@ -157,6 +178,9 @@ class InvoiceSerializer(serializers.Serializer):
     def get_referral_partner_name(self, obj: Any) -> str | None:
         partner = getattr(obj, "referral_partner", None)
         return getattr(partner, "name", None)
+
+    def to_representation(self, instance: Any) -> dict[str, Any]:
+        return _hide_partner_name(super().to_representation(instance), self.context)
 
 
 class PositiveMoneyField(MoneyField):
@@ -559,6 +583,7 @@ class InvoiceDetailSerializer(serializers.Serializer):
             data["patient_phone"] = None
             data["patient_age"] = None
             data["discount_reason"] = None
+        data = _hide_partner_name(data, self.context)
 
         if role == "technician":
             from apps.platform.settings_accessor import get_setting

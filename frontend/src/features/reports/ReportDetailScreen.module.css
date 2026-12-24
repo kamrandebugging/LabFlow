@@ -140,14 +140,14 @@
 
 .mainGrid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
   align-items: start;
 }
 
 @media (min-width: 1024px) {
   .mainGrid {
-    grid-template-columns: 2fr 1fr;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }
 
@@ -209,7 +209,6 @@
   border-radius: var(--radius-pill);
   background-color: var(--veyla-well);
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -385,7 +384,6 @@
 }
 
 .linkText {
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--color-text);
   word-break: break-all;
@@ -556,7 +554,6 @@
   background-color: var(--veyla-well);
   border: 1px solid var(--color-border);
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 0.875rem;
 }
 
@@ -621,4 +618,9 @@
 
 .versionHistory {
   margin-top: 1.25rem;
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.resultMono {
+  font-family: var(--font-mono);
 }

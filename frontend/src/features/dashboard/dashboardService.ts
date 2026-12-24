@@ -6,8 +6,11 @@
  * as `null` and the screen renders an honest dash.
  */
 
+import { formatMoney } from "../../lib/format";
 import { billingService } from "../billing/billingService";
 import type { InvoiceSummary } from "../billing/types";
+import type { PatientSummary } from "../patients/types";
+import type { ApprovalQueueItem } from "../results/types";
 import { sampleService } from "../samples/sampleService";
 
 const PKT_TIME_ZONE = "Asia/Karachi";
@@ -19,8 +22,6 @@ const PKT_DAY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
 });
 const MAX_INVOICE_PAGES = 50;
 
-export const PKT_LABEL = "times are PKT";
-
 export function pktDateLabel(date = new Date()): string {
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -28,6 +29,15 @@ export function pktDateLabel(date = new Date()): string {
     year: "numeric",
     timeZone: PKT_TIME_ZONE,
   }).format(date);
+}
+
+/** A day and month in PKT, e.g. 23 Dec. */
+export function shortDate(value: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: PKT_TIME_ZONE,
+  }).format(new Date(value));
 }
 
 /** True when the ISO timestamp falls on the same Asia/Karachi calendar day. */
@@ -52,12 +62,31 @@ export function formatPkr(
   if (value === null || value === undefined) return "—";
   const amount = typeof value === "number" ? value : Number.parseFloat(value);
   if (!Number.isFinite(amount)) return "—";
-  const formatted = amount.toFixed(2);
-  return lang === "ur" ? `روپے ${formatted}` : `PKR ${formatted}`;
+  return formatMoney(amount.toFixed(2), lang);
 }
 
 export function formatCount(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : String(value);
+}
+
+/** The first page of patients, narrowed to today's registrations (PKT). */
+export function registeredToday(
+  patients: PatientSummary[] | null,
+): PatientSummary[] | null {
+  return patients?.filter((row) => isTodayInPkt(row.created_at)) ?? null;
+}
+
+/** A count from one 100-row page: a full page means "at least 100". */
+export function formatDayCount(rows: unknown[] | null | undefined): string {
+  if (!rows) return "—";
+  return rows.length >= 100 ? "100+" : String(rows.length);
+}
+
+/** Critical results first; the server's order is kept otherwise. */
+export function criticalFirst(queue: ApprovalQueueItem[]): ApprovalQueueItem[] {
+  return [...queue].sort(
+    (a, b) => Number(b.is_critical) - Number(a.is_critical),
+  );
 }
 
 /**
@@ -157,4 +186,12 @@ export async function fetchSampleStatusCounts(
       rejected.total +
       cancelled.total,
   };
+}
+
+/** Attention colour only when there is something to attend to. */
+export function attention(
+  count: number | null | undefined,
+  tone: "warning" | "danger",
+): "warning" | "danger" | undefined {
+  return count ? tone : undefined;
 }

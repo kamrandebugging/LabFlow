@@ -5,7 +5,6 @@ Doc 04 §12 (platform admin surface), §15.1 (endpoint spec).
 
 import re
 import uuid
-from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -20,9 +19,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.auth_service import AuthService
-from apps.accounts.models import StaffUser
+from apps.accounts.enrollment_service import EnrollmentService
+from apps.accounts.models import EnrollmentCredential, StaffUser
+from apps.core.ip import client_ip_or_blank
 from apps.core.models import Domain, PlatformAudit, PlatformUser, Subscription, Tenant
-from apps.platform.provisioning import generate_temp_password, get_provisioning_state
+from apps.platform.provisioning import (
+    get_provisioning_state,
+    send_owner_activation_email,
+)
 from apps.platform.serializers import (
     PlatformAuditFilterSerializer,
     TenantOffboardCompleteSerializer,
@@ -370,6 +374,7 @@ class PlatformTenantSuspendView(APIView):
     Body: reason (required). 409 unless active. Audit: tenant.suspended.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -424,7 +429,7 @@ class PlatformTenantSuspendView(APIView):
                 entity_id=tenant.id,
                 before=before,
                 after={"status": tenant.status, "reason": reason},
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -440,6 +445,7 @@ class PlatformTenantReactivateView(APIView):
     409 unless suspended. Audit: tenant.reactivated.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -480,7 +486,7 @@ class PlatformTenantReactivateView(APIView):
                 entity_id=tenant.id,
                 before=before,
                 after={"status": tenant.status},
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -497,6 +503,7 @@ class PlatformTenantOffboardView(APIView):
     409 if already deleted or offboarding started. Audit: tenant.offboarding_started.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -551,7 +558,7 @@ class PlatformTenantOffboardView(APIView):
                     "status": tenant.status,
                     "offboarding_started_at": timezone.now().isoformat(),
                 },
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -575,6 +582,7 @@ class PlatformTenantCompleteOffboardView(APIView):
     with reason — audited). Audit: tenant.schema_dropped.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -679,7 +687,7 @@ class PlatformTenantCompleteOffboardView(APIView):
                 entity_id=tenant.id,
                 before=before,
                 after=after,
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -696,6 +704,7 @@ class PlatformTenantRetryProvisioningView(APIView):
     Audit: tenant.provisioning_retried.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -736,7 +745,7 @@ class PlatformTenantRetryProvisioningView(APIView):
                     "status": tenant.status,
                     "retried_at": timezone.now().isoformat(),
                 },
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -763,6 +772,7 @@ class PlatformTenantResendActivationView(APIView):
     409 once owner is active. Audit: tenant.activation_resent.
     """
 
+    operator_write_roles = ("admin",)
     authentication_classes = [PlatformJWTAuthentication]
     permission_classes = [IsAuthenticatedPlatformUser]
 
@@ -808,7 +818,7 @@ class PlatformTenantResendActivationView(APIView):
                     "owner_active": False,
                     "resent_at": timezone.now().isoformat(),
                 },
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -895,11 +905,19 @@ def _clear_tenant_totp_challenges(owner: StaffUser, schema: str) -> None:
     AuthService.clear_pending_totp_challenges(owner, schema)
 
 
-class PlatformTenantOwnerTempPasswordView(APIView):
-    """POST /api/v1/platform/tenants/{id}/owner/temp-password (Flow 1).
+class PlatformTenantOwnerEnrollmentLinkView(APIView):
+    """POST /api/v1/platform/tenants/{id}/owner/enrollment-link (Flow 1).
 
-    TOTP-gated. Issues a one-time 24h temporary password for the lab Owner.
-    The plaintext value is returned EXACTLY once; only its hash is stored.
+    TOTP-gated Owner-recovery action. Issues a one-time enrollment link (24h)
+    for the lab Owner and emails it; the Owner redeems it to set their own
+    password. The previous password is invalidated immediately (account set
+    pending) and all Owner sessions are revoked. An existing authenticator is
+    kept; reset-2FA is the action that replaces it. No credential value is ever
+    returned or stored in plaintext.
+
+    (Staff resets, by contrast, do not disable the current password — see
+    StaffService.reset_password. Owner platform recovery keeps its original
+    full-reset semantics.)
     """
 
     authentication_classes = [PlatformJWTAuthentication]
@@ -920,49 +938,37 @@ class PlatformTenantOwnerTempPasswordView(APIView):
             return err
         assert tenant is not None
 
-        ip = request.META.get("REMOTE_ADDR")
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
-        temp_password = generate_temp_password()
-        temp_password_hash = make_password(temp_password)
-        expires_at = timezone.now() + timedelta(hours=24)
 
-        # One transaction for both copies: the tenant schema hash and the
-        # public Tenant mirror must never diverge.
-        with transaction.atomic():
-            with schema_context(tenant.schema_name):
-                owner = (
-                    StaffUser.objects.filter(role="owner")
-                    .order_by("created_at")
-                    .first()
-                )
-                if owner is None:
-                    return problem_response(
-                        code="owner_not_found",
-                        title="Owner account not found",
-                        detail="This lab has no Owner account to reset.",
-                        status_code=404,
-                    )
-                owner.password_hash = temp_password_hash
-                owner.password_is_temporary = True
-                owner.temp_password_expires_at = expires_at
-                owner.save(
-                    update_fields=[
-                        "password_hash",
-                        "password_is_temporary",
-                        "temp_password_expires_at",
-                        "updated_at",
-                    ]
-                )
-                owner_id = owner.id
-
-            # Mirror the provisioning credential slot so only the newest
-            # unused temporary password can ever exist for this lab.
-            Tenant.objects.filter(pk=tenant.pk).update(
-                temp_password="",
-                temp_password_hash=temp_password_hash,
-                temp_password_expires_at=expires_at,
+        with transaction.atomic(), schema_context(tenant.schema_name):
+            owner = (
+                StaffUser.objects.filter(role="owner").order_by("created_at").first()
             )
+            if owner is None:
+                return problem_response(
+                    code="owner_not_found",
+                    title="Owner account not found",
+                    detail="This lab has no Owner account to reset.",
+                    status_code=404,
+                )
+            owner.password_hash = make_password(None)
+            owner.activation_pending = True
+            owner.enrollment_failed_attempts = 0
+            owner.save(
+                update_fields=[
+                    "password_hash",
+                    "activation_pending",
+                    "enrollment_failed_attempts",
+                    "updated_at",
+                ]
+            )
+            issued = EnrollmentService.issue(owner, EnrollmentCredential.Kind.LINK)
+            owner_id = owner.id
+            expires_at = issued.credential.expires_at
+            raw_secret = issued.secret
 
+        # Cut live sessions before the (possibly slow) mail send.
         AuthService.revoke_all_sessions(
             staff_user_id=owner_id,
             tenant_id=tenant.schema_name,
@@ -971,9 +977,18 @@ class PlatformTenantOwnerTempPasswordView(APIView):
             user_agent=user_agent,
             actor_id=None,
         )
+        # Email the enrollment link (console backend in dev). A mail failure
+        # does not fail the recovery action; it is reported so the operator
+        # can run it again.
+        email_sent = send_owner_activation_email(
+            tenant=tenant,
+            owner=owner,
+            raw_token=raw_secret,
+            owner_name=getattr(owner, "display_name", "") or "",
+        )
         _write_platform_audit(
             actor_id=platform_user.id,
-            action="tenant.owner_temp_password_issued",
+            action="tenant.owner_enrollment_issued",
             entity_type="tenant",
             entity_id=tenant.id,
             after={
@@ -985,9 +1000,9 @@ class PlatformTenantOwnerTempPasswordView(APIView):
         )
         return Response(
             {
-                "temp_password": temp_password,
+                "activation_pending": True,
                 "expires_at": expires_at.isoformat(),
-                "password_is_temporary": True,
+                "email_sent": email_sent,
             },
             status=200,
         )
@@ -1018,7 +1033,7 @@ class PlatformTenantOwnerTotpResetView(APIView):
             return err
         assert tenant is not None
 
-        ip = request.META.get("REMOTE_ADDR")
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         with schema_context(tenant.schema_name):
@@ -1047,6 +1062,15 @@ class PlatformTenantOwnerTotpResetView(APIView):
             _clear_tenant_totp_challenges(owner, tenant.schema_name)
             owner_id = owner.id
 
+        # As with a staff 2FA reset: live sessions and half-finished logins end.
+        AuthService.revoke_all_sessions(
+            staff_user_id=owner_id,
+            tenant_id=tenant.schema_name,
+            reason="owner_totp_reset",
+            ip=ip,
+            user_agent=user_agent,
+            actor_id=None,
+        )
         _write_platform_audit(
             actor_id=platform_user.id,
             action="tenant.owner_totp_reset",

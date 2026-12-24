@@ -114,6 +114,7 @@ This module is money owed to third parties. Access is narrow on purpose. Only th
 | Surface | O | M | R | T | P |
 | --- | --- | --- | --- | --- | --- |
 | Referral partners — create, read, update, soft delete | CRUD | — | — | — | — |
+| Referral partner names — name only (RM-8) | R | R | — | — | — |
 | Revenue-share rules — create, read, close and replace | CRUD | — | — | — | — |
 | Share ledger — read (`GET /share-ledger`) | R | — | — | — | — |
 | Settlements — list and detail | R | R | — | — | — |
@@ -128,10 +129,11 @@ This module is money owed to third parties. Access is narrow on purpose. Only th
 - **RM-1.** Only the Owner manages `referral_partner` records and `revenue_share_rule` rows. A percent is a commercial agreement. It is not branch business.
 - **RM-2.** Only the Owner approves, cancels, re-sends or marks a settlement paid. Approval is the moment the lab commits to a number it will pay.
 - **RM-3.** Only the Owner reads the ledger and the partner dashboard. The ledger shows every partner's earnings. That is the most sensitive money view in the product.
-- **RM-4.** The Branch Manager's read access is settlements only: list, detail, statement download. No partner records, no rules, no ledger, no dashboard, no actions. A manager can answer “your March statement total is PKR 42,500.00”. A manager cannot change it, and cannot browse what other partners earn.
+- **RM-4.** The Branch Manager's read access is settlements (list, detail, statement download) and partner names (RM-8). No other partner data, no rules, no ledger, no dashboard, no actions. A manager can answer “your March statement total is PKR 42,500.00”. A manager cannot change it, and cannot browse what other partners earn.
 - **RM-5.** Receptionist, Technician and Pathologist have no access to this module. They handle patients, samples and results. Money owed to partners is not part of their work, so they never see it.
 - **RM-6.** Branch scope (Doc 03 BS-1 to BS-6) does not widen this matrix. Settlements and partners are tenant-wide objects. The Owner is tenant-wide. The Manager's settlement read is tenant-wide too, because a partner's patients may attend any branch. No other branch rule applies here.
 - **RM-7.** The Super Admin has no access to this module. Partners, rules, ledger rows and statements are tenant data (Doc 04 §12.2). Platform staff never see them.
+- **RM-8.** Partner **names** are visible to the Owner and the Manager only. They use them in the “Referred by” picker on the patient and invoice forms, on patients and invoices, and on settlements. No response to a Receptionist, Technician or Pathologist carries a partner name: name fields are `null`, a referral discount's reason is `null` because it names the partner, and the names list returns `403`. The patient report PDF does not print the partner, because every role can open it. A patient's existing partner still carries onto an invoice that Reception creates, by id. Names only: shares, rates, contact details and settlements stay as set out above.
 
 ## 5. Referral partners and rules
 
@@ -421,6 +423,7 @@ Doc 03 §6.1 applies in full and is not repeated: base path `/api/v1`, tenant re
 | Endpoint | Roles | Behaviour |
 | --- | --- | --- |
 | `GET /api/v1/referral-partners` | O | List. Filters: `q` (name search), `is_active`, `include_deleted` (default false). Soft-deleted rows are excluded unless asked for. |
+| `GET /api/v1/referral-partner-names` | O, M | Active partners, `id` and `name` only, for the “Referred by” picker (RM-8). |
 | `POST /api/v1/referral-partners` | O | Create (RP-1). Returns 201 with the partner. |
 | `GET /api/v1/referral-partners/{id}` | O | Detail, including `deleted_at` and `is_active`. |
 | `PATCH /api/v1/referral-partners/{id}` | O | Update `name`, `organisation`, `phone`, `email`, `is_active` (RP-4). Audited (RP-6). |

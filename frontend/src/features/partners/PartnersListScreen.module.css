@@ -631,9 +631,10 @@
   cursor: pointer;
 }
 
+.table th.thEnd,
 .thEnd,
 .tdEnd {
-  text-align: end;
+  text-align: right;
 }
 
 .skeletonLine {
@@ -713,4 +714,9 @@
   block-size: 11rem;
   border-radius: var(--radius-card);
   background-color: var(--color-well);
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.moneyMono {
+  font-family: var(--font-mono);
 }

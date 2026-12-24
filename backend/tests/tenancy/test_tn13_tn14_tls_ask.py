@@ -269,3 +269,21 @@ class TestTN14NegativeCacheAndMissAlerts:
             or "TLS ask miss burst" in record.message
         ]
         assert len(alert_logs) > 0
+
+
+@pytest.mark.django_db
+def test_ask_answers_caddy_under_the_production_host_rules() -> None:
+    """Caddy calls ``http://backend:8000``: not an allowed host, not https."""
+    _create_test_tenant("edge-lab", "Edge Lab", "active")
+
+    with override_settings(ALLOWED_HOSTS=[".labflow.app"], SECURE_SSL_REDIRECT=True):
+        caddy = Client(HTTP_HOST="backend:8000", REMOTE_ADDR="172.18.0.5")
+        known = caddy.get("/internal/tls-check?domain=edge-lab.labflow.app")
+        unknown = caddy.get("/internal/tls-check?domain=nope.labflow.app")
+        outside = Client(HTTP_HOST="backend:8000", REMOTE_ADDR="8.8.8.8").get(
+            "/internal/tls-check?domain=edge-lab.labflow.app"
+        )
+
+    assert known.status_code == 200
+    assert unknown.status_code == 404
+    assert outside.status_code == 404

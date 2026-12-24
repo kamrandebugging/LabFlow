@@ -62,21 +62,52 @@ describe("Screen 02: Two-Factor Authentication", () => {
     window.matchMedia = originalMatchMedia;
   });
 
-  it("mounts the one shared Verify Code card", () => {
+  it("shows six cells with the recovery path visible", () => {
     renderScreen();
 
-    expect(screen.getByText("Verify it's you")).toBeInTheDocument();
-    expect(
-      screen.getByText("· open your authenticator app"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Security check")).toBeInTheDocument();
+    expect(screen.getByText("Two-step verification")).toBeInTheDocument();
     for (let index = 1; index <= 6; index += 1) {
       expect(screen.getByLabelText(`Digit ${index}`)).toBeInTheDocument();
     }
-    expect(screen.getByRole("button", { name: "Verify" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Use a recovery code" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Back to sign in" }),
     ).toBeInTheDocument();
+  });
+
+  it("moves between cells with typing, backspace and arrows", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.keyboard("12");
+    expect(screen.getByLabelText("Digit 3")).toHaveFocus();
+    await user.keyboard("{Backspace}");
+    expect(screen.getByLabelText("Digit 2")).toHaveFocus();
+    expect(screen.getByLabelText("Digit 2")).toHaveValue("");
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByLabelText("Digit 1")).toHaveFocus();
+    await user.keyboard("7");
+    expect(screen.getByLabelText("Digit 1")).toHaveValue("7");
+    expect(screen.getByLabelText("Digit 2")).toHaveFocus();
+    expect(mockAuthService.verifyTotp).not.toHaveBeenCalled();
+  });
+
+  it("asks for a fresh sign-in when the challenge has expired", async () => {
+    const user = userEvent.setup();
+    vi.mocked(mockAuthService.verifyTotp).mockRejectedValueOnce(
+      new Error("CHALLENGE_EXPIRED"),
+    );
+    renderScreen();
+
+    await user.click(screen.getByLabelText("Digit 1"));
+    await user.paste("123456");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Sign in again" }),
+    );
+    expect(mockOnBack).toHaveBeenCalledTimes(1);
   });
 
   it("verifies the 6-digit code and lands the session", async () => {
@@ -119,11 +150,13 @@ describe("Screen 02: Two-Factor Authentication", () => {
     renderScreen();
 
     await user.click(
-      screen.getByRole("button", { name: /Use a backup code/i }),
+      screen.getByRole("button", { name: /Use a recovery code/i }),
     );
-    const backupInput = screen.getByLabelText(/Backup code/i);
+    const backupInput = screen.getByLabelText(/Recovery code/i);
     await user.type(backupInput, "BKP-112233");
-    await user.click(screen.getByRole("button", { name: /Verify Session/i }));
+    await user.click(
+      screen.getByRole("button", { name: /Verify and open dashboard/i }),
+    );
 
     expect(mockAuthService.verifyTotp).toHaveBeenCalledWith({
       code: "BKP-112233",
@@ -149,7 +182,7 @@ describe("Screen 02: Two-Factor Authentication", () => {
 
     const errorNotice = await screen.findByRole("alert");
     expect(errorNotice).toHaveTextContent(
-      "Email, password or code is not correct",
+      "That code is not correct. Try again.",
     );
     expect(screen.getByLabelText("Digit 1")).toHaveValue("");
     expect(mockOnSuccess).not.toHaveBeenCalled();

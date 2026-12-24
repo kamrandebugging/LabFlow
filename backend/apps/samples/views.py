@@ -34,6 +34,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import Role, StaffUser
 from apps.branches.scope_views import BranchScopedAPIView, IsInBranchScope
 from apps.branches.scoping import effective_branch_ids
+from apps.core.ip import client_ip_or_blank
 from apps.samples.models import Sample
 from apps.samples.serializers import (
     SampleBulkLabelPrintSerializer,
@@ -66,13 +67,6 @@ from apps.samples.services import (
     SampleService,
     TransferService,
 )
-
-
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 def _format_error(code: str, message: str, details: Any = None) -> dict[str, Any]:
@@ -185,7 +179,7 @@ class SampleCollectionView(BranchScopedAPIView):
                 invoice_item_ids=data.get("invoice_item_ids"),
                 notes=data.get("notes"),
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -252,7 +246,7 @@ class SampleLabelView(APIView):
             payload = SampleService.get_label(
                 sample_id=sample_id,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -279,7 +273,7 @@ class SampleLabelPrintView(APIView):
             payload = SampleService.print_label(
                 sample_id=sample_id,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -337,7 +331,7 @@ class SampleLabelsBulkView(APIView):
             payloads = SampleService.get_labels_bulk(
                 sample_ids=sample_ids,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -373,7 +367,7 @@ class SampleLabelsBulkPrintView(APIView):
             payloads = SampleService.print_labels_bulk(
                 sample_ids=list(data["sample_ids"]),
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -429,7 +423,7 @@ class SampleReceiveView(APIView):
             sample = SampleService.receive_sample(
                 sample_id=sample_id,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -464,7 +458,7 @@ class SampleRejectView(APIView):
                 reason_code=data["reason_code"],
                 note=data.get("note"),
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -493,7 +487,7 @@ class SampleRecollectView(APIView):
             sample = SampleService.recollect_sample(
                 sample_id=sample_id,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -527,7 +521,7 @@ class SampleCancelView(APIView):
                 sample_id=sample_id,
                 reason=data.get("reason"),
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -560,8 +554,9 @@ class SampleTransferCreateView(APIView):
             transfer = TransferService.create_transfer(
                 sample_id=sample_id,
                 to_branch_id=data["to_branch_id"],
+                note=data["note"],
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -592,7 +587,7 @@ class TransferReceiveView(APIView):
             transfer = TransferService.receive_transfer(
                 transfer_id=transfer_id,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -621,7 +616,7 @@ class TransferCancelView(APIView):
             transfer = TransferService.cancel_transfer(
                 transfer_id=transfer_id,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:
@@ -655,7 +650,7 @@ class TransferMarkLostView(APIView):
                 transfer_id=transfer_id,
                 note=data.get("note"),
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except SampleError as exc:

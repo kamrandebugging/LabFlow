@@ -39,12 +39,14 @@ def platform_mint_access_token(
     now = datetime.now(UTC)
     exp = now + timedelta(seconds=PLATFORM_ACCESS_LIFETIME_SECONDS)
     exp_int = int(exp.timestamp())
+    issued_ms = int(now.timestamp() * 1000)
 
     payload: dict[str, Any] = {
         "sub": str(platform_user_id),
         "role": role,
         "jti": token_jti,
-        "iat": int(now.timestamp()),
+        "iat": issued_ms // 1000,
+        "iat_ms": issued_ms,
         "exp": exp_int,
         "typ": "access",
     }
@@ -68,7 +70,8 @@ def platform_mint_refresh_token(
     """
     token_jti = jti or str(uuid.uuid4())
     now = datetime.now(UTC)
-    now_int = int(now.timestamp())
+    issued_ms = int(now.timestamp() * 1000)
+    now_int = issued_ms // 1000
 
     max_exp_int = now_int + PLATFORM_REFRESH_LIFETIME_SECONDS
     exp_int = min(max_exp_int, family_expires_at) if family_expires_at else max_exp_int
@@ -78,6 +81,7 @@ def platform_mint_refresh_token(
         "fid": str(family_id),
         "jti": token_jti,
         "iat": now_int,
+        "iat_ms": issued_ms,
         "exp": exp_int,
         "typ": "refresh",
     }

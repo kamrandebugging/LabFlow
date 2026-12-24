@@ -324,6 +324,34 @@ describe("Screen 27: Report Detail (/reports/:id)", () => {
     });
   });
 
+  it.each([
+    ["high", "High"],
+    ["low", "Low"],
+    ["critical", "Critical"],
+    ["normal", "Normal"],
+    [null, "No flag"],
+  ])(
+    "shows a %s result as %s, never as Normal by default",
+    async (flag, label) => {
+      vi.mocked(reportsService.getReport).mockResolvedValue({
+        ...mockReportDetail,
+        results: [{ ...mockReportDetail.results[0]!, flag }],
+      });
+      render(
+        <MemoryRouter initialEntries={["/reports/rep-101"]}>
+          <Routes>
+            <Route path="/reports/:id" element={<ReportDetailScreen />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText(label)).toBeInTheDocument();
+      if (label !== "Normal") {
+        expect(screen.queryByText("Normal")).not.toBeInTheDocument();
+      }
+    },
+  );
+
   it("renders specimen preview, results, and right sidebar cards", async () => {
     vi.mocked(reportsService.getReport).mockResolvedValueOnce(mockReportDetail);
 

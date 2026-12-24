@@ -1,58 +1,61 @@
-import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
-import { Check, Copy, ShieldCheck } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
+import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
-import { useAuthStore } from "./authStore";
+import enroll from "../enroll/EnrollScreen.module.css";
+import { QrCard } from "../enroll/QrCard";
+import { RecoveryCodes } from "../enroll/RecoveryCodes";
+import { useNarrow } from "../enroll/useNarrow";
 import { roleHome } from "./access";
+import { AuthControls } from "./AuthControls";
+import form from "./AuthForm.module.css";
+import { AuthShell } from "./AuthShell";
+import { useAuthStore } from "./authStore";
+import { emptyOtp } from "./otp";
+import { OtpCells } from "./OtpCells";
+import { formatWait, useRetryCountdown } from "./useRetryCountdown";
+import { useTenantInfo } from "./useTenantInfo";
 
 /**
- * Tenant Owner / Staff mandatory TOTP enrolment screen.
- * Mirrors PlatformEnrollScreen.tsx at route /login/enroll.
- * Open only when flagged with totp_enrollment_required.
+ * Mandatory two-step set-up for someone who is already signed in, at
+ * /login/enroll: reached after an Owner or Manager's authenticator is reset.
  */
 export function TenantEnrollScreen(): ReactElement {
   const { t } = useTranslation(["auth", "common"]);
   const navigate = useNavigate();
+  const tenant = useTenantInfo();
+  const narrow = useNarrow();
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
   const setSession = useAuthStore((state) => state.setSession);
+  const logout = useAuthStore((state) => state.logout);
 
-  const [secret, setSecret] = useState<string | null>(null);
-  const [otpauthUri, setOtpauthUri] = useState<string | null>(null);
+  const [totp, setTotp] = useState<{
+    secret: string;
+    otpauthUri: string;
+  } | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [digits, setDigits] = useState<string[]>(emptyOtp);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [copiedKey, setCopiedKey] = useState(false);
-  const [copiedCodes, setCopiedCodes] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState<number>(
-    () => 30 - (Math.floor(Date.now() / 1000) % 30),
-  );
+  // A translation key, so the banner follows a language switch.
+  const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [wait, startWait] = useRetryCountdown();
+  const inFlight = useRef(false);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsLeft(30 - (Math.floor(Date.now() / 1000) % 30));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const handleCopyKey = () => {
-    if (secret) {
-      void navigator.clipboard.writeText(secret);
-      setCopiedKey(true);
-      setTimeout(() => setCopiedKey(false), 2000);
-    }
-  };
-
-  const handleCopyCodes = () => {
-    if (backupCodes) {
-      void navigator.clipboard.writeText(backupCodes.join("\n"));
-      setCopiedCodes(true);
-      setTimeout(() => setCopiedCodes(false), 2000);
-    }
-  };
+  const post = (path: string, body?: unknown): Promise<Response> =>
+    fetch(`/api/v1/auth/totp/${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      credentials: "include",
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
 
   useEffect(() => {
     if (!accessToken) {
@@ -61,242 +64,178 @@ export function TenantEnrollScreen(): ReactElement {
     }
 
     let cancelled = false;
-    fetch("/api/v1/auth/totp/enroll", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      credentials: "include",
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("start_enrolment_failed");
-        return res.json();
+    post("enroll")
+      .then((response) => {
+        if (!response.ok) throw new Error("start_enrolment_failed");
+        return response.json();
       })
       .then((data) => {
-        if (cancelled) return;
-        setSecret(data.secret);
-        setOtpauthUri(data.otpauth_uri);
+        if (!cancelled) {
+          setTotp({ secret: data.secret, otpauthUri: data.otpauth_uri });
+        }
       })
       .catch(() => {
-        if (!cancelled) {
-          setError(t("auth:enroll.start_failed"));
-        }
+        if (!cancelled) setError("auth:enroll.start_failed");
       });
 
     return () => {
       cancelled = true;
     };
-    // t changes identity on language switch; re-running would issue a NEW
-    // enrolment secret, so this effect intentionally runs once per session.
+    // Each run issues a new secret, so it follows the session only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, navigate]);
 
-  const handleConfirm = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!accessToken) return;
-
+  const confirm = async (value: string): Promise<void> => {
+    if (!accessToken || value.length !== digits.length || inFlight.current) {
+      return;
+    }
+    inFlight.current = true;
     setBusy(true);
     setError(null);
+    setShake(false);
     try {
-      const res = await fetch("/api/v1/auth/totp/enroll/confirm", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        credentials: "include",
-        body: JSON.stringify({ code: code.trim() }),
-      });
-
-      if (!res.ok) {
-        throw new Error("invalid_code");
+      const response = await post("enroll/confirm", { code: value });
+      if (response.ok) {
+        const data = await response.json();
+        setBackupCodes(data.backup_codes);
+        if (user) setSession(accessToken, { ...user, totp_enabled: true });
+        return;
       }
-
-      const data = await res.json();
-      setBackupCodes(data.backup_codes);
-      if (user) {
-        setSession(accessToken, { ...user, totp_enabled: true });
+      setShake(true);
+      if (response.status === 429) {
+        startWait(Number(response.headers.get("Retry-After")) || 60);
+      } else if (response.status >= 500) {
+        setError("auth:join.unavailable");
+      } else {
+        setError("auth:join.totp_mismatch");
+        setDigits(emptyOtp());
+        setAttempt((count) => count + 1);
       }
     } catch {
-      setError(t("auth:enroll.code_mismatch"));
+      setShake(true);
+      setError("auth:join.unavailable");
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
 
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-10"
-      style={{
-        fontFamily: "'Inter', 'Plus Jakarta Sans', system-ui, sans-serif",
-      }}
-    >
-      <div className="w-full max-w-lg rounded-2xl bg-white p-8 shadow-xl">
-        <div className="mb-5 flex items-center gap-2">
-          <ShieldCheck className="h-6 w-6 text-[#0E6B3A]" aria-hidden="true" />
-          <div>
-            <p
-              className="text-lg font-bold leading-tight text-slate-900"
-              style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}
-            >
-              {t("auth:enroll.title")}
-            </p>
-            <p className="text-xs text-slate-500">
-              {t("auth:enroll.subtitle")}
-            </p>
-          </div>
-        </div>
+  // Set-up is mandatory, so the only way out is to end this session; going
+  // back while signed in would only return here.
+  const leave = async (): Promise<void> => {
+    if (leaving) return;
+    setLeaving(true);
+    await logout();
+    navigate("/login", { replace: true });
+  };
 
-        {backupCodes ? (
-          <div className="space-y-4">
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-amber-900">
-                  {t("auth:enroll.save_codes")}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleCopyCodes}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100/70 transition-colors shadow-xs"
-                  title={t("auth:enroll.copy_title")}
-                >
-                  {copiedCodes ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      <span className="text-emerald-700 font-bold">
-                        {t("common:toast.copied")}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5 text-amber-800" />
-                      <span>{t("auth:enroll.copy_codes")}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              <p className="mt-1 text-xs text-amber-800">
-                {t("auth:enroll.codes_once")}
-              </p>
-              <div className="mt-3 grid grid-cols-2 gap-1 font-mono text-xs text-amber-950">
-                {backupCodes.map((backupCode) => (
-                  <span key={backupCode}>{backupCode}</span>
-                ))}
-              </div>
-            </div>
+  const email = user?.email ?? "";
+  const step = backupCodes ? "recovery" : "totp";
+  const blocked = busy || leaving || wait > 0;
+  const startFailed = !totp && error !== null;
+  const errorText =
+    wait > 0
+      ? t("auth:errors.rate_limited", { time: formatWait(wait) })
+      : error
+        ? t(error)
+        : null;
+  const qr = step === "totp" && totp ? <QrCard {...totp} /> : null;
+
+  return (
+    <AuthShell
+      labName={tenant?.name ?? "LabFlow"}
+      eyebrow={tenant?.city}
+      controls={<AuthControls />}
+      shake={shake}
+      identity={
+        qr && !narrow ? <div className={enroll.qrSide}>{qr}</div> : undefined
+      }
+    >
+      <div>
+        <p className={form.eyebrow}>{t(`auth:join.eyebrow_${step}`)}</p>
+        <h1 className={form.title}>{t(`auth:join.title_${step}`)}</h1>
+        <p className={form.subtitle}>{t(`auth:join.body_${step}`)}</p>
+      </div>
+
+      {errorText ? (
+        <div role="alert" className={form.banner}>
+          <AlertCircle size={16} aria-hidden="true" />
+          <span className={form.bannerText}>{errorText}</span>
+        </div>
+      ) : null}
+
+      {backupCodes ? (
+        <RecoveryCodes
+          codes={backupCodes}
+          email={email}
+          onContinue={() => navigate(roleHome(user?.role), { replace: true })}
+        />
+      ) : (
+        <form
+          className={form.stack}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void confirm(digits.join(""));
+          }}
+        >
+          {email ? (
+            <p className={enroll.doneRow}>
+              <bdi dir="ltr">{email}</bdi>
+            </p>
+          ) : null}
+          {narrow ? qr : null}
+          {!totp && !error ? (
+            <p className={enroll.hint}>{t("auth:enroll.preparing")}</p>
+          ) : null}
+          {startFailed ? (
             <button
               type="button"
-              onClick={() =>
-                navigate(roleHome(user?.role), {
-                  replace: true,
-                })
-              }
-              className="w-full rounded-lg bg-[#0E6B3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A522C]"
+              className={form.primary}
+              onClick={() => void leave()}
+              disabled={leaving}
             >
-              {t("auth:enroll.codes_saved")}
+              {t("auth:totp.sign_in_again")}
             </button>
-          </div>
-        ) : (
-          <form onSubmit={handleConfirm} className="space-y-4" noValidate>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                {t("auth:enroll.add_account")}
-              </p>
-              {otpauthUri ? (
-                <p className="mt-2 break-all font-mono text-[11px] text-slate-700">
-                  {otpauthUri}
-                </p>
-              ) : (
-                <p className="mt-2 text-xs text-slate-500">
-                  {t("auth:enroll.preparing")}
-                </p>
-              )}
-              {secret ? (
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <p className="text-[11px] text-slate-500">
-                    {t("auth:enroll.manual_key")}{" "}
-                    <span className="font-mono text-slate-800 font-medium select-all">
-                      {secret}
-                    </span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleCopyKey}
-                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors shadow-xs"
-                    title={t("auth:enroll.copy_key_title")}
-                  >
-                    {copiedKey ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
-                        <span className="text-emerald-700 font-semibold">
-                          {t("common:toast.copied")}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5 text-slate-500" />
-                        <span>{t("auth:enroll.copy_key")}</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              ) : null}
-            </div>
-
-            <div>
-              <div className="mb-2 rounded-lg border border-teal-200 bg-teal-50/80 p-3">
-                <p className="text-xs font-medium text-teal-950">
-                  {t("auth:enroll.enter_code_for")}{" "}
-                  <strong className="font-semibold text-slate-900">
-                    <bdi dir="ltr">
-                      {user?.email || t("auth:enroll.your_account")}
-                    </bdi>
-                  </strong>
-                </p>
-                <div className="mt-1 flex items-center justify-between text-[11px] text-teal-800">
-                  <span>{t("auth:enroll.valid_for")}</span>
-                  <span className="font-mono font-bold text-teal-900">
-                    {secondsLeft}s
-                  </span>
-                </div>
-              </div>
-              <label
-                htmlFor="enroll-code"
-                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
-              >
-                {t("auth:enroll.code_label")}
-              </label>
-              <input
-                id="enroll-code"
-                inputMode="numeric"
-                required
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-center font-mono text-lg tracking-[0.4em] focus:border-[#0E6B3A] focus:outline-none focus:ring-1 focus:ring-[#0E6B3A]"
-                placeholder="000000"
+          ) : (
+            <>
+              <OtpCells
+                label={t("auth:join.totp_label")}
+                value={digits}
+                onChange={setDigits}
+                onComplete={(value) => void confirm(value)}
+                disabled={blocked || !totp}
+                focusKey={attempt}
               />
-            </div>
-
-            {error ? (
-              <p
-                role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              <button
+                type="submit"
+                className={form.primary}
+                disabled={blocked || !totp || digits.some((digit) => !digit)}
               >
-                {error}
-              </p>
-            ) : null}
-
-            <button
-              type="submit"
-              disabled={busy || !secret}
-              className="w-full rounded-lg bg-[#0E6B3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A522C] disabled:opacity-60"
-            >
-              {busy ? t("auth:enroll.activating") : t("auth:enroll.activate")}
-            </button>
-          </form>
-        )}
-      </div>
-    </div>
+                {busy ? (
+                  <Loader2 className={form.spin} size={16} />
+                ) : (
+                  t("auth:join.totp_confirm")
+                )}
+              </button>
+              <div className={form.linkRow}>
+                <button
+                  type="button"
+                  className={form.link}
+                  onClick={() => void leave()}
+                  disabled={busy || leaving}
+                >
+                  <ArrowLeft
+                    size={13}
+                    aria-hidden="true"
+                    className={form.rtlFlip}
+                  />
+                  {t("auth:enroll.sign_out")}
+                </button>
+              </div>
+            </>
+          )}
+        </form>
+      )}
+    </AuthShell>
   );
 }

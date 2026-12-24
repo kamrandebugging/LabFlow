@@ -277,13 +277,15 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
         <History className={styles.buttonIcon} aria-hidden="true" />
         <span>{t("patients:details.audit_history")}</span>
       </button>
-      <button
-        type="button"
-        onClick={() => onNewVisit?.(patient.id)}
-        className={styles.primaryButton}
-      >
-        <span>{t("patients:details.new_accession")}</span>
-      </button>
+      {onNewVisit ? (
+        <button
+          type="button"
+          onClick={() => onNewVisit(patient.id)}
+          className={styles.primaryButton}
+        >
+          <span>{t("patients:details.new_accession")}</span>
+        </button>
+      ) : null}
       {canDelete ? (
         <span className={styles.dangerSeparator}>
           <button
@@ -321,6 +323,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
             {isEditing ? (
               <input
                 id="inlineFullName"
+                aria-label={t("patients:details.field_full_name")}
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 className={formStyles.input}
@@ -424,6 +427,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
               {isEditing ? (
                 <input
                   id="inlineDob"
+                  aria-label={t("patients:details.field_dob")}
                   type="date"
                   lang="en-GB"
                   value={editDob}
@@ -445,6 +449,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
               {isEditing ? (
                 <input
                   id="inlinePhone"
+                  aria-label={t("patients:details.field_phone")}
                   type="tel"
                   // Task 22: this is the patient's phone, not the staff member's.
                   autoComplete="off"
@@ -607,7 +612,12 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
         <VeylaDrawer
           open
           onClose={() => onBack?.()}
-          title={patient?.name ?? t("patients:details.loading")}
+          title={
+            patient?.name ??
+            (isLoading
+              ? t("patients:details.loading")
+              : t("patients:details.errors.unavailable"))
+          }
           header={identity}
           footer={
             <div className={styles.drawerFooterActions}>

@@ -267,7 +267,7 @@ def platform_set_revocation_marker(
     user_id: uuid.UUID | str,
     timestamp: float | None = None,
 ) -> None:
-    ts = timestamp or time.time()
+    ts = timestamp if timestamp is not None else time.time()
     try:
         cache.set(_revocation_marker_key(user_id), str(ts), timeout=SEVEN_DAYS_SECONDS)
     except Exception as exc:

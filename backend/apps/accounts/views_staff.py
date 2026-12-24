@@ -28,13 +28,28 @@ from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import Role, StaffUser
-from apps.accounts.role_config import role_label
+from apps.accounts.role_config import normalize_role, role_label
 from apps.accounts.services import StaffBranchError, StaffBranchService
 from apps.accounts.staff_service import (
     StaffError,
     StaffService,
     compute_today_stats,
 )
+from apps.accounts.step_up import enforce_step_up
+from apps.core.ip import client_ip_or_blank
+
+# Issuing an enrollment credential for a privileged account (Manager or
+# Pathologist) requires fresh step-up TOTP where the framework is enabled
+# (prod). In dev/test STEP_UP_ENABLED is off and this is a no-op — a flagged
+# trade-off: the control only bites in production.
+_STEP_UP_ISSUE_ROLES = frozenset({Role.MANAGER, Role.PATHOLOGIST})
+
+
+def _require_step_up_for_issue(request: Request, role: str | None) -> None:
+    if role in _STEP_UP_ISSUE_ROLES:
+        enforce_step_up(
+            request.user, request, action="issuing an enrollment credential"
+        )
 
 
 class StaffWriteThrottle(SimpleRateThrottle):
@@ -60,22 +75,6 @@ class StaffWriteThrottleMixin:
         if getattr(request, "method", "") in ("POST", "PUT", "PATCH", "DELETE"):
             return [StaffWriteThrottle()]
         return []
-
-
-def _get_client_ip(request: Request) -> str:
-    """Return a validated IP, never an attacker-chosen XFF string."""
-    import ipaddress
-
-    candidates = [
-        request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip(),
-        request.META.get("REMOTE_ADDR", ""),
-    ]
-    for candidate in candidates:
-        try:
-            return str(ipaddress.ip_address(candidate))
-        except ValueError:
-            continue
-    return ""
 
 
 def _error(exc: StaffBranchError) -> Response:
@@ -126,7 +125,7 @@ class StaffBranchesView(APIView):
                 actor=user,
                 staff_id=staff_id,
                 items=request.data,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffBranchError as exc:
@@ -160,11 +159,13 @@ class StaffCollectionView(StaffWriteThrottleMixin, APIView):
 
     def post(self, request: Request) -> Response:
         actor = cast(StaffUser, request.user)
+        data = request.data if isinstance(request.data, dict) else {}
+        _require_step_up_for_issue(request, normalize_role(data.get("role")))
         try:
             payload = StaffService.create_staff(
                 actor,
                 request.data,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -192,7 +193,7 @@ class StaffDetailView(StaffWriteThrottleMixin, APIView):
                 actor,
                 staff_id,
                 request.data,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -211,7 +212,7 @@ class StaffDeactivateView(StaffWriteThrottleMixin, APIView):
             payload = StaffService.deactivate_staff(
                 actor,
                 staff_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -230,7 +231,7 @@ class StaffReactivateView(StaffWriteThrottleMixin, APIView):
             payload = StaffService.reactivate_staff(
                 actor,
                 staff_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
@@ -239,22 +240,59 @@ class StaffReactivateView(StaffWriteThrottleMixin, APIView):
 
 
 class StaffResetPasswordView(StaffWriteThrottleMixin, APIView):
-    """POST /api/v1/staff/{id}/reset-password — temp password shown once."""
+    """POST /api/v1/staff/{id}/reset-password — issue a one-time enrollment code."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request: Request, staff_id: uuid.UUID) -> Response:
+        actor = cast(StaffUser, request.user)
+        target = StaffUser.objects.filter(id=staff_id).first()
+        if target is not None:
+            _require_step_up_for_issue(request, target.role)
+        try:
+            payload = StaffService.reset_password(
+                actor,
+                staff_id,
+                request.data,
+                ip=client_ip_or_blank(request),
+                user_agent=_user_agent(request),
+            )
+        except StaffError as exc:
+            return _staff_error(exc)
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class StaffRevokeEnrollmentView(StaffWriteThrottleMixin, APIView):
+    """POST /api/v1/staff/{id}/enrollment/revoke — supersede the live code."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request: Request, staff_id: uuid.UUID) -> Response:
         actor = cast(StaffUser, request.user)
         try:
-            payload = StaffService.reset_password(
+            payload = StaffService.revoke_enrollment(
                 actor,
                 staff_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:
             return _staff_error(exc)
         return Response(payload, status=status.HTTP_200_OK)
+
+
+class StaffPendingEnrollmentsView(APIView):
+    """GET /api/v1/staff/enrollment/pending — issuer view (status + expiry only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        actor = cast(StaffUser, request.user)
+        try:
+            rows = StaffService.list_pending_enrollments(actor)
+        except StaffError as exc:
+            return _staff_error(exc)
+        return Response({"pending": rows}, status=status.HTTP_200_OK)
 
 
 class StaffResetTotpView(StaffWriteThrottleMixin, APIView):
@@ -268,40 +306,7 @@ class StaffResetTotpView(StaffWriteThrottleMixin, APIView):
             payload = StaffService.reset_totp(
                 actor,
                 staff_id,
-                ip=_get_client_ip(request),
-                user_agent=_user_agent(request),
-            )
-        except StaffError as exc:
-            return _staff_error(exc)
-        return Response(payload, status=status.HTTP_200_OK)
-
-
-class StaffPasswordRequestListView(APIView):
-    """GET /api/v1/staff/password-requests — pending staff reset requests."""
-
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get(self, request: Request) -> Response:
-        actor = cast(StaffUser, request.user)
-        try:
-            rows = StaffService.list_password_reset_requests(actor)
-        except StaffError as exc:
-            return _staff_error(exc)
-        return Response({"requests": rows}, status=status.HTTP_200_OK)
-
-
-class StaffPasswordRequestResolveView(StaffWriteThrottleMixin, APIView):
-    """POST /api/v1/staff/password-requests/{id}/resolve."""
-
-    permission_classes = [permissions.IsAuthenticated]
-
-    def post(self, request: Request, request_id: uuid.UUID) -> Response:
-        actor = cast(StaffUser, request.user)
-        try:
-            payload = StaffService.resolve_password_reset_request(
-                actor,
-                request_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except StaffError as exc:

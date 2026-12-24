@@ -13,6 +13,7 @@ import type {
   CreatePartnerPayload,
   CreateRulePayload,
   PartnerDashboardData,
+  PartnerName,
   ReferralPartner,
   RevenueShareRule,
   Settlement,
@@ -106,6 +107,19 @@ export const partnersService = {
       headers: getAuthHeaders(),
     });
     const data = await handleResponse<{ results: ReferralPartner[] }>(res);
+    return data.results || [];
+  },
+
+  /**
+   * GET /api/v1/referral-partner-names
+   * Active partners, id and name only, for the invoice and patient pickers.
+   */
+  async getPartnerNames(): Promise<PartnerName[]> {
+    const res = await fetch("/api/v1/referral-partner-names", {
+      method: "GET",
+      headers: getAuthHeaders(),
+    });
+    const data = await handleResponse<{ results: PartnerName[] }>(res);
     return data.results || [];
   },
 

@@ -27,10 +27,10 @@
 .tabRow {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
+  gap: 1.5rem;
   border-block-end: 1px solid var(--color-border);
-  overflow: visible;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .tab {
@@ -61,7 +61,7 @@
   content: "";
   position: absolute;
   inset-inline: 0;
-  inset-block-end: -1px;
+  inset-block-end: 0;
   block-size: 2px;
   border-radius: var(--radius-pill);
   background-color: var(--color-veyla-worst-bg);
@@ -820,4 +820,17 @@ select.fieldInput {
   justify-content: flex-end;
   gap: 0.625rem;
   margin-block-start: 0.25rem;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }

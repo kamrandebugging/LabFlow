@@ -187,6 +187,8 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "settlement-exceptions": {"GET": ADMIN},
     "settlement-statement-pdf": {"GET": ADMIN},
     "partner-collection": {"GET": OWNER_ONLY, "POST": OWNER_ONLY},
+    # Names only, for the invoice and patient pickers (Doc 05 §4, RM-8).
+    "partner-names": {"GET": ADMIN},
     "partner-detail": {
         "GET": OWNER_ONLY,
         "PATCH": OWNER_ONLY,
@@ -214,6 +216,22 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "integrations-connect": {"POST": OWNER_ONLY},
     "integrations-status": {"PATCH": OWNER_ONLY},
     "integrations-test": {"POST": OWNER_ONLY},
+    # --- WhatsApp Inbox -------------------------------------------------------
+    # Front desk only: Technician and Pathologist have no Inbox.
+    "whatsapp-summary": {"GET": FRONT_DESK},
+    "whatsapp-conversations": {"GET": FRONT_DESK},
+    "whatsapp-conversation": {"GET": FRONT_DESK},
+    "whatsapp-messages": {"GET": FRONT_DESK, "POST": FRONT_DESK},
+    "whatsapp-patient": {"GET": FRONT_DESK},
+    "whatsapp-opt-in": {"POST": FRONT_DESK},
+    "whatsapp-read": {"POST": FRONT_DESK},
+    "whatsapp-take-over": {"POST": FRONT_DESK},
+    "whatsapp-hand-back": {"POST": FRONT_DESK},
+    "whatsapp-mark-answered": {"POST": FRONT_DESK},
+    "whatsapp-quick-replies": {"GET": FRONT_DESK, "POST": ADMIN},
+    "whatsapp-quick-reply": {"DELETE": ADMIN},
+    "whatsapp-templates": {"GET": FRONT_DESK},
+    "whatsapp-settings": {"GET": FRONT_DESK, "PATCH": ADMIN},
     # --- Staff management ----------------------------------------------------
     # GET is ADMIN: the Manager dashboard needs the (server-narrowed)
     # Receptionist/Technician list for the "Staff passwords" section.
@@ -223,8 +241,8 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "staff-reactivate": {"POST": OWNER_ONLY},
     "staff-reset-password": {"POST": ADMIN},
     "staff-totp-reset": {"POST": ADMIN},
-    "staff-password-requests": {"GET": ADMIN},
-    "staff-password-request-resolve": {"POST": ADMIN},
+    "staff-enrollment-revoke": {"POST": ADMIN},
+    "staff-enrollment-pending": {"GET": ADMIN},
     "staff-branches": {"GET": ADMIN, "PUT": OWNER_ONLY},
     # --- Staff today stats + role matrix (Admin Foundation, Screen 3) --------
     "staff-stats": {"GET": ADMIN},
@@ -240,8 +258,18 @@ PUBLIC_URL_NAMES: Final[frozenset[str]] = frozenset(
         "auth-refresh",
         "auth-totp-verify",
         "auth-password-reset-request",
-        "auth-password-reset-staff-request",
         "auth-password-reset-confirm",
+        # Enrollment: public redemption, and the session-gated
+        # steps (set-password, totp, totp/confirm, complete). None of these
+        # authenticate as staff via the access JWT — the four session steps use
+        # the dedicated enrollment-session header — so they are outside the
+        # staff ROLE_POLICY by design (explicit public status, not an omission).
+        "auth-enroll-redeem-code",
+        "auth-enroll-redeem-link",
+        "auth-enroll-set-password",
+        "auth-enroll-totp",
+        "auth-enroll-totp-confirm",
+        "auth-enroll-complete",
         "report-access",
         "report-file-download",
         "export-download",
@@ -250,6 +278,8 @@ PUBLIC_URL_NAMES: Final[frozenset[str]] = frozenset(
         "webhook-report-delivery-callback",
         "webhook-settlement-delivery-callback",
         "demo-requests-capture",
+        # Meta's webhook: the credential is X-Hub-Signature-256.
+        "whatsapp-webhook",
         # platform (apex) and infrastructure routes
         "public-healthz",
         "public-readyz",
@@ -331,9 +361,9 @@ def _audit_denial(
 
 
 def _client_ip(request: Any) -> str | None:
-    from apps.core.ip import get_client_ip
+    from apps.core.ip import client_ip_or_blank
 
-    return get_client_ip(request)
+    return client_ip_or_blank(request)
 
 
 def enforce_role_policy(user: Any, request: Any) -> None:

@@ -11,7 +11,8 @@
 .toastRegion {
   position: fixed;
   inset-block-end: 1.5rem;
-  inset-inline-start: 50%;
+  /* Physical on purpose: the shift below does not mirror in RTL. */
+  left: 50%;
   transform: translateX(-50%);
   z-index: 200;
   display: flex;
@@ -182,13 +183,13 @@
   border-radius: var(--radius-pill);
   background-color: var(--color-danger-tint);
   border: 1px solid var(--color-danger-border);
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .modalGlyphTat {
   background-color: var(--color-warning-tint);
   border-color: var(--color-warning-border);
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
 }
 
 .modalGlyphIcon {
@@ -210,11 +211,11 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .modalEyebrowTat {
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
 }
 
 .modalValueRow {
@@ -233,7 +234,7 @@
   font-size: 1.75rem;
   font-weight: 800;
   line-height: 1.1;
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .modalUnit {
@@ -250,7 +251,7 @@
   border-radius: var(--radius-pill);
   background-color: var(--color-danger-tint);
   border: 1px solid var(--color-danger-border);
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
   font-size: 0.625rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -258,11 +259,10 @@
 }
 
 .modalCount {
-  font-family: var(--font-mono);
   font-size: 1.75rem;
   font-weight: 800;
   line-height: 1.1;
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
 }
 
 .modalList {
@@ -284,7 +284,7 @@
   margin: 0;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .modalActions {
@@ -392,8 +392,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-pill);
   background-color: var(--color-well);
   border: 1px solid var(--color-border);
@@ -412,8 +412,8 @@
 }
 
 .bellIcon {
-  width: 1rem;
-  height: 1rem;
+  width: 18px;
+  height: 18px;
 }
 
 .bellCount {
@@ -426,10 +426,9 @@
   background-color: var(--color-veyla-worst-bg);
   color: var(--color-veyla-worst-text);
   border: 2px solid var(--color-surface);
-  font-family: var(--font-mono);
-  font-size: 0.5625rem;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.3;
   text-align: center;
 }
 
@@ -572,7 +571,6 @@
 }
 
 .bellItemTime {
-  font-family: var(--font-mono);
   font-size: 0.625rem;
   color: var(--color-text-muted);
   white-space: nowrap;

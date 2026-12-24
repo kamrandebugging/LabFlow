@@ -33,7 +33,6 @@
   },
   "list": {
     "subtitle": "Accessioning, demographics & medical records",
-    "branch_sync_active": "Branch Sync Active",
     "search_placeholder": "Search by name, phone or MRN…",
     "refresh_aria": "Refresh list",
     "new_patient": "New patient",
@@ -88,7 +87,9 @@
       "failed": "Failed to register patient."
     },
     "referred_by": "Referred by",
-    "walk_in": "Walk-in / Self"
+    "walk_in": "Walk-in / Self",
+    "no_branch": "No active branch is available for registration.",
+    "branch_load_failed": "Could not load the branch list."
   },
   "details": {
     "active": "ACTIVE",
@@ -117,7 +118,8 @@
     "compliance_note": "Consent changes are recorded in the audit log.",
     "errors": {
       "load": "Failed to load patient",
-      "delete": "Failed to delete patient"
+      "delete": "Failed to delete patient",
+      "unavailable": "Record not available"
     }
   },
   "edit": {
@@ -127,6 +129,10 @@
     "save_failed": "Unable to save changes",
     "field_phone": "Phone number",
     "field_sex": "Biological sex",
+    "whatsapp_remove": "Remove number",
+    "whatsapp_hint": "The old number loses access as soon as you save.",
+    "whatsapp_others": "Also on record; changing or removing the number here replaces these too:",
+    "whatsapp_consent": "Patient agrees to receive reports on WhatsApp",
     "save": "Save changes",
     "validation": {
       "name": "Name must be between 2 and 120 characters."

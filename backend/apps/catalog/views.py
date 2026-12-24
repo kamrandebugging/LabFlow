@@ -35,12 +35,15 @@ from apps.catalog.serializers import (
     TestPriceSerializer,
     TestSerializer,
     TestUpdateSerializer,
+    panels_for_list,
+    tests_for_list,
 )
 from apps.catalog.services import (
     CatalogService,
     OverlappingRangeError,
     RangeWindowError,
 )
+from apps.core.ip import client_ip_or_blank
 
 CATALOG_READ_ROLES = {
     Role.OWNER,
@@ -63,13 +66,6 @@ PRICE_READ_ROLES = {
 }
 
 
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
-
-
 def _format_error(code: str, message: str, details: Any = None) -> dict[str, Any]:
     err: dict[str, Any] = {"code": code, "message": message}
     if details is not None:
@@ -90,9 +86,7 @@ class TestListCreateView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        queryset = (
-            Test.objects.prefetch_related("reference_ranges").all().order_by("code")
-        )
+        queryset = tests_for_list(Test.objects.order_by("code"))
         q = request.query_params.get("q")
         if q:
             queryset = queryset.filter(Q(code__icontains=q) | Q(name__icontains=q))
@@ -135,7 +129,7 @@ class TestListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         test_obj = CatalogService.create_test(
@@ -188,7 +182,7 @@ class TestDetailView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         updated = CatalogService.update_test(
@@ -249,9 +243,7 @@ class PanelListCreateView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        queryset = (
-            Panel.objects.all().prefetch_related("panel_tests__test").order_by("code")
-        )
+        queryset = panels_for_list(Panel.objects.order_by("code"))
         q = request.query_params.get("q")
         if q:
             queryset = queryset.filter(Q(code__icontains=q) | Q(name__icontains=q))
@@ -299,7 +291,7 @@ class PanelListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         panel = CatalogService.create_panel(
@@ -370,7 +362,7 @@ class PanelDetailView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         updated = CatalogService.update_panel(
@@ -434,7 +426,7 @@ class TestPriceListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         price = CatalogService.set_price(
@@ -503,7 +495,7 @@ class PanelPriceListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         price = CatalogService.set_price(
@@ -565,7 +557,7 @@ class ReferenceRangeListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         # Governance guard (KAN-144/LAB-24): the ranges API rejects backdated
@@ -649,7 +641,7 @@ class ReferenceRangeDetailView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         try:

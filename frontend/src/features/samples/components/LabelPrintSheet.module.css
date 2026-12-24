@@ -78,6 +78,12 @@
   padding: 0.75rem 0;
 }
 
+/* The barcode keeps its proportions but never leaves a narrow label card. */
+.barcodeSection svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .accessionNumber {
   font-family: var(--font-mono);
   font-size: 1.125rem;
@@ -115,7 +121,7 @@
 .footerCredit {
   text-align: center;
   font-size: 0.625rem;
-  color: #9ea3a3;
+  color: #5f6468;
   margin-top: 0.25rem;
 }
 
@@ -148,8 +154,9 @@
     color: #000000 !important;
     width: 50mm !important;
     max-width: 50mm !important;
-    min-height: 30mm !important;
-    height: auto !important;
+    height: 30mm !important;
+    min-height: 0 !important;
+    box-sizing: border-box !important;
     padding: 1.2mm 1.5mm !important;
     gap: 0.6mm !important;
     page-break-inside: avoid !important;
@@ -178,7 +185,17 @@
     gap: 0.2mm !important;
   }
 
+  .labelCard > * {
+    flex: none;
+  }
+
+  /* A long name takes a second line; the barcode gives up the height, so the
+     collection stamp is never pushed off the sticker. */
   .patientName {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
     font-size: 7.5pt !important;
     line-height: 1.15 !important;
     color: #000000 !important;
@@ -198,14 +215,25 @@
     color: #000000 !important;
   }
 
-  .barcodeSection {
+  .labelCard > .barcodeSection {
+    flex: 1 1 0;
+    min-height: 0;
     padding: 0.4mm 0 !important;
+  }
+
+  .barcodeSection > div:first-child {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
   }
 
   .barcodeSection svg {
     width: 100% !important;
     max-width: 47mm !important;
-    height: 9mm !important;
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto !important;
+    max-height: 9mm;
   }
 
   .accessionNumber {
@@ -222,7 +250,25 @@
     display: none !important;
   }
 
+  .tenantName,
+  .tenantBranch,
+  .patientMeta,
+  .collectionMeta > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .collectionMeta > span:first-child {
+    flex: none;
+  }
+
+  .collectionMeta > span + span {
+    min-width: 0;
+  }
+
   .collectionMeta {
+    gap: 1mm;
     padding-top: 0.4mm !important;
     border-top: 0.2mm dashed #000000 !important;
     font-size: 5pt !important;

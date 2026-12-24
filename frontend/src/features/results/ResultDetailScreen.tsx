@@ -1,7 +1,7 @@
 /**
  * Screen 24: Result Detail (/results/:id).
  * Spec: Doc 03 §5.5 RS-4–RS-10, 24-result-detail.html.
- * Roles: Pathologist, Technician.
+ * Roles: Pathologist, Technician; Manager records critical notifications.
  * Icons: lucide-react exclusively.
  *
  * Verdict-First sign-off desk. Reading order is the decision order: what the
@@ -33,6 +33,7 @@ import { resultsService } from "./resultsService";
 import type { ResultDetailRecord, ResultFlag } from "./types";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { CriticalNotificationForm } from "./CriticalNotificationForm";
 import { ResultsToastHost, TOAST_REGION_ID } from "./ResultsToastHost";
 import { ResultsAlertModal } from "./ResultsAlertModal";
 import {
@@ -104,6 +105,7 @@ function parseNumber(value: string): number | null {
 
 function stamp(iso: string): string {
   return new Date(iso).toLocaleString([], {
+    timeZone: "Asia/Karachi",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -123,6 +125,9 @@ export function ResultDetailScreen(): JSX.Element {
     user?.role === "technician" ||
     user?.role === "pathologist" ||
     user?.role === "owner";
+  // Doc 03 §8.5: "no other role may" record a critical notification. The API
+  // also lets the Owner through (RESULT_NOTIFY_ROLES); the documents do not.
+  const canNotify = user?.role === "manager" || user?.role === "pathologist";
   const backPath =
     user?.role === "technician"
       ? "/worklist"
@@ -384,7 +389,8 @@ export function ResultDetailScreen(): JSX.Element {
     { label: t("results:detail.analyzer_label"), value: detail.analyzer ?? "" },
   ].filter((row) => row.value.trim().length > 0);
 
-  const canShowDecisionForm = canApprove;
+  // Only an entered result can be decided; the server refuses the rest.
+  const canShowDecisionForm = canApprove && detail.status === "entered";
   const noteInvalid = formError === t("results:detail.rejection_note_required");
 
   return (
@@ -533,7 +539,9 @@ export function ResultDetailScreen(): JSX.Element {
               >
                 {detail.is_critical
                   ? t("results:detail.flag_critical")
-                  : detail.flag || t("results:detail.no_flag")}
+                  : detail.flag
+                    ? t(`common:status.flag.${detail.flag}`)
+                    : t("results:detail.no_flag")}
               </span>
             </div>
             {verdictKey ? (
@@ -583,10 +591,10 @@ export function ResultDetailScreen(): JSX.Element {
                   />
                 </div>
                 <div className={styles.rangeScale}>
-                  <span>
+                  <span style={{ insetInlineStart: `${scale.bandStart}%` }}>
                     <bdi dir="ltr">{scale.low}</bdi>
                   </span>
-                  <span>
+                  <span style={{ insetInlineStart: `${scale.bandEnd}%` }}>
                     <bdi dir="ltr">{scale.high}</bdi>
                   </span>
                 </div>
@@ -691,7 +699,9 @@ export function ResultDetailScreen(): JSX.Element {
                     <Trans
                       i18nKey="results:detail.previous_approved"
                       values={{ value: detail.previous_value }}
-                      components={BDI}
+                      components={{
+                        bdi: <bdi dir="ltr" className={styles.resultMono} />,
+                      }}
                     />
                   </p>
                   {detail.previous_date ? (
@@ -721,75 +731,101 @@ export function ResultDetailScreen(): JSX.Element {
           )}
         </section>
 
-        <section className={styles.panelCard}>
-          <div className={styles.cardHeader}>
-            <div className={styles.cardTitleGroup}>
-              <PhoneCall className={styles.cardIcon} aria-hidden="true" />
-              <h2 className={styles.cardTitle}>
-                {t("results:detail.critical_notification_title")}
-              </h2>
+        {detail.is_critical || detail.critical_notification ? (
+          <section className={styles.panelCard}>
+            <div className={styles.cardHeader}>
+              <div className={styles.cardTitleGroup}>
+                <PhoneCall className={styles.cardIcon} aria-hidden="true" />
+                <h2 className={styles.cardTitle}>
+                  {t("results:detail.critical_notification_title")}
+                </h2>
+              </div>
+              {detail.critical_notification ? (
+                <span
+                  className={[
+                    styles.readBackBadge,
+                    detail.critical_notification.read_back
+                      ? styles.readBackYes
+                      : styles.readBackNo,
+                  ].join(" ")}
+                >
+                  <Trans
+                    i18nKey="results:detail.read_back"
+                    values={{
+                      value: detail.critical_notification.read_back
+                        ? t("common:labels.yes")
+                        : t("common:labels.no"),
+                    }}
+                    components={BDI}
+                  />
+                </span>
+              ) : (
+                <span className={styles.readBackBadge}>
+                  {t("common:labels.not_recorded")}
+                </span>
+              )}
             </div>
+
             {detail.critical_notification ? (
-              <span
-                className={[
-                  styles.readBackBadge,
-                  detail.critical_notification.read_back
-                    ? styles.readBackYes
-                    : styles.readBackNo,
-                ].join(" ")}
-              >
-                <Trans
-                  i18nKey="results:detail.read_back"
-                  values={{
-                    value: detail.critical_notification.read_back
-                      ? t("common:labels.yes")
-                      : t("common:labels.no"),
-                  }}
-                  components={BDI}
-                />
-              </span>
+              <div className={styles.innerPanel}>
+                <span className={styles.innerPanelLabel}>
+                  {t("results:detail.verbal_dispatch")}
+                </span>
+                <p className={styles.innerPanelTitle}>
+                  <Trans
+                    i18nKey="results:detail.notified"
+                    values={{
+                      name: detail.critical_notification.notified_name,
+                    }}
+                    components={BDI}
+                  />
+                </p>
+                <p className={styles.innerPanelMeta}>
+                  <Trans
+                    i18nKey="results:detail.notified_at"
+                    values={{
+                      date: stamp(detail.critical_notification.notified_at),
+                    }}
+                    components={BDI}
+                  />
+                </p>
+              </div>
             ) : (
-              <span className={styles.readBackBadge}>
-                {t("common:labels.not_recorded")}
-              </span>
+              <>
+                <p className={styles.mutedPanel}>
+                  {t("results:detail.no_notification")}
+                </p>
+                {canNotify ? (
+                  <CriticalNotificationForm
+                    key={detail.id}
+                    resultId={detail.id}
+                    approvedAt={detail.approved_at}
+                    onRecorded={(record) =>
+                      setDetail((current) =>
+                        current?.id === record.result_id
+                          ? { ...current, critical_notification: record }
+                          : current,
+                      )
+                    }
+                  />
+                ) : null}
+              </>
             )}
-          </div>
 
-          {detail.critical_notification ? (
-            <div className={styles.innerPanel}>
-              <span className={styles.innerPanelLabel}>
-                {t("results:detail.verbal_dispatch")}
+            <div className={styles.complianceNote}>
+              <ShieldCheck
+                className={styles.complianceIcon}
+                aria-hidden="true"
+              />
+              <span>
+                <Trans
+                  i18nKey="results:detail.iso_compliance"
+                  components={BDI}
+                />
               </span>
-              <p className={styles.innerPanelTitle}>
-                <Trans
-                  i18nKey="results:detail.notified"
-                  values={{ name: detail.critical_notification.notified_name }}
-                  components={BDI}
-                />
-              </p>
-              <p className={styles.innerPanelMeta}>
-                <Trans
-                  i18nKey="results:detail.notified_at"
-                  values={{
-                    date: stamp(detail.critical_notification.notified_at),
-                  }}
-                  components={BDI}
-                />
-              </p>
             </div>
-          ) : (
-            <p className={styles.mutedPanel}>
-              {t("results:detail.no_notification")}
-            </p>
-          )}
-
-          <div className={styles.complianceNote}>
-            <ShieldCheck className={styles.complianceIcon} aria-hidden="true" />
-            <span>
-              <Trans i18nKey="results:detail.iso_compliance" components={BDI} />
-            </span>
-          </div>
-        </section>
+          </section>
+        ) : null}
       </div>
 
       {/* 5. Decision — the primary action */}
@@ -935,7 +971,11 @@ export function ResultDetailScreen(): JSX.Element {
             </button>
           </form>
         ) : (
-          <p className={styles.mutedPanel}>{t("results:detail.read_only")}</p>
+          <p className={styles.mutedPanel}>
+            {canApprove
+              ? t("results:detail.already_decided")
+              : t("results:detail.read_only")}
+          </p>
         )}
       </section>
 
@@ -950,7 +990,9 @@ export function ResultDetailScreen(): JSX.Element {
           flag={
             detail.is_critical
               ? t("results:detail.flag_critical")
-              : detail.flag || t("results:detail.no_flag")
+              : detail.flag
+                ? t(`common:status.flag.${detail.flag}`)
+                : t("results:detail.no_flag")
           }
           lines={[
             <>

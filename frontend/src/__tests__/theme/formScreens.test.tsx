@@ -161,7 +161,8 @@ describe("Themed patient + invoice form and detail screens", () => {
       ),
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getAllByText("PKR 0.00")).toHaveLength(2);
+      // Subtotal, total and the amount in the "Max:" hint.
+      expect(screen.getAllByText("PKR 0.00")).toHaveLength(3);
     });
     expect(screen.getByTestId("invoice-subtotal")).toHaveTextContent(
       "PKR 0.00",

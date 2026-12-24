@@ -7,6 +7,7 @@ from apps.partners.views import (
     PartnerCollectionView,
     PartnerDashboardView,
     PartnerDetailView,
+    PartnerNamesView,
     RuleCollectionView,
     RuleDetailView,
     SettlementDeliveryCallbackView,
@@ -16,6 +17,16 @@ from apps.partners.views import (
 from apps.partners.views_ledger import ShareLedgerListView
 
 urlpatterns = [
+    path(
+        "referral-partner-names",
+        PartnerNamesView.as_view(),
+        name="partner-names",
+    ),
+    path(
+        "referral-partner-names/",
+        PartnerNamesView.as_view(),
+        name="partner-names-slash",
+    ),
     path(
         "referral-partners",
         PartnerCollectionView.as_view(),

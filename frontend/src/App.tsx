@@ -17,8 +17,13 @@ import { StaffLoginScreen } from "./features/auth/StaffLoginScreen";
 import { clearNoticeDismissals } from "./features/auth/postLoginNotice";
 import { TenantEnrollScreen } from "./features/auth/TenantEnrollScreen";
 import { TwoFactorAuthScreen } from "./features/auth/TwoFactorAuthScreen";
+import { EnrollScreen } from "./features/enroll/EnrollScreen";
+import { ResetPasswordScreen } from "./features/auth/ResetPasswordScreen";
 import { PatientListScreen } from "./features/patients/PatientListScreen";
-import { usePatientsDrawer } from "./features/patients/patientsDrawerContext";
+import {
+  usePatientsDrawer,
+  type PatientRecordTab,
+} from "./features/patients/patientsDrawerContext";
 import { useInvoiceDrawer } from "./features/billing/invoiceDrawerContext";
 import { TestCatalogScreen } from "./features/catalog/TestCatalogScreen";
 import { TestPanelsScreen } from "./features/catalog/TestPanelsScreen";
@@ -49,6 +54,7 @@ import {
 } from "./features/reports";
 import { BranchesScreen, TenantSettingsScreen } from "./features/settings";
 import { HelpScreen } from "./features/help/HelpScreen";
+import { InboxScreen } from "./features/inbox/InboxScreen";
 import { ConnectedServicesScreen } from "./features/integrations/ConnectedServicesScreen";
 import {
   PartnersListScreen,
@@ -105,11 +111,13 @@ import Faq from "./marketing/Faq";
 import FinalCta from "./marketing/FinalCta";
 import Footer from "./marketing/Footer";
 
+import { useTenantInfo } from "./features/auth/useTenantInfo";
+import { defaultAuthService } from "./features/auth/authService";
 import {
-  fetchTenantContext,
-  getSubdomainTenant,
-  type TenantContextInfo,
-} from "./features/auth/tenantContext";
+  answerTabPings,
+  followSession,
+  tabMayResume,
+} from "./features/auth/tabSession";
 
 function HomeScreen(): JSX.Element {
   const user = useAuthStore((state) => state.user);
@@ -144,34 +152,20 @@ export function StaffLoginWrapper(): JSX.Element {
   const navigate = useNavigate();
   const accessToken = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
-  const [tenantInfo, setTenantInfo] = useState<TenantContextInfo | null>(() =>
-    getSubdomainTenant(),
-  );
-
-  useEffect(() => {
-    let active = true;
-    void fetchTenantContext().then((info) => {
-      if (active && info) {
-        setTenantInfo(info);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const tenantInfo = useTenantInfo();
 
   return (
     <StaffLoginScreen
       tenantName={tenantInfo?.name}
+      city={tenantInfo?.city}
       currentUser={accessToken && user ? user : null}
       onContinue={() => navigate(roleHome(user?.role))}
       onLogInAsSomeoneElse={async () => {
         await useAuthStore.getState().logout();
       }}
-      onTotpRequired={(email, challengeToken) => {
-        const query = new URLSearchParams({ email });
-        if (challengeToken) query.set("challenge", challengeToken);
-        navigate(`/login/2fa?${query.toString()}`);
+      onTotpRequired={(email) => {
+        // Router state, so the address never carries who is signing in.
+        navigate("/login/2fa", { state: { email } });
       }}
       onSuccess={(session) => {
         // D1/D2: each fresh login re-arms the dismissible post-login notices.
@@ -186,30 +180,14 @@ export function StaffLoginWrapper(): JSX.Element {
 function TwoFactorAuthWrapper(): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
-  const queryParams = new URLSearchParams(location.search);
-  const emailParam = queryParams.get("email") || undefined;
-  const challengeParam = queryParams.get("challenge") || undefined;
-  const [tenantInfo, setTenantInfo] = useState<TenantContextInfo | null>(() =>
-    getSubdomainTenant(),
-  );
-
-  useEffect(() => {
-    let active = true;
-    void fetchTenantContext().then((info) => {
-      if (active && info) {
-        setTenantInfo(info);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const email = (location.state as { email?: string } | null)?.email;
+  const tenantInfo = useTenantInfo();
 
   return (
     <TwoFactorAuthScreen
-      email={emailParam}
-      challengeToken={challengeParam}
+      email={email}
       tenantName={tenantInfo?.name}
+      city={tenantInfo?.city}
       onBack={() => navigate("/login")}
       onSuccess={(session) => {
         clearNoticeDismissals();
@@ -220,15 +198,25 @@ function TwoFactorAuthWrapper(): JSX.Element {
   );
 }
 
-function PatientListWrapper(): JSX.Element {
+function PatientListWrapper({
+  registerOnLoad = false,
+}: {
+  registerOnLoad?: boolean;
+}): JSX.Element {
+  const { openRegister } = usePatientsDrawer();
   const user = useAuthStore((state) => state.user);
   const canRegister = canAccessPath(user?.role, "/patients/new");
+
+  useEffect(() => {
+    if (registerOnLoad && canRegister) openRegister();
+  }, [registerOnLoad, canRegister, openRegister]);
+
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <PatientListScreen
         onNewPatient={canRegister ? () => undefined : undefined}
       />
-    </main>
+    </div>
   );
 }
 
@@ -236,40 +224,44 @@ function PatientListWrapper(): JSX.Element {
  * Direct load of /patients/:id must show the list with the record drawer
  * already open, not a full-page record. The list stays mounted behind it.
  */
-function PatientDetailRouteWrapper(): JSX.Element {
+function PatientDetailRouteWrapper({
+  tab,
+}: {
+  tab?: PatientRecordTab;
+}): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const { openDetail } = usePatientsDrawer();
   const user = useAuthStore((state) => state.user);
   const canRegister = canAccessPath(user?.role, "/patients/new");
 
   useEffect(() => {
-    if (id) openDetail(id);
-  }, [id, openDetail]);
+    if (id) openDetail(id, tab);
+  }, [id, tab, openDetail]);
 
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <PatientListScreen
         onNewPatient={canRegister ? () => undefined : undefined}
       />
-    </main>
+    </div>
   );
 }
 
 function TestCatalogWrapper(): JSX.Element {
   const navigate = useNavigate();
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <TestCatalogScreen onSwitchToPanels={() => navigate("/catalog/panels")} />
-    </main>
+    </div>
   );
 }
 
 function TestPanelsWrapper(): JSX.Element {
   const navigate = useNavigate();
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <TestPanelsScreen onSwitchToTests={() => navigate("/catalog/tests")} />
-    </main>
+    </div>
   );
 }
 
@@ -293,13 +285,13 @@ function InvoicesListWrapper(): JSX.Element {
 
   // Refresh the list behind the drawer after a create.
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <InvoicesListScreen
         key={listRevision}
         onNewInvoice={() => openNew()}
         onSelectInvoice={(id) => openInvoice(id)}
       />
-    </main>
+    </div>
   );
 }
 
@@ -316,12 +308,12 @@ function InvoiceDetailRouteWrapper(): JSX.Element {
   }, [id, openInvoice]);
 
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <InvoicesListScreen
         onNewInvoice={() => openNew()}
         onSelectInvoice={(id) => openInvoice(id)}
       />
-    </main>
+    </div>
   );
 }
 
@@ -354,7 +346,7 @@ function SamplesListWrapper(): JSX.Element {
   const user = useAuthStore((state) => state.user);
   const canCollect = canAccessPath(user?.role, "/samples/collect/step1");
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <SampleAccessioningListScreen
         onSelectSample={(id) => navigate(`/samples/${id}`)}
         onCollectNew={
@@ -370,7 +362,7 @@ function SamplesListWrapper(): JSX.Element {
           }
         }}
       />
-    </main>
+    </div>
   );
 }
 
@@ -400,7 +392,7 @@ function CollectSampleStep1Wrapper(): JSX.Element {
     undefined;
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <CollectSampleStep1Screen
         preselectedInvoiceId={invoiceIdParam}
         initialDraft={stateDraft}
@@ -409,7 +401,7 @@ function CollectSampleStep1Wrapper(): JSX.Element {
           navigate("/samples/collect/step2", { state: { draft } });
         }}
       />
-    </main>
+    </div>
   );
 }
 
@@ -437,7 +429,7 @@ function CollectSampleStep2Wrapper(): JSX.Element {
   }
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <CollectSampleStep2Screen
         draft={stateDraft}
         onBack={() =>
@@ -448,7 +440,7 @@ function CollectSampleStep2Wrapper(): JSX.Element {
         onCollectAnother={() => navigate("/samples/collect/step1")}
         onClose={() => navigate("/samples")}
       />
-    </main>
+    </div>
   );
 }
 
@@ -457,14 +449,14 @@ function SampleDetailWrapper(): JSX.Element {
   const { id } = useParams<{ id: string }>();
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <SampleDetailScreen
         sampleId={id || ""}
         onBack={() => navigate("/samples")}
         onPrintLabel={(sampleId) => navigate(`/samples/${sampleId}/label`)}
         onViewPatient={(patientId) => navigate(`/patients/${patientId}`)}
       />
-    </main>
+    </div>
   );
 }
 
@@ -473,12 +465,12 @@ function SampleLabelWrapper(): JSX.Element {
   const { id } = useParams<{ id: string }>();
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <SampleLabelScreen
         sampleId={id || ""}
         onBack={() => navigate(`/samples/${id}`)}
       />
-    </main>
+    </div>
   );
 }
 
@@ -492,68 +484,68 @@ function SampleLabelsBulkWrapper(): JSX.Element {
     .filter(Boolean);
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <SampleLabelScreen
         sampleIds={sampleIds}
         onBack={() => navigate("/samples")}
       />
-    </main>
+    </div>
   );
 }
 
 function WorklistWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <WorklistScreen />
-    </main>
+    </div>
   );
 }
 
 function ResultEntryWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ResultEntryScreen />
-    </main>
+    </div>
   );
 }
 
 function ApprovalsQueueWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ApprovalsQueueScreen />
-    </main>
+    </div>
   );
 }
 
 function ResultDetailWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ResultDetailScreen />
-    </main>
+    </div>
   );
 }
 
 function AmendResultWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <AmendResultScreen />
-    </main>
+    </div>
   );
 }
 
 function ReportsListWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <ReportsListScreen />
-    </main>
+    </div>
   );
 }
 
 function ReportDetailWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ReportDetailScreen />
-    </main>
+    </div>
   );
 }
 
@@ -567,9 +559,9 @@ function LinkExpiredWrapper(): JSX.Element {
 
 function ExceptionsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ExceptionsScreen />
-    </main>
+    </div>
   );
 }
 
@@ -580,89 +572,89 @@ function ExceptionsWrapper(): JSX.Element {
 
 function BranchesWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <BranchesScreen />
-    </main>
+    </div>
   );
 }
 
 function TenantSettingsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <TenantSettingsScreen />
-    </main>
+    </div>
   );
 }
 
 function HelpWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <HelpScreen />
-    </main>
+    </div>
   );
 }
 
 function ConnectedServicesWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <ConnectedServicesScreen />
-    </main>
+    </div>
   );
 }
 
 function PartnersListWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <PartnersListScreen />
-    </main>
+    </div>
   );
 }
 
 function PartnerDetailWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <PartnerDetailScreen />
-    </main>
+    </div>
   );
 }
 
 function RulesWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <RulesScreen />
-    </main>
+    </div>
   );
 }
 
 function LedgerWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <LedgerScreen />
-    </main>
+    </div>
   );
 }
 
 function PartnerDashboardWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <PartnerDashboardScreen />
-    </main>
+    </div>
   );
 }
 
 function SettlementsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <SettlementsScreen />
-    </main>
+    </div>
   );
 }
 
 function SettlementDetailWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <SettlementDetailScreen />
-    </main>
+    </div>
   );
 }
 
@@ -699,6 +691,18 @@ function App(): JSX.Element {
   // protected route (and its first API call) renders.
   const [bootstrapped, setBootstrapped] = useState(false);
 
+  useEffect(() => answerTabPings(), []);
+  useEffect(
+    () =>
+      useAuthStore.subscribe((state, previous) =>
+        followSession(
+          Boolean(state.accessToken),
+          Boolean(previous.accessToken),
+        ),
+      ),
+    [],
+  );
+
   useEffect(() => {
     let active = true;
     const finish = () => {
@@ -709,14 +713,32 @@ function App(): JSX.Element {
     // restoring the staff session there only produces a spurious 401.
     const isPlatformRoute = window.location.pathname.startsWith("/platform");
 
-    if (useAuthStore.getState().accessToken) {
+    // Account setup and password reset never touch a session, not even a
+    // restore: the person doing it is often not the one signed in on this PC.
+    const isAccountRoute = /^\/(enroll|reset-password)\/?$/.test(
+      window.location.pathname,
+    );
+
+    if (useAuthStore.getState().accessToken || isAccountRoute) {
       finish();
       return () => {
         active = false;
       };
     }
 
-    refreshSession(isPlatformRoute ? "platform" : "staff", { silent: true })
+    const restore = async (): Promise<string | null> => {
+      if (isPlatformRoute) {
+        return refreshSession("platform", { silent: true });
+      }
+      if (!(await tabMayResume())) {
+        // The last signed-in tab was closed: end that session for good.
+        await defaultAuthService.logout().catch(() => undefined);
+        return null;
+      }
+      return refreshSession("staff", { silent: true });
+    };
+
+    restore()
       .then((token) => {
         if (!active) return;
         if (token) return;
@@ -743,7 +765,7 @@ function App(): JSX.Element {
 
   if (!bootstrapped) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
+      <div className="min-h-screen flex items-center justify-center bg-[var(--color-well)] text-sm text-[color:var(--color-text-muted)]">
         Restoring session…
       </div>
     );
@@ -755,6 +777,8 @@ function App(): JSX.Element {
       <Routes>
         {/* Unauthenticated Auth & Public Access Routes */}
         <Route path="/login" element={<StaffLoginWrapper />} />
+        <Route path="/enroll" element={<EnrollScreen />} />
+        <Route path="/reset-password" element={<ResetPasswordScreen />} />
         <Route path="/login/2fa" element={<TwoFactorAuthWrapper />} />
         <Route path="/login/enroll" element={<TenantEnrollScreen />} />
         <Route
@@ -779,30 +803,37 @@ function App(): JSX.Element {
             element={<Navigate to="/settings/tenant" replace />}
           />
           <Route path="/patients" element={<PatientListWrapper />} />
+          <Route path="/inbox" element={<InboxScreen />} />
           {/* The register form, the edit form and history are drawers/tabs on
-              the list now; the old full pages just send people back. */}
+              the list now; the old page addresses open that drawer. */}
           <Route
             path="/patients/new"
-            element={<Navigate to="/patients" replace />}
+            element={<PatientListWrapper registerOnLoad />}
           />
           <Route path="/patients/:id" element={<PatientDetailRouteWrapper />} />
           <Route
             path="/patients/:id/edit"
-            element={<Navigate to="/patients" replace />}
+            element={<PatientDetailRouteWrapper />}
           />
           <Route
             path="/patients/:id/history"
-            element={<Navigate to="/patients" replace />}
+            element={<PatientDetailRouteWrapper tab="history" />}
           />
           <Route path="/catalog/tests" element={<TestCatalogWrapper />} />
           <Route path="/catalog/panels" element={<TestPanelsWrapper />} />
           <Route path="/settings/tests" element={<TestCatalogWrapper />} />
           <Route path="/settings/panels" element={<TestPanelsWrapper />} />
           <Route path="/invoices" element={<InvoicesListWrapper />} />
-          {/* New invoice is a drawer; the old page route returns to the list. */}
+          {/* New invoice is a drawer; the old page route opens it. */}
           <Route
             path="/invoices/new"
-            element={<Navigate to="/invoices" replace />}
+            element={
+              <Navigate
+                to="/invoices"
+                replace
+                state={{ openNewInvoice: true }}
+              />
+            }
           />
           <Route path="/invoices/:id" element={<InvoiceDetailRouteWrapper />} />
           <Route path="/billing/day-close" element={<DayCloseRouteWrapper />} />

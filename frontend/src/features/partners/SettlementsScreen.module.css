@@ -168,7 +168,6 @@
 .tealKpiLabel {
   font-size: 0.8125rem;
   font-weight: 600;
-  opacity: 0.9;
 }
 
 .tealKpiValue {
@@ -524,4 +523,15 @@
   margin: 0.75rem 0 0;
   font-size: 0.75rem;
   color: var(--color-text-muted);
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.tealKpiValue,
+.moneyMono {
+  font-family: var(--font-mono);
+}
+
+.table th.amountCol,
+.table td.amountCol {
+  text-align: right;
 }

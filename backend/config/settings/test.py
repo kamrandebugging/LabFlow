@@ -156,3 +156,11 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
     }
 }
+
+# WhatsApp: fixed fake values and a client that sends nothing, whatever the
+# machine's environment holds.
+WHATSAPP_VERIFY_TOKEN = "test-verify-token"
+WHATSAPP_APP_SECRET = "test-app-secret"
+WHATSAPP_ACCESS_TOKEN = ""
+WHATSAPP_CLIENT = "apps.whatsapp.client.FakeClient"
+WHATSAPP_CLASSIFIER = ""

@@ -80,16 +80,16 @@ export function CollectSampleStep2Screen({
       {errorMessage && (
         <div
           role="alert"
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className="p-3 bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-xl text-xs text-[color:var(--color-danger)] flex items-center justify-between"
         >
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[color:var(--color-danger)] shrink-0" />
             <span>{errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="text-red-500 hover:text-red-700"
+            className="text-[color:var(--color-danger)] hover:text-[color:var(--color-danger)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -101,7 +101,7 @@ export function CollectSampleStep2Screen({
         {/* Invoice Summary Strip */}
         <div className={styles.summaryStrip}>
           <div className={styles.summaryMeta}>
-            <span className="font-semibold text-slate-900">
+            <span className="font-semibold text-[color:var(--color-text)]">
               {draft.patient_name}
             </span>
             <span className={styles.mrnTag}>
@@ -149,11 +149,11 @@ export function CollectSampleStep2Screen({
                 <div key={idx} className={styles.testItemCard}>
                   <div className="flex items-center gap-2">
                     <span
-                      className="w-3 h-3 rounded-full border border-slate-300 shrink-0"
+                      className="w-3 h-3 rounded-full border border-[color:var(--color-border)] shrink-0"
                       style={{ backgroundColor: tube.color }}
                     />
                     <span className={styles.testItemName}>{tube.type}</span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-[color:var(--color-text-muted)]">
                       ({tube.specimen})
                     </span>
                   </div>
@@ -176,7 +176,7 @@ export function CollectSampleStep2Screen({
             {t("samples:collect_page.custody_details")}
           </div>
           <div className="flex items-center gap-1.5 mt-0.5">
-            <Clock className="w-3.5 h-3.5 text-slate-500" />
+            <Clock className="w-3.5 h-3.5 text-[color:var(--color-text-muted)]" />
             <span>{t("samples:collect_page.custody_auto")}</span>
           </div>
         </div>

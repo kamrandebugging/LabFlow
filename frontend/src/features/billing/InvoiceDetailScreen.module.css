@@ -88,13 +88,11 @@
 
 .crumbId {
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-weight: 600;
 }
 
 .timestamp {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -151,7 +149,7 @@
   border-radius: 18px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-raised);
+  box-shadow: var(--shadow-veyla-card);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -162,7 +160,7 @@
   border-radius: 18px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-raised);
+  box-shadow: var(--shadow-veyla-card);
 }
 
 .headerTop {
@@ -180,7 +178,6 @@
 
 .invoiceTitle {
   margin: 0;
-  font-family: var(--font-mono);
   font-size: clamp(22px, 2.6vw, 28px);
   font-weight: 700;
   line-height: 1.2;
@@ -215,7 +212,6 @@
 
 .metaMono {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -267,7 +263,7 @@
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-control);
+  box-shadow: var(--shadow-control);
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: 15px;
@@ -280,7 +276,7 @@
 }
 
 .secondaryButton:active {
-  box-shadow: var(--shadow-neu-control-pressed);
+  box-shadow: none;
 }
 
 .secondaryButton:focus-visible {
@@ -340,7 +336,6 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--color-border-strong);
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -382,7 +377,6 @@
 
 .qty {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: 15px;
   text-align: center;
 }
@@ -392,7 +386,7 @@
   font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 600;
-  text-align: end;
+  text-align: right;
 }
 
 .lineTotalCancelled {
@@ -573,7 +567,6 @@
 
 .paymentDate {
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 600;
 }
@@ -661,7 +654,7 @@
   border-radius: 18px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-raised);
+  box-shadow: var(--shadow-veyla-card);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -721,15 +714,10 @@
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-well);
-  box-shadow: var(--shadow-neu-inset);
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.5;
-}
-
-.input {
-  font-family: var(--font-mono);
 }
 
 .input::placeholder,
@@ -794,7 +782,7 @@
   border-radius: 12px;
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-control);
+  box-shadow: var(--shadow-control);
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: 15px;
@@ -841,7 +829,6 @@
 .summaryValue {
   margin: 0;
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -991,7 +978,7 @@
   border-radius: 18px;
   border: 1px solid var(--color-card-border);
   background: var(--color-surface);
-  box-shadow: var(--shadow-neu-card);
+  box-shadow: var(--shadow-veyla-card);
 }
 
 .modalTitle {
@@ -1172,4 +1159,13 @@
   .spinner {
     animation: none;
   }
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.moneyMono {
+  font-family: var(--font-mono);
+}
+
+.tableHead .amountCol {
+  text-align: right;
 }

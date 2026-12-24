@@ -167,11 +167,8 @@
     "effective_to": "Effective To",
     "all_categories": "All Categories (General)",
     "indefinite": "Indefinite",
-    "rules_editor_note": "Detailed rule authoring, category buckets, and historical rate versioning are managed in Screen 38 (Rules Editor).",
-    "upcoming_38": "Upcoming Screen 38",
     "settlement_history_title": "Settlement History & Disbursements",
     "settlement_history_subtitle": "Monthly payout batching, PDF statements, and WhatsApp delivery dispatch are handled in Settlement History.",
-    "upcoming_41": "Upcoming Screen 41",
     "edit_title": "Edit Referral Partner",
     "save_changes": "Save Changes",
     "configure_rules": "Configure Share Rules",
@@ -284,7 +281,6 @@
   "ledger": {
     "title": "Revenue Share Ledger",
     "subtitle": "Every revenue-share entry, recorded per payment",
-    "audit_lock": "Audit Lock: Active",
     "export_csv": "Export CSV",
     "export_disabled_hint": "No ledger entries to export yet.",
     "compliance_title": "Append-only — entries cannot be edited or deleted.",
@@ -325,7 +321,8 @@
     "step_recorded": "Ledger entry recorded",
     "timeline_title": "Commission lifecycle",
     "view_partner": "View Partner",
-    "view_settlement": "View Settlement"
+    "view_settlement": "View Settlement",
+    "period_aria": "Filter by month, as YYYY-MM"
   },
   "dashboard": {
     "restricted_title": "Access Restricted",
@@ -454,7 +451,6 @@
     "col_partner": "Partner",
     "col_batch": "Batch",
     "col_due_date": "Due date",
-    "partner_fallback": "Partner",
     "approve": "Approve",
     "send_pdf": "Send PDF",
     "toast_approved": "Settlement approved.",

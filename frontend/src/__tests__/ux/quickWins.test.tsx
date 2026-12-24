@@ -439,7 +439,12 @@ describe("Item 7 — Discount prefix and live Max helper", () => {
     expect(decorativePkr?.textContent).toBe("PKR");
 
     // Live helper follows the subtotal.
-    expect(screen.getByText(/Max: PKR 850\.00/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "P" && element.textContent === "Max: PKR 850.00",
+      ),
+    ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Discount Amount/i), {
       target: { value: "50" },

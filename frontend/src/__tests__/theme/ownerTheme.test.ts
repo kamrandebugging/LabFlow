@@ -48,10 +48,10 @@ function composite(
     .join("")}`;
 }
 
-describe("Owner dashboard neumorphism tokens", () => {
+describe("Dashboard and shell tokens", () => {
   it("keeps the touched CSS modules free of literal colours", () => {
     for (const file of [
-      "../../features/dashboard/OwnerDashboardScreen.module.css",
+      "../../features/dashboard/DashboardUI.module.css",
       "../../features/layout/TenantLayout.module.css",
     ]) {
       const css = read(file);

@@ -17,8 +17,10 @@ import { useDialogFocus } from "../../lib/dialogFocus";
 import { FadeValue } from "../../components/ui/FadeValue";
 import styles from "./PatientForm.module.css";
 import { DuplicatePatientError, patientService } from "./patientService";
+import { canSeePartnerNames } from "../auth/access";
+import { useAuthStore } from "../auth/authStore";
 import { partnersService } from "../partners/partnersService";
-import type { ReferralPartner } from "../partners/types";
+import type { PartnerName } from "../partners/types";
 import { VeylaDrawer as PatientRegisterDrawer } from "./VeylaDrawer";
 import { calculatePatientAge } from "./patientAge";
 import { PatientRegistrationSuccessModal } from "./components/PatientRegistrationSuccessModal";
@@ -78,7 +80,11 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [consentReports, setConsentReports] = useState(false);
   // Referral link: walk-in by default, otherwise the existing partner master.
-  const [partners, setPartners] = useState<ReferralPartner[]>([]);
+  // Reception never sees partner names, so it has no picker (Doc 05 RM-8).
+  const showPartners = useAuthStore((state) =>
+    canSeePartnerNames(state.user?.role),
+  );
+  const [partners, setPartners] = useState<PartnerName[]>([]);
   const [referralPartnerId, setReferralPartnerId] = useState<string>("");
 
   const [isLoading, setIsLoading] = useState(false);
@@ -135,11 +141,12 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
 
   // Referral partners for the "Referred by" picker (Walk-in when empty).
   useEffect(() => {
+    if (!showPartners) return;
     let active = true;
     partnersService
-      .getPartners()
+      .getPartnerNames()
       .then((rows) => {
-        if (active) setPartners(rows.filter((p) => p.is_active));
+        if (active) setPartners(rows);
       })
       .catch(() => {
         // Degrade to Walk-in only; the server still validates the id.
@@ -147,7 +154,7 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [showPartners]);
 
   const nameError = useMemo(() => {
     const trimmed = name.trim();
@@ -500,25 +507,27 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
       </div>
 
       {/* Referred by */}
-      <div className={styles.field}>
-        <label htmlFor="referralPartner" className={styles.label}>
-          {t("patients:register.referred_by")}
-        </label>
-        <select
-          id="referralPartner"
-          value={referralPartnerId}
-          onChange={(e) => setReferralPartnerId(e.target.value)}
-          className={styles.input}
-          disabled={isLoading}
-        >
-          <option value="">{t("patients:register.walk_in")}</option>
-          {partners.map((partner) => (
-            <option key={partner.id} value={partner.id}>
-              {partner.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {showPartners && (
+        <div className={styles.field}>
+          <label htmlFor="referralPartner" className={styles.label}>
+            {t("patients:register.referred_by")}
+          </label>
+          <select
+            id="referralPartner"
+            value={referralPartnerId}
+            onChange={(e) => setReferralPartnerId(e.target.value)}
+            className={styles.input}
+            disabled={isLoading}
+          >
+            <option value="">{t("patients:register.walk_in")}</option>
+            {partners.map((partner) => (
+              <option key={partner.id} value={partner.id}>
+                {partner.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </section>
   );
 
@@ -612,13 +621,13 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
           </div>
           <div className={styles.previewRow}>
             <dt className={styles.previewLabel}>{t("common:labels.phone")}</dt>
-            <dd className={`${styles.previewValue} ${styles.previewValueMono}`}>
+            <dd className={styles.previewValue}>
               <FadeValue value={phone || "—"} />
             </dd>
           </div>
           <div className={styles.previewRow}>
             <dt className={styles.previewLabel}>{t("patients:mrn")}</dt>
-            <dd className={`${styles.previewValue} ${styles.previewValueMono}`}>
+            <dd className={styles.previewValue}>
               <FadeValue value={savedPatient?.mrn || "—"} />
             </dd>
           </div>

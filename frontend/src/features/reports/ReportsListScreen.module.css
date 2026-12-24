@@ -260,7 +260,6 @@
   align-items: center;
   padding: 0.2rem 0.55rem;
   border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
@@ -281,7 +280,6 @@
 }
 
 .patientMrn {
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -465,7 +463,6 @@
 .tealKpiLabel {
   font-size: 0.8125rem;
   font-weight: 600;
-  opacity: 0.9;
 }
 
 .tealKpiValue {
@@ -575,7 +572,7 @@
   flex-direction: column;
   gap: 0.45rem;
   padding: 0.75rem;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-panel);
   background-color: var(--veyla-well);
   border: 1px solid var(--color-border);
 }
@@ -602,4 +599,268 @@
   font-family: var(--font-mono);
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ status pills */
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill);
+  background-color: currentColor;
+}
+
+.toneSuccess {
+  background-color: var(--color-success-tint);
+  border-color: var(--color-success-border);
+  color: var(--color-success);
+}
+
+.toneWarning {
+  background-color: var(--color-warning-tint);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning);
+}
+
+.toneDanger {
+  background-color: var(--color-danger-tint);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger);
+}
+
+.toneInfo {
+  background-color: var(--color-info-tint);
+  border-color: var(--color-info-border);
+  color: var(--color-info);
+}
+
+.toneNeutral {
+  background-color: var(--color-well);
+  border-color: var(--color-border);
+  color: var(--color-body);
+}
+
+.notSentText {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.testsCell {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dateMono {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------- list empty state */
+.stateBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.stateTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--color-text);
+}
+
+.stateBody {
+  max-width: 420px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.loadMoreWrap {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+}
+
+/* ------------------------------------------------------------ drawer facts */
+.drawerFacts {
+  display: grid;
+  gap: 14px;
+}
+
+.drawerLabel {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.drawerValue {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* --------------------------------------------------------- delivery dialog */
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: var(--color-overlay);
+}
+
+.modalPanel {
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--veyla-card);
+  box-shadow: var(--shadow-veyla-dropdown);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px;
+  border-block-end: 1px solid var(--color-border);
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--color-text);
+}
+
+.modalSubtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.modalCloseBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--veyla-card);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.modalForm {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+}
+
+.fieldLabel {
+  display: block;
+  margin-block-end: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.channelGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.channelBtn {
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background-color: var(--veyla-well);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.channelBtnActive {
+  border-color: var(--color-veyla-worst-bg);
+  background-color: var(--color-veyla-worst-bg);
+  color: var(--color-veyla-worst-text);
+}
+
+.channelBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.channelBtn:focus-visible,
+.modalCloseBtn:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+.readonlyInput {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background-color: var(--veyla-well);
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.warningBox,
+.inlineError {
+  padding: 12px 14px;
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-warning-tint);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-warning);
+}
+
+.inlineError {
+  border-color: var(--color-danger-border);
+  background-color: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
+.modalFooter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
 }

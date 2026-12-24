@@ -47,6 +47,7 @@ _SENSITIVE_KEYS = frozenset(
 )
 _REDACTED = "[Filtered]"
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+_LONG_NUMBER_RE = re.compile(r"\d{8,}")
 _LONG_HEX_RE = re.compile(r"\b[0-9a-f]{32,}\b", re.IGNORECASE)
 
 
@@ -68,6 +69,50 @@ def _scrub_mapping(value: Any) -> Any:
     return value
 
 
+def _exceptions(event: Any) -> list[Any]:
+    return [
+        e
+        for e in (event.get("exception") or {}).get("values") or []
+        if isinstance(e, dict)
+    ]
+
+
+def _frames(event: Any) -> list[Any]:
+    return [
+        frame
+        for exc in _exceptions(event)
+        for frame in (exc.get("stacktrace") or {}).get("frames") or []
+        if isinstance(frame, dict)
+    ]
+
+
+def _is_whatsapp(event: Any) -> bool:
+    request = event.get("request") or {}
+    return (
+        "/whatsapp" in str(request.get("url", ""))
+        or str(event.get("logger", "")).startswith("apps.whatsapp")
+        or any(
+            str(f.get("module", "")).startswith("apps.whatsapp") for f in _frames(event)
+        )
+    )
+
+
+def _drop_chat_content(event: Any) -> None:
+    """What patients write, and from which number, never leaves the server.
+
+    Key names cannot be relied on here (``body``, ``from``, ``name``), so the
+    request body and local variables go entirely, and long numbers are masked.
+    """
+    if isinstance(event.get("request"), dict):
+        event["request"].pop("data", None)
+        event["request"].pop("query_string", None)
+    for frame in _frames(event):
+        frame.pop("vars", None)
+    for exc in _exceptions(event):
+        if isinstance(exc.get("value"), str):
+            exc["value"] = _LONG_NUMBER_RE.sub(_REDACTED, exc["value"])
+
+
 def scrub_event(event: Event, _hint: Hint | None = None) -> Event | None:
     """Remove secrets/PII from a Sentry event (pure function)."""
     scrubbed = _scrub_mapping(event)
@@ -76,6 +121,8 @@ def scrub_event(event: Event, _hint: Hint | None = None) -> Event | None:
         for key in list(headers):
             if key.lower() in _SENSITIVE_KEYS:
                 headers[key] = _REDACTED
+    if _is_whatsapp(scrubbed):
+        _drop_chat_content(scrubbed)
     return scrubbed
 
 

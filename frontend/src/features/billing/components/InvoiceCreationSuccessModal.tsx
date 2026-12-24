@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { formatInvoiceId } from "../../../lib/format";
+import { formatInvoiceId, formatMoney } from "../../../lib/format";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -127,8 +127,8 @@ export function InvoiceCreationSuccessModal({
           >
             {copied ? (
               <>
-                <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="text-emerald-500">
+                <CheckCheck className="w-3.5 h-3.5 text-[color:var(--color-success)]" />
+                <span className="text-[color:var(--color-success)]">
                   {t("billing:invoice_success_modal.copied")}
                 </span>
               </>
@@ -152,7 +152,7 @@ export function InvoiceCreationSuccessModal({
                 {invoice.patient_name || "—"}
               </span>
               {invoice.patient_mrn && (
-                <span className={`${styles.detailSub} font-mono`} dir="ltr">
+                <span className={styles.detailSub} dir="ltr">
                   {invoice.patient_mrn}
                 </span>
               )}
@@ -163,12 +163,14 @@ export function InvoiceCreationSuccessModal({
                 {t("billing:invoice_success_modal.total_amount")}
               </span>
               <span className={styles.detailValue} dir="ltr">
-                PKR {invoice.total}
+                {formatMoney(invoice.total)}
               </span>
               <span className={styles.detailSub}>
                 {t("billing:invoice_success_modal.status")}:{" "}
-                <span className="capitalize font-semibold text-emerald-600">
-                  {invoice.status}
+                <span
+                  className={`font-semibold ${isUnpaidOrPartial ? "text-[color:var(--color-warning)]" : "text-[color:var(--color-success)]"}`}
+                >
+                  {t(`common:status.invoice.${invoice.status}`)}
                 </span>
               </span>
             </div>
@@ -178,9 +180,10 @@ export function InvoiceCreationSuccessModal({
                 {t("billing:invoice_success_modal.balance_due")}
               </span>
               <span className={styles.detailValue} dir="ltr">
-                PKR{" "}
-                {invoice.balance ??
-                  (isUnpaidOrPartial ? invoice.total : "0.00")}
+                {formatMoney(
+                  invoice.balance ??
+                    (isUnpaidOrPartial ? invoice.total : "0.00"),
+                )}
               </span>
             </div>
 

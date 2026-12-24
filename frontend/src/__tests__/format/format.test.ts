@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ageBand,
   formatAge,
+  formatClock,
   formatDate,
   formatDateTime,
   formatId,
@@ -28,11 +29,31 @@ describe("shared formatting (Doc 07 §10)", () => {
     );
   });
 
+  it("shows UTC timestamps in Pakistan time, crossing midnight", () => {
+    expect(formatDateTime("2026-12-23T20:16:36.054158+00:00")).toBe(
+      "24 Dec 2026, 01:16",
+    );
+    expect(formatDateTime("2026-12-23T20:16:36Z")).toBe("24 Dec 2026, 01:16");
+    expect(formatClock("2026-12-23T20:16:36Z")).toBe("01:16");
+    expect(formatDate("2026-12-31T19:00:00Z")).toBe("01 Jan 2027");
+    // Plain dates and zone-less values carry no offset to convert.
+    expect(formatDate("2026-12-31")).toBe("31 Dec 2026");
+    expect(formatDateTime("2026-12-23T20:16:36")).toBe("23 Dec 2026, 20:16");
+  });
+
   it("selects the age band exactly as Doc 07 §10 states", () => {
     const now = new Date("2026-11-13T00:00:00Z");
     expect(ageBand("2026-10-01", now)).toEqual({ value: 43, unit: "days" });
     expect(ageBand("2025-09-01", now)).toEqual({ value: 14, unit: "months" });
     expect(ageBand("1992-11-01", now)).toEqual({ value: 34, unit: "years" });
+    // On the birthday itself, in Pakistan, as on the printed report.
+    const birthday = new Date("2026-12-04T20:00:00Z");
+    expect(ageBand("1985-12-05", birthday)).toEqual({
+      value: 41,
+      unit: "years",
+    });
+    // Born today in Pakistan, while UTC is still on yesterday.
+    expect(ageBand("2026-12-05", birthday)).toEqual({ value: 0, unit: "days" });
     expect(ageBand(null, now)).toBeNull();
   });
 

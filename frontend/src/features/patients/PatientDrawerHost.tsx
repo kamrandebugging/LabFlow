@@ -20,6 +20,7 @@ import { VeylaDrawer } from "./VeylaDrawer";
 import { patientService } from "./patientService";
 import {
   PatientsDrawerContext,
+  type PatientRecordTab,
   type PatientsDrawerContextValue,
 } from "./patientsDrawerContext";
 import listStyles from "./PatientListScreen.module.css";
@@ -44,6 +45,7 @@ export function PatientsDrawerProvider({
   children,
 }: PatientsDrawerProviderProps): JSX.Element {
   const user = useAuthStore((state) => state.user);
+  const navigate = useNavigate();
 
   const [registerOpen, setRegisterOpen] = useState(false);
   const [registerRevision, setRegisterRevision] = useState(0);
@@ -61,23 +63,26 @@ export function PatientsDrawerProvider({
     registerTriggerRef.current = element;
   }, []);
 
-  const openDetail = useCallback((patientId: string) => {
-    setDetailTab("overview");
-    setDetailPatientId(patientId);
-    // Update the address bar without a router navigation, so the page
-    // transition does not replay. Direct loads of the same URL are handled
-    // by the /patients/:id route, which opens this drawer on mount.
-    if (
-      typeof window !== "undefined" &&
-      window.location.pathname !== `/patients/${patientId}`
-    ) {
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `/patients/${patientId}`,
-      );
-    }
-  }, []);
+  const openDetail = useCallback(
+    (patientId: string, tab?: PatientRecordTab) => {
+      setDetailTab(tab ?? "overview");
+      setDetailPatientId(patientId);
+      // Update the address bar without a router navigation, so the page
+      // transition does not replay. Direct loads of the same URL are handled
+      // by the /patients/:id route, which opens this drawer on mount.
+      if (
+        typeof window !== "undefined" &&
+        window.location.pathname !== `/patients/${patientId}`
+      ) {
+        window.history.replaceState(
+          window.history.state,
+          "",
+          `/patients/${patientId}`,
+        );
+      }
+    },
+    [],
+  );
 
   const closeDetail = useCallback(() => {
     setDetailPatientId(null);
@@ -137,6 +142,7 @@ export function PatientsDrawerProvider({
         triggerRef={registerTriggerRef}
         onClose={closeRegister}
         onRegistered={() => setRegisterRevision((n) => n + 1)}
+        onNavigate={navigate}
       />
       <DetailDrawerHost
         patientId={detailPatientId}
@@ -153,6 +159,8 @@ export function PatientsDrawerProvider({
 /* ------------------------------------------------------- register drawer -- */
 
 interface RegisterDrawerHostProps {
+  /** The shell passes the router; without it the browser loads the address. */
+  onNavigate?: (path: string) => void;
   open: boolean;
   triggerRef: React.MutableRefObject<HTMLElement | null>;
   onClose: () => void;
@@ -169,6 +177,7 @@ export function RegisterDrawerHost({
   triggerRef,
   onClose,
   onRegistered,
+  onNavigate = (path) => window.location.assign(path),
 }: RegisterDrawerHostProps): JSX.Element | null {
   const { t } = useTranslation(["patients", "common"]);
   const user = useAuthStore((state) => state.user);
@@ -188,16 +197,16 @@ export function RegisterDrawerHost({
           branches.find((b) => b.code === "HQ1") ??
           branches[0];
         if (preferred) setBranchId(preferred.id);
-        else setBranchError("No active branch is available for registration.");
+        else setBranchError(t("patients:register.no_branch"));
       })
       .catch(() => {
-        if (active) setBranchError("Could not load the branch list.");
+        if (active) setBranchError(t("patients:register.branch_load_failed"));
       });
 
     return () => {
       active = false;
     };
-  }, [user?.branch_ids]);
+  }, [user?.branch_ids, t]);
 
   if (!open) return null;
 
@@ -214,15 +223,11 @@ export function RegisterDrawerHost({
         onSuccess={onRegistered}
         onCreateInvoice={(patId) => {
           onClose();
-          if (typeof window !== "undefined") {
-            window.location.assign(`/invoices?createForPatientId=${patId}`);
-          }
+          onNavigate(`/invoices?createForPatientId=${patId}`);
         }}
         onViewProfile={(patId) => {
           onClose();
-          if (typeof window !== "undefined") {
-            window.location.assign(`/patients/${patId}`);
-          }
+          onNavigate(`/patients/${patId}`);
         }}
         onCancel={onClose}
       />
@@ -238,9 +243,9 @@ export function RegisterDrawerHost({
         subtitle={t("patients:register.iso_badge")}
         triggerRef={triggerRef}
       >
-        <div role="alert" className={listStyles.alert}>
-          <div className={listStyles.alertBody}>
-            <AlertCircle className={listStyles.alertIcon} aria-hidden="true" />
+        <div role="alert" className={listStyles.errorNotice}>
+          <div className={listStyles.errorNoticeBody}>
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{branchError}</span>
           </div>
         </div>
@@ -288,10 +293,14 @@ function DetailDrawerHost({
       tab={tab}
       onTabChange={onTabChange}
       onViewHistory={() => onTabChange("history")}
-      onNewVisit={() => {
-        onClose();
-        navigate("/patients");
-      }}
+      onNewVisit={
+        canAccessPath(role, "/invoices/new")
+          ? () => {
+              onClose();
+              navigate(`/invoices?createForPatientId=${patientId}`);
+            }
+          : undefined
+      }
       canManage={canManage}
       canDelete={canDelete}
     />

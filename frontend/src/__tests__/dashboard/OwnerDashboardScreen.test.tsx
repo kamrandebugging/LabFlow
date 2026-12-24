@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,10 +14,8 @@ import { staffService } from "../../features/staff/staffService";
 vi.mock("../../features/staff/staffService", () => ({
   staffService: {
     list: vi.fn(),
-    listPasswordRequests: vi.fn(),
     resetPassword: vi.fn(),
     resetTotp: vi.fn(),
-    resolvePasswordRequest: vi.fn(),
   },
 }));
 vi.mock("../../features/billing/billingService", () => ({
@@ -60,9 +58,6 @@ describe("Owner dashboard (Veyla look)", () => {
       enabled_roles: [],
       branches: [],
     } as never);
-    vi.mocked(staffService.listPasswordRequests).mockResolvedValue({
-      requests: [],
-    });
     vi.mocked(billingService.listInvoices).mockResolvedValue({
       results: [
         {
@@ -123,11 +118,11 @@ describe("Owner dashboard (Veyla look)", () => {
     expect(
       await screen.findByRole("heading", { name: "Business overview" }),
     ).toBeInTheDocument();
-    expect((await screen.findAllByText("PKR 1000.00")).length).toBeGreaterThan(
+    expect((await screen.findAllByText("PKR 1,000.00")).length).toBeGreaterThan(
       0,
     );
     expect(screen.getByText("2 late sample transfers")).toBeInTheDocument();
-    expect(screen.getByText("1 failed report deliveries")).toBeInTheDocument();
+    expect(screen.getByText("1 failed report delivery")).toBeInTheDocument();
 
     // Veyla checks-per-day waffle chart
     expect(screen.getByText("Checks per day")).toBeInTheDocument();
@@ -138,7 +133,7 @@ describe("Owner dashboard (Veyla look)", () => {
     expect(screen.getByText("Next up")).toBeInTheDocument();
     expect(screen.getByText("Channel breakdown")).toBeInTheDocument();
     expect(screen.getByText("Turnaround time by hour")).toBeInTheDocument();
-    expect(screen.getAllByText("Not configured").length).toBe(2);
+    expect(screen.getAllByText("Not available yet").length).toBe(2);
   });
 
   it("renders every section and pairs the critical value with an icon and urgent pill", async () => {
@@ -164,13 +159,58 @@ describe("Owner dashboard (Veyla look)", () => {
     expect(screen.getByText("Settlements")).toBeInTheDocument();
     expect(screen.getByText("Exceptions")).toBeInTheDocument();
     expect(screen.getByText("Staff passwords")).toBeInTheDocument();
-    const critical = screen.getByText("1 critical result unacknowledged");
+    const critical = screen.getByText("1 critical result not acknowledged");
     expect(critical).toBeInTheDocument();
     // The critical row carries an icon/dot as a second, non-colour signal.
     expect(
       critical.parentElement?.querySelector('[aria-hidden="true"]'),
     ).not.toBeNull();
     expect(screen.getByText("Urgent")).toBeInTheDocument();
+  });
+
+  it("marks nothing urgent when no critical result is open", async () => {
+    render(
+      <MemoryRouter>
+        <OwnerDashboardScreen />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText("0 critical results not acknowledged"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Urgent")).not.toBeInTheDocument();
+  });
+
+  it("leaves cancelled invoices out of today's figures, as the server does", async () => {
+    const invoice = {
+      patient_id: "p1",
+      branch_id: "b1",
+      subtotal: "700.00",
+      discount_amount: "0.00",
+      total: "700.00",
+      net_paid: "300.00",
+      created_at: new Date().toISOString(),
+    };
+    vi.mocked(billingService.listInvoices).mockResolvedValue({
+      results: [
+        { ...invoice, id: "open", status: "partial" },
+        { ...invoice, id: "gone", status: "cancelled" },
+      ],
+      next_cursor: null,
+      daily_total: "700.00",
+    });
+
+    render(
+      <MemoryRouter>
+        <OwnerDashboardScreen />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("PKR 700.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 300.00")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("kpi-invoices-count")).getByText("1"),
+    ).toBeInTheDocument();
   });
 
   it("renders an em dash when the billing read fails", async () => {
@@ -184,7 +224,7 @@ describe("Owner dashboard (Veyla look)", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Invoiced total")).toBeInTheDocument();
+    expect(await screen.findByText("Invoiced today")).toBeInTheDocument();
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
     expect(screen.queryByText("PKR 0.00")).not.toBeInTheDocument();
   });

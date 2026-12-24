@@ -162,7 +162,7 @@ describe("Screen 16: SampleAccessioningListScreen", () => {
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
     expect(screen.getByText("MRN-2026-00417")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Collect →/i }),
+      screen.getByRole("button", { name: /^Collect$/i }),
     ).toBeInTheDocument();
   });
 

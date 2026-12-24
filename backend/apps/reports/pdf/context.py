@@ -12,6 +12,7 @@ never invents values.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 
 
@@ -36,14 +37,14 @@ class LabInfo:
 
 @dataclass(frozen=True)
 class PatientInfo:
-    """Compact patient strip. Never CNIC, never the full phone number."""
+    """Compact patient strip. Never CNIC, never the full phone number, never the
+    referral partner: every role can open the PDF (Doc 05 RM-8)."""
 
     name: str
     mrn: str
     age_display: str = ""  # "39 years" | "8 months" | "12 days"; "" if unknown
     sex: str = ""  # "Male" | "Female" | "" if unknown
     dob_display: str = ""  # "12-Apr-1988" — only ever set when age is unknown
-    referred_by: str = ""
     branch: str = ""
     specimen: str = ""  # from Test.specimen_type when the catalog carries it
     collected: str = ""  # "05-Dec-2026, 09:14"
@@ -202,6 +203,9 @@ class ReportContext:
     critical_notes: tuple[CriticalNote, ...] = ()
     verifier: Verifier | None = None
     amended: AmendedBanner | None = None
+    # Row id of the patient link inside the QR (never the token itself), so the
+    # caller can audit it, or revoke it when the PDF is not released.
+    access_token_id: uuid.UUID | None = None
     urdu_summary: str = ""  # easy-Urdu patient summary when an approved
     #   template exists for the (single) test; hero.urdu_summary mirrors it.
     qr_data_uri: str = ""

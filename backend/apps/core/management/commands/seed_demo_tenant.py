@@ -30,7 +30,7 @@ from apps.accounts.models import Role, StaffBranch, StaffUser
 from apps.billing.models import Invoice, InvoiceItem
 from apps.branches.models import Branch
 from apps.catalog.models import Test
-from apps.core.models import Domain, PlatformUser, Tenant
+from apps.core.models import Domain, Plan, PlatformUser, Subscription, Tenant
 from apps.partners.models import ReferralPartner, RevenueShareRule
 from apps.patients.models import Patient
 from apps.platform.seeds import seed_tenant_p6_data, seed_tenant_p7_settings
@@ -136,6 +136,7 @@ class Command(BaseCommand):
             email=email,
             defaults={
                 "password_hash": make_password(raw_password),
+                "role": PlatformUser.Role.SUPER_ADMIN,
                 "totp_secret_encrypted": encrypted_secret,
                 "totp_backup_codes_hash": hashed_backup_codes,
                 "totp_enabled": True,
@@ -214,6 +215,14 @@ class Command(BaseCommand):
                 name=name,
                 schema_name=schema_name,
                 status=Tenant.Status.ACTIVE,
+                # Demo labs show every role, so Add staff works out of the box.
+                enabled_roles=[
+                    Role.OWNER,
+                    Role.MANAGER,
+                    Role.RECEPTION,
+                    Role.TECHNICIAN,
+                    Role.PATHOLOGIST,
+                ],
             )
             Domain.objects.get_or_create(
                 tenant=tenant,
@@ -221,14 +230,41 @@ class Command(BaseCommand):
                 defaults={"is_primary": True},
             )
         else:
+            update_fields = []
             if tenant.status != Tenant.Status.ACTIVE:
                 tenant.status = Tenant.Status.ACTIVE
-                tenant.save(update_fields=["status"])
+                update_fields.append("status")
+            if not tenant.enabled_roles:
+                tenant.enabled_roles = [
+                    Role.OWNER,
+                    Role.MANAGER,
+                    Role.RECEPTION,
+                    Role.TECHNICIAN,
+                    Role.PATHOLOGIST,
+                ]
+                update_fields.append("enabled_roles")
+            if update_fields:
+                tenant.save(update_fields=update_fields)
             Domain.objects.get_or_create(
                 tenant=tenant,
                 domain=domain_name,
                 defaults={"is_primary": True},
             )
+
+        # An active subscription, or every write is 403 subscription_read_only
+        # and the demo Owner cannot add staff at all.
+        growth = Plan.objects.get(name="Growth")
+        Subscription.objects.update_or_create(
+            tenant=tenant,
+            status=Subscription.Status.ACTIVE,
+            defaults={
+                "plan": growth,
+                "billing_cycle": "monthly",
+                "starts_at": datetime.now(UTC),
+                "next_due": date.today() + timedelta(days=30),
+                "ends_at": None,
+            },
+        )
 
         # Seed catalogue and settings
         seed_tenant_p6_data(tenant)

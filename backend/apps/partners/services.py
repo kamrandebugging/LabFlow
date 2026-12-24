@@ -622,21 +622,23 @@ def _resolve_ledger_rule(
 
 
 def _get_invoice_category(invoice: Any) -> str | None:
-    """Get the test category for rule resolution.
+    """The one test category every billed line shares, else None (Doc 05 RR-10).
 
-    For now, uses the first invoice item's test category. This is a
-    simplification; full per-line category resolution is out of scope for v1.
+    None means NULL-category rules only. A panel line counts as every test in
+    the panel, so it has a category only when all its tests share one. A line
+    whose category is unknown (uncategorised test, empty panel) makes the
+    invoice mixed. Cancelled lines are no longer billed and do not count.
     """
-    # Try to get category from invoice items
-    try:
-        first_item = invoice.items.first()
-        if first_item is not None and hasattr(first_item, "test"):
-            test = first_item.test
-            if test is not None:
-                return getattr(test, "category", None)
-    except Exception:
-        pass
-    return None
+    lines = invoice.items.filter(is_cancelled=False).values_list(
+        "panel_id", "test__category", "panel__panel_tests__test__category"
+    )
+    categories = {
+        panel_category if panel_id is not None else test_category
+        for panel_id, test_category, panel_category in lines
+    }
+    if len(categories) != 1:
+        return None
+    return categories.pop() or None
 
 
 def record_share_entry(payment: Any) -> ShareLedgerEntry | None:

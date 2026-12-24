@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   ArrowRight,
-  CircleCheck,
   Plus,
   RefreshCw,
   Search,
@@ -278,10 +277,6 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
           <p className={styles.pageSubtitle}>{t("patients:list.subtitle")}</p>
         </div>
         <div className={styles.headerActions}>
-          <span className={styles.syncBadge}>
-            <CircleCheck className={styles.syncIcon} aria-hidden="true" />
-            {t("patients:list.branch_sync_active")}
-          </span>
           {onNewPatient ? (
             <button
               type="button"
@@ -303,14 +298,14 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
       {error && (
         <div
           role="alert"
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className="p-3 bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-xl text-xs text-[color:var(--color-danger)] flex items-center justify-between"
         >
           <span>{error}</span>
           <button
             type="button"
             onClick={() => fetchPatients(searchQuery)}
             aria-label={t("patients:list.retry")}
-            className="text-red-500 hover:text-red-700"
+            className="text-[color:var(--color-danger)] hover:text-[color:var(--color-danger)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -593,7 +588,7 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
               defaultValue: `Showing ${filteredPatients.length} patients`,
             })}
           </span>
-          <span className="font-mono text-xs">
+          <span className="text-xs">
             {t("patients:list.iso_compliant", "Patient records")}
           </span>
         </footer>

@@ -20,7 +20,7 @@
 .axisText {
   fill: var(--color-text-muted);
   font-size: 11px;
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
 }
 
 .prevLine {
@@ -34,7 +34,7 @@
    distinguishable from the axis (G-04). Tokens only. */
 .prevHalo {
   fill: none;
-  stroke: var(--color-bg-card);
+  stroke: var(--color-surface);
   stroke-width: 5;
   stroke-linecap: round;
 }

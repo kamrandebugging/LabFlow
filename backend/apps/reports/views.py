@@ -26,6 +26,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import StaffUser
+from apps.core.ip import client_ip_or_blank
 from apps.reports.models import Report, ReportVersion
 from apps.reports.serializers import ReportDeliverSerializer, TokenRevokeSerializer
 from apps.reports.services import (
@@ -41,7 +42,6 @@ from apps.reports.services import (
 )
 from apps.reports.storage import REPORT_FILE_SIGNER_SALT, ReportStorage
 from apps.reports.throttling import (
-    get_client_ip,
     public_rate_limit_exceeded,
     record_invalid_report_token,
     report_ip_rate_limit_exceeded,
@@ -76,7 +76,7 @@ class ReportRegenerateView(APIView):
             payload = ReportService.regenerate_report(
                 report_id=report_id,
                 actor=user,
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ReportError as exc:
@@ -122,7 +122,7 @@ class ReportAccessTokenIssueView(APIView):
             payload = ReportAccessService.issue_access_token(
                 report_id=report_id,
                 actor=user,
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ReportError as exc:
@@ -159,7 +159,7 @@ class ReportAccessTokenRevokeView(APIView):
                 actor=user,
                 token_id=data.get("token_id"),
                 revoke_all=data.get("all", False),
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ReportError as exc:
@@ -222,7 +222,7 @@ class ReportAccessView(APIView):
         try:
             payload = ReportAccessService.redeem_access_token(
                 token=token,
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ReportError as exc:
@@ -357,7 +357,7 @@ class ReportDeliverView(APIView):
                 channel=data["channel"],
                 contact_id=data["contact_id"],
                 actor=user,
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ReportError as exc:

@@ -114,8 +114,7 @@ describe("Screen 37: PartnerDetailScreen (/partners/:id)", () => {
       expect(screen.getByText("PKR 0.00")).toBeInTheDocument();
       expect(screen.getByText("Pathology")).toBeInTheDocument();
       expect(screen.getByText("12.00%")).toBeInTheDocument();
-      expect(screen.getByText("Upcoming Screen 38")).toBeInTheDocument();
-      expect(screen.getByText("Upcoming Screen 41")).toBeInTheDocument();
+      expect(screen.queryByText(/Upcoming Screen/)).not.toBeInTheDocument();
     });
   });
 

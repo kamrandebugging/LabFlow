@@ -58,7 +58,6 @@ describe("ProvisionScreen one-time credential", () => {
       subscription_id: "sub-1",
       owner_email: "owner@muselab.pk",
       owner_name: "Dr Muse",
-      temp_password: "LBF-TEST-24#",
       created_at: "2026-11-13T00:00:00Z",
     });
   });
@@ -67,7 +66,7 @@ describe("ProvisionScreen one-time credential", () => {
     vi.restoreAllMocks();
   });
 
-  it("reveals the server-issued credential and scrolls it into view", async () => {
+  it("says where the set-up link went, scrolls to it, shows no password", async () => {
     const user = userEvent.setup();
     renderScreen();
 
@@ -88,37 +87,8 @@ describe("ProvisionScreen one-time credential", () => {
       screen.getByRole("button", { name: /create lab & grant access/i }),
     );
 
-    expect(await screen.findByText("LBF-TEST-24#")).toBeInTheDocument();
+    expect(await screen.findByText("owner@muselab.pk")).toBeInTheDocument();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-  });
-
-  it("copies the credential when the credential value is clicked", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.spyOn(navigator.clipboard, "writeText");
-    renderScreen();
-
-    await user.type(
-      screen.getByPlaceholderText("e.g. Al-Razi Diagnostic Centre Lahore"),
-      "Muse Lab",
-    );
-    await user.type(
-      screen.getByPlaceholderText("e.g. Dr. Salman Tariq"),
-      "Dr Muse",
-    );
-    await user.type(
-      screen.getByPlaceholderText("owner@lab.pk"),
-      "owner@muselab.pk",
-    );
-    await user.click(
-      screen.getByRole("button", { name: /create lab & grant access/i }),
-    );
-
-    const credential = await screen.findByRole("button", {
-      name: /copy one-time temporary credential/i,
-    });
-    await user.click(credential);
-
-    expect(writeText).toHaveBeenCalledWith("LBF-TEST-24#");
-    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(screen.queryByText(/temporary|credential/i)).not.toBeInTheDocument();
   });
 });

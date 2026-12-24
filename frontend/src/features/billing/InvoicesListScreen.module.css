@@ -271,26 +271,28 @@
   border: 1px solid var(--color-border);
   background: var(--color-well);
   color: var(--color-text);
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .patientName {
+  display: block;
   font-weight: 600;
   color: var(--color-text);
 }
 
-.patientMeta {
+.patientMeta,
+.balanceLine {
+  display: block;
+  margin-top: 0.125rem;
   font-size: 0.6875rem;
   color: var(--color-text-muted);
 }
 
 .lastVisit,
-.phone {
+.totalAmount {
   color: var(--color-body);
-  font-family: var(--font-mono);
   font-size: 0.8125rem;
   white-space: nowrap;
 }
@@ -462,4 +464,14 @@
   .pageButton {
     transition: none;
   }
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.moneyMono {
+  font-family: var(--font-mono);
+}
+
+.th.amountCol,
+.td.amountCol {
+  text-align: right;
 }

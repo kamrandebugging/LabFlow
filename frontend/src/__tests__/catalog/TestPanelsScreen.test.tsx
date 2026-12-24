@@ -147,7 +147,7 @@ describe("Screen 32: Diagnostic Panels (TestPanelsScreen)", () => {
     );
 
     expect(
-      screen.getByText(/Diagnostic Panels \(Screen 32\)/i),
+      screen.getByRole("heading", { name: "Test panels" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Create Panel/i }),

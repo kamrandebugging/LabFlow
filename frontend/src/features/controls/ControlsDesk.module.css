@@ -100,7 +100,6 @@
 .kpiValue {
   font-size: 1.375rem;
   font-weight: 700;
-  font-family: var(--font-mono);
   color: var(--color-text);
   line-height: 1.2;
 }
@@ -461,7 +460,6 @@
 }
 
 .ringScore {
-  font-family: var(--font-mono);
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-accent-text);

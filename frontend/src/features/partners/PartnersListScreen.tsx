@@ -38,6 +38,7 @@ import {
 } from "../results/resultsNotifications";
 import { partnersService } from "./partnersService";
 import type { ReferralPartner, ShareLedgerEntry } from "./types";
+import { businessTodayIso } from "../billing/dayCloseDefaults";
 import styles from "./PartnersListScreen.module.css";
 
 type StatusFilter = "all" | "active" | "paused";
@@ -530,7 +531,7 @@ export function PartnersListScreen(): ReactElement {
                       <div className={styles.statRow}>
                         <span>{t("partners:list.earned_all_time")}</span>
                         <span className={styles.statValue}>
-                          <bdi dir="ltr">
+                          <bdi dir="ltr" className={styles.moneyMono}>
                             {formatMoney(p.total_share_earned_pkr ?? "0.00")}
                           </bdi>
                         </span>
@@ -582,7 +583,7 @@ export function PartnersListScreen(): ReactElement {
                           <bdi dir="ltr">{p.referrals_this_month ?? 0}</bdi>
                         </td>
                         <td>
-                          <bdi dir="ltr">
+                          <bdi dir="ltr" className={styles.moneyMono}>
                             {formatMoney(p.total_share_earned_pkr ?? "0.00")}
                           </bdi>
                         </td>
@@ -831,7 +832,7 @@ function PartnerDetailDrawer({
           <div>
             <dt>{t("partners:list.earned_all_time")}</dt>
             <dd>
-              <bdi dir="ltr">
+              <bdi dir="ltr" className={styles.moneyMono}>
                 {formatMoney(partner.total_share_earned_pkr ?? "0.00")}
               </bdi>
             </dd>
@@ -930,7 +931,9 @@ function PartnerDetailDrawer({
                       <bdi dir="ltr">{`PAY-${row.payment_id.slice(0, 8)}`}</bdi>
                     </td>
                     <td className={styles.tdEnd}>
-                      <bdi dir="ltr">{formatMoney(row.amount)}</bdi>
+                      <bdi dir="ltr" className={styles.moneyMono}>
+                        {formatMoney(row.amount)}
+                      </bdi>
                     </td>
                     <td>
                       {row.settlement ? (
@@ -1073,7 +1076,7 @@ function PartnerFormModal({
         if (trimmedShare !== "") {
           await partnersService.createPartnerRule(created.id, {
             percent: String(Number(trimmedShare)),
-            effective_from: new Date().toISOString().slice(0, 10),
+            effective_from: businessTodayIso(),
           });
           created.share_percent = String(Number(trimmedShare));
         }

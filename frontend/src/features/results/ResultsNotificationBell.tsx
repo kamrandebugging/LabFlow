@@ -44,6 +44,7 @@ const KIND_CLASS: Record<NotificationKind, string> = {
 
 function formatTime(epochMs: number): string {
   return new Date(epochMs).toLocaleTimeString([], {
+    timeZone: "Asia/Karachi",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,

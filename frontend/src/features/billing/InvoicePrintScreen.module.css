@@ -135,7 +135,7 @@
   min-width: 0;
   background: #ffffff;
   color: #000000;
-  font-family: Inter, system-ui, "Segoe UI", "Noto Sans Arabic", sans-serif;
+  font-family: Urbanist, "Noto Sans Arabic", system-ui, sans-serif;
   font-size: 8.5pt;
   line-height: 1.4;
   font-variant-numeric: lining-nums tabular-nums;
@@ -488,4 +488,15 @@
     padding: 10mm 10mm 12mm !important;
     box-sizing: border-box !important;
   }
+}
+
+/* DESIGN.md: money and result figures use the mono font. */
+.lineCalc,
+.moneyMono {
+  font-family: var(--font-mono);
+}
+
+/* The invoice number under the barcode is an id, not a figure. */
+.barcodeWrap span {
+  font-family: inherit;
 }

@@ -292,12 +292,30 @@ def set_user_revocation_marker(
     timestamp: float | None = None,
 ) -> None:
     """Set auth:revoked_before:<staff_user_id> to timestamp (Doc 08 §4.6)."""
-    ts = timestamp or time.time()
+    ts = timestamp if timestamp is not None else time.time()
     key = _revocation_marker_key(user_id)
     try:
         cache.set(key, str(ts), timeout=SEVEN_DAYS_SECONDS)
     except Exception as exc:
         logger.warning("Failed to set revocation marker in Redis: %s", exc)
+
+
+def token_predates_marker(claims: dict[str, Any], marker: float | None) -> bool:
+    """True when a token was issued before the user revocation marker.
+
+    ``iat`` is whole seconds, so tokens also carry ``iat_ms``: it separates a
+    token minted just before a revoke from a login made just after it in the
+    same second. A token without the claim is compared on ``iat`` alone, which
+    errs towards rejecting it.
+    """
+    if marker is None:
+        return False
+    issued_ms = claims.get("iat_ms")
+    if issued_ms is None:
+        return float(claims.get("iat", 0)) < marker
+    # <= not <: a challenge minted in the same millisecond as the revoke
+    # must still be cancelled; erring towards rejection is the safe side.
+    return int(issued_ms) <= int(marker * 1000)
 
 
 def get_user_revocation_marker(user_id: uuid.UUID | str) -> float | None:

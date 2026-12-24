@@ -29,7 +29,7 @@ from apps.platform.views_admin import (
     PlatformTenantCompleteOffboardView,
     PlatformTenantDetailView,
     PlatformTenantOffboardView,
-    PlatformTenantOwnerTempPasswordView,
+    PlatformTenantOwnerEnrollmentLinkView,
     PlatformTenantOwnerTotpResetView,
     PlatformTenantReactivateView,
     PlatformTenantResendActivationView,
@@ -57,9 +57,11 @@ from apps.platform.views_support import (
 )
 from apps.platform.views_users import (
     PlatformUserDisableView,
+    PlatformUserEnrollView,
     PlatformUserInviteView,
     PlatformUsersListView,
 )
+from apps.whatsapp.webhook import WhatsAppWebhookView
 
 
 def healthz_view(_request: object) -> JsonResponse:
@@ -189,9 +191,9 @@ def _platform_paths() -> list:
             "platform-tenant-resend-activation",
         ),
         (
-            "api/v1/platform/tenants/<uuid:tenant_id>/owner/temp-password",
-            PlatformTenantOwnerTempPasswordView,
-            "platform-tenant-owner-temp-password",
+            "api/v1/platform/tenants/<uuid:tenant_id>/owner/enrollment-link",
+            PlatformTenantOwnerEnrollmentLinkView,
+            "platform-tenant-owner-enrollment-link",
         ),
         (
             "api/v1/platform/tenants/<uuid:tenant_id>/owner/reset-2fa",
@@ -373,6 +375,16 @@ urlpatterns = [
         name="platform-users-invite-slash",
     ),
     path(
+        "api/v1/platform/users/enroll",
+        PlatformUserEnrollView.as_view(),
+        name="platform-users-enroll",
+    ),
+    path(
+        "api/v1/platform/users/enroll/",
+        PlatformUserEnrollView.as_view(),
+        name="platform-users-enroll-slash",
+    ),
+    path(
         "api/v1/platform/users/<uuid:user_id>/disable",
         PlatformUserDisableView.as_view(),
         name="platform-users-disable",
@@ -463,6 +475,17 @@ urlpatterns = [
         "api/v1/platform/settings/",
         PlatformSettingsView.as_view(),
         name="platform-settings-slash",
+    ),
+    # Meta posts every lab's WhatsApp messages here (signature-verified).
+    path(
+        "api/v1/webhooks/whatsapp",
+        WhatsAppWebhookView.as_view(),
+        name="whatsapp-webhook",
+    ),
+    path(
+        "api/v1/webhooks/whatsapp/",
+        WhatsAppWebhookView.as_view(),
+        name="whatsapp-webhook-slash",
     ),
     # Platform operator auth (master dashboard Phase 1, Doc 08 §4)
     *_platform_auth_paths(),

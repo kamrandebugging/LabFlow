@@ -180,6 +180,7 @@ export function Code128Barcode({
         width={totalWidth}
         height={height}
         viewBox={`0 0 ${totalWidth} ${height}`}
+        preserveAspectRatio="none"
         className="shape-crispEdges"
         style={{ shapeRendering: "crispEdges" }}
         role="img"
@@ -198,7 +199,7 @@ export function Code128Barcode({
         ))}
       </svg>
       {showText && (
-        <span className="font-mono text-xs font-semibold tracking-wider text-slate-800 mt-1">
+        <span className="font-mono text-xs font-semibold tracking-wider text-black mt-1">
           {value}
         </span>
       )}

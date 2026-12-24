@@ -60,7 +60,6 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        temp_password = ""
         tenant = Tenant.objects.filter(slug=TARGET_SLUG).first()
         if tenant is None:
             plan = (
@@ -87,7 +86,6 @@ class Command(BaseCommand):
                     idempotency_key=f"seed-verify-lab-{TARGET_SLUG}",
                 )
             )
-            temp_password = prov_result.temp_password
             tenant = prov_result.tenant
             # Ensure domain is verify.localhost
             Domain.objects.filter(tenant=tenant, is_primary=True).update(
@@ -98,8 +96,9 @@ class Command(BaseCommand):
             self.stdout.write(
                 self.style.SUCCESS(
                     f"Provisioned tenant {tenant.name} ({TARGET_SCHEMA}) "
-                    f"— domain={TARGET_DOMAIN} — "
-                    f"temp_password={temp_password}"
+                    f"— domain={TARGET_DOMAIN} — Owner is pending; a one-time "
+                    f"enrollment link was emailed (see the console email "
+                    f"backend output in dev)."
                 )
             )
         else:

@@ -66,13 +66,18 @@ function patientServiceMock(rows: PatientSummary[]): typeof patientService {
   };
 }
 
+// The Daily Total sets its currency and figure in different fonts, so match
+// the text of the element that holds both.
+const wholeText = (text: string) => (_: string, element: Element | null) =>
+  element?.textContent === text;
+
 describe("Patients + Invoices themed list screens", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     await i18n.changeLanguage("en");
   });
 
-  it("renders the patients header, sync badge, search, refresh and columns", async () => {
+  it("renders the patients header, search, refresh and columns", async () => {
     render(
       <PatientListScreen
         service={patientServiceMock(patientRows)}
@@ -84,7 +89,8 @@ describe("Patients + Invoices themed list screens", () => {
     expect(
       screen.getByRole("heading", { name: /patients/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/branch sync active/i)).toBeInTheDocument();
+    // The badge was fixed text, not a real sync state.
+    expect(screen.queryByText(/branch sync active/i)).not.toBeInTheDocument();
     expect(
       screen.getByRole("searchbox", { name: /search by name, phone or mrn/i }),
     ).toBeInTheDocument();
@@ -159,7 +165,7 @@ describe("Patients + Invoices themed list screens", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("PKR 0.00")).toBeInTheDocument();
+    expect(await screen.findByText(wholeText("PKR 0.00"))).toBeInTheDocument();
     expect(screen.getByText(/daily total:/i)).toBeInTheDocument();
     expect(billingService.listInvoices).toHaveBeenCalledWith({
       status: undefined,
@@ -210,7 +216,7 @@ describe("Patients + Invoices themed list screens", () => {
       expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
       expect(screen.getByText("PKR 3,850.00")).toBeInTheDocument();
     });
-    expect(screen.getByText("PKR 9,999.00")).toBeInTheDocument();
+    expect(screen.getByText(wholeText("PKR 9,999.00"))).toBeInTheDocument();
 
     expect(
       screen.getAllByText(i18n.t("status.invoice.paid")).length,

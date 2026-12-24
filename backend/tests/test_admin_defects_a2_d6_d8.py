@@ -24,7 +24,7 @@ from django_tenants.utils import tenant_context
 from rest_framework.test import APIClient
 
 from apps.accounts.models import AuditLog, Role, StaffUser
-from apps.core.models import Plan, PlatformAudit, Tenant
+from apps.core.models import Plan, PlatformAudit, PlatformUser, Tenant
 from apps.platform.platform_jwt import platform_mint_access_token
 from apps.results.models import Result
 from apps.results.services import AttestationRequiredError, ResultService
@@ -159,10 +159,10 @@ def test_users_endpoint_returns_only_real_owner_metadata() -> None:
     assert row["owner_email"] == ""
     assert row["owner_phone"] == ""
     assert row["last_active"] is None
-    # No invitation role exists for these factory users, so no role is
-    # inferred from the email address.
+    # The role is the one stored on the account, never inferred from the email.
+    stored = {str(u.id): u.role for u in PlatformUser.objects.all()}
     assert all(
-        member["role"] == "Platform Operator" for member in data["platform_team"]
+        member["role"] == stored[member["id"]] for member in data["platform_team"]
     )
 
 
@@ -200,10 +200,11 @@ def test_provisioning_audit_never_contains_temp_password() -> None:
     assert resp.status_code == 202, resp.content[:300]
     tenant = Tenant.objects.get(slug=payload["slug"])
     audit = PlatformAudit.objects.get(action="tenant.created", entity_id=tenant.id)
-    assert "temp_password" not in cast(dict[str, Any], audit.after_jsonb)
-    # One-time delivery: the registry stores only the hash, never plaintext.
-    assert tenant.temp_password == ""
-    assert tenant.temp_password_hash
+    after = cast(dict[str, Any], audit.after_jsonb)
+    # No credential material is ever written to the audit trail. The Owner is
+    # pending and receives a one-time enrollment link by email (P-8).
+    assert "temp_password" not in after
+    assert after.get("activation_link_issued") is True
 
 
 @pytest.mark.django_db

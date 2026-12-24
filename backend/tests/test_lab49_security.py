@@ -69,6 +69,42 @@ class TestSecretFailClosed:
                 forbidden=base._PUBLIC_EXAMPLE_VALUES,
             )
 
+    def test_totp_encryption_key_rejects_committed_key_outside_dev(
+        self, monkeypatch: Any
+    ) -> None:
+        """Gap 10: the TOTP-secret encryption key is the public, committed
+        Fernet key in dev only. Production refuses it, so recorded TOTP
+        secrets are never protected by a key anyone can read in the repo."""
+        from django.core.exceptions import ImproperlyConfigured
+
+        import config.settings.base as base
+
+        monkeypatch.setattr(base, "_IS_LOCAL_DEV", False)
+        monkeypatch.setenv("LABFLOW_TOTP_ENCRYPTION_KEY", base._COMMITTED_TOTP_KEY)
+        with pytest.raises(ImproperlyConfigured):
+            base._require_env_secret(
+                "LABFLOW_TOTP_ENCRYPTION_KEY",
+                forbidden=base._PUBLIC_EXAMPLE_VALUES,
+            )
+
+    def test_totp_encryption_key_must_differ_from_secret_key(
+        self, monkeypatch: Any
+    ) -> None:
+        """Gap 10: in production the TOTP encryption key must not reuse the
+        Django secret key — one leak must not compromise both."""
+        from django.core.exceptions import ImproperlyConfigured
+
+        import config.settings.base as base
+
+        shared = "a" * 48
+        monkeypatch.setattr(base, "_IS_LOCAL_DEV", False)
+        monkeypatch.setenv("LABFLOW_TOTP_ENCRYPTION_KEY", shared)
+        with pytest.raises(ImproperlyConfigured):
+            base._require_env_secret(
+                "LABFLOW_TOTP_ENCRYPTION_KEY",
+                must_differ_from=("DJANGO_SECRET_KEY", shared),
+            )
+
 
 class TestTotpHardening:
     def test_debug_master_code_never_verifies(self, tenant_a: Any) -> None:
@@ -349,10 +385,10 @@ class TestReviewFixups:
 
         assert json.loads(response.content)["error"]["code"] == "payload_too_large"
 
-    def test_inventory_does_not_claim_admin_ip_gating(self) -> None:
+    def test_inventory_describes_admin_ip_gating(self) -> None:
         surfaces = build_inventory()["gated_surfaces"]
         admin_note = next(s for s in surfaces if s["path"] == "/admin/")["note"]
-        assert "NOT enabled by default" in admin_note
+        assert "AdminIPAllowlistMiddleware" in admin_note
 
     def test_every_public_url_name_resolves(self) -> None:
         from apps.core.authorization import PUBLIC_URL_NAMES

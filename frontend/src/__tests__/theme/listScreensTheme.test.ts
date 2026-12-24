@@ -121,8 +121,8 @@ describe("Patients + Invoices list theme", () => {
     expect(tokens).toContain("--shadow-veyla-hover:");
     expect(tokens).toContain("--shadow-veyla-dropdown:");
     expect(tokens).toContain("--shadow-control: var(--shadow-veyla-pill);");
-    expect(tokens).toContain("--radius-card: 16px;");
-    expect(tokens).toContain("--radius-pill: 9999px;");
+    expect(tokens).toContain("--radius-card: 22px;");
+    expect(tokens).toContain("--radius-pill: 99px;");
     expect(tokens).toContain('[data-theme="dark"]');
   });
 
@@ -183,7 +183,7 @@ describe("Patients + Invoices list theme", () => {
       ["#a4dfda", "#233b39"], // accent label on dark teal accent
       ["#7cd3a2", composite("#7cd3a2", 0.16, "#191b1c")], // success
       ["#f6c776", composite("#f6c776", 0.16, "#191b1c")], // warning
-      ["#f87171", composite("#f87171", 0.18, "#191b1c")], // danger
+      ["#fb8b8b", composite("#fb8b8b", 0.18, "#191b1c")], // danger
       ["#7dd3fc", composite("#7dd3fc", 0.16, "#191b1c")], // info
     ] as const;
 

@@ -1,5 +1,11 @@
 /* Staff (locked Veyla Team design, Admin Foundation Screen 3). Tokens only. */
 
+/* The modal backdrop sits outside the shell, so it names the font itself. */
+.page,
+.modalBackdrop {
+  font-family: var(--font-body);
+}
+
 .page {
   display: flex;
   flex-direction: column;
@@ -367,47 +373,6 @@
 
 /* G-30: in-flow listbox — options expand inside the form, never over the
    modal actions. */
-.inlineListbox {
-  list-style: none;
-  margin: 0.35rem 0 0;
-  padding: 0.3rem;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--color-border-strong);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-veyla-dropdown);
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
-.inlineListboxEmpty {
-  padding: 0.5rem 0.75rem;
-  color: var(--color-text-muted);
-  font-size: 0.8125rem;
-}
-
-.inlineOption {
-  display: block;
-  inline-size: 100%;
-  text-align: start;
-  padding: 0.5rem 0.75rem;
-  border: none;
-  border-radius: 0.6rem;
-  background: none;
-  color: var(--color-text);
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.inlineOption:hover {
-  background-color: var(--color-well);
-}
-
-.inlineOptionActive {
-  background-color: var(--color-accent);
-  color: var(--color-accent-text);
-  font-weight: 650;
-}
 
 .branchChip {
   display: inline-flex;
@@ -802,36 +767,293 @@
   margin-block-start: 0.5rem;
 }
 
-.tempBox {
-  padding: 1rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  background-color: var(--color-well);
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.tempCodeRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-}
-
-.tempCode {
-  font-family: var(--font-mono);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: var(--color-text);
-}
-
 .skeletonCard {
   block-size: 11rem;
   border-radius: var(--radius-card);
   background-color: var(--color-well);
+}
+
+/* ---- Add staff, setup result and pending enrollments ---- */
+
+/* The panel grows out of the button that opened it (back.out(1.5)). */
+.modalPanel {
+  max-inline-size: 33.75rem;
+  animation: fromTrigger 0.5s cubic-bezier(0.34, 1.45, 0.64, 1) both;
+}
+
+@keyframes fromTrigger {
+  from {
+    opacity: 0;
+    transform: translate(var(--from-x, 0px), var(--from-y, 1.5rem)) scale(0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modalPanel {
+    animation: none;
+  }
+}
+
+.fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.fieldPair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.roleChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.625rem;
+}
+
+.roleChoice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--color-card-border);
+  border-radius: 1rem;
+  background-color: var(--color-well);
+  cursor: pointer;
+}
+
+.roleChoice input,
+.segment input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.roleChoice:has(input:checked) {
+  border-color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-text);
+  background-color: var(--color-surface);
+}
+
+.roleChoice:has(input:focus-visible),
+.segment:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
+}
+
+.fieldset:disabled .roleChoice {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.roleChoiceHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.roleChoiceName {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.roleChoiceDesc {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.totpPill {
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-accent);
+  color: var(--color-text);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background-color: var(--color-well);
+}
+
+.segment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.segment:has(input:checked) {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.modalSplitActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.codeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.25rem 1rem;
+  border-radius: 1.125rem;
+  background-color: var(--color-accent);
+  color: var(--color-text);
+  text-align: center;
+}
+
+.codeCardLabel {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.setupCode {
+  font-family: inherit;
+  font-size: clamp(1.5rem, 7vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.codeCardEmail {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.codeCardMeta {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.warnBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.7rem 0.875rem;
+  border: 1px solid var(--color-warning-border);
+  border-radius: 0.75rem;
+  background-color: var(--color-warning-tint);
+  color: var(--color-warning);
+  font-size: 0.8125rem;
+}
+
+.warnBox svg {
+  flex: 0 0 auto;
+}
+
+.pendingCard {
+  padding: 0.5rem;
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+}
+
+.pendingTable {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  color: var(--color-body);
+}
+
+.pendingTable th {
+  padding: 0.625rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: start;
+  color: var(--color-text-muted);
+}
+
+.pendingTable td {
+  padding: 0.75rem;
+  border-block-start: 1px solid var(--color-card-border);
+}
+
+.pendingPerson {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pendingName {
+  display: block;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.pendingActions {
+  text-align: end;
+}
+
+.statusPill {
+  display: inline-flex;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-warning-tint);
+  color: var(--color-warning);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.statusPill[data-status="expired"],
+.statusPill[data-status="locked"],
+.statusPill[data-status="failed"] {
+  background-color: var(--color-error-tint);
+  color: var(--color-error);
+}
+
+/* Narrow screens: each row becomes a small card. */
+@media (max-width: 760px) {
+  .pendingTable thead {
+    display: none;
+  }
+
+  .pendingTable,
+  .pendingTable tbody,
+  .pendingTable tr,
+  .pendingTable td {
+    display: block;
+  }
+
+  .pendingTable tr {
+    padding-block: 0.5rem;
+    border-block-end: 1px solid var(--color-card-border);
+  }
+
+  .pendingTable td {
+    border: none;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .pendingTable td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--color-text-muted);
+  }
 }

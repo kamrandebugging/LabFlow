@@ -14,6 +14,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.core.serializers import StrictSerializer
+from apps.partners.visibility import request_can_see_partner_names
 from apps.patients.models import Patient, PatientConsent, PatientContact
 
 
@@ -47,6 +48,16 @@ class PatientValidationMixin:
             raise serializers.ValidationError("Phone must be between 10 and 15 digits.")
         return normalized
 
+    def validate_whatsapp_number(self, value: str | None) -> str | None:
+        if not value:
+            return None
+        normalized = normalize_phone(value)
+        if not (10 <= len(normalized) <= 15 and normalized.isdigit()):
+            raise serializers.ValidationError(
+                "WhatsApp number must be between 10 and 15 digits."
+            )
+        return normalized
+
     def validate_date_of_birth(self, value: date | None) -> date | None:
         if value is None:
             return None
@@ -77,16 +88,6 @@ class PatientCreateSerializer(PatientValidationMixin, StrictSerializer):
     consent_reports = serializers.BooleanField(required=False, default=False)
     confirm_duplicate = serializers.BooleanField(required=False, default=False)
 
-    def validate_whatsapp_number(self, value: str | None) -> str | None:
-        if not value:
-            return None
-        normalized = normalize_phone(value)
-        if not (10 <= len(normalized) <= 15 and normalized.isdigit()):
-            raise serializers.ValidationError(
-                "WhatsApp number must be between 10 and 15 digits."
-            )
-        return normalized
-
 
 class PatientUpdateSerializer(PatientValidationMixin, StrictSerializer):
     """Update serializer supporting partial PATCH."""
@@ -95,6 +96,12 @@ class PatientUpdateSerializer(PatientValidationMixin, StrictSerializer):
     phone = serializers.CharField(required=False)
     sex = serializers.ChoiceField(choices=Patient.Sex.choices, required=False)
     date_of_birth = serializers.DateField(required=False, allow_null=True)
+    # Blank or null removes the separate WhatsApp number.
+    whatsapp_number = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True
+    )
+    # Patient-level; leave it out to keep what is recorded.
+    consent_reports = serializers.BooleanField(required=False)
 
 
 class PatientCandidateSerializer(serializers.Serializer):
@@ -160,6 +167,8 @@ class PatientSummarySerializer(serializers.Serializer):
         return str(obj.referral_partner_id) if obj.referral_partner_id else None
 
     def get_referral_partner_name(self, obj: Patient) -> str | None:
+        if not request_can_see_partner_names(self.context):
+            return None
         partner = getattr(obj, "referral_partner", None)
         return partner.name if partner is not None else None
 
@@ -296,6 +305,8 @@ class PatientDetailSerializer(serializers.ModelSerializer[Patient]):
         )
 
     def get_referral_partner_name(self, instance: Patient) -> str | None:
+        if not request_can_see_partner_names(self.context):
+            return None
         partner = getattr(instance, "referral_partner", None)
         return partner.name if partner is not None else None
 

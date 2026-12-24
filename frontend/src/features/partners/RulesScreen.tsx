@@ -21,6 +21,7 @@ import {
 import { useAuthStore } from "../auth/authStore";
 import { catalogService } from "../catalog/catalogService";
 import { settingsService } from "../settings/settingsService";
+import { businessTodayIso } from "../billing/dayCloseDefaults";
 import type { Branch } from "../settings/types";
 import { messageForError } from "../../lib/errors";
 import { formatDate, formatPercent } from "../../lib/format";
@@ -69,14 +70,12 @@ export const RulesScreen: React.FC = () => {
   const [createBranchId, setCreateBranchId] = useState<string>("");
   const [createCategory, setCreateCategory] = useState<string>("");
   const [createPercent, setCreatePercent] = useState<string>("");
-  const [createEffectiveFrom, setCreateEffectiveFrom] = useState<string>(
-    new Date().toISOString().split("T")[0] || "",
-  );
+  const [createEffectiveFrom, setCreateEffectiveFrom] =
+    useState<string>(businessTodayIso());
 
   const [editPercent, setEditPercent] = useState<string>("");
-  const [editEffectiveFrom, setEditEffectiveFrom] = useState<string>(
-    new Date().toISOString().split("T")[0] || "",
-  );
+  const [editEffectiveFrom, setEditEffectiveFrom] =
+    useState<string>(businessTodayIso());
 
   useModalContract(
     isCreateModalOpen,
@@ -166,7 +165,7 @@ export const RulesScreen: React.FC = () => {
     setCreateBranchId("");
     setCreateCategory("");
     setCreatePercent("");
-    setCreateEffectiveFrom(new Date().toISOString().split("T")[0] || "");
+    setCreateEffectiveFrom(businessTodayIso());
     setIsCreateModalOpen(true);
   };
 
@@ -217,7 +216,7 @@ export const RulesScreen: React.FC = () => {
     setActionError(null);
     setEditingRule(rule);
     setEditPercent(rule.percent);
-    const today = new Date().toISOString().split("T")[0] || "";
+    const today = businessTodayIso();
     setEditEffectiveFrom(
       today > rule.effective_from ? today : rule.effective_from,
     );
@@ -263,7 +262,7 @@ export const RulesScreen: React.FC = () => {
     setActionError(null);
     setIsSubmitting(true);
     try {
-      const today = new Date().toISOString().split("T")[0] || "";
+      const today = businessTodayIso();
       await partnersService.updatePartnerRule(retireTarget.id, {
         effective_from:
           today > retireTarget.effective_from
@@ -431,7 +430,7 @@ export const RulesScreen: React.FC = () => {
   return (
     <div className={styles.page}>
       <ResultsToastHost />
-      <main className={styles.main}>
+      <div className={styles.main}>
         <div className={styles.topBar}>
           <div className={styles.breadcrumbs}>
             <Link
@@ -550,7 +549,7 @@ export const RulesScreen: React.FC = () => {
                   <span className={styles.metaLabel}>
                     {t("partners:rules.phone_label")}
                   </span>
-                  <span className={`${styles.metaValue} ${styles.metaMono}`}>
+                  <span className={styles.metaValue}>
                     <bdi dir="ltr">{partner.phone}</bdi>
                   </span>
                 </div>
@@ -574,7 +573,7 @@ export const RulesScreen: React.FC = () => {
             <span className={styles.compactStatLabel}>
               {t("partners:rules.kpi_total")}:
             </span>{" "}
-            <strong className={styles.metaMono}>
+            <strong>
               <bdi dir="ltr">{rules.length}</bdi>
             </strong>
           </span>
@@ -582,7 +581,7 @@ export const RulesScreen: React.FC = () => {
             <span className={styles.compactStatLabel}>
               {t("partners:rules.kpi_active")}:
             </span>{" "}
-            <strong className={styles.metaMono}>
+            <strong>
               <bdi dir="ltr">{activeRulesCount}</bdi>
             </strong>
           </span>
@@ -590,7 +589,7 @@ export const RulesScreen: React.FC = () => {
             <span className={styles.compactStatLabel}>
               {t("partners:rules.kpi_closed")}:
             </span>{" "}
-            <strong className={styles.metaMono}>
+            <strong>
               <bdi dir="ltr">{closedRulesCount}</bdi>
             </strong>
           </span>
@@ -688,7 +687,7 @@ export const RulesScreen: React.FC = () => {
             </div>
           </div>
         </div>
-      </main>
+      </div>
 
       {isCreateModalOpen && (
         <div
@@ -790,7 +789,7 @@ export const RulesScreen: React.FC = () => {
                     value={createPercent}
                     onChange={(e) => setCreatePercent(e.target.value)}
                     placeholder={t("partners:rules.percent_placeholder")}
-                    className={`${styles.fieldInput} ${styles.noSpinner} ${styles.metaMono}`}
+                    className={`${styles.fieldInput} ${styles.noSpinner}`}
                   />
                   <p className={styles.fieldHint}>
                     {t("partners:rules.percent_hint")}
@@ -806,7 +805,7 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={createEffectiveFrom}
                     onChange={(e) => setCreateEffectiveFrom(e.target.value)}
-                    className={`${styles.fieldInput} ${styles.metaMono}`}
+                    className={`${styles.fieldInput}`}
                   />
                   <p className={styles.fieldHint}>
                     <bdi dir="ltr">{formatDate(createEffectiveFrom)}</bdi>
@@ -915,7 +914,7 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={editPercent}
                     onChange={(e) => setEditPercent(e.target.value)}
-                    className={`${styles.fieldInput} ${styles.noSpinner} ${styles.metaMono}`}
+                    className={`${styles.fieldInput} ${styles.noSpinner}`}
                   />
                 </div>
                 <div>
@@ -928,7 +927,7 @@ export const RulesScreen: React.FC = () => {
                     required
                     value={editEffectiveFrom}
                     onChange={(e) => setEditEffectiveFrom(e.target.value)}
-                    className={`${styles.fieldInput} ${styles.metaMono}`}
+                    className={`${styles.fieldInput}`}
                   />
                   <p className={styles.fieldHint}>
                     <bdi dir="ltr">{formatDate(editEffectiveFrom)}</bdi>

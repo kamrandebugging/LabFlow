@@ -392,7 +392,9 @@ export function DayCloseScreen(): JSX.Element {
                     {t("billing:day_close.expected_cash")}
                   </span>
                   <span className={styles.heroMetaVal}>
-                    <bdi dir="ltr">{formatMoney(expectedCash.toFixed(2))}</bdi>
+                    <bdi dir="ltr" className={styles.moneyMono}>
+                      {formatMoney(expectedCash.toFixed(2))}
+                    </bdi>
                   </span>
                 </div>
                 <div className={styles.heroMetaItem}>
@@ -400,7 +402,7 @@ export function DayCloseScreen(): JSX.Element {
                     {t("billing:day_close.total_discount")}
                   </span>
                   <span className={styles.heroMetaVal}>
-                    <bdi dir="ltr">
+                    <bdi dir="ltr" className={styles.moneyMono}>
                       {formatMoney(
                         data.close?.total_discount ??
                           totals?.total_discount ??
@@ -414,7 +416,7 @@ export function DayCloseScreen(): JSX.Element {
                     {t("billing:day_close.total_credit_notes")}
                   </span>
                   <span className={styles.heroMetaVal}>
-                    <bdi dir="ltr">
+                    <bdi dir="ltr" className={styles.moneyMono}>
                       {formatMoney(
                         data.close?.total_credit_notes ??
                           totals?.total_credit_notes ??
@@ -487,15 +489,22 @@ export function DayCloseScreen(): JSX.Element {
                           </span>
                           <div className={styles.methodAmounts}>
                             <span>
-                              IN: <bdi dir="ltr">{formatMoney(bucket.in)}</bdi>
+                              IN:{" "}
+                              <bdi dir="ltr" className={styles.moneyMono}>
+                                {formatMoney(bucket.in)}
+                              </bdi>
                             </span>
                             <span>
                               OUT:{" "}
-                              <bdi dir="ltr">{formatMoney(bucket.out)}</bdi>
+                              <bdi dir="ltr" className={styles.moneyMono}>
+                                {formatMoney(bucket.out)}
+                              </bdi>
                             </span>
                             <strong>
                               NET:{" "}
-                              <bdi dir="ltr">{formatMoney(bucket.net)}</bdi>
+                              <bdi dir="ltr" className={styles.moneyMono}>
+                                {formatMoney(bucket.net)}
+                              </bdi>
                             </strong>
                           </div>
                         </div>
@@ -535,17 +544,19 @@ export function DayCloseScreen(): JSX.Element {
               <div className={styles.totalsSummaryLine}>
                 <span>
                   IN:{" "}
-                  <bdi dir="ltr">{formatMoney(totals?.total_in ?? "0.00")}</bdi>
+                  <bdi dir="ltr" className={styles.moneyMono}>
+                    {formatMoney(totals?.total_in ?? "0.00")}
+                  </bdi>
                 </span>
                 <span>
                   OUT:{" "}
-                  <bdi dir="ltr">
+                  <bdi dir="ltr" className={styles.moneyMono}>
                     {formatMoney(totals?.total_out ?? "0.00")}
                   </bdi>
                 </span>
                 <span>
                   NET:{" "}
-                  <bdi dir="ltr">
+                  <bdi dir="ltr" className={styles.moneyMono}>
                     {formatMoney(totals?.net_total ?? "0.00")}
                   </bdi>
                 </span>
@@ -617,7 +628,7 @@ export function DayCloseScreen(): JSX.Element {
                   {Math.abs(difference) < 0.005 ? (
                     t("billing:day_close.matched")
                   ) : (
-                    <bdi dir="ltr">
+                    <bdi dir="ltr" className={styles.moneyMono}>
                       {difference > 0 ? "+" : ""}
                       {formatMoney(difference.toFixed(2))}
                     </bdi>
@@ -731,7 +742,9 @@ export function DayCloseScreen(): JSX.Element {
               <thead>
                 <tr>
                   <th scope="col">{t("common:labels.date")}</th>
-                  <th scope="col">{t("billing:day_close.net_total")}</th>
+                  <th scope="col" className={styles.amountCol}>
+                    {t("billing:day_close.net_total")}
+                  </th>
                   <th scope="col">{t("billing:day_close.col_closed_by")}</th>
                   <th scope="col">{t("common:labels.status")}</th>
                 </tr>
@@ -753,8 +766,10 @@ export function DayCloseScreen(): JSX.Element {
                       <td>
                         <bdi dir="ltr">{formatDate(row.business_date)}</bdi>
                       </td>
-                      <td>
-                        <bdi dir="ltr">{formatMoney(row.net_total)}</bdi>
+                      <td className={styles.amountCol}>
+                        <bdi dir="ltr" className={styles.moneyMono}>
+                          {formatMoney(row.net_total)}
+                        </bdi>
                       </td>
                       <td>{row.closed_by_name ?? "—"}</td>
                       <td>

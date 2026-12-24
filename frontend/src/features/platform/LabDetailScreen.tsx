@@ -58,27 +58,27 @@ export function LabDetailScreen(): JSX.Element {
     },
   });
 
-  const [ownerTempPassword, setOwnerTempPassword] = useState<string | null>(
-    null,
-  );
-  const [ownerTempExpires, setOwnerTempExpires] = useState<string | null>(null);
   const [ownerCredentialBusy, setOwnerCredentialBusy] = useState(false);
   const [ownerCredentialNotice, setOwnerCredentialNotice] = useState<
     string | null
   >(null);
 
-  const issueOwnerTempPassword = async (): Promise<void> => {
+  const sendOwnerSetupLink = async (): Promise<void> => {
     setOwnerCredentialBusy(true);
     setOwnerCredentialNotice(null);
     try {
-      const result = await platformService.issueOwnerTempPassword(id!);
-      setOwnerTempPassword(result.temp_password);
-      setOwnerTempExpires(result.expires_at);
+      const result = await platformService.sendOwnerSetupLink(id!);
+      setOwnerCredentialNotice(
+        result.email_sent
+          ? `Set-up link emailed to the Owner. It works once and expires ${formatDateTime(result.expires_at)}.`
+          : "The Owner's old password is disabled, but the email could not be sent. Try again.",
+      );
+      queryClient.invalidateQueries({ queryKey: ["platform", "tenant", id] });
     } catch (err) {
       setOwnerCredentialNotice(
         err instanceof Error
           ? `${err.message} TOTP may be required.`
-          : "Could not issue a temporary password.",
+          : "Could not send the set-up link.",
       );
     } finally {
       setOwnerCredentialBusy(false);
@@ -496,11 +496,11 @@ export function LabDetailScreen(): JSX.Element {
               <div className="flex flex-wrap items-center gap-space-sm">
                 <button
                   type="button"
-                  onClick={() => void issueOwnerTempPassword()}
+                  onClick={() => void sendOwnerSetupLink()}
                   disabled={ownerCredentialBusy}
                   className="rounded-lg border border-primary bg-primary px-space-md py-2 text-sm font-semibold text-on-primary disabled:opacity-60"
                 >
-                  {ownerCredentialBusy ? "Working…" : "Issue temp password"}
+                  {ownerCredentialBusy ? "Working…" : "Email set-up link"}
                 </button>
                 <button
                   type="button"
@@ -521,43 +521,10 @@ export function LabDetailScreen(): JSX.Element {
                 </p>
               )}
 
-              {ownerTempPassword && (
-                <div className="mt-space-sm rounded-lg border border-primary/40 bg-surface-container-low p-space-sm">
-                  <p className="text-xs font-semibold text-on-surface">
-                    Temporary password — shown once, never retrievable again.
-                  </p>
-                  <code className="mt-1 block break-all font-code-sm text-sm text-on-surface">
-                    {ownerTempPassword}
-                  </code>
-                  <div className="mt-space-xs flex flex-wrap items-center gap-space-sm">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(ownerTempPassword);
-                      }}
-                      className="rounded border border-outline-variant px-2 py-1 text-xs font-semibold"
-                    >
-                      Copy
-                    </button>
-                    <span className="text-[11px] text-outline">
-                      Expires{" "}
-                      {ownerTempExpires
-                        ? formatDateTime(ownerTempExpires)
-                        : "in 24 hours"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOwnerTempPassword(null);
-                        setOwnerTempExpires(null);
-                      }}
-                      className="rounded px-2 py-1 text-xs font-semibold text-primary"
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              )}
+              <p className="mt-space-xs text-[11px] text-outline">
+                A set-up link disables the Owner&apos;s current password and
+                signs them out until they use it.
+              </p>
             </div>
           </div>
 

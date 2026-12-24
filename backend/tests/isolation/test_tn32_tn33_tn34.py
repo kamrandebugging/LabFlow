@@ -213,6 +213,12 @@ class TestTN33ContextResetAndCache:
 # pre-existing call sites are allow-listed with written reasons, reviewed
 # like a schema change. New raw imports fail test_raw_cache_import_banned...
 RAW_CACHE_ALLOWLIST: dict[str, str] = {
+    "apps/accounts/enrollment_service.py": (
+        "Enrollment-session keys are an unguessable random token with no "
+        "tenant data in the key; the stored value records the bound tenant "
+        "and account, and resolution fails closed on any tenant/account "
+        "mismatch. The HMAC verifier helpers touch no cache."
+    ),
     "apps/platform/auth_service.py": (
         "Apex-only platform auth state (login/TOTP challenges, denylist) — "
         "never keyed per tenant schema, so no tenant can collide on these keys."
@@ -273,6 +279,11 @@ RAW_CACHE_ALLOWLIST: dict[str, str] = {
         "Report-access rate-limit keys are scoped per token/IP by "
         "construction (labflow:rl:<scope>:<ip>). Migration to a "
         "tenant:-prefixed wrapper is tracked follow-up work, not this ticket."
+    ),
+    "apps/core/tenant_cache.py": (
+        "This IS the Doc 04 §13.3 wrapper, not a caller around it: it adds "
+        "tenant:<active schema>: to every key, refuses the public schema and "
+        "requires an expiry. Tenant code imports this module, never the client."
     ),
     "apps/platform/tls.py": (
         "TLS-ask cache keys are platform-scope (platform keys per Doc 04 "

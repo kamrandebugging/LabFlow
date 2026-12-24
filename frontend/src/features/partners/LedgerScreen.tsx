@@ -10,7 +10,6 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowDownToLine,
   ChevronRight,
-  Lock,
   Search,
   ShieldCheck,
   X,
@@ -254,7 +253,11 @@ export const LedgerScreen: React.FC = () => {
     {
       key: "recorded_shares",
       label: t("partners:ledger.recorded_shares"),
-      value: <bdi dir="ltr">{formatMoney(totals.amount, lang)}</bdi>,
+      value: (
+        <bdi dir="ltr" className={styles.moneyMono}>
+          {formatMoney(totals.amount, lang)}
+        </bdi>
+      ),
       hint: t("partners:ledger.total_entries", { n: totals.count }),
     },
     {
@@ -306,7 +309,7 @@ export const LedgerScreen: React.FC = () => {
   return (
     <div className={styles.page}>
       <ResultsToastHost />
-      <main className={styles.main}>
+      <div className={styles.main}>
         <nav
           className={styles.breadcrumb}
           aria-label={t("common:nav.management")}
@@ -336,10 +339,6 @@ export const LedgerScreen: React.FC = () => {
             </p>
           </div>
           <div className={styles.headerActions}>
-            <div className={styles.lockChip}>
-              <Lock size={14} aria-hidden="true" />
-              <span>{t("partners:ledger.audit_lock")}</span>
-            </div>
             <button
               type="button"
               onClick={handleExportCsv}
@@ -385,6 +384,7 @@ export const LedgerScreen: React.FC = () => {
             <input
               ref={searchInputRef}
               type="text"
+              aria-label={t("partners:ledger.search_placeholder")}
               placeholder={t("partners:ledger.search_placeholder")}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -413,10 +413,13 @@ export const LedgerScreen: React.FC = () => {
           <div className={styles.periodFilter}>
             <input
               type="text"
+              dir="ltr"
+              inputMode="numeric"
+              aria-label={t("partners:ledger.period_aria")}
               placeholder={t("partners:ledger.period_placeholder")}
               value={selectedPeriod}
               onChange={(e) => handlePeriodChange(e.target.value)}
-              className={`${styles.input} ${styles.monoInput}`}
+              className={styles.input}
             />
           </div>
 
@@ -537,7 +540,7 @@ export const LedgerScreen: React.FC = () => {
                         <td
                           className={`${styles.td} ${styles.tdMono} ${styles.tdEnd} ${styles.tdPrimary}`}
                         >
-                          <bdi dir="ltr">
+                          <bdi dir="ltr" className={styles.moneyMono}>
                             {formatMoney(entry.basis_amount, lang)}
                           </bdi>
                         </td>
@@ -551,7 +554,9 @@ export const LedgerScreen: React.FC = () => {
                         <td
                           className={`${styles.td} ${styles.tdMono} ${styles.tdEnd} ${styles.tdPrimary}`}
                         >
-                          <bdi dir="ltr">{formatMoney(entry.amount, lang)}</bdi>
+                          <bdi dir="ltr" className={styles.moneyMono}>
+                            {formatMoney(entry.amount, lang)}
+                          </bdi>
                         </td>
                         <td className={`${styles.td} ${styles.tdCenter}`}>
                           {entry.settlement ? (
@@ -608,7 +613,7 @@ export const LedgerScreen: React.FC = () => {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
       <ControlsDetailDrawer
         isOpen={drawerEntry !== null}
@@ -652,7 +657,7 @@ export const LedgerScreen: React.FC = () => {
                   {t("partners:ledger.basis_amount")}
                 </div>
                 <div className={styles.drawerFactValue}>
-                  <bdi dir="ltr">
+                  <bdi dir="ltr" className={styles.moneyMono}>
                     {formatMoney(drawerEntry.basis_amount, lang)}
                   </bdi>
                 </div>
@@ -672,7 +677,9 @@ export const LedgerScreen: React.FC = () => {
                   {t("partners:ledger.commission")}
                 </div>
                 <div className={styles.drawerFactValue}>
-                  <bdi dir="ltr">{formatMoney(drawerEntry.amount, lang)}</bdi>
+                  <bdi dir="ltr" className={styles.moneyMono}>
+                    {formatMoney(drawerEntry.amount, lang)}
+                  </bdi>
                 </div>
               </div>
               <div className={styles.drawerFact}>

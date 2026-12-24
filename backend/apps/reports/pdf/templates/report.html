@@ -114,12 +114,17 @@
 
   /* ---------- Patient strip (<=25% of page height) ---------- */
   table.patient {
+    table-layout: fixed;
     background: #f4f6f7; border-top: 0.3mm solid #d7dde2;
     border-bottom: 0.3mm solid #d7dde2; break-inside: avoid;
   }
   table.patient td {
-    border: 0; padding: 2.1mm 3.5mm; vertical-align: top; width: 33.4%;
+    border: 0; padding: 2.1mm 2.5mm; vertical-align: top; width: 32.5%;
   }
+  table.patient td.p-origin { width: 35%; }
+  /* Long values wrap under themselves; they never push the strip off the page. */
+  table.patient .fld { white-space: normal; padding-left: 20mm; text-indent: -20mm; overflow-wrap: anywhere; }
+  table.patient .fld label { width: 20mm; text-indent: 0; }
   .pname { font-size: 11.5pt; font-weight: bold; margin-bottom: 0.6mm; }
   .fld { font-size: 8.7pt; line-height: 1.45; white-space: nowrap; }
   .fld label {
@@ -391,10 +396,7 @@
       <div class="fld"><label>MR No.</label><b>{{ ctx.patient.mrn }}</b></div>
       {% endif %}
     </td>
-    <td>
-      {% if ctx.patient.referred_by %}
-      <div class="fld"><label>Referred by</label><b>{{ ctx.patient.referred_by }}</b></div>
-      {% endif %}
+    <td class="p-origin">
       {% if ctx.patient.branch %}
       <div class="fld"><label>Branch</label><b>{{ ctx.patient.branch }}</b></div>
       {% endif %}

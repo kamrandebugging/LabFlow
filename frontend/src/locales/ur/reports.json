@@ -226,7 +226,8 @@
     "regenerate_success": "نئی PDF کی تیاری قطار میں ہے۔ ایک لمحے میں تازہ ہو جائے گی…",
     "deliver_success": "{{channel}} کے ذریعے رپورٹ کامیابی سے بھیج دی گئی۔",
     "no_contact_channel": "اس مریض کا کوئی {{channel}} رابطہ درج نہیں۔ بھیجنے سے پہلے مریض کے ریکارڈ میں شامل کریں۔",
-    "not_recorded": "درج نہیں"
+    "not_recorded": "درج نہیں",
+    "no_flag": "کوئی نشان نہیں"
   },
   "analytics": {
     "title": "رپورٹس",
@@ -258,6 +259,8 @@
     "col_passed": "منظور",
     "col_review": "جائزہ",
     "col_declined": "مسترد",
-    "col_median": "اوسط وقت"
+    "col_median": "اوسط وقت",
+    "export_failed": "فائل ایکسپورٹ نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
+    "tied_many": "(مزید {{count}} دن برابر)"
   }
 }
