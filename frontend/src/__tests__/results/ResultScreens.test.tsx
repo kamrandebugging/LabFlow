@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -2115,6 +2116,123 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
         attestation: false,
       }),
     );
+  });
+
+  describe("record critical notification (Doc 03 §8.5)", () => {
+    const criticalFixture = {
+      ...detailFixture,
+      is_critical: true,
+      flag: "critical" as const,
+      status: "approved" as const,
+      approved_at: new Date(Date.now() - 72 * 60_000).toISOString(),
+    };
+    const signInAs = (role: string) =>
+      useAuthStore.setState({
+        user: { id: "u-1", email: "u@lab.test", name: "U", role },
+      } as never);
+    const open = async (detail: object = criticalFixture) => {
+      vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce(
+        detail as never,
+      );
+      renderDetail();
+      await screen.findByTestId("verdict-value");
+      const alert = screen.queryByRole("alertdialog");
+      if (alert) {
+        await userEvent.click(
+          within(alert).getByRole("button", { name: /Dismiss/i }),
+        );
+      }
+    };
+    const form = () =>
+      screen.queryByRole("form", { name: "Record critical notification" });
+
+    it.each([
+      ["manager", true],
+      ["pathologist", true],
+      ["reception", false],
+      ["technician", false],
+      ["owner", false],
+    ])("form for %s: %s", async (role, shown) => {
+      signInAs(role);
+      await open();
+      expect(Boolean(form())).toBe(shown);
+      expect(screen.getByText(/No critical notification/i)).toBeInTheDocument();
+    });
+
+    it("shows no panel on a result that is not critical", async () => {
+      signInAs("manager");
+      await open(detailFixture);
+      expect(form()).toBeNull();
+      expect(screen.queryByText("Critical Notification")).toBeNull();
+    });
+
+    it("validates, sends Pakistan time once, then shows the read-only record", async () => {
+      const user = userEvent.setup();
+      signInAs("manager");
+      await open();
+      expect(screen.getByText(/Approved 1 h 12 min ago/)).toBeInTheDocument();
+      const save = screen.getByRole("button", { name: "Record notification" });
+      const name = screen.getByLabelText(/Who was notified/);
+      const when = screen.getByLabelText(/When \(Pakistan time\)/);
+
+      await user.type(name, "Tariq");
+      await user.click(save);
+      expect(screen.getByText(/first name alone/)).toBeInTheDocument();
+      expect(name).toHaveAttribute("aria-invalid", "true");
+
+      await user.type(name, " Niazi");
+      fireEvent.change(when, { target: { value: "2999-01-01T10:00" } });
+      await user.click(save);
+      expect(screen.getByText(/cannot be in the future/)).toBeInTheDocument();
+
+      fireEvent.change(when, { target: { value: "2026-10-20T15:15" } });
+      await user.click(save);
+      expect(screen.getByText(/Choose whether/)).toBeInTheDocument();
+      expect(resultsService.recordCriticalNotification).not.toHaveBeenCalled();
+
+      vi.mocked(
+        resultsService.recordCriticalNotification,
+      ).mockResolvedValueOnce({
+        id: "n-1",
+        result_id: criticalFixture.id,
+        notified_name: "Tariq Niazi",
+        notified_at: "2026-10-20T10:15:00+00:00",
+        read_back: true,
+        recorded_by: "u-1",
+      });
+      await user.click(screen.getByRole("radio", { name: "Yes" }));
+      await user.click(save);
+
+      expect(await screen.findByText(/Tariq Niazi/)).toBeInTheDocument();
+      expect(screen.getByText(/Notified at .*2026.*15:15/)).toBeInTheDocument();
+      expect(screen.getByText(/Read-back: Yes/)).toBeInTheDocument();
+      expect(form()).toBeNull();
+      expect(
+        resultsService.recordCriticalNotification,
+      ).toHaveBeenCalledExactlyOnceWith(criticalFixture.id, {
+        notified_name: "Tariq Niazi",
+        notified_at: "2026-10-20T15:15:00+05:00",
+        read_back: true,
+      });
+    });
+
+    it("keeps the typed form when the API refuses", async () => {
+      const user = userEvent.setup();
+      signInAs("pathologist");
+      await open();
+      vi.mocked(
+        resultsService.recordCriticalNotification,
+      ).mockRejectedValueOnce(new Error("network"));
+      await user.type(screen.getByLabelText(/Who was notified/), "Tariq Niazi");
+      await user.click(screen.getByRole("radio", { name: "No" }));
+      await user.click(
+        screen.getByRole("button", { name: "Record notification" }),
+      );
+      expect(await screen.findByText(/could not be saved/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Who was notified/)).toHaveValue(
+        "Tariq Niazi",
+      );
+    });
   });
 
   it("renders the desk in Urdu with no English-only string", async () => {
