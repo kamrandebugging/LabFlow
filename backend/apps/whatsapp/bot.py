@@ -11,11 +11,11 @@ import logging
 import time
 from datetime import timedelta
 
-from django.core.cache import cache
 from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.branches.models import Branch
+from apps.core import tenant_cache
 from apps.patients.models import Patient, PatientConsent, PatientContact
 from apps.reports.models import Report
 from apps.reports.services import (
@@ -34,7 +34,6 @@ from apps.whatsapp.models import (
 from apps.whatsapp.phone import canonical_number
 from apps.whatsapp.services import (
     answered_by_staff_since,
-    current_schema,
     enqueue_send,
     get_setting,
     leave_for_staff,
@@ -57,15 +56,15 @@ class RateLimit:
     """5 failed lookups in an hour block that sender for an hour."""
 
     def __init__(self, conversation: Conversation) -> None:
-        # Doc 04 §13.3: tenant-prefixed, and no patient data in the cache. A
-        # sender has one conversation, so its random id stands in for the number.
-        base = f"tenant:{current_schema()}:whatsapp:{conversation.pk}"
+        # No patient data in the cache (Doc 04 §13.3). A sender has one
+        # conversation, so its random id stands in for the number.
+        base = f"whatsapp:{conversation.pk}"
         self._times_key = f"{base}:failed_at"
         self._block_key = f"{base}:blocked"
 
     def blocked(self) -> bool:
         try:
-            return bool(cache.get(self._block_key))
+            return bool(tenant_cache.get(self._block_key))
         except Exception:
             return True  # cannot count, so do not answer
 
@@ -75,13 +74,13 @@ class RateLimit:
         now = time.time()
         times = [
             t
-            for t in cache.get(self._times_key) or []
+            for t in tenant_cache.get(self._times_key) or []
             if t > now - LOOKUP_WINDOW_SECONDS
         ] + [now]
-        cache.set(self._times_key, times, timeout=LOOKUP_WINDOW_SECONDS)
+        tenant_cache.set(self._times_key, times, seconds=LOOKUP_WINDOW_SECONDS)
         if len(times) >= MAX_FAILED_LOOKUPS:
-            cache.set(self._block_key, 1, timeout=LOOKUP_WINDOW_SECONDS)
-            cache.delete(self._times_key)
+            tenant_cache.set(self._block_key, 1, seconds=LOOKUP_WINDOW_SECONDS)
+            tenant_cache.delete(self._times_key)
 
 
 def handle(message: Message, conversation: Conversation, *, read_only: bool) -> str:
