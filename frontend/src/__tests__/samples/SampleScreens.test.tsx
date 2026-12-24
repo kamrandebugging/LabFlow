@@ -248,7 +248,7 @@ describe("Screen 17: CollectSampleStep1Screen", () => {
         patient_name: "Muhammad Imran",
         patient_mrn: "MRN-2026-00417",
         patient_sex: "M",
-        patient_age: "34",
+        patient_age: "34y",
         branch_id: "br-001",
         branch_name: "Gulberg Branch",
         status: "settled",
@@ -285,6 +285,9 @@ describe("Screen 17: CollectSampleStep1Screen", () => {
       ).toBeInTheDocument();
       expect(screen.getByText("MRN-2026-00417")).toBeInTheDocument();
     });
+    // The page was opened by invoice id; staff must see the INV number.
+    expect(screen.getByRole("textbox")).toHaveValue("INV-2026-0891");
+    expect(screen.getByText("34y")).toBeInTheDocument();
 
     const continueBtn = screen.getByRole("button", {
       name: /Continue to Step 2/i,

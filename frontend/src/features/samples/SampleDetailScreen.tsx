@@ -438,7 +438,7 @@ export function SampleDetailScreen({
                 <span>·</span>
                 <span>
                   {t("samples:detail_page.collected_ago", {
-                    age: sample.age_display || t("samples:list.recent"),
+                    age: formatPkt(sample.collected_at),
                   })}
                 </span>
               </>

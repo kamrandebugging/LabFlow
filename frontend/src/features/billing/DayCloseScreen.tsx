@@ -67,7 +67,11 @@ export function DayCloseScreen(): JSX.Element {
       .getBranches()
       .then((rows) => {
         if (!active) return;
-        setBranches(rows);
+        // The server answers a Manager for their own branches only, so the
+        // others would just show "record not found".
+        setBranches(
+          isOwner ? rows : rows.filter((b) => userBranchIds?.includes(b.id)),
+        );
       })
       .catch((err: unknown) => {
         if (active) setError(messageForError(err, t));
@@ -75,7 +79,7 @@ export function DayCloseScreen(): JSX.Element {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [isOwner, t, userBranchIds]);
 
   const branchId =
     pickedBranchId || defaultDayCloseBranchId(branches, userBranchIds);

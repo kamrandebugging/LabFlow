@@ -13,6 +13,9 @@
   min-height: 100dvh;
   padding: 24px 0;
   overflow: hidden;
+  /* The ghost name is wider than the page. "hidden" can still be scrolled by
+     focusing a field, which slid the whole card sideways. */
+  overflow: clip;
   background: var(--shell-field);
 }
 

@@ -101,6 +101,23 @@ describe("DayCloseScreen (locked Veyla design, D3 & D4 fixes)", () => {
     applyDocumentLanguage("en");
   });
 
+  it("offers a Manager only their own branches", async () => {
+    const [own] = await settingsService.getBranches();
+    vi.mocked(settingsService.getBranches).mockResolvedValue([
+      { ...own!, id: "b2", code: "HQ1", name: "Another branch" },
+      own!,
+    ]);
+    const { user } = useAuthStore.getState();
+    useAuthStore.setState({ user: { ...user!, role: "manager" } });
+
+    render(<DayCloseScreen />);
+
+    expect(
+      await screen.findByRole("option", { name: "LHQ — Gulberg Main" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Another branch/ })).toBeNull();
+  });
+
   it("renders single KPI hero and single Totals section (D3) + clean Counted cash input (D4)", async () => {
     render(<DayCloseScreen />);
 
