@@ -284,6 +284,33 @@ def test_failed_render_leaves_no_live_patient_link(
         assert token.revoked_at is not None
 
 
+def test_link_survives_when_its_version_already_exists(
+    tenant_a: Any, lab30_setup: dict[str, Any]
+) -> None:
+    """Racing attempts share one PDF key, so the stored file may carry either
+    link: the loser's must stay alive, and be audited."""
+    from types import SimpleNamespace
+
+    from apps.reports import tasks
+
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        _ready_sample_for_task(s)
+        report = ReportFactory(sample=s["sample"])
+        tasks.generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
+        token = ReportAccessToken.objects.get(report=report)
+        ctx: Any = SimpleNamespace(access_token_id=token.id)
+        tasks._revoke_unreleased_link(ctx, report.id, 1)
+        token.refresh_from_db()
+        assert token.revoked_at is None
+        assert AuditLog.objects.filter(
+            action="report.token_issued", entity_id=token.id
+        ).exists()
+        tasks._revoke_unreleased_link(ctx, report.id, 2)
+        token.refresh_from_db()
+        assert token.revoked_at is not None
+
+
 def test_task_idempotent_rerun(tenant_a: Any, lab30_setup: dict[str, Any]) -> None:
     """A repeat run that finds the version row exits as success (no dup)."""
     from apps.reports.tasks import generate_pdf_task

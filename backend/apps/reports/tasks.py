@@ -83,12 +83,37 @@ def _pdf_key(report_id: uuid.UUID, version: int) -> str:
     return f"reports/{report_id}/{version}.pdf"
 
 
-def _revoke_unreleased_link(ctx: ReportContext | None) -> None:
-    """Kill the QR's patient link when its PDF never becomes a version."""
-    if ctx is not None and ctx.access_token_id is not None:
-        ReportAccessToken.objects.filter(
-            pk=ctx.access_token_id, revoked_at__isnull=True
-        ).update(revoked_at=timezone.now())
+def _audit_link(token_id: uuid.UUID, action: str, version: int) -> None:
+    """Doc 03 §5.6: every patient link issued or revoked is audited (row id)."""
+    AuditLog.objects.create(
+        action=action,
+        entity_type="report_access_token",
+        entity_id=token_id,
+        after_jsonb={
+            "token_id": str(token_id),
+            "version": version,
+            "via": "report_qr",
+        },
+    )
+
+
+def _revoke_unreleased_link(
+    ctx: ReportContext | None, report_id: uuid.UUID, version: int
+) -> None:
+    """Kill the QR's patient link when its PDF never becomes a version.
+
+    Two attempts at one version share a PDF key, so once that version exists
+    the stored file may be this attempt's: its link must then stay alive.
+    """
+    if ctx is None or ctx.access_token_id is None:
+        return
+    if ReportVersion.objects.filter(report_id=report_id, version=version).exists():
+        _audit_link(ctx.access_token_id, "report.token_issued", version)
+        return
+    if ReportAccessToken.objects.filter(
+        pk=ctx.access_token_id, revoked_at__isnull=True
+    ).update(revoked_at=timezone.now()):
+        _audit_link(ctx.access_token_id, "report.token_revoked", version)
 
 
 @shared_task(name=TASK_NAME)
@@ -230,7 +255,7 @@ def generate_pdf_task(
                 error=type(exc).__name__,
             )
             with transaction.atomic():
-                _revoke_unreleased_link(ctx)
+                _revoke_unreleased_link(ctx, report.id, next_version)
                 locked = Report.objects.select_for_update().get(pk=report.pk)
                 if locked.current_version < next_version:
                     locked.generation_status = Report.GenerationStatus.FAILED
@@ -266,7 +291,7 @@ def generate_pdf_task(
                 or post_render_result_count != pre_render_result_count
                 or post_render_latest_approval != pre_render_latest_approval
             ):
-                _revoke_unreleased_link(ctx)
+                _revoke_unreleased_link(ctx, report.id, next_version)
                 if locked.generation_status != Report.GenerationStatus.IDLE:
                     locked.generation_status = Report.GenerationStatus.IDLE
                     locked.generation_error = None
@@ -293,7 +318,7 @@ def generate_pdf_task(
                     post_render_latest_approval is None
                     or post_render_latest_approval <= previous_version.created_at
                 ):
-                    _revoke_unreleased_link(ctx)
+                    _revoke_unreleased_link(ctx, report.id, next_version)
                     if locked.generation_status != Report.GenerationStatus.IDLE:
                         locked.generation_status = Report.GenerationStatus.IDLE
                         locked.generation_error = None
@@ -323,6 +348,7 @@ def generate_pdf_task(
                 },
             )
             if not created:
+                _revoke_unreleased_link(ctx, report.id, next_version)
                 # Lost a race with another worker — treat as success.
                 logger.info(
                     "reports.generate_pdf: version %d of report %s raced — "
