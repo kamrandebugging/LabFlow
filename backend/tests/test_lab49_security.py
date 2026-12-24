@@ -385,10 +385,10 @@ class TestReviewFixups:
 
         assert json.loads(response.content)["error"]["code"] == "payload_too_large"
 
-    def test_inventory_does_not_claim_admin_ip_gating(self) -> None:
+    def test_inventory_describes_admin_ip_gating(self) -> None:
         surfaces = build_inventory()["gated_surfaces"]
         admin_note = next(s for s in surfaces if s["path"] == "/admin/")["note"]
-        assert "NOT enabled by default" in admin_note
+        assert "AdminIPAllowlistMiddleware" in admin_note
 
     def test_every_public_url_name_resolves(self) -> None:
         from apps.core.authorization import PUBLIC_URL_NAMES

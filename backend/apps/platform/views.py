@@ -12,6 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.ip import client_ip_or_blank
 from apps.core.models import PlatformUser
 from apps.platform.auth_service import (
     is_access_token_revoked,
@@ -354,7 +355,7 @@ class PlatformTenantCreateView(APIView):
         else:
             idempotency_key = None
 
-        ip_addr = request.META.get("REMOTE_ADDR")
+        ip_addr = client_ip_or_blank(request)
         user_agent = str(request.META.get("HTTP_USER_AGENT", ""))
 
         result = create_tenant_provisioning(

@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.ip import client_ip_or_blank
 from apps.core.models import PlatformUser
 from apps.platform.auth_serializers import (
     PlatformLoginSerializer,
@@ -41,14 +42,6 @@ from apps.platform.views import (
 logger = logging.getLogger(__name__)
 
 GENERIC_INVALID_CREDENTIALS = "Email, password or code is not correct"
-
-
-def get_client_ip(request: Request) -> str:
-    """Client IP, honouring the Caddy-set X-Forwarded-For first hop."""
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded:
-        return str(forwarded).split(",")[0].strip()
-    return str(request.META.get("REMOTE_ADDR", "127.0.0.1"))
 
 
 def _user_agent(request: Request) -> str:
@@ -109,7 +102,7 @@ class PlatformLoginView(APIView):
 
         email = str(serializer.validated_data["email"])
         password = str(serializer.validated_data["password"])
-        ip = get_client_ip(request)
+        ip = client_ip_or_blank(request)
         agent = _user_agent(request)
 
         from apps.platform.auth_service import (
@@ -179,7 +172,7 @@ class PlatformTotpVerifyView(APIView):
                 email=str(serializer.validated_data["email"]),
                 challenge_id=str(serializer.validated_data["challenge_id"]),
                 code=str(serializer.validated_data["code"]),
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except PlatformAuthUnavailable:
@@ -230,7 +223,7 @@ class PlatformTotpEnrollView(APIView):
                 actor_id=user.id,
                 entity_id=user.id,
                 after={"totp_enabled": user.totp_enabled},
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
 
@@ -259,7 +252,7 @@ class PlatformTotpEnrollConfirmView(APIView):
             success, backup_codes, error = PlatformAuthService.confirm_totp_enrollment(
                 user=user,
                 code=str(serializer.validated_data["code"]),
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except PlatformAuthUnavailable:
@@ -302,7 +295,7 @@ class PlatformRefreshView(APIView):
         try:
             success, data, error = PlatformAuthService.refresh_tokens(
                 raw_refresh_token=str(raw),
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except PlatformAuthUnavailable:
@@ -356,7 +349,7 @@ class PlatformLogoutView(APIView):
             PlatformAuthService.logout(
                 access_token=access_token,
                 refresh_token=str(refresh_token) if refresh_token else None,
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except PlatformAuthUnavailable:
@@ -385,7 +378,7 @@ class PlatformPasswordResetRequestView(APIView):
             try:
                 user_id = PlatformAuthService.request_password_reset(
                     email=raw_email,
-                    ip=get_client_ip(request),
+                    ip=client_ip_or_blank(request),
                     user_agent=_user_agent(request),
                 )
             except PlatformAuthUnavailable:
@@ -424,7 +417,7 @@ class PlatformPasswordResetConfirmView(APIView):
             ok, code, message = PlatformAuthService.confirm_password_reset(
                 token=token,
                 new_password=new_password,
-                ip=get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=_user_agent(request),
             )
         except PlatformAuthUnavailable:

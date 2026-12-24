@@ -25,6 +25,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.enrollment_service import compute_verifier
+from apps.core.ip import client_ip_or_blank
 from apps.core.models import (
     PlatformUser,
     PlatformUserInvitation,
@@ -244,7 +245,7 @@ class PlatformUserInviteView(APIView):
             entity_type="platform_user_invitation",
             entity_id=invitation.id,
             after={"email": email, "role": role, "invite_link_issued": True},
-            ip=request.META.get("REMOTE_ADDR"),
+            ip=client_ip_or_blank(request),
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
 
@@ -353,7 +354,7 @@ class PlatformUserEnrollView(APIView):
                 entity_type="platform_user",
                 entity_id=operator.id,
                 after={"is_active": True, "password_usable": True},
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT"),
             )
 
@@ -417,7 +418,7 @@ class PlatformUserDisableView(APIView):
             entity_type="platform_user",
             entity_id=target.id,
             after={"email": target.email, "is_active": False},
-            ip=request.META.get("REMOTE_ADDR"),
+            ip=client_ip_or_blank(request),
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
 

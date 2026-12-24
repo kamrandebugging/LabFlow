@@ -113,8 +113,8 @@ def build_inventory() -> dict[str, Any]:
             {
                 "path": "/admin/",
                 "note": (
-                    "Django admin; the Caddy ADMIN_ALLOWED_IPS allowlist is an "
-                    "operator step and is NOT enabled by default"
+                    "Django admin; restricted to ADMIN_ALLOWED_IPS by "
+                    "AdminIPAllowlistMiddleware (empty denies all outside dev/test)"
                 ),
             },
             {

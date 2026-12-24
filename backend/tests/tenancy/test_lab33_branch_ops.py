@@ -1112,7 +1112,8 @@ def test_create_uses_x_forwarded_for_ip_in_audit(
 ) -> None:
     setup = lab33_setup
     headers = auth_headers(setup["owner"])
-    headers["X-Forwarded-For"] = "203.0.113.9, 10.0.0.1"
+    # The first entry is client-supplied; Caddy appends the real peer last.
+    headers["X-Forwarded-For"] = "198.51.100.1, 203.0.113.9"
     resp = Client().post(
         BRANCHES_URL,
         data=json.dumps({"code": "I01", "name": "IP Branch"}),

@@ -23,6 +23,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import Role, StaffUser
+from apps.core.ip import client_ip_or_blank
 from apps.core.throttling import CallbackThrottle
 from apps.notifications.models import Notification
 from apps.partners.delivery import (
@@ -71,13 +72,6 @@ def _resolve_partner_ref(ref: str) -> uuid.UUID:
             "Partner not found.",
             status.HTTP_404_NOT_FOUND,
         ) from None
-
-
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 def _format_error(code: str, message: str, details: Any = None) -> dict[str, Any]:
@@ -170,7 +164,7 @@ class PartnerCollectionView(APIView):
                 actor=user,
                 payload=dict(serializer.validated_data),
                 idempotency_key=idempotency_key,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
             )
         except PartnerError as exc:
             return _service_error(exc)
@@ -224,7 +218,7 @@ class PartnerDetailView(APIView):
                 actor=user,
                 partner_id=partner_id,
                 payload=dict(serializer.validated_data),
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
             )
         except PartnerError as exc:
             return _service_error(exc)
@@ -243,7 +237,7 @@ class PartnerDetailView(APIView):
             PartnerService.delete_partner(
                 actor=user,
                 partner_id=partner_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
             )
         except PartnerError as exc:
             return _service_error(exc)
@@ -340,7 +334,7 @@ class RuleCollectionView(APIView):
                 actor=user,
                 partner_id=partner_id,
                 payload=dict(serializer.validated_data),
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
             )
         except PartnerError as exc:
             return _service_error(exc)
@@ -378,7 +372,7 @@ class RuleDetailView(APIView):
                 actor=user,
                 rule_id=rule_id,
                 payload=dict(serializer.validated_data),
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
             )
         except PartnerError as exc:
             return _service_error(exc)

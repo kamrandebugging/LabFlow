@@ -5,6 +5,8 @@
   COOP/CORP and ``Cache-Control: no-store`` on API JSON responses.
 - :class:`InternalPathMiddleware` — ``/internal/*`` is refused for public
   source addresses even when Caddy is bypassed.
+- :class:`AdminIPAllowlistMiddleware` — ``/admin/*`` is a 404 for any client IP
+  outside ``ADMIN_ALLOWED_IPS``.
 - :class:`DocsGateMiddleware` — API docs/schema are off unless explicitly on.
 - :class:`OriginCheckMiddleware` — cookie-bearing auth routes reject a
   cross-site ``Origin`` header.
@@ -18,6 +20,12 @@ from urllib.parse import urlparse
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
+
+from apps.core.ip import (
+    get_client_ip,
+    parse_admin_allowlist,
+    trusted_proxy_networks,
+)
 
 _ERROR_413 = {
     "error": {
@@ -175,11 +183,45 @@ class InternalPathMiddleware:
 
     def __call__(self, request: Any) -> HttpResponse:
         path = getattr(request, "path", "")
-        if path.startswith("/internal/"):
-            remote = (getattr(request, "META", {}) or {}).get("REMOTE_ADDR")
-            if _is_public_address(str(remote) if remote else None):
-                return JsonResponse(_ERROR_404, status=404)
+        if path.startswith("/internal/") and _is_public_address(get_client_ip(request)):
+            return JsonResponse(_ERROR_404, status=404)
         return self.get_response(request)
+
+
+class AdminIPAllowlistMiddleware:
+    """Serve ``/admin/*`` only to clients in ``ADMIN_ALLOWED_IPS``.
+
+    An empty allowlist denies everyone when ``ADMIN_IP_ALLOWLIST_REQUIRED`` is
+    set (every settings module except dev and test) and is a no-op otherwise.
+    The setting is parsed here, at startup, because a WSGI server does not run
+    system checks: an invalid entry stops the server from booting.
+    """
+
+    def __init__(self, get_response: Any) -> None:
+        self.get_response = get_response
+        self.networks = parse_admin_allowlist(settings.ADMIN_ALLOWED_IPS)
+        # The allowlist is only as good as the client IP, so a bad proxy list
+        # stops the server too.
+        trusted_proxy_networks()
+        self.enforced = bool(self.networks) or settings.ADMIN_IP_ALLOWLIST_REQUIRED
+
+    def __call__(self, request: Any) -> HttpResponse:
+        # path_info is what the URL resolver matches; ``path`` adds SCRIPT_NAME.
+        path = request.path_info
+        if (
+            self.enforced
+            and (path == "/admin" or path.startswith("/admin/"))
+            and not self._is_allowed(get_client_ip(request))
+        ):
+            return JsonResponse(_ERROR_404, status=404)
+        return self.get_response(request)
+
+    def _is_allowed(self, client_ip: str) -> bool:
+        try:
+            address = ipaddress.ip_address(client_ip)
+        except ValueError:  # "unknown"
+            return False
+        return any(address in network for network in self.networks)
 
 
 class DocsGateMiddleware:

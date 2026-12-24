@@ -341,9 +341,9 @@ def _audit_denial(
 
 
 def _client_ip(request: Any) -> str | None:
-    from apps.core.ip import get_client_ip
+    from apps.core.ip import client_ip_or_blank
 
-    return get_client_ip(request)
+    return client_ip_or_blank(request)
 
 
 def enforce_role_policy(user: Any, request: Any) -> None:

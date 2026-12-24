@@ -15,6 +15,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.ip import client_ip_or_blank
 from apps.core.models import DemoRequest, Tenant
 from apps.core.throttling import DemoRequestThrottle
 from apps.platform.views import (
@@ -232,7 +233,7 @@ class PlatformDemoRequestDetailView(APIView):
             entity_id=demo_req.id,
             before=before_state,
             after=after_state,
-            ip=request.META.get("REMOTE_ADDR"),
+            ip=client_ip_or_blank(request),
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
 
@@ -295,7 +296,7 @@ class PlatformDemoRequestConvertView(APIView):
             entity_type="demo_request",
             entity_id=demo_req.id,
             after={"converted_tenant_id": str(tenant.id), "status": demo_req.status},
-            ip=request.META.get("REMOTE_ADDR"),
+            ip=client_ip_or_blank(request),
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
 

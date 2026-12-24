@@ -20,6 +20,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.ip import client_ip_or_blank
 from apps.core.models import (
     Plan,
     Subscription,
@@ -363,7 +364,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
             entity_id=sub.id,
             before=before_state,
             after=after_state,
-            ip=request.META.get("REMOTE_ADDR"),
+            ip=client_ip_or_blank(request),
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
 
@@ -453,7 +454,7 @@ class PlatformSubscriptionChangePlanView(APIView):
             entity_id=sub.id,
             before=before_state,
             after=after_state,
-            ip=request.META.get("REMOTE_ADDR"),
+            ip=client_ip_or_blank(request),
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
 
