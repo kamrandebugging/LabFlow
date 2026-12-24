@@ -4,7 +4,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { readFileSync } from "node:fs";
@@ -282,6 +288,24 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
       await screen.findByText(/Failed to load clinical worklist/i),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Retry/i })).toBeInTheDocument();
+  });
+
+  it("offers Receive to the technician but not the pathologist the API refuses", async () => {
+    vi.mocked(resultsService.getWorklist).mockResolvedValue(mixedWorklist);
+    renderWorklist();
+    await screen.findByText("ACC-101");
+    expect(
+      screen.getByRole("button", { name: "Receive sample" }),
+    ).toBeInTheDocument();
+    cleanup();
+
+    const user = useAuthStore.getState().user!;
+    useAuthStore.setState({ user: { ...user, role: "pathologist" } });
+    renderWorklist();
+    await screen.findByText("ACC-101");
+    expect(
+      screen.queryByRole("button", { name: "Receive sample" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps full-queue KPI and tab counts when a status tab is selected", async () => {
