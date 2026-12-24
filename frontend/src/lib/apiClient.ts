@@ -13,6 +13,24 @@ import { errorKeyForCode, errorKeyForStatus } from "./errors";
 
 const API_PREFIX = "/api/v1";
 
+/**
+ * Onboarding-incomplete 403 codes the backend can raise on any route outside
+ * its own onboarding baseline (apps/accounts/authentication.py). A session
+ * whose access token predates the rule, or that outlives a TOTP reset,
+ * never learns this from login or /auth/refresh — only from hitting it here.
+ */
+const ONBOARDING_REASONS = new Set([
+  "password_change_required",
+  "totp_enrollment_required",
+]);
+
+/** Null unless `code` is one of the 403 codes the onboarding gate reacts to. */
+export function onboardingReasonForCode(
+  code: string | null | undefined,
+): string | null {
+  return code && ONBOARDING_REASONS.has(code) ? code : null;
+}
+
 export interface ProblemDetails {
   type?: string;
   title?: string;
@@ -219,7 +237,12 @@ export async function apiRequest<T>(
       response.status >= 500
         ? `Server error (${response.status})`
         : `Request failed with status ${response.status}.`;
-    throw new ApiError(response.status, problem, fallback);
+    const apiError = new ApiError(response.status, problem, fallback);
+    if (response.status === 403) {
+      const reason = onboardingReasonForCode(apiError.code);
+      if (reason) binding?.onOnboardingIncomplete?.(reason);
+    }
+    throw apiError;
   }
 
   return (await response.json()) as T;

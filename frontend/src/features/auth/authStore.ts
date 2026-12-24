@@ -184,6 +184,18 @@ registerSession("staff", {
       return null;
     }
   },
+  onOnboardingIncomplete: (reason: string) => {
+    const { user } = useAuthStore.getState();
+    if (!user) return;
+    // Patch the flag the existing TenantLayout gate already reacts to
+    // (must_change_password -> ForcedPasswordChangeScreen, totp_enabled
+    // -> /login/enroll) — no new routing path needed.
+    if (reason === "password_change_required" && !user.must_change_password) {
+      useAuthStore.setState({ user: { ...user, must_change_password: true } });
+    } else if (reason === "totp_enrollment_required" && user.totp_enabled) {
+      useAuthStore.setState({ user: { ...user, totp_enabled: false } });
+    }
+  },
   onExpired: () => {
     useAuthStore.getState().clear();
     if (typeof window === "undefined") return;
