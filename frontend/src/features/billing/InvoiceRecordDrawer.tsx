@@ -39,6 +39,9 @@ const STATUS_CLASS: Record<InvoiceStatus, string | undefined> = {
   voided: styles.statusCancelled,
 };
 
+/** The server cancels an invoice only before any money is settled on it. */
+const CANCELLABLE = new Set<InvoiceStatus>(["draft", "unpaid"]);
+
 /**
  * Invoice record in the same right-side drawer as a patient record:
  * identity header, Overview | Payments tabs, sticky footer.
@@ -51,11 +54,18 @@ export function InvoiceRecordDrawer({
   const { t } = useTranslation(["billing", "common"]);
   const location = useLocation();
   const navigate = useNavigate();
+  const role = useAuthStore((state) => state.user?.role);
+  const isOwner = role === "owner";
+  // Refunds and credit notes are Owner/Manager only (server BL-7).
+  const canReverse = isOwner || role === "manager";
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const initialTab = useMemo(() => {
     const requested = new URLSearchParams(location.search).get("tab");
+    if ((requested === "refund" || requested === "credit") && !canReverse) {
+      return "overview";
+    }
     return requested === "settle" ||
       requested === "refund" ||
       requested === "payments" ||
@@ -63,9 +73,15 @@ export function InvoiceRecordDrawer({
       requested === "credit"
       ? requested
       : "overview";
-  }, [location.search]);
+  }, [location.search, canReverse]);
   const [tab, setTab] = useState<
-    "overview" | "settle" | "refund" | "payments" | "history" | "credit"
+    | "overview"
+    | "settle"
+    | "refund"
+    | "payments"
+    | "history"
+    | "credit"
+    | "cancel"
   >(initialTab);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const [history, setHistory] = useState<InvoiceHistoryEvent[]>([]);
@@ -80,6 +96,7 @@ export function InvoiceRecordDrawer({
   const [creditMethod, setCreditMethod] = useState("cash");
   const [voidReason, setVoidReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [lastPayment, setLastPayment] = useState<{
@@ -87,7 +104,6 @@ export function InvoiceRecordDrawer({
     method: string;
     reference?: string | null;
   } | null>(null);
-  const isOwner = useAuthStore((state) => state.user?.role) === "owner";
 
   const reload = () => setReloadKey((n) => n + 1);
 
@@ -205,21 +221,20 @@ export function InvoiceRecordDrawer({
   };
 
   const cancelInvoice = async () => {
-    if (!invoice) return;
+    const reason = cancelReason.trim();
+    if (!invoice || !reason) return;
     setBusy(true);
     setActionError(null);
     try {
-      await service.cancelInvoice(
-        invoice.id,
-        "Cancelled from the record drawer",
-      );
+      await service.cancelInvoice(invoice.id, reason);
+      setCancelReason("");
+      setTab("overview");
       reload();
     } catch (err: unknown) {
-      const raw = messageForError(err, t);
       setActionError(
-        /^[a-z_]+\.[a-z_]+/i.test(raw) || /conflict/i.test(raw)
-          ? "This invoice cannot be cancelled — it already has payments or a settled balance. Use Refund instead."
-          : raw,
+        (err as { code?: string }).code === "invalid_state_transition"
+          ? t("billing:detail.cancel_not_allowed")
+          : messageForError(err, t),
       );
     } finally {
       setBusy(false);
@@ -291,6 +306,7 @@ export function InvoiceRecordDrawer({
   const reversed = Boolean(activeCreditNote) || invoice?.status === "refunded";
 
   const canCreditNote =
+    canReverse &&
     (invoice?.status === "paid" || invoice?.status === "partial") &&
     !anyCreditNote;
 
@@ -319,33 +335,31 @@ export function InvoiceRecordDrawer({
 
   const footer = invoice ? (
     <>
-      <button
-        type="button"
-        disabled={
-          busy ||
-          (!canCreditNote &&
-            (invoice.status === "paid" ||
-              invoice.status === "refunded" ||
-              invoice.status === "cancelled"))
-        }
-        onClick={() => {
-          if (canCreditNote) {
+      {canCreditNote ||
+      (CANCELLABLE.has(invoice.status) && tab !== "cancel") ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (canCreditNote) {
+              setActionError(null);
+              setTab("credit");
+              return;
+            }
             setActionError(null);
-            setTab("credit");
-            return;
-          }
-          void cancelInvoice();
-        }}
-        className={record.secondaryButton}
-        style={{
-          color: "var(--color-danger)",
-          borderColor: "var(--color-danger)",
-        }}
-      >
-        {canCreditNote
-          ? t("billing:detail.credit_note_action")
-          : t("billing:detail.cancel_invoice") || "Cancel Invoice"}
-      </button>
+            setTab("cancel");
+          }}
+          className={record.secondaryButton}
+          style={{
+            color: "var(--color-danger)",
+            borderColor: "var(--color-danger)",
+          }}
+        >
+          {canCreditNote
+            ? t("billing:detail.credit_note_action")
+            : t("billing:detail.cancel_invoice") || "Cancel Invoice"}
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={() =>
@@ -386,7 +400,7 @@ export function InvoiceRecordDrawer({
                 className={record.drawerTabs}
                 role="tablist"
                 style={{
-                  gridTemplateColumns: `repeat(${canCreditNote ? 6 : 5}, 1fr)`,
+                  gridTemplateColumns: `repeat(${4 + Number(canReverse) + Number(canCreditNote)}, 1fr)`,
                 }}
               >
                 <button
@@ -407,15 +421,17 @@ export function InvoiceRecordDrawer({
                 >
                   {t("billing:detail.record_payment_title")}
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === "refund"}
-                  onClick={() => setTab("refund")}
-                  className={`${record.drawerTab} ${tab === "refund" ? record.drawerTabActive : ""}`}
-                >
-                  {t("billing:detail.kind.refund")}
-                </button>
+                {canReverse ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "refund"}
+                    onClick={() => setTab("refund")}
+                    className={`${record.drawerTab} ${tab === "refund" ? record.drawerTabActive : ""}`}
+                  >
+                    {t("billing:detail.kind.refund")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="tab"
@@ -696,6 +712,58 @@ export function InvoiceRecordDrawer({
                       </button>
                     </>
                   )}
+                </div>
+              ) : tab === "cancel" ? (
+                <div className={record.card}>
+                  <div className={record.cardHead}>
+                    <h2 className={record.cardTitle}>
+                      {t("billing:detail.cancel_modal_title")}
+                    </h2>
+                  </div>
+                  <p className={record.fieldLabel}>
+                    {t("billing:detail.cancel_modal_body")}
+                  </p>
+                  {actionError ? (
+                    <div role="alert" className={record.alert}>
+                      <AlertCircle
+                        className={record.statusIcon}
+                        aria-hidden="true"
+                      />
+                      <span>{actionError}</span>
+                    </div>
+                  ) : null}
+                  <label className={record.field}>
+                    <span className={record.fieldLabel}>
+                      {t("billing:detail.cancel_reason_label")} *
+                    </span>
+                    <input
+                      type="text"
+                      autoFocus
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      className={styles.input}
+                      placeholder={t(
+                        "billing:detail.cancel_reason_placeholder",
+                      )}
+                    />
+                  </label>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => setTab("overview")}
+                      className={record.secondaryButton}
+                    >
+                      {t("billing:detail.keep_invoice")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !cancelReason.trim()}
+                      onClick={() => void cancelInvoice()}
+                      className={record.primaryButton}
+                    >
+                      {t("billing:detail.confirm_cancel")}
+                    </button>
+                  </div>
                 </div>
               ) : tab === "refund" ? (
                 <div className={record.card}>
