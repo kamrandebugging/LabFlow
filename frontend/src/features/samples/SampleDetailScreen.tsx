@@ -230,6 +230,9 @@ export function SampleDetailScreen({
 
   if (!sample) return <div />;
 
+  // The server lets only the destination receive, and only the sender cancel.
+  const worksAt = (branchId: string) =>
+    isOwner || (user?.branch_ids ?? []).includes(branchId);
   const hasOpenTransfer = Boolean(sample.open_transfer);
   const status = sample.status;
 
@@ -715,7 +718,10 @@ export function SampleDetailScreen({
                   <Truck className="w-4 h-4 text-[color:var(--color-brand)]" />
                   <span>{t("samples:detail_page.transfer_in_transit")}</span>
                 </span>
-                <SampleStatusPill status={sample.open_transfer.status} />
+                <SampleStatusPill
+                  status={sample.open_transfer.status}
+                  label={t("common:status.transfer.open")}
+                />
               </div>
               <div className={styles.transferRouteText}>
                 {sample.open_transfer.from_branch.name}{" "}
@@ -740,37 +746,39 @@ export function SampleDetailScreen({
               </div>
               <div className="pt-2 flex flex-col gap-2">
                 {/* Destination Branch Receive */}
-                {(isOwner || isManager || isTechnician) && (
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={handleReceiveTransferAction}
-                    className={styles.primaryBlackPill}
-                  >
-                    {t("samples:detail_page.receive_at_destination")}
-                  </button>
-                )}
+                {(isOwner || isManager || isTechnician) &&
+                  worksAt(sample.open_transfer.to_branch.id) && (
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={handleReceiveTransferAction}
+                      className={styles.primaryBlackPill}
+                    >
+                      {t("samples:detail_page.receive_at_destination")}
+                    </button>
+                  )}
                 {/* Sender Branch Actions */}
-                {(isOwner || isManager) && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={() => setCancelTransferOpen(true)}
-                      className={styles.outlinePill}
-                    >
-                      {t("samples:detail_page.cancel_transfer")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={() => setMarkLostModalOpen(true)}
-                      className={styles.outlinePill}
-                    >
-                      {t("samples:detail_page.mark_lost")}
-                    </button>
-                  </div>
-                )}
+                {(isOwner || isManager) &&
+                  worksAt(sample.open_transfer.from_branch.id) && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => setCancelTransferOpen(true)}
+                        className={styles.outlinePill}
+                      >
+                        {t("samples:detail_page.cancel_transfer")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => setMarkLostModalOpen(true)}
+                        className={styles.outlinePill}
+                      >
+                        {t("samples:detail_page.mark_lost")}
+                      </button>
+                    </div>
+                  )}
               </div>
             </div>
           )}
