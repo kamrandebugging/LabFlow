@@ -69,6 +69,7 @@ from apps.branches.scope_views import BranchScopedAPIView, IsInBranchScope
 from apps.catalog.services import TestNotPricedError
 from apps.core.authorization import OWNER_ONLY
 from apps.core.throttling import PickupCodeVerifyThrottle
+from apps.partners.visibility import can_see_partner_names, redact_partner_name
 
 
 def _get_client_ip(request: Request) -> str:
@@ -195,7 +196,7 @@ class InvoiceCollectionView(BranchScopedAPIView):
                 status=exc.status_code,
             )
 
-        body = InvoiceSerializer(invoice).data
+        body = InvoiceSerializer(invoice, context={"request": request}).data
         return Response(
             body,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
@@ -543,7 +544,10 @@ class InvoiceDetailView(APIView):
                 _format_error(exc.error_code, str(exc) or exc.error_code),
                 status=exc.status_code,
             )
-        return Response(InvoiceSerializer(invoice).data, status=status.HTTP_200_OK)
+        return Response(
+            InvoiceSerializer(invoice, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class InvoiceHistoryView(APIView):
@@ -716,6 +720,15 @@ class InvoiceHistoryView(APIView):
                 )
 
         events.sort(key=lambda e: e["at"])
+        if invoice.referral_partner is not None and not can_see_partner_names(
+            user.role
+        ):
+            for ev in events:
+                if ev["event"] == "created":
+                    ev["referral_partner"] = None
+                elif ev["event"] == "discount":
+                    ev["reason"] = None
+            events = redact_partner_name(events, invoice.referral_partner.name)
         if getattr(user, "role", None) == Role.TECHNICIAN:
             from apps.platform.settings_accessor import get_setting
 
@@ -787,7 +800,10 @@ class InvoiceCancelView(APIView):
                 _format_error(exc.error_code, str(exc) or exc.error_code),
                 status=exc.status_code,
             )
-        return Response(InvoiceSerializer(invoice).data, status=status.HTTP_200_OK)
+        return Response(
+            InvoiceSerializer(invoice, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class InvoiceVoidView(APIView):
@@ -841,7 +857,10 @@ class InvoiceVoidView(APIView):
                 _format_error(exc.error_code, str(exc) or exc.error_code),
                 status=exc.status_code,
             )
-        return Response(InvoiceSerializer(invoice).data, status=status.HTTP_200_OK)
+        return Response(
+            InvoiceSerializer(invoice, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class InvoiceLineCancelView(APIView):
@@ -905,7 +924,10 @@ class InvoiceLineCancelView(APIView):
                 _format_error(exc.error_code, str(exc) or exc.error_code),
                 status=exc.status_code,
             )
-        return Response(InvoiceSerializer(invoice).data, status=status.HTTP_200_OK)
+        return Response(
+            InvoiceSerializer(invoice, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class CreditNoteCreateView(APIView):

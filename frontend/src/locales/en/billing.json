@@ -91,6 +91,7 @@
     "error_discount_exceeds": "Discount amount cannot exceed the subtotal.",
     "referred_by": "Referred by",
     "walk_in": "Walk-in / Self",
+    "error_partner_needs_manager": "This patient's referral partner is no longer active. Ask a Manager to create this invoice.",
     "error_referral_reason": "The discount reason must name the referral partner ({{name}})."
   },
   "detail": {

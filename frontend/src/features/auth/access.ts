@@ -276,6 +276,11 @@ export function canAccessPath(
   );
 }
 
+/** Partner names are for Owner and Manager only (Doc 05 RM-8). */
+export function canSeePartnerNames(role: UserRole | undefined): boolean {
+  return role === "owner" || role === "manager";
+}
+
 export function needsTotpEnrolment(
   role: UserRole | undefined,
   totpEnabled: boolean | undefined,

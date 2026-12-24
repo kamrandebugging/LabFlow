@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuthStore } from "../../features/auth/authStore";
+import type { UserRole } from "../../features/auth/types";
 import { billingService } from "../../features/billing/billingService";
 import { NewInvoiceScreen } from "../../features/billing/NewInvoiceScreen";
 import type { InvoiceDetail } from "../../features/billing/types";
@@ -8,6 +10,7 @@ import type {
   DiagnosticPanel,
   DiagnosticTest,
 } from "../../features/catalog/types";
+import { partnersService } from "../../features/partners/partnersService";
 import { patientService } from "../../features/patients/patientService";
 import type { PatientSummary } from "../../features/patients/types";
 
@@ -230,6 +233,63 @@ describe("Screen 14: New Invoice (14-new-invoice.html & Doc 03 §5.3, §6.4)", (
         }),
       );
       expect(handleSuccess).toHaveBeenCalledWith(mockCreatedInvoice);
+    });
+  });
+
+  describe("partner names (Doc 05 RM-8)", () => {
+    const signInAs = (role: UserRole) =>
+      useAuthStore.setState({
+        user: { id: "u1", email: "u@lab.test", name: "U", role },
+      } as never);
+
+    beforeEach(() => {
+      vi.spyOn(partnersService, "getPartnerNames").mockResolvedValue([
+        { id: "partner-1", name: "Dr. Tariq" },
+      ]);
+      vi.mocked(patientService.listPatients).mockResolvedValue([
+        { ...mockPatients[0]!, referral_partner_id: "partner-1" },
+      ]);
+    });
+    afterEach(() => useAuthStore.setState({ user: null }));
+
+    it.each(["owner", "manager"] as const)(
+      "shows the picker to %s",
+      async (role) => {
+        signInAs(role);
+        render(<NewInvoiceScreen />);
+        expect(
+          await screen.findByRole("option", { name: "Dr. Tariq" }),
+        ).toBeInTheDocument();
+      },
+    );
+
+    it("hides it from Reception but keeps the patient's partner on the invoice", async () => {
+      signInAs("reception");
+      vi.mocked(billingService.createInvoice).mockRejectedValue({
+        code: "inactive_referral_partner",
+      });
+      render(<NewInvoiceScreen initialPatientId="pat-123" />);
+
+      await screen.findByText(/Muhammad Imran ·/i);
+      const testSelect = screen.getByLabelText(/Add individual test/i);
+      await waitFor(() => expect(testSelect).toBeEnabled());
+      fireEvent.change(testSelect, { target: { value: "CBC" } });
+      fireEvent.click(
+        await screen.findByRole("option", {
+          name: /Complete Blood Count \(CBC\)/i,
+        }),
+      );
+      expect(screen.queryByLabelText("Referred by")).not.toBeInTheDocument();
+      expect(partnersService.getPartnerNames).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: /create invoice/i }));
+      await waitFor(() =>
+        expect(billingService.createInvoice).toHaveBeenCalledWith(
+          expect.objectContaining({ referral_partner_id: "partner-1" }),
+        ),
+      );
+      // No picker to choose another partner with, so say who can.
+      expect(await screen.findByText(/Ask a Manager/)).toBeInTheDocument();
     });
   });
 });

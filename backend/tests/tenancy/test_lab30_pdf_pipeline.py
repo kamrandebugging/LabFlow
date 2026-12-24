@@ -257,6 +257,7 @@ def test_first_released_version_prints_final_not_preliminary(
         result = tasks.generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
         audit = AuditLog.objects.get(action="report.version_generated")
         token = ReportAccessToken.objects.get(report=report)
+        assert audit.after_jsonb is not None
         assert audit.after_jsonb["access_token_id"] == str(token.id)
         assert token.revoked_at is None
     assert result["status"] == "ok"
