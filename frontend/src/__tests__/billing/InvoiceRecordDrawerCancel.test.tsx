@@ -88,13 +88,13 @@ describe("cancelling from the invoice drawer", () => {
       screen.getByRole("button", { name: "Confirm Cancellation" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /can no longer be cancelled/,
+      /cannot be cancelled any more/,
     );
   });
 });
 
 describe("money reversals in the invoice drawer", () => {
-  const show = async (role: UserRole) => {
+  const show = async (role: UserRole, recordPayment = vi.fn()) => {
     useAuthStore.setState({
       isAuthenticated: true,
       user: {
@@ -113,6 +113,7 @@ describe("money reversals in the invoice drawer", () => {
           service={
             {
               getInvoice: vi.fn().mockResolvedValue(paid),
+              recordPayment,
             } as unknown as typeof billingService
           }
           onClose={vi.fn()}
@@ -138,5 +139,36 @@ describe("money reversals in the invoice drawer", () => {
     expect(
       screen.getByRole("tab", { name: "Credit note" }),
     ).toBeInTheDocument();
+  });
+
+  it("sends the reference a non-cash refund needs, apart from the reason", async () => {
+    const pay = vi.fn().mockResolvedValue({});
+    await show("manager", pay);
+    fireEvent.click(screen.getByRole("tab", { name: "Refund" }));
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "40" },
+    });
+    fireEvent.change(screen.getByLabelText(/Reason/), {
+      target: { value: "Duplicate charge" },
+    });
+    expect(screen.queryByLabelText(/Reference/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Payment Method"), {
+      target: { value: "bank_transfer" },
+    });
+    const submit = screen.getByRole("button", { name: "Refund" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Reference/), {
+      target: { value: "TRX-9" },
+    });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(pay).toHaveBeenCalledWith("inv-1", {
+        kind: "refund",
+        method: "bank_transfer",
+        amount: "40",
+        reference: "TRX-9",
+        refund_reason: "Duplicate charge",
+      }),
+    );
   });
 });

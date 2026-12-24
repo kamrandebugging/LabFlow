@@ -216,7 +216,7 @@
     "totp_enabled": "This account already has an authenticator. Ask for a two-factor reset to replace it.",
     "open_invoices": "This patient still has unpaid invoices. Settle or cancel them first.",
     "reference_required": "Enter the reference number for this payment method.",
-    "pdf_missing": "The report file is missing. Regenerate the report and try again."
+    "pdf_missing": "The report file is missing from storage. Contact support to restore it."
   },
   "toast": {
     "saved": "Saved.",
