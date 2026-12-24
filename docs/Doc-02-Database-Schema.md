@@ -10,6 +10,10 @@ Audience: Solo developer, building with AI-assisted coding · PostgreSQL 16 · D
 
 This is the authoritative data model for the entire LabFlow platform. Every subsequent document (03–10) treats this file as ground truth. Any later contradiction requires a formal amendment to this document, not a quiet edit. It formalises the two ERDs in Doc 01 §9, the module map in Doc 01 §7, and the flows in Doc 01 §12.
 
+### Amendment 2026-12-24 — WhatsApp tables (PR 96)
+
+- **Seven tables added** for the owner-approved WhatsApp design of 5 Dec 2026: `whatsapp_number` (`public`, §4.1) and six tenant tables (§5.13). `whatsapp_message` and `whatsapp_message_event` join the append-only set (§6). No existing table, column or index changes.
+
 ### Changes in this version (v1.3)
 
 - **A-10 accepted — §16 seed fix:** the tenant-level 0% `revenue_share_rule` seed row is removed. It could never be inserted: `referral_partner_id` is NOT NULL and no partner exists at provisioning. The 0% default is now applied by rule resolution when no rule matches, and the owner creates the first real rule per partner (§5.8, §16, §20).
@@ -76,8 +80,8 @@ LabFlow uses `django-tenants`, schema-per-tenant (Doc 01 ADR-003). The `public` 
 
 | Schema | Tables |
 | --- | --- |
-| `public` | `tenant`, `domain`, `plan`, `subscription`, `platform_user`, `platform_audit` |
-| `tenant_<slug>` (one per lab) | All tables in §5: branch, staff, patient, catalogue, billing, sample, result, report, referral partner and revenue share, notification, webhook, audit, tenant settings. |
+| `public` | `tenant`, `domain`, `plan`, `subscription`, `platform_user`, `platform_audit`, `whatsapp_number` |
+| `tenant_<slug>` (one per lab) | All tables in §5: branch, staff, patient, catalogue, billing, sample, result, report, referral partner and revenue share, notification, webhook, audit, tenant settings, WhatsApp. |
 
 - **Allocation and switching:** django-tenants creates the schema at provisioning (Doc 01 §8.5), sets `search_path` from the request host via `TenantMainMiddleware`, and runs tenant migrations per schema at deploy (Doc 01 §8.6). Celery workers enter `tenant_context(tenant_slug)` explicitly; a missing context raises an error.
 - **Tenancy rule:** tenant tables **never** carry a `tenant_id` column. Isolation is the schema itself. CI fails if a tenant-app model defines `tenant` or `tenant_id` (Doc 01 §8).
@@ -247,6 +251,10 @@ Mermaid source for Figure 4.1 — the rendered diagram above is the same model. 
 | at | timestamptz | NOT NULL, DEFAULT now() | The table's only timestamp — it is `created_at` by another name |
 
 **Append-only:** **yes** — `REVOKE UPDATE, DELETE ON platform_audit FROM labflow_app;` (§6). **Soft delete:** no. **Indexes:** `idx_platform_audit_at`, `idx_platform_audit_entity_type_entity_id`.
+
+#### `whatsapp_number`
+
+**Purpose:** which lab a WhatsApp business number belongs to. Meta posts every lab's messages to one URL and this row picks the tenant. Written only by the platform operator (`manage.py configure_whatsapp`). **Columns:** `id` uuid PK · `phone_number_id` text NOT NULL · `tenant_id` uuid NOT NULL FK → tenant(id) CASCADE · `created_at / updated_at`. **Constraints:** `uq_whatsapp_number_phone_number_id` (two labs can never share a number), `uq_whatsapp_number_tenant_id` (one number per lab). **Append-only:** no. **Soft delete:** no. It holds no message and no patient data (TP-4).
 
 ## 5. Tenant-schema tables
 
@@ -575,9 +583,39 @@ Mermaid source for Figures 5.1–5.3 (core entities; the remaining tenant tables
 
 **Purpose:** per-tenant key/value settings — one row per setting key — for the switches and defaults Doc 04 §10 defines (billing hold, report language, report link validity, branding). **Accepted (A-7, §20):** Doc 03 OQ-33 made billing hold a per-tenant setting, and no settings store existed in this schema. **Columns:** `id` uuid PK · `key` text NOT NULL UNIQUE (`uq_tenant_setting_key`) · `value` text NOT NULL (the setting value, stored as text; the application parses and validates it per key — Doc 04 §10) · `updated_by` uuid NULL FK → staff\_user(id) RESTRICT (Django PROTECT) (NULL for a value set by the system, e.g. at provisioning) · `created_at / updated_at`. **Rules:** only known keys are valid — an unknown key is rejected by the application; a key with no row falls back to the platform default for that key (Doc 04 §10). Setting changes are written to `audit_log`. **Append-only:** no. **Soft delete:** no — resetting a setting deletes its row, and the platform default applies again.
 
+### 5.13 WhatsApp
+
+Added 2026-12-24 for the owner-approved design of 5 Dec 2026 (`docs/WhatsApp-Inbox.md`). Migrations: `whatsapp/0001_initial` (tables), `0002_append_only` (§6), `0003_repair_moved_numbers` (data only: moves a WhatsApp contact still on a phone number the lab later corrected). All six tables live in the tenant schema only and carry no `tenant_id`. Statuses are application-enforced. Every `id` is a uuid PK defaulting to `gen_random_uuid()`; every FK is RESTRICT (Django PROTECT).
+
+**Opt-in is not a new table.** It is `patient_consent` with channel `whatsapp` (§5.2). It is patient-level (owner decision, 24 Dec 2026): changing the patient's phone or WhatsApp number never revokes it, and without it no number receives a report.
+
+#### `whatsapp_setting`
+
+**Purpose:** this lab's WhatsApp connection; one row. **Columns:** `id` · `singleton` boolean NOT NULL DEFAULT true · `phone_number_id` text NULL · `waba_id` text NULL · `display_number` text NOT NULL DEFAULT '' · `is_enabled` boolean NOT NULL DEFAULT false · `timings_en` / `timings_ur` text NOT NULL DEFAULT '' · `created_at / updated_at`. **Constraints:** `uq_whatsapp_setting_singleton`, `chk_whatsapp_setting_singleton` (`singleton = true`). The three connection columns are set by the platform operator, never by the lab.
+
+#### `whatsapp_conversation`
+
+**Purpose:** one chat with one WhatsApp user. **Columns:** `id` · `wa_number` text NULL (canonical digits; NULL when WhatsApp hides it) · `wa_user_id` text NULL (Meta's business-scoped id) · `profile_name` text NOT NULL DEFAULT '' · `patient_id` uuid NULL FK → patient(id) (set only when exactly one patient has the number) · `branch_ids` uuid[] NOT NULL DEFAULT '{}' (branches of every patient with the number; empty = number on no record, visible to every front desk) · `language` text NOT NULL DEFAULT 'en' (`en | ur | roman_ur`) · `bot_paused` boolean NOT NULL DEFAULT false · `taken_over_by` uuid NULL FK → staff\_user(id) · `taken_over_at` timestamptz NULL · `needs_staff` boolean NOT NULL DEFAULT false · `awaiting_since` timestamptz NULL · `unread_count` int NOT NULL DEFAULT 0 · `last_inbound_at` / `last_message_at` timestamptz NULL · `created_at / updated_at`. **Constraints:** partial `uq_whatsapp_conversation_wa_number` and `uq_whatsapp_conversation_wa_user_id` (WHERE NOT NULL), `chk_whatsapp_conversation_has_address` (one of the two is set). **Indexes:** `idx_whatsapp_conversation_last_message_at` (DESC), `idx_whatsapp_conversation_patient_id`, `idx_whatsapp_conversation_taken_over_by`.
+
+#### `whatsapp_template`
+
+**Purpose:** a message template copied from Meta; read-only in LabFlow. **Columns:** `id` · `name` text NOT NULL · `language` text NOT NULL · `body` text NOT NULL · `param_count` int NOT NULL DEFAULT 0 · `is_approved` boolean NOT NULL DEFAULT false · `created_at / updated_at`. **Constraints:** `uq_whatsapp_template_name_language`.
+
+#### `whatsapp_quick_reply`
+
+**Purpose:** a saved answer staff can reuse. **Columns:** `id` · `title` text NOT NULL · `body` text NOT NULL · `language` text NOT NULL DEFAULT 'en' · `sort_order` int NOT NULL DEFAULT 0 · `created_at / updated_at`.
+
+#### `whatsapp_message`
+
+**Purpose:** one message in or out. **Columns:** `id` · `conversation_id` uuid NOT NULL FK → whatsapp\_conversation(id) · `direction` text NOT NULL (`in | out`) · `sender` text NOT NULL (`patient | bot | staff`) · `staff_user_id` uuid NULL FK → staff\_user(id) · `kind` text NOT NULL DEFAULT 'text' (Meta's type name) · `body` text NOT NULL DEFAULT '' (a report link is stored as the placeholder `{{report_link}}`, never the secret link) · `template_id` uuid NULL FK → whatsapp\_template(id) · `template_params` text[] NOT NULL DEFAULT '{}' · `report_id` uuid NULL FK → report(id) · `in_reply_to_id` uuid NULL FK → whatsapp\_message(id) · `intent` text NOT NULL DEFAULT '' · `sender_number` text NOT NULL DEFAULT '' (inbound: the number Meta vouched for on this message) · `provider_message_id` text NULL · `client_key` uuid NULL · `occurred_at` timestamptz NOT NULL · `created_at` only. **Append-only:** **yes** (§6). **Constraints:** partial `uq_whatsapp_message_provider_message_id` (redelivery guard), partial `uq_whatsapp_message_client_key` (double-click guard), `uq_whatsapp_message_bot_in_reply_to` (`in_reply_to_id` WHERE sender = 'bot'). **Indexes:** `idx_whatsapp_message_conversation_id_created_at` (created\_at DESC), `idx_whatsapp_message_staff_user`, `idx_whatsapp_message_template_id`, `idx_whatsapp_message_report_id`.
+
+#### `whatsapp_message_event`
+
+**Purpose:** what happened to an outbound message; delivery progress is a new row, never an edit. **Columns:** `id` · `message_id` uuid NOT NULL FK → whatsapp\_message(id) · `status` text NOT NULL (`sending | sent | delivered | read | failed`) · `provider_message_id` text NULL · `report_delivery_id` uuid NULL FK → report\_delivery(id) · `error_code` / `error_detail` text NOT NULL DEFAULT '' · `created_at` only. **Append-only:** **yes** (§6). **Constraints:** `uq_whatsapp_message_event_message_id_status` (also the send claim: only one worker can insert `sending`). **Indexes:** partial `idx_whatsapp_message_event_provider_message_id` and `idx_whatsapp_message_event_report_delivery_id` (WHERE NOT NULL).
+
 ## 6. Append-only enforcement
 
-Six tenant tables and one public table are append-only: `share_ledger_entry`, `audit_log`, `report_version`, `payment`, `sample_event`, `critical_notification` (tenant), and `platform_audit` (public). Append-only tables have `created_at` (or `at`) only — never `updated_at`.
+Eight tenant tables and one public table are append-only: `share_ledger_entry`, `audit_log`, `report_version`, `payment`, `sample_event`, `critical_notification`, `whatsapp_message`, `whatsapp_message_event` (tenant), and `platform_audit` (public). Append-only tables have `created_at` (or `at`) only — never `updated_at`.
 
 ```
 -- Run in public at provisioning, and repeated in EVERY new tenant schema
@@ -588,6 +626,8 @@ REVOKE UPDATE, DELETE ON sample_event FROM labflow_app;
 REVOKE UPDATE, DELETE ON report_version FROM labflow_app;
 REVOKE UPDATE, DELETE ON critical_notification FROM labflow_app;
 REVOKE UPDATE, DELETE ON audit_log FROM labflow_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON whatsapp_message FROM labflow_app;        -- plus trigger
+REVOKE UPDATE, DELETE, TRUNCATE ON whatsapp_message_event FROM labflow_app;  -- trg_append_only_<table>
 REVOKE UPDATE, DELETE ON share_ledger_entry FROM labflow_app;  -- fully immutable: it has no status or settlement column to transition (see §5.8)
 ```
 
@@ -598,6 +638,8 @@ REVOKE UPDATE, DELETE ON share_ledger_entry FROM labflow_app;  -- fully immutabl
 | report\_version | A new row with the next version number; `report.status` becomes `amended`. |
 | sample\_event | A new event row. |
 | critical\_notification | Never changed — the record of who was notified, when, and whether the value was read back stands as written; a further notification is a new row. |
+| whatsapp\_message | Never changed; a correction is a new message. |
+| whatsapp\_message\_event | A new event row with the next status. |
 | audit\_log / platform\_audit | A new row. Audit is never corrected in place. |
 
 **No exceptions:** `share_ledger_entry` is fully immutable. It carries no `status` and no `settlement_id`: settlement membership lives only in `settlement_line`, and an entry’s status is derived from that line’s `settlement.status` (§5.8). Nothing on a ledger row ever needs to change, so UPDATE is revoked outright — the earlier status-transition exception (old OQ-22) is gone.
@@ -869,6 +911,10 @@ The four starter panels are seeded **with their component tests** — each compo
 | login\_event | staff\_user\_id | staff\_user(id) | RESTRICT (Django PROTECT) | Security record |
 | password\_reset\_token / email\_verification\_token | staff\_user\_id | staff\_user(id) | CASCADE | A token is meaningless without its user (§2 exception) |
 | tenant\_setting | updated\_by | staff\_user(id) | RESTRICT (Django PROTECT) | Who last changed a setting stays resolvable (A-7) |
+| whatsapp\_conversation | patient\_id, taken\_over\_by | patient / staff\_user | RESTRICT (Django PROTECT) | Chat history stays resolvable (§5.13) |
+| whatsapp\_message | conversation\_id, staff\_user\_id, template\_id, report\_id, in\_reply\_to\_id | whatsapp\_conversation / staff\_user / whatsapp\_template / report / whatsapp\_message | RESTRICT (Django PROTECT) | Append-only history |
+| whatsapp\_message\_event | message\_id, report\_delivery\_id | whatsapp\_message / report\_delivery | RESTRICT (Django PROTECT) | Append-only history |
+| whatsapp\_number (public) | tenant\_id | tenant(id) | CASCADE | Routing row only; meaningless without its tenant |
 
 Not FKs, by design: `audit_log.actor_id`, `platform_audit.actor_id`, `audit_log.entity_id`, `platform_audit.entity_id`, and `notification.recipient_id` are plain UUIDs — audit and notification rows must survive removal of the row they point at, and no FK ever crosses the public / tenant boundary (§3).
 
@@ -902,6 +948,7 @@ This catalogue is §7, consolidated in one place for a DBA or a new developer to
 | uq\_tenant\_setting\_key | tenant\_setting (key) | Unique — one row per setting key per tenant (A-7) |
 | idx\_report\_delivery\_status\_next\_attempt\_at | report\_delivery (status, next\_attempt\_at) | Partial WHERE status IN ('PENDING','FAILED') |
 | idx\_webhook\_delivery\_status\_next\_attempt\_at | webhook\_delivery (status, next\_attempt\_at) | Partial WHERE status IN ('PENDING','FAILED') |
+| WhatsApp indexes and unique constraints | whatsapp\_* | Listed per table in §4.1 and §5.13 |
 | idx\_audit\_log\_at / idx\_platform\_audit\_at | audit\_log (at) / platform\_audit (at) | Time-range queries |
 | idx\_audit\_log\_entity\_type\_entity\_id | audit\_log (entity\_type, entity\_id) | Per-entity history |
 | idx\_branch\_deleted\_at / idx\_patient\_deleted\_at | branch / patient (deleted\_at) | Soft-delete filtering (§2) |
@@ -930,7 +977,7 @@ This catalogue is §7, consolidated in one place for a DBA or a new developer to
 | audit\_log | audit | AUDIT\_LOG | §14 security |
 | tenant\_setting | — (Doc 04 §10) | — | Doc 04 §10 tenant settings (A-7) |
 
-All 13 Doc 01 ADRs (§18 in Doc 01) are honoured — in particular ADR-003 (schema isolation, §3), ADR-005 (JWT + httpOnly refresh, §14), ADR-010 (Decimal money, §2), and ADR-012 (WhatsApp click-to-send, not unattended — the URL is stored on `report_delivery` for staff to click, §5.7).
+All 13 Doc 01 ADRs (§18 in Doc 01) are honoured — in particular ADR-003 (schema isolation, §3), ADR-005 (JWT + httpOnly refresh, §14), ADR-010 (Decimal money, §2), and ADR-012 (WhatsApp click-to-send, not unattended — the URL is stored on `report_delivery` for staff to click, §5.7; ADR-012 was amended on 2026-12-24 to add the Meta Cloud API bot, §5.13).
 
 **Doc 01 amendment required (recorded here so it is not lost):** Doc 01 still lists OQ-15 and OQ-16 as open — both are resolved in this document (§11, §12) and should be marked resolved there. Its §9 ERD needs the nine tables accepted under OQ-24 (§20) and `critical_notification` (A-3) — Doc 01 v2.1 adds them — and its ADR summary should not point readers to a markdown source they cannot open.
 

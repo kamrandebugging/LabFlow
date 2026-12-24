@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 from apps.accounts.auth_service import AuthService
 from apps.accounts.enrollment_service import EnrollmentService
 from apps.accounts.models import EnrollmentCredential, StaffUser
+from apps.core.ip import client_ip_or_blank
 from apps.core.models import Domain, PlatformAudit, PlatformUser, Subscription, Tenant
 from apps.platform.provisioning import (
     get_provisioning_state,
@@ -428,7 +429,7 @@ class PlatformTenantSuspendView(APIView):
                 entity_id=tenant.id,
                 before=before,
                 after={"status": tenant.status, "reason": reason},
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -485,7 +486,7 @@ class PlatformTenantReactivateView(APIView):
                 entity_id=tenant.id,
                 before=before,
                 after={"status": tenant.status},
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -557,7 +558,7 @@ class PlatformTenantOffboardView(APIView):
                     "status": tenant.status,
                     "offboarding_started_at": timezone.now().isoformat(),
                 },
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -686,7 +687,7 @@ class PlatformTenantCompleteOffboardView(APIView):
                 entity_id=tenant.id,
                 before=before,
                 after=after,
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -744,7 +745,7 @@ class PlatformTenantRetryProvisioningView(APIView):
                     "status": tenant.status,
                     "retried_at": timezone.now().isoformat(),
                 },
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -817,7 +818,7 @@ class PlatformTenantResendActivationView(APIView):
                     "owner_active": False,
                     "resent_at": timezone.now().isoformat(),
                 },
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
             )
 
@@ -937,7 +938,7 @@ class PlatformTenantOwnerEnrollmentLinkView(APIView):
             return err
         assert tenant is not None
 
-        ip = request.META.get("REMOTE_ADDR")
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         with transaction.atomic(), schema_context(tenant.schema_name):
@@ -1032,7 +1033,7 @@ class PlatformTenantOwnerTotpResetView(APIView):
             return err
         assert tenant is not None
 
-        ip = request.META.get("REMOTE_ADDR")
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         with schema_context(tenant.schema_name):

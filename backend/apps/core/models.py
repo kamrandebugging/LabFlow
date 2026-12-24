@@ -703,3 +703,42 @@ __all__ = [
     "PlatformPasswordResetToken",
     "TenantSetting",
 ]
+
+
+class WhatsAppNumber(models.Model):
+    """Which lab a WhatsApp business number belongs to (public schema).
+
+    Meta posts every lab's messages to one URL; this row picks the tenant.
+    The unique constraint is what stops two labs sharing a number. Written only
+    by the platform operator (``manage.py configure_whatsapp``).
+    """
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        db_default=RandomUUID(),
+        editable=False,
+    )
+    phone_number_id = models.TextField()
+    tenant = models.ForeignKey(
+        "core.Tenant",
+        on_delete=models.CASCADE,
+        related_name="whatsapp_numbers",
+        db_column="tenant_id",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "whatsapp_number"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["phone_number_id"], name="uq_whatsapp_number_phone_number_id"
+            ),
+            models.UniqueConstraint(
+                fields=["tenant"], name="uq_whatsapp_number_tenant_id"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"WhatsAppNumber({self.tenant_id})"

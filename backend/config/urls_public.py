@@ -61,6 +61,7 @@ from apps.platform.views_users import (
     PlatformUserInviteView,
     PlatformUsersListView,
 )
+from apps.whatsapp.webhook import WhatsAppWebhookView
 
 
 def healthz_view(_request: object) -> JsonResponse:
@@ -474,6 +475,17 @@ urlpatterns = [
         "api/v1/platform/settings/",
         PlatformSettingsView.as_view(),
         name="platform-settings-slash",
+    ),
+    # Meta posts every lab's WhatsApp messages here (signature-verified).
+    path(
+        "api/v1/webhooks/whatsapp",
+        WhatsAppWebhookView.as_view(),
+        name="whatsapp-webhook",
+    ),
+    path(
+        "api/v1/webhooks/whatsapp/",
+        WhatsAppWebhookView.as_view(),
+        name="whatsapp-webhook-slash",
     ),
     # Platform operator auth (master dashboard Phase 1, Doc 08 §4)
     *_platform_auth_paths(),

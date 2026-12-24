@@ -608,10 +608,17 @@ Two amendments. Both are **Proposed**: they take effect only when the owning doc
 
 ## 16. What is NOT built in v1
 
+> **Amended 2026-12-24 — WhatsApp.** The owner-approved locked design of **5 Dec 2026** replaces the two WhatsApp items below, and any other line in this document that says no unattended WhatsApp sending exists.
+>
+> - The approved design is the Meta WhatsApp Cloud API with a rule-based bot **in Django** (`docs/WhatsApp-Inbox.md`). Django calls Meta directly.
+> - **n8n's role does not change:** it still makes no decisions, holds no patient data (AP-1, §4), and takes no part in WhatsApp chats.
+> - The feature **ships switched off**. Without Meta credentials the webhook refuses every request and nothing can be sent; each lab must then also switch it on.
+> - The staff-clicked `wa.me` hand-off (§7) stays for staff report delivery. Meta's per-message pricing (F-6) is still unverified.
+
 - **No inbound n8n-created data.** n8n originates nothing: no patient records, no results, no rows of any kind. Its only writes are outcome reports through §10.
 - **No direct n8n writes to tenant tables.** Ever, for any workflow (§4). The callback endpoints are the only doors.
-- **No WhatsApp unattended sending.** WhatsApp in v1 is a staff-clicked `wa.me` link (§7). No message leaves WhatsApp without a human clicking.
-- **No WhatsApp Cloud API.** It is the upgrade path (Doc 01 §13), with per-message pricing to check first (F-6, Unverified). Not built, not stubbed.
+- *(Superseded 5 Dec 2026, see above.)* **No WhatsApp unattended sending.** WhatsApp in v1 is a staff-clicked `wa.me` link (§7). No message leaves WhatsApp without a human clicking.
+- *(Superseded 5 Dec 2026, see above.)* **No WhatsApp Cloud API.** It is the upgrade path (Doc 01 §13), with per-message pricing to check first (F-6, Unverified). Not built, not stubbed.
 - **No SMS channel.** No Doc 01–05 section defines one. Email and the WhatsApp hand-off are the channels.
 - **No partner portal, no partner login** (Doc 01 OQ-07, Doc 05 §15). Partners receive a statement by email and nothing else.
 - **No in-n8n PDF rendering.** WeasyPrint in Django renders every PDF (Doc 03 §9, Doc 05 §8). n8n transports bytes (§8).

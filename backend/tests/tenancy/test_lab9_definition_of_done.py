@@ -38,6 +38,8 @@ from apps.platform.tasks import provision_tenant_task
 from tests.factories import (
     AuditLogFactory,
     CriticalNotificationFactory,
+    MessageEventFactory,
+    MessageFactory,
     PaymentFactory,
     PlanFactory,
     PlatformUserFactory,
@@ -565,6 +567,12 @@ class TestLab9DefinitionOfDoneVerification:
                     ("report_version", "pdf_key", report_version_row.id),
                     ("critical_notification", "notified_name", crit_notif_row.id),
                     ("share_ledger_entry", "period", ledger_row.id),
+                    ("whatsapp_message", "body", MessageFactory().id),
+                    (
+                        "whatsapp_message_event",
+                        "error_code",
+                        MessageEventFactory().id,
+                    ),
                 ]
                 assert {t[0] for t in targets} == set(TENANT_APPEND_ONLY_TABLES)
 

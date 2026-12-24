@@ -67,3 +67,5 @@ Format: file / screen — English source — Urdu used — why unsure.
   branch names, phone numbers, `ISO 15189`, `WhatsApp`, `SMS`, `MRN`,
   `accession`, `ID`, the `—` / `/` / `·` / `•` separators, and the digit-only
   placeholders `03001234567` and `+92 300 1234567`.
+- **New in PR 96, awaiting native review:** `edit.whatsapp_remove`,
+  `edit.whatsapp_hint`, `edit.whatsapp_others`, `edit.whatsapp_consent`.

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { useAuthStore } from "../auth/authStore";
@@ -27,6 +28,9 @@ import { resultsService } from "../results/resultsService";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { ResultsNotificationBell } from "../results/ResultsNotificationBell";
 import { revealThemeChange } from "../../lib/motion";
+import { queryClient } from "../../lib/queryClient";
+import { inboxService } from "../inbox/inboxService";
+import { LIST_POLL_MS } from "../inbox/inboxTime";
 import { PatientsDrawerProvider } from "../patients/PatientDrawerHost";
 import { InvoiceDrawerProvider } from "../billing/InvoiceDrawerHost";
 import { PageTransition } from "./PageTransition";
@@ -36,6 +40,7 @@ import styles from "./TenantLayout.module.css";
 const DESK_PATHS = [
   "/",
   "/patients",
+  "/inbox",
   "/invoices",
   "/samples",
   "/worklist",
@@ -107,6 +112,20 @@ export function TenantLayout(): ReactElement {
     () => navForRole(user?.role, user?.enabled_roles),
     [user?.role, user?.enabled_roles],
   );
+
+  const canReadInbox = navigation.operations.some(
+    (item) => item.to === "/inbox",
+  );
+  const { data: inbox } = useQuery(
+    {
+      queryKey: ["inbox", "summary"],
+      queryFn: ({ signal }) => inboxService.summary(signal),
+      enabled: Boolean(accessToken) && canReadInbox,
+      refetchInterval: LIST_POLL_MS,
+    },
+    queryClient,
+  );
+  const inboxUnread = canReadInbox ? (inbox?.unread ?? 0) : 0;
 
   // Group permitted items Veyla-style: DESK (daily work) vs CONTROLS (config)
   const deskNav = useMemo(() => {
@@ -223,6 +242,7 @@ export function TenantLayout(): ReactElement {
     if (p === "/") return { section: desk, page: t("nav.home") };
     if (p.startsWith("/patients"))
       return { section: desk, page: t("nav.patients") };
+    if (p.startsWith("/inbox")) return { section: desk, page: t("nav.inbox") };
     if (p.startsWith("/invoices"))
       return { section: desk, page: t("nav.invoices") };
     if (p.startsWith("/billing"))
@@ -340,6 +360,13 @@ export function TenantLayout(): ReactElement {
   const badgeFor = (
     to: string,
   ): { count: number; label: string; tone?: string } | null => {
+    if (to === "/inbox" && inboxUnread > 0) {
+      return {
+        count: inboxUnread,
+        label: t("topbar.badge_inbox", { count: inboxUnread }),
+        tone: styles.badgeAttention,
+      };
+    }
     if (to === "/results/approvals" && badges.pendingApprovals > 0) {
       return {
         count: badges.pendingApprovals,
