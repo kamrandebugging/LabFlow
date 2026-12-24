@@ -47,6 +47,16 @@ class PatientValidationMixin:
             raise serializers.ValidationError("Phone must be between 10 and 15 digits.")
         return normalized
 
+    def validate_whatsapp_number(self, value: str | None) -> str | None:
+        if not value:
+            return None
+        normalized = normalize_phone(value)
+        if not (10 <= len(normalized) <= 15 and normalized.isdigit()):
+            raise serializers.ValidationError(
+                "WhatsApp number must be between 10 and 15 digits."
+            )
+        return normalized
+
     def validate_date_of_birth(self, value: date | None) -> date | None:
         if value is None:
             return None
@@ -77,16 +87,6 @@ class PatientCreateSerializer(PatientValidationMixin, StrictSerializer):
     consent_reports = serializers.BooleanField(required=False, default=False)
     confirm_duplicate = serializers.BooleanField(required=False, default=False)
 
-    def validate_whatsapp_number(self, value: str | None) -> str | None:
-        if not value:
-            return None
-        normalized = normalize_phone(value)
-        if not (10 <= len(normalized) <= 15 and normalized.isdigit()):
-            raise serializers.ValidationError(
-                "WhatsApp number must be between 10 and 15 digits."
-            )
-        return normalized
-
 
 class PatientUpdateSerializer(PatientValidationMixin, StrictSerializer):
     """Update serializer supporting partial PATCH."""
@@ -95,6 +95,12 @@ class PatientUpdateSerializer(PatientValidationMixin, StrictSerializer):
     phone = serializers.CharField(required=False)
     sex = serializers.ChoiceField(choices=Patient.Sex.choices, required=False)
     date_of_birth = serializers.DateField(required=False, allow_null=True)
+    # Blank or null removes the separate WhatsApp number.
+    whatsapp_number = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True
+    )
+    # Consent for the numbers as they are after this update.
+    consent_reports = serializers.BooleanField(required=False)
 
 
 class PatientCandidateSerializer(serializers.Serializer):

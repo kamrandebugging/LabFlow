@@ -116,6 +116,9 @@ export interface PatientUpdateInput {
   phone?: string;
   sex?: PatientSex;
   date_of_birth?: string | null;
+  /** null removes the separate WhatsApp number. */
+  whatsapp_number?: string | null;
+  consent_reports?: boolean;
 }
 
 export interface DuplicateWarningError {

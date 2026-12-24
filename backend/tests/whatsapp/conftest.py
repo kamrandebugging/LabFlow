@@ -94,7 +94,7 @@ class Lab:
                 StaffBranchFactory(staff_user=user, branch=branch or self.branch)
             return user
 
-    def api(self, user: StaffUser) -> Callable[..., Any]:
+    def api(self, user: StaffUser, base: str = "whatsapp") -> Callable[..., Any]:
         token, _, _ = mint_access_token(
             staff_user_id=user.id, tenant_slug=self.tenant.slug, role=user.role
         )
@@ -103,7 +103,7 @@ class Lab:
         def call(method: str, path: str, data: Any = None) -> Any:
             response = client.generic(
                 method,
-                f"/api/v1/whatsapp/{path}",
+                f"/api/v1/{base}/{path}",
                 json.dumps(data) if data is not None else "",
                 content_type="application/json",
                 HTTP_AUTHORIZATION=f"Bearer {token}",

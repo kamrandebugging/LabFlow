@@ -17,10 +17,12 @@ from django.utils import timezone
 from django_tenants.utils import schema_context
 
 from apps.accounts.models import AuditLog, Role
+from apps.core import tenant_cache
 from apps.core.observability import scrub_event
 from apps.patients.models import PatientConsent, PatientContact
 from apps.patients.services import PatientService
-from apps.reports.models import ReportAccessToken, ReportDelivery
+from apps.reports.models import Report, ReportAccessToken, ReportDelivery
+from apps.reports.tasks import deliver_report_task
 from apps.whatsapp import bot, services, tasks
 from apps.whatsapp.client import FakeClient, SendError
 from apps.whatsapp.models import Conversation, Message, MessageEvent
@@ -60,6 +62,11 @@ class TestCorrectedPhone:
         _change_phone(lab, patient, NEW_PHONE)
         for text in ("send my report", "report ready?"):
             assert NEUTRAL in say(lab, text)[0]
+        # The new phone is on the record, but nobody agreed to reports on it yet.
+        assert "ready" in say(lab, "report ready?", number=NEW_NUMBER)[0]
+        assert "https://" not in say(lab, "send my report", number=NEW_NUMBER)[0]
+        with schema_context(lab.schema):
+            PatientConsentFactory(patient=patient)
         assert "https://" in say(lab, "send my report", number=NEW_NUMBER)[0]
         with schema_context(lab.schema):
             old = Conversation.objects.get(wa_number=PATIENT_NUMBER)
@@ -131,6 +138,121 @@ class TestCorrectedPhone:
         [chat] = api("GET", "conversations").json()["results"]
         [shown] = api("GET", f"conversations/{chat['id']}/patient").json()["results"]
         assert shown["whatsapp_numbers"] == [NEW_NUMBER]
+
+
+class TestEditingTheWhatsAppNumber:
+    """The separate WhatsApp number, through the ordinary patient edit API."""
+
+    WRONG = "923007770007"
+
+    @pytest.fixture
+    def patient(self, lab: Any) -> Any:
+        patient = lab.patient(phone="0300-5550005")
+        lab.report(patient)
+        with schema_context(lab.schema):
+            PatientContactFactory(
+                patient=patient, kind="whatsapp", value="0300-7770007"
+            )
+        return patient
+
+    @staticmethod
+    def _patch(lab: Any, patient: Any, **data: Any) -> Any:
+        api = lab.api(lab.staff(Role.RECEPTION), base="patients")
+        response = api("PATCH", str(patient.pk), data)
+        assert response.status_code == 200, response.content
+        return response.json()
+
+    def _refused(self, lab: Any, say: Any, number: str) -> None:
+        for text in ("report ready?", "send my report"):
+            assert NEUTRAL in say(lab, text, number=number)[0]
+
+    def test_old_number_is_refused_after_a_change(
+        self, lab: Any, say: Any, patient: Any
+    ) -> None:
+        assert "https://" in say(lab, "send my report", number=self.WRONG)[0]
+        self._patch(lab, patient, whatsapp_number="0300 1110099")
+        self._refused(lab, say, self.WRONG)
+
+    def test_old_number_is_refused_after_removal(
+        self, lab: Any, say: Any, patient: Any
+    ) -> None:
+        assert "https://" in say(lab, "send my report", number=self.WRONG)[0]
+        body = self._patch(lab, patient, whatsapp_number=None)
+        assert not [c for c in body["contacts"] if c["kind"] == "whatsapp"]
+        self._refused(lab, say, self.WRONG)
+
+    def test_new_number_gets_no_pdf_until_consent_is_recorded(
+        self, lab: Any, say: Any, patient: Any
+    ) -> None:
+        self._patch(lab, patient, whatsapp_number="03001110099")
+        assert "ready" in say(lab, "report ready?", number=NEW_NUMBER)[0]
+        assert "https://" not in say(lab, "send my report", number=NEW_NUMBER)[0]
+        with schema_context(lab.schema):
+            assert not ReportAccessToken.objects.exists()
+        self._patch(lab, patient, consent_reports=True)
+        assert "https://" in say(lab, "send my report", number=NEW_NUMBER)[0]
+
+    def test_same_number_in_another_format_changes_nothing(
+        self, lab: Any, patient: Any
+    ) -> None:
+        self._patch(lab, patient, whatsapp_number="+92 300 7770007")
+        with schema_context(lab.schema):
+            assert patient.contacts.get().value == "0300-7770007"
+            assert PatientConsent.objects.filter(revoked_at=None).exists()
+
+    def test_change_is_audited_without_the_full_number(
+        self, lab: Any, patient: Any
+    ) -> None:
+        user = lab.staff(Role.RECEPTION)
+        lab.api(user, base="patients")(
+            "PATCH", str(patient.pk), {"whatsapp_number": "03001110099"}
+        )
+        with schema_context(lab.schema):
+            row = AuditLog.objects.get(action="patient.updated")
+            assert (row.actor_id, row.at is not None) == (user.pk, True)
+            assert row.before_jsonb == {"whatsapp_number": "…0007"}
+            assert row.after_jsonb == {"whatsapp_number": "…0099"}
+            consent = AuditLog.objects.get(action="patient.whatsapp_opt_out")
+            assert consent.actor_id == user.pk
+
+    def test_delivery_history_stays_and_nothing_queued_goes_out(
+        self, lab: Any, patient: Any
+    ) -> None:
+        with schema_context(lab.schema):
+            contact = patient.contacts.get()
+            delivery = ReportDelivery.objects.create(
+                report=Report.objects.get(), channel="whatsapp", contact=contact
+            )
+        self._patch(lab, patient, whatsapp_number="03001110099", consent_reports=True)
+        result = deliver_report_task(lab.schema, str(delivery.pk))
+        assert result["reason"] == "contact_changed"
+        with schema_context(lab.schema):
+            delivery.refresh_from_db()
+            assert (delivery.status, delivery.next_attempt_at) == ("FAILED", None)
+            assert delivery.whatsapp_url is None
+            assert (delivery.contact.kind, delivery.contact.value) == (
+                "phone",
+                "0300-7770007",
+            )
+
+    def test_staff_of_another_branch_or_lab_cannot_change_it(
+        self, lab: Any, lab_b: Any, patient: Any
+    ) -> None:
+        with schema_context(lab.schema):
+            other = BranchFactory()
+        attackers = [
+            lab.api(lab.staff(Role.RECEPTION, branch=other), base="patients"),
+            lab.api(lab.staff(Role.MANAGER, branch=other), base="patients"),
+            lab_b.api(lab_b.staff(Role.OWNER), base="patients"),
+        ]
+        change = {"whatsapp_number": "03001110099", "consent_reports": True}
+        for api in attackers:
+            for data in (change, {"whatsapp_number": None}):
+                assert api("PATCH", str(patient.pk), data).status_code == 404
+        technician = lab.api(lab.staff(Role.TECHNICIAN), base="patients")
+        assert technician("PATCH", str(patient.pk), change).status_code == 403
+        with schema_context(lab.schema):
+            assert patient.contacts.get().value == "0300-7770007"
 
 
 class TestSharedPhoneAcrossBranches:
@@ -326,6 +448,57 @@ def test_lookup_limit_is_any_sixty_minutes(
     assert say(lab, "report ready?")
     assert say(lab, "report ready?")
     assert say(lab, "report ready?") == []
+
+
+def test_one_labs_failed_lookups_never_count_against_another(
+    lab: Any, lab_b: Any, say: Any
+) -> None:
+    # The worst case: same phone AND the same conversation id in both labs.
+    same = uuid.uuid4()
+    for each in (lab, lab_b):
+        with schema_context(each.schema):
+            Conversation.objects.create(pk=same, wa_number=PATIENT_NUMBER)
+    for _ in range(5):
+        assert say(lab, "report ready?")
+    assert say(lab, "report ready?") == []
+    for _ in range(5):  # lab B still has its whole allowance
+        assert say(lab_b, "report ready?")
+    assert say(lab_b, "report ready?") == []
+
+
+def test_tenant_cache_separates_labs_expires_and_needs_a_lab(
+    lab: Any, lab_b: Any
+) -> None:
+    with schema_context(lab.schema):
+        tenant_cache.set("x", 1, seconds=60)
+        with pytest.raises(ValueError, match="expire"):
+            tenant_cache.set("x", 1, seconds=0)
+    with schema_context(lab_b.schema):
+        assert tenant_cache.get("x") is None
+        tenant_cache.delete("x")
+    with schema_context(lab.schema):
+        assert tenant_cache.get("x") == 1
+    with pytest.raises(tenant_cache.NoTenantError):
+        tenant_cache.get("x")
+
+
+def test_limiter_keys_hold_no_phone_number_and_expire(
+    lab: Any, say: Any, monkeypatch: Any
+) -> None:
+    written: list[tuple[str, Any, int]] = []
+    monkeypatch.setattr(
+        tenant_cache.cache,
+        "set",
+        lambda key, value, timeout: written.append((key, value, timeout)),
+    )
+    say(lab, "report ready?")
+    with schema_context(lab.schema):
+        chat = Conversation.objects.get().pk
+    mine = [row for row in written if ":whatsapp:" in row[0]]
+    assert [(k, t) for k, _, t in mine] == [
+        (f"tenant:{lab.schema}:whatsapp:{chat}:failed_at", 3600)
+    ]
+    assert "3001110001" not in str(mine)
 
 
 def test_void_report_is_not_called_in_progress(lab: Any, say: Any) -> None:

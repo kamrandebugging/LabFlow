@@ -29,6 +29,20 @@ interface PatientEditScreenProps {
 
 const FORM_ID = "patient-edit-form";
 
+/** The main one first. */
+function whatsappNumbers(patient: PatientDetail | null): string[] {
+  return (patient?.contacts ?? [])
+    .filter((contact) => contact.kind === "whatsapp")
+    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
+    .map((contact) => contact.value);
+}
+
+function hasWhatsappConsent(patient: PatientDetail | null): boolean {
+  return (patient?.consents ?? []).some(
+    (consent) => consent.channel === "whatsapp" && !consent.revoked_at,
+  );
+}
+
 export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
   patientId,
   onSuccess,
@@ -42,11 +56,15 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
   const [phone, setPhone] = useState("");
   const [sex, setSex] = useState<PatientSex>("M");
   const [dateOfBirth, setDateOfBirth] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [consent, setConsent] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isVersionConflict, setIsVersionConflict] = useState(false);
+
+  const savedNumbers = whatsappNumbers(patient);
 
   const loadPatient = useCallback(async () => {
     setIsLoading(true);
@@ -57,6 +75,8 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
       setPatient(data);
       setName(data.name || "");
       setPhone(data.phone || "");
+      setWhatsapp(whatsappNumbers(data)[0] ?? "");
+      setConsent(hasWhatsappConsent(data));
       setSex((data.sex as PatientSex) ?? "M");
       setDateOfBirth(data.date_of_birth ? data.date_of_birth.slice(0, 10) : "");
     } catch (err) {
@@ -85,6 +105,16 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
       sex,
       date_of_birth: dateOfBirth || null,
     };
+    // Sent only when edited, so an ordinary save cannot touch them.
+    const whatsappEdited = whatsapp.trim() !== (savedNumbers[0] ?? "");
+    if (whatsappEdited) payload.whatsapp_number = whatsapp.trim() || null;
+    if (
+      whatsappEdited ||
+      phone !== (patient?.phone ?? "") ||
+      consent !== hasWhatsappConsent(patient)
+    ) {
+      payload.consent_reports = consent;
+    }
     try {
       await service.updatePatient(
         patientId,
@@ -181,7 +211,10 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
               dir="ltr"
               required
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setConsent(false);
+              }}
               className={styles.input}
             />
           </div>
@@ -278,6 +311,59 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
             className={`${styles.input} ${styles.inputDate}`}
           />
         </div>
+
+        <div className={styles.field}>
+          <div className={styles.labelRow}>
+            <label htmlFor="editWhatsapp" className={styles.label}>
+              {t("patients:register.whatsapp")}
+            </label>
+            <button
+              type="button"
+              className={styles.chipButton}
+              disabled={!whatsapp || isSaving}
+              onClick={() => setWhatsapp("")}
+            >
+              {t("patients:edit.whatsapp_remove")}
+            </button>
+          </div>
+          <input
+            id="editWhatsapp"
+            name="whatsapp"
+            type="tel"
+            autoComplete="off"
+            dir="ltr"
+            aria-describedby="editWhatsappHint"
+            value={whatsapp}
+            onChange={(e) => {
+              setWhatsapp(e.target.value);
+              // Consent belongs to a number; a new one starts without it.
+              setConsent(false);
+            }}
+            className={styles.input}
+          />
+          <p id="editWhatsappHint" className={styles.hint}>
+            {t("patients:edit.whatsapp_hint")}
+            {savedNumbers.length > 1 ? (
+              <>
+                {" "}
+                {t("patients:edit.whatsapp_others")}{" "}
+                <bdi dir="ltr">{savedNumbers.slice(1).join(", ")}</bdi>
+              </>
+            ) : null}
+          </p>
+        </div>
+
+        <label className={styles.checkboxRow}>
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+            className={styles.checkbox}
+          />
+          <span className={styles.checkboxText}>
+            {t("patients:edit.whatsapp_consent")}
+          </span>
+        </label>
       </div>
     </>
   );

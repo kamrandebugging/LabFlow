@@ -409,6 +409,9 @@ class PatientService:
         after_values: dict[str, Any] = {}
 
         with transaction.atomic():
+            # Serialises with opt-in changes made from the Inbox.
+            Patient.objects.select_for_update().get(pk=patient.pk)
+            reach_before = cls._whatsapp_reach(patient)
             for field in ("name", "phone", "sex", "date_of_birth"):
                 if field in data:
                     old_val = getattr(patient, field)
@@ -424,10 +427,23 @@ class PatientService:
 
             patient.save()
 
-            if "phone" in after_values:
-                cls._move_whatsapp_number(
-                    patient, old=before_values["phone"], new=after_values["phone"]
+            moved = cls._update_whatsapp_number(
+                patient, data, old_phone=before_values.get("phone")
+            )
+            if moved is not None:
+                before_values["whatsapp_number"], after_values["whatsapp_number"] = (
+                    moved
                 )
+            reach_after = cls._whatsapp_reach(patient)
+            cls._update_whatsapp_consent(
+                patient,
+                actor,
+                number_added=bool(reach_after - reach_before),
+                wanted=data.get("consent_reports"),
+                ip=ip,
+                user_agent=user_agent,
+            )
+            cls._whatsapp_numbers_changed(*(reach_before ^ reach_after))
 
             if after_values:
                 AuditLog.objects.create(
@@ -449,23 +465,129 @@ class PatientService:
 
         patient_numbers_changed(*numbers)
 
-    @classmethod
-    def _move_whatsapp_number(
-        cls, patient: Patient, *, old: str | None, new: str | None
-    ) -> None:
-        """A WhatsApp contact copied from the old phone follows the new one.
+    @staticmethod
+    def _whatsapp_reach(patient: Patient) -> set[str]:
+        """Every number that may ask the WhatsApp bot about this patient."""
+        from apps.whatsapp.phone import canonical_number
 
-        That contact lets a phone receive this patient's reports, so leaving it
-        behind would keep sending them to a mistyped or handed-down number.
+        contacts = patient.contacts.filter(kind=PatientContact.Kind.WHATSAPP)
+        values = [patient.phone, *contacts.values_list("value", flat=True)]
+        return {canonical_number(v) for v in values} - {""}
+
+    @classmethod
+    def _update_whatsapp_number(
+        cls, patient: Patient, data: dict[str, Any], *, old_phone: str | None
+    ) -> tuple[str, str] | None:
+        """Apply a WhatsApp number edit. (before, after) for the audit, masked.
+
+        A contact copied from the old phone follows a corrected phone: left
+        behind, it would keep giving a wrong phone this patient's reports.
         """
         from apps.whatsapp.phone import canonical_number
 
+        contacts = list(
+            patient.contacts.filter(kind=PatientContact.Kind.WHATSAPP).order_by(
+                "-is_primary", "created_at"
+            )
+        )
+        before = [c.value for c in contacts]
+        if "whatsapp_number" in data:
+            new = data["whatsapp_number"]
+            outdated = contacts
+            wanted = {canonical_number(new)} - {""}
+            if {canonical_number(v) for v in before} == wanted:
+                return None
+        elif old_phone is not None:
+            new = patient.phone
+            outdated = [
+                c
+                for c in contacts
+                if canonical_number(c.value) == canonical_number(old_phone)
+            ]
+            if not outdated or canonical_number(new) == canonical_number(old_phone):
+                return None
+        else:
+            return None
+
+        for contact in outdated:
+            cls._retire_whatsapp_contact(contact)
         if new:
-            for contact in patient.contacts.filter(kind=PatientContact.Kind.WHATSAPP):
-                if canonical_number(contact.value) == canonical_number(old):
-                    contact.value = new
-                    contact.save(update_fields=["value"])
-        cls._whatsapp_numbers_changed(old, new)
+            PatientContact.objects.create(
+                patient=patient,
+                kind=PatientContact.Kind.WHATSAPP,
+                value=new,
+                is_primary=True,
+            )
+        kept = [c.value for c in contacts if c not in outdated]
+        after = [*kept, *([new] if new else [])]
+        return _mask_numbers(before), _mask_numbers(after)
+
+    @staticmethod
+    def _retire_whatsapp_contact(contact: PatientContact) -> None:
+        """Take a number's access away without rewriting where reports went."""
+        from apps.reports.models import ReportDelivery
+
+        deliveries = ReportDelivery.objects.filter(contact=contact)
+        if not deliveries.exists():
+            contact.delete()
+            return
+        # A plain phone contact grants nothing and cannot carry WhatsApp.
+        contact.kind = PatientContact.Kind.PHONE
+        contact.is_primary = False
+        contact.save(update_fields=["kind", "is_primary", "updated_at"])
+        now = timezone.now()
+        deliveries.filter(
+            status__in=[ReportDelivery.Status.PENDING, ReportDelivery.Status.FAILED]
+        ).update(
+            status=ReportDelivery.Status.FAILED,
+            next_attempt_at=None,
+            last_error="contact_changed",
+            updated_at=now,
+        )
+        # The stored click-to-send link opens a chat with the old number.
+        deliveries.update(whatsapp_url=None, updated_at=now)
+
+    @staticmethod
+    def _update_whatsapp_consent(
+        patient: Patient,
+        actor: StaffUser,
+        *,
+        number_added: bool,
+        wanted: bool | None,
+        ip: str | None,
+        user_agent: str | None,
+    ) -> None:
+        """Consent never carries over to a number it was not given for."""
+        live = PatientConsent.objects.filter(
+            patient=patient,
+            channel=PatientConsent.Channel.WHATSAPP,
+            revoked_at__isnull=True,
+        )
+
+        def audit(action: str, reason: str) -> None:
+            AuditLog.objects.create(
+                actor_id=actor.id,
+                action=action,
+                entity_type="patient",
+                entity_id=patient.id,
+                after_jsonb={"reason": reason},
+                ip=ip or "",
+                user_agent=user_agent or "",
+            )
+
+        if (number_added or wanted is False) and live.update(revoked_at=timezone.now()):
+            audit(
+                "patient.whatsapp_opt_out",
+                "number_changed" if number_added else "patient_edit",
+            )
+        if wanted and not live.exists():
+            PatientConsent.objects.create(
+                patient=patient,
+                channel=PatientConsent.Channel.WHATSAPP,
+                granted_at=timezone.now(),
+                granted_by=actor,
+            )
+            audit("patient.whatsapp_opt_in", "patient_edit")
 
     @classmethod
     def soft_delete_patient(
@@ -631,6 +753,11 @@ class PatientService:
             "mrn": patient.mrn,
             "visits": visits,
         }
+
+
+def _mask_numbers(numbers: list[str]) -> str:
+    """Enough to recognise a number in the audit log, not enough to call it."""
+    return ", ".join(f"…{number[-4:]}" for number in numbers)
 
 
 def models_q_filter(query: str) -> Any:

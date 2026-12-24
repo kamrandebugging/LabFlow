@@ -88,4 +88,76 @@ describe("Screen 11: Patient Edit (11-patient-edit.html & Doc 03 §6.2)", () => 
       expect(mockOnSuccess).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("WhatsApp number", () => {
+    const withWhatsapp: PatientDetail = {
+      ...mockPatient,
+      contacts: [
+        {
+          id: "c-1",
+          kind: "whatsapp",
+          value: "03009998877",
+          is_primary: true,
+          created_at: "2026-02-01T10:00:00Z",
+        },
+      ],
+      consents: [
+        {
+          id: "s-1",
+          channel: "whatsapp",
+          granted_at: "2026-02-01T10:00:00Z",
+          granted_by: "u-1",
+          revoked_at: null,
+        },
+      ],
+    };
+
+    const open = async () => {
+      mockService.getPatient = vi.fn().mockResolvedValue(withWhatsapp);
+      render(<PatientEditScreen patientId="p-200" service={mockService} />);
+      return screen.findByLabelText("WhatsApp number");
+    };
+    const save = async () => {
+      await userEvent.click(
+        screen.getByRole("button", { name: /save changes/i }),
+      );
+      await waitFor(() => expect(mockService.updatePatient).toHaveBeenCalled());
+      return vi.mocked(mockService.updatePatient).mock.calls[0]?.[1];
+    };
+
+    it("drops the old consent when the number is corrected", async () => {
+      const input = await open();
+      expect(screen.getByRole("checkbox")).toBeChecked();
+      await userEvent.clear(input);
+      await userEvent.type(input, "03005554433");
+      expect(screen.getByRole("checkbox")).not.toBeChecked();
+      expect(await save()).toMatchObject({
+        whatsapp_number: "03005554433",
+        consent_reports: false,
+      });
+    });
+
+    it("records consent for the new number when staff tick it", async () => {
+      const input = await open();
+      await userEvent.clear(input);
+      await userEvent.type(input, "03005554433");
+      await userEvent.click(screen.getByRole("checkbox"));
+      expect(await save()).toMatchObject({ consent_reports: true });
+    });
+
+    it("removes the number", async () => {
+      await open();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Remove number" }),
+      );
+      expect(await save()).toMatchObject({ whatsapp_number: null });
+    });
+
+    it("leaves number and consent out of an unrelated save", async () => {
+      await open();
+      const sent = await save();
+      expect(sent).not.toHaveProperty("whatsapp_number");
+      expect(sent).not.toHaveProperty("consent_reports");
+    });
+  });
 });
