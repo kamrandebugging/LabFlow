@@ -46,8 +46,8 @@ export function LanguageSwitcher({
           "rounded-full font-semibold transition-all",
           compact ? "px-2.5 py-1 text-[11px]" : "px-3 py-1 text-xs",
           current === "en"
-            ? "bg-white text-[#005c55] shadow-sm"
-            : "text-slate-500 hover:text-slate-900",
+            ? "bg-white text-[var(--color-brand)] shadow-sm"
+            : "text-slate-600 hover:text-slate-900",
         )}
       >
         {t("language.english")}
@@ -62,8 +62,8 @@ export function LanguageSwitcher({
           "rounded-full transition-colors font-urdu",
           compact ? "px-2.5 py-1 text-[11px]" : "px-3 py-1 text-xs",
           current === "ur"
-            ? "bg-white text-[#005c55] font-semibold shadow-sm"
-            : "text-slate-500 hover:text-slate-900",
+            ? "bg-white text-[var(--color-brand)] font-semibold shadow-sm"
+            : "text-slate-600 hover:text-slate-900",
         )}
       >
         {t("language.urdu")}

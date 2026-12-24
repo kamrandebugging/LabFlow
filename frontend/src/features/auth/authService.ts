@@ -15,14 +15,27 @@ import type {
 
 const API_BASE_URL = "/api/v1";
 
-let currentChallengeToken: string | null = null;
-let currentChallengeEmail: string | null = null;
+/** Throws the throttle or outage behind a failed response, if it is one. */
+async function throwIfThrottled(response: Response): Promise<void> {
+  if (response.status === 429) {
+    const retryAfter = response.headers?.get("Retry-After") ?? "";
+    let code = "";
+    try {
+      const body = await response.json();
+      code = String(body?.error?.code ?? "");
+    } catch {
+      // A throttle without a JSON body is still a throttle.
+    }
+    const tag = code === "account_locked" ? "ACCOUNT_LOCKED" : "RATE_LIMITED";
+    throw new Error(`${tag}:${retryAfter}`);
+  }
+  if (response.status >= 500) {
+    throw new Error("SERVICE_UNAVAILABLE");
+  }
+}
 
 export const defaultAuthService: AuthService = {
   async login(credentials: LoginCredentials): Promise<LoginResult> {
-    currentChallengeToken = null;
-    currentChallengeEmail = credentials.email.trim().toLowerCase();
-
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: "POST",
       headers: {
@@ -33,23 +46,16 @@ export const defaultAuthService: AuthService = {
     });
 
     if (!response.ok) {
-      if (response.status === 429) {
-        const retryAfter = response.headers.get("Retry-After") ?? "";
-        throw new Error(`RATE_LIMITED:${retryAfter}`);
-      }
-      if (response.status === 503) {
-        throw new Error("SERVICE_UNAVAILABLE");
-      }
+      await throwIfThrottled(response);
       throw new Error("401 invalid_credentials");
     }
 
     const data = await response.json();
     if (data.totp_required) {
-      currentChallengeToken = data.challenge_token || null;
+      // The challenge itself stays in an httpOnly cookie.
       return {
         totpRequired: true,
-        challengeToken: data.challenge_token,
-        email: currentChallengeEmail,
+        email: credentials.email.trim().toLowerCase(),
       };
     }
 
@@ -72,19 +78,10 @@ export const defaultAuthService: AuthService = {
   },
 
   async verifyTotp(payload: TotpVerifyPayload): Promise<LoginSuccessSession> {
-    const payloadChallenge =
-      payload.challengeToken || currentChallengeToken || undefined;
-
-    const body: Record<string, unknown> = {
+    const body = {
       code: payload.code,
       is_backup_code: payload.isBackupCode ?? false,
     };
-    if (payloadChallenge) {
-      body.challenge_token = payloadChallenge;
-    }
-    if (payload.email) {
-      body.email = payload.email;
-    }
 
     const response = await fetch(`${API_BASE_URL}/auth/totp/verify`, {
       method: "POST",
@@ -96,6 +93,17 @@ export const defaultAuthService: AuthService = {
     });
 
     if (!response.ok) {
+      await throwIfThrottled(response);
+      let code = "";
+      try {
+        const errorBody = await response.json();
+        code = String(errorBody?.error?.code ?? "");
+      } catch {
+        // Fall through to the generic failure.
+      }
+      if (code === "totp_challenge_expired") {
+        throw new Error("CHALLENGE_EXPIRED");
+      }
       throw new Error("401 invalid_code");
     }
 

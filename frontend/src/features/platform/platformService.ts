@@ -118,11 +118,15 @@ export const platformService = {
     );
   },
 
-  issueOwnerTempPassword(
+  /**
+   * Emails the Owner a one-time set-up link and disables their current
+   * password. No credential comes back.
+   */
+  sendOwnerSetupLink(
     id: string,
-  ): Promise<{ temp_password: string; expires_at: string }> {
-    return apiRequest<{ temp_password: string; expires_at: string }>(
-      `/platform/tenants/${id}/owner/temp-password`,
+  ): Promise<{ expires_at: string; email_sent: boolean }> {
+    return apiRequest<{ expires_at: string; email_sent: boolean }>(
+      `/platform/tenants/${id}/owner/enrollment-link`,
       { method: "POST", session: "platform", body: {} },
     );
   },

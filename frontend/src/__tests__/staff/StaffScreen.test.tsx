@@ -21,6 +21,8 @@ vi.mock("../../features/staff/staffService", async () => {
       resetTotp: vi.fn(),
       getStats: vi.fn(),
       getRoleMatrix: vi.fn(),
+      pendingEnrollments: vi.fn(),
+      revokeEnrollment: vi.fn(),
     },
   };
 });
@@ -109,6 +111,9 @@ describe("StaffScreen (locked Veyla Team design)", () => {
     });
 
     vi.mocked(staffService.list).mockResolvedValue(STAFF_LIST);
+    vi.mocked(staffService.pendingEnrollments).mockResolvedValue({
+      pending: [],
+    });
     vi.mocked(staffService.getStats).mockResolvedValue({
       staff: {
         u1: { decisions_today: 14 },
@@ -172,41 +177,136 @@ describe("StaffScreen (locked Veyla Team design)", () => {
     expect(screen.getByText("Manage staff")).toBeInTheDocument();
   });
 
-  it("invites a staff member without face enrolment and shows temp password", async () => {
-    vi.mocked(staffService.create).mockResolvedValue({
-      staff: STAFF_LIST.results[1]!,
-      temp_password: "LBF-TEMP-1234",
-      password_is_temporary: true,
-    });
-
+  const openAddStaff = async (): Promise<void> => {
     renderStaff();
     await screen.findByText("Dr. Sara Path");
+    fireEvent.click(screen.getByRole("button", { name: "Add staff" }));
+  };
 
-    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
-
-    expect(
-      screen.getByText(
-        "They set their password and enrol 2FA on first sign-in.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/face/i)).not.toBeInTheDocument();
-
+  const fillPerson = (): void => {
     fireEvent.change(screen.getByLabelText("Full name"), {
       target: { value: "Ayesha Khan" },
     });
     fireEvent.change(screen.getByLabelText("Work email"), {
-      target: { value: "ayesha@lab.pk" },
+      target: { value: "Ayesha@lab.pk" },
     });
-    fireEvent.click(screen.getByLabelText("Role"));
-    fireEvent.click(screen.getByRole("option", { name: "Pathologist" }));
-    fireEvent.click(screen.getByRole("button", { name: "Send invite" }));
+  };
+
+  it("keeps roles disabled until a branch is picked and marks 2FA roles", async () => {
+    await openAddStaff();
+
+    const reception = screen.getByRole("radio", { name: "Receptionist" });
+    expect(reception).toBeDisabled();
+    expect(screen.getAllByText("2FA required")).toHaveLength(2);
+    expect(
+      screen.queryByRole("radio", { name: "Lab Owner" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Branch"), {
+      target: { value: "b1" },
+    });
+    expect(reception).toBeEnabled();
+  });
+
+  it("creates by code and shows the code once", async () => {
+    vi.mocked(staffService.create).mockResolvedValue({
+      staff: STAFF_LIST.results[1]!,
+      enrollment_code: "K7M2P-9QX4D",
+      enrollment_kind: "code",
+      activation_pending: true,
+      expires_at: "2026-10-03T10:00:00+00:00",
+    });
+    await openAddStaff();
+    fireEvent.change(screen.getByLabelText("Branch"), {
+      target: { value: "b1" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Receptionist" }));
+    fillPerson();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create and show code" }),
+    );
+
+    const panel = await screen.findByTestId("setup-result");
+    expect(panel).toHaveTextContent("K7M2P-9QX4D");
+    // UTC on the wire, Pakistan time on screen.
+    expect(panel).toHaveTextContent("03 Oct 2026, 15:00");
+    expect(staffService.create).toHaveBeenCalledWith({
+      display_name: "Ayesha Khan",
+      email: "ayesha@lab.pk",
+      role: "reception",
+      branch_id: "b1",
+      enrollment_delivery: "code",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByText("K7M2P-9QX4D")).not.toBeInTheDocument();
+  });
+
+  it("creates by email link without a branch for a Pathologist", async () => {
+    vi.mocked(staffService.create).mockResolvedValue({
+      staff: STAFF_LIST.results[0]!,
+      enrollment_kind: "link",
+      delivery_status: "queued",
+      activation_pending: true,
+      expires_at: "2026-10-04T10:00:00+00:00",
+    });
+    await openAddStaff();
+    fireEvent.change(screen.getByLabelText("Branch"), {
+      target: { value: "b1" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Pathologist" }));
+    fillPerson();
+    fireEvent.click(screen.getByRole("radio", { name: "Email link" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create and send link" }),
+    );
+
+    expect(await screen.findByTestId("setup-result")).toHaveTextContent(
+      "Setup link queued for sending",
+    );
+    expect(staffService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: "pathologist",
+        branch_id: null,
+        enrollment_delivery: "link",
+      }),
+    );
+  });
+
+  it("lists pending enrollments and revokes only after confirming", async () => {
+    vi.mocked(staffService.pendingEnrollments).mockResolvedValue({
+      pending: [
+        {
+          staff_user_id: "u2",
+          kind: "code",
+          delivery_status: "",
+          expires_at: "2026-10-03T10:00:00+00:00",
+          expired: false,
+          locked: false,
+          created_at: "2026-10-03T09:50:00+00:00",
+        },
+      ],
+    });
+    vi.mocked(staffService.revokeEnrollment).mockResolvedValue({
+      staff_user_id: "u2",
+      revoked: 1,
+    });
+    renderStaff("/settings/staff?tab=pending");
+
+    expect(await screen.findByText("Bilal Tech")).toBeInTheDocument();
+    expect(screen.getByText("Code on this PC")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Actions for Bilal Tech" }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Revoke" }));
+    expect(staffService.revokeEnrollment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
     await waitFor(() => {
-      expect(staffService.create).toHaveBeenCalledTimes(1);
+      expect(staffService.revokeEnrollment).toHaveBeenCalledWith("u2");
     });
-    expect(await screen.findByTestId("temp-password-panel")).toHaveTextContent(
-      "LBF-TEMP-1234",
-    );
+    expect(screen.queryByRole("button", { name: /undo/i })).toBeNull();
   });
 
   it("gates menu actions for Manager (no Edit/Deactivate, reset only reception/technician)", async () => {
@@ -223,7 +323,7 @@ describe("StaffScreen (locked Veyla Team design)", () => {
 
     // Manager should NOT see Invite button
     expect(
-      screen.queryByRole("button", { name: "Invite" }),
+      screen.queryByRole("button", { name: "Add staff" }),
     ).not.toBeInTheDocument();
 
     // Manager has menu on Bilal Tech (technician)

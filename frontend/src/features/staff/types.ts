@@ -61,6 +61,7 @@ export interface CreateStaffInput {
   email: string;
   role: StaffRole;
   branch_id: string | null;
+  enrollment_delivery: EnrollmentDelivery;
 }
 
 export interface UpdateStaffInput {
@@ -69,12 +70,32 @@ export interface UpdateStaffInput {
   branch_id?: string | null;
 }
 
-export interface StaffTempPasswordResponse {
+export type EnrollmentDelivery = "code" | "link";
+
+/** What creating a person or resetting their password hands the issuer. */
+export interface StaffIssueResponse {
   staff: StaffRow;
-  temp_password: string;
-  password_is_temporary: boolean;
-  /** 24-hour expiry of the one-time temporary password. */
-  expires_at?: string;
+  /** Present for a typed code only, and only in this one response. */
+  enrollment_code?: string;
+  enrollment_kind: EnrollmentDelivery;
+  /** Links only. */
+  delivery_status?: "queued" | "sent" | "failed";
+  activation_pending?: boolean;
+  expires_at: string;
+  /** Reset only: the account has no attempts left until it is revoked. */
+  enrollment_locked?: boolean;
+}
+
+/** An open setup code or link, as the issuer sees it. Never the secret. */
+export interface PendingEnrollment {
+  staff_user_id: string;
+  kind: EnrollmentDelivery;
+  /** Null for a typed code. */
+  delivery_status: string | null;
+  expires_at: string;
+  expired: boolean;
+  locked: boolean;
+  created_at: string;
 }
 
 export interface StaffTodayCounts {

@@ -17,6 +17,8 @@ import { StaffLoginScreen } from "./features/auth/StaffLoginScreen";
 import { clearNoticeDismissals } from "./features/auth/postLoginNotice";
 import { TenantEnrollScreen } from "./features/auth/TenantEnrollScreen";
 import { TwoFactorAuthScreen } from "./features/auth/TwoFactorAuthScreen";
+import { EnrollScreen } from "./features/enroll/EnrollScreen";
+import { ResetPasswordScreen } from "./features/auth/ResetPasswordScreen";
 import { PatientListScreen } from "./features/patients/PatientListScreen";
 import { usePatientsDrawer } from "./features/patients/patientsDrawerContext";
 import { useInvoiceDrawer } from "./features/billing/invoiceDrawerContext";
@@ -105,11 +107,13 @@ import Faq from "./marketing/Faq";
 import FinalCta from "./marketing/FinalCta";
 import Footer from "./marketing/Footer";
 
+import { useTenantInfo } from "./features/auth/useTenantInfo";
+import { defaultAuthService } from "./features/auth/authService";
 import {
-  fetchTenantContext,
-  getSubdomainTenant,
-  type TenantContextInfo,
-} from "./features/auth/tenantContext";
+  answerTabPings,
+  followSession,
+  tabMayResume,
+} from "./features/auth/tabSession";
 
 function HomeScreen(): JSX.Element {
   const user = useAuthStore((state) => state.user);
@@ -144,34 +148,20 @@ export function StaffLoginWrapper(): JSX.Element {
   const navigate = useNavigate();
   const accessToken = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
-  const [tenantInfo, setTenantInfo] = useState<TenantContextInfo | null>(() =>
-    getSubdomainTenant(),
-  );
-
-  useEffect(() => {
-    let active = true;
-    void fetchTenantContext().then((info) => {
-      if (active && info) {
-        setTenantInfo(info);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const tenantInfo = useTenantInfo();
 
   return (
     <StaffLoginScreen
       tenantName={tenantInfo?.name}
+      city={tenantInfo?.city}
       currentUser={accessToken && user ? user : null}
       onContinue={() => navigate(roleHome(user?.role))}
       onLogInAsSomeoneElse={async () => {
         await useAuthStore.getState().logout();
       }}
-      onTotpRequired={(email, challengeToken) => {
-        const query = new URLSearchParams({ email });
-        if (challengeToken) query.set("challenge", challengeToken);
-        navigate(`/login/2fa?${query.toString()}`);
+      onTotpRequired={(email) => {
+        // Router state, so the address never carries who is signing in.
+        navigate("/login/2fa", { state: { email } });
       }}
       onSuccess={(session) => {
         // D1/D2: each fresh login re-arms the dismissible post-login notices.
@@ -186,30 +176,14 @@ export function StaffLoginWrapper(): JSX.Element {
 function TwoFactorAuthWrapper(): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
-  const queryParams = new URLSearchParams(location.search);
-  const emailParam = queryParams.get("email") || undefined;
-  const challengeParam = queryParams.get("challenge") || undefined;
-  const [tenantInfo, setTenantInfo] = useState<TenantContextInfo | null>(() =>
-    getSubdomainTenant(),
-  );
-
-  useEffect(() => {
-    let active = true;
-    void fetchTenantContext().then((info) => {
-      if (active && info) {
-        setTenantInfo(info);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const email = (location.state as { email?: string } | null)?.email;
+  const tenantInfo = useTenantInfo();
 
   return (
     <TwoFactorAuthScreen
-      email={emailParam}
-      challengeToken={challengeParam}
+      email={email}
       tenantName={tenantInfo?.name}
+      city={tenantInfo?.city}
       onBack={() => navigate("/login")}
       onSuccess={(session) => {
         clearNoticeDismissals();
@@ -699,6 +673,18 @@ function App(): JSX.Element {
   // protected route (and its first API call) renders.
   const [bootstrapped, setBootstrapped] = useState(false);
 
+  useEffect(() => answerTabPings(), []);
+  useEffect(
+    () =>
+      useAuthStore.subscribe((state, previous) =>
+        followSession(
+          Boolean(state.accessToken),
+          Boolean(previous.accessToken),
+        ),
+      ),
+    [],
+  );
+
   useEffect(() => {
     let active = true;
     const finish = () => {
@@ -709,14 +695,32 @@ function App(): JSX.Element {
     // restoring the staff session there only produces a spurious 401.
     const isPlatformRoute = window.location.pathname.startsWith("/platform");
 
-    if (useAuthStore.getState().accessToken) {
+    // Account setup and password reset never touch a session, not even a
+    // restore: the person doing it is often not the one signed in on this PC.
+    const isAccountRoute = /^\/(enroll|reset-password)\/?$/.test(
+      window.location.pathname,
+    );
+
+    if (useAuthStore.getState().accessToken || isAccountRoute) {
       finish();
       return () => {
         active = false;
       };
     }
 
-    refreshSession(isPlatformRoute ? "platform" : "staff", { silent: true })
+    const restore = async (): Promise<string | null> => {
+      if (isPlatformRoute) {
+        return refreshSession("platform", { silent: true });
+      }
+      if (!(await tabMayResume())) {
+        // The last signed-in tab was closed: end that session for good.
+        await defaultAuthService.logout().catch(() => undefined);
+        return null;
+      }
+      return refreshSession("staff", { silent: true });
+    };
+
+    restore()
       .then((token) => {
         if (!active) return;
         if (token) return;
@@ -755,6 +759,8 @@ function App(): JSX.Element {
       <Routes>
         {/* Unauthenticated Auth & Public Access Routes */}
         <Route path="/login" element={<StaffLoginWrapper />} />
+        <Route path="/enroll" element={<EnrollScreen />} />
+        <Route path="/reset-password" element={<ResetPasswordScreen />} />
         <Route path="/login/2fa" element={<TwoFactorAuthWrapper />} />
         <Route path="/login/enroll" element={<TenantEnrollScreen />} />
         <Route

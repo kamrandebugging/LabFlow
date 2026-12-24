@@ -239,7 +239,6 @@ export interface ProvisionTenantResult {
   subscription_id: string;
   owner_email: string;
   owner_name: string;
-  temp_password?: string;
   created_at: string;
 }
 
