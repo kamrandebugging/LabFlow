@@ -99,7 +99,7 @@ class PatientUpdateSerializer(PatientValidationMixin, StrictSerializer):
     whatsapp_number = serializers.CharField(
         required=False, allow_blank=True, allow_null=True
     )
-    # Consent for the numbers as they are after this update.
+    # Patient-level; leave it out to keep what is recorded.
     consent_reports = serializers.BooleanField(required=False)
 
 

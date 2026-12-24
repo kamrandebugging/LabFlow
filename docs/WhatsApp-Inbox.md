@@ -34,9 +34,10 @@ Built from the owner-approved design of 5 Dec 2026. No campaigns, no marketing.
 copied from it, so the old number loses access at once. A separate WhatsApp
 number is changed or removed in **Edit patient**, with the same effect.
 
-**Consent follows the number.** Adding or changing either number withdraws the
-patient's WhatsApp consent. The new number can ask for report status, but gets
-no PDF until staff record consent again, in **Edit patient** or the Inbox.
+**Consent belongs to the patient, not to a number** (owner decision, 24 Dec
+2026). Correcting either number keeps recorded consent, so the corrected number
+can get the PDF link. Without consent, no number gets a PDF. Only staff
+recording or withdrawing it, in **Edit patient** or the Inbox, changes consent.
 
 **Known words only.** A list of medical words is never complete, so the bot
 answers only when it recognises every word of a message. "Do *not* send my

@@ -125,24 +125,28 @@ describe("Screen 11: Patient Edit (11-patient-edit.html & Doc 03 §6.2)", () => 
       return vi.mocked(mockService.updatePatient).mock.calls[0]?.[1];
     };
 
-    it("drops the old consent when the number is corrected", async () => {
+    it("keeps recorded consent when either number is corrected", async () => {
       const input = await open();
-      expect(screen.getByRole("checkbox")).toBeChecked();
       await userEvent.clear(input);
       await userEvent.type(input, "03005554433");
-      expect(screen.getByRole("checkbox")).not.toBeChecked();
-      expect(await save()).toMatchObject({
+      const phone = screen.getByLabelText(/phone number/i);
+      await userEvent.clear(phone);
+      await userEvent.type(phone, "03005554422");
+      expect(screen.getByRole("checkbox")).toBeChecked();
+      const sent = await save();
+      expect(sent).toMatchObject({
         whatsapp_number: "03005554433",
-        consent_reports: false,
+        phone: "03005554422",
       });
+      expect(sent).not.toHaveProperty("consent_reports");
     });
 
-    it("records consent for the new number when staff tick it", async () => {
-      const input = await open();
-      await userEvent.clear(input);
-      await userEvent.type(input, "03005554433");
+    it("withdraws consent only when staff untick it", async () => {
+      await open();
       await userEvent.click(screen.getByRole("checkbox"));
-      expect(await save()).toMatchObject({ consent_reports: true });
+      const sent = await save();
+      expect(sent).toMatchObject({ consent_reports: false });
+      expect(sent).not.toHaveProperty("whatsapp_number");
     });
 
     it("removes the number", async () => {

@@ -108,11 +108,7 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
     // Sent only when edited, so an ordinary save cannot touch them.
     const whatsappEdited = whatsapp.trim() !== (savedNumbers[0] ?? "");
     if (whatsappEdited) payload.whatsapp_number = whatsapp.trim() || null;
-    if (
-      whatsappEdited ||
-      phone !== (patient?.phone ?? "") ||
-      consent !== hasWhatsappConsent(patient)
-    ) {
+    if (consent !== hasWhatsappConsent(patient)) {
       payload.consent_reports = consent;
     }
     try {
@@ -211,10 +207,7 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
               dir="ltr"
               required
               value={phone}
-              onChange={(e) => {
-                setPhone(e.target.value);
-                setConsent(false);
-              }}
+              onChange={(e) => setPhone(e.target.value)}
               className={styles.input}
             />
           </div>
@@ -334,11 +327,7 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
             dir="ltr"
             aria-describedby="editWhatsappHint"
             value={whatsapp}
-            onChange={(e) => {
-              setWhatsapp(e.target.value);
-              // Consent belongs to a number; a new one starts without it.
-              setConsent(false);
-            }}
+            onChange={(e) => setWhatsapp(e.target.value)}
             className={styles.input}
           />
           <p id="editWhatsappHint" className={styles.hint}>

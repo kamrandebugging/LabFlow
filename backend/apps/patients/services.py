@@ -438,7 +438,6 @@ class PatientService:
             cls._update_whatsapp_consent(
                 patient,
                 actor,
-                number_added=bool(reach_after - reach_before),
                 wanted=data.get("consent_reports"),
                 ip=ip,
                 user_agent=user_agent,
@@ -552,34 +551,34 @@ class PatientService:
         patient: Patient,
         actor: StaffUser,
         *,
-        number_added: bool,
         wanted: bool | None,
         ip: str | None,
         user_agent: str | None,
     ) -> None:
-        """Consent never carries over to a number it was not given for."""
+        """Record or withdraw consent, only when staff say so.
+
+        Consent belongs to the patient, not to a number (owner decision,
+        24 Dec 2026): correcting a number never touches it.
+        """
         live = PatientConsent.objects.filter(
             patient=patient,
             channel=PatientConsent.Channel.WHATSAPP,
             revoked_at__isnull=True,
         )
 
-        def audit(action: str, reason: str) -> None:
+        def audit(action: str) -> None:
             AuditLog.objects.create(
                 actor_id=actor.id,
                 action=action,
                 entity_type="patient",
                 entity_id=patient.id,
-                after_jsonb={"reason": reason},
+                after_jsonb={"reason": "patient_edit"},
                 ip=ip or "",
                 user_agent=user_agent or "",
             )
 
-        if (number_added or wanted is False) and live.update(revoked_at=timezone.now()):
-            audit(
-                "patient.whatsapp_opt_out",
-                "number_changed" if number_added else "patient_edit",
-            )
+        if wanted is False and live.update(revoked_at=timezone.now()):
+            audit("patient.whatsapp_opt_out")
         if wanted and not live.exists():
             PatientConsent.objects.create(
                 patient=patient,
@@ -587,7 +586,7 @@ class PatientService:
                 granted_at=timezone.now(),
                 granted_by=actor,
             )
-            audit("patient.whatsapp_opt_in", "patient_edit")
+            audit("patient.whatsapp_opt_in")
 
     @classmethod
     def soft_delete_patient(

@@ -62,11 +62,7 @@ class TestCorrectedPhone:
         _change_phone(lab, patient, NEW_PHONE)
         for text in ("send my report", "report ready?"):
             assert NEUTRAL in say(lab, text)[0]
-        # The new phone is on the record, but nobody agreed to reports on it yet.
-        assert "ready" in say(lab, "report ready?", number=NEW_NUMBER)[0]
-        assert "https://" not in say(lab, "send my report", number=NEW_NUMBER)[0]
-        with schema_context(lab.schema):
-            PatientConsentFactory(patient=patient)
+        # Consent is the patient's, so it survives a main-phone correction.
         assert "https://" in say(lab, "send my report", number=NEW_NUMBER)[0]
         with schema_context(lab.schema):
             old = Conversation.objects.get(wa_number=PATIENT_NUMBER)
@@ -181,16 +177,49 @@ class TestEditingTheWhatsAppNumber:
         assert not [c for c in body["contacts"] if c["kind"] == "whatsapp"]
         self._refused(lab, say, self.WRONG)
 
-    def test_new_number_gets_no_pdf_until_consent_is_recorded(
+    @pytest.mark.parametrize("field", ["whatsapp_number", "phone"])
+    def test_consent_survives_a_corrected_number(
+        self, lab: Any, say: Any, patient: Any, field: str
+    ) -> None:
+        with schema_context(lab.schema):
+            before = PatientConsent.objects.get()
+        self._patch(lab, patient, **{field: "03001110099"})
+        assert "https://" in say(lab, "send my report", number=NEW_NUMBER)[0]
+        with schema_context(lab.schema):
+            after = PatientConsent.objects.get()  # the same row, untouched
+            assert (after.pk, after.granted_at, after.revoked_at) == (
+                before.pk,
+                before.granted_at,
+                None,
+            )
+            assert not AuditLog.objects.filter(
+                action__startswith="patient.whatsapp_opt"
+            ).exists()
+
+    def test_without_consent_no_number_gets_a_pdf(
         self, lab: Any, say: Any, patient: Any
     ) -> None:
+        with schema_context(lab.schema):
+            PatientConsent.objects.all().delete()
+        phone = "923005550005"
+        for number in (self.WRONG, phone):
+            assert "https://" not in say(lab, "send my report", number=number)[0]
         self._patch(lab, patient, whatsapp_number="03001110099")
-        assert "ready" in say(lab, "report ready?", number=NEW_NUMBER)[0]
-        assert "https://" not in say(lab, "send my report", number=NEW_NUMBER)[0]
+        for number in (NEW_NUMBER, phone):
+            assert "https://" not in say(lab, "send my report", number=number)[0]
+        self._patch(lab, patient, phone="03001110088")
+        assert "https://" not in say(lab, "send my report", number="923001110088")[0]
         with schema_context(lab.schema):
             assert not ReportAccessToken.objects.exists()
+            assert not PatientConsent.objects.exists()
+
+    def test_staff_can_record_and_withdraw_consent_here(
+        self, lab: Any, say: Any, patient: Any
+    ) -> None:
+        self._patch(lab, patient, consent_reports=False)
+        assert "https://" not in say(lab, "send my report", number=self.WRONG)[0]
         self._patch(lab, patient, consent_reports=True)
-        assert "https://" in say(lab, "send my report", number=NEW_NUMBER)[0]
+        assert "https://" in say(lab, "send my report", number=self.WRONG)[0]
 
     def test_same_number_in_another_format_changes_nothing(
         self, lab: Any, patient: Any
@@ -212,8 +241,6 @@ class TestEditingTheWhatsAppNumber:
             assert (row.actor_id, row.at is not None) == (user.pk, True)
             assert row.before_jsonb == {"whatsapp_number": "…0007"}
             assert row.after_jsonb == {"whatsapp_number": "…0099"}
-            consent = AuditLog.objects.get(action="patient.whatsapp_opt_out")
-            assert consent.actor_id == user.pk
 
     def test_delivery_history_stays_and_nothing_queued_goes_out(
         self, lab: Any, patient: Any
@@ -223,7 +250,7 @@ class TestEditingTheWhatsAppNumber:
             delivery = ReportDelivery.objects.create(
                 report=Report.objects.get(), channel="whatsapp", contact=contact
             )
-        self._patch(lab, patient, whatsapp_number="03001110099", consent_reports=True)
+        self._patch(lab, patient, whatsapp_number="03001110099")
         result = deliver_report_task(lab.schema, str(delivery.pk))
         assert result["reason"] == "contact_changed"
         with schema_context(lab.schema):

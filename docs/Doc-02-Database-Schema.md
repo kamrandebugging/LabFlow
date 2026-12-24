@@ -587,7 +587,7 @@ Mermaid source for Figures 5.1–5.3 (core entities; the remaining tenant tables
 
 Added 2026-12-24 for the owner-approved design of 5 Dec 2026 (`docs/WhatsApp-Inbox.md`). Migrations: `whatsapp/0001_initial` (tables), `0002_append_only` (§6), `0003_repair_moved_numbers` (data only: moves a WhatsApp contact still on a phone number the lab later corrected). All six tables live in the tenant schema only and carry no `tenant_id`. Statuses are application-enforced. Every `id` is a uuid PK defaulting to `gen_random_uuid()`; every FK is RESTRICT (Django PROTECT).
 
-**Opt-in is not a new table.** It is `patient_consent` with channel `whatsapp` (§5.2). Adding or changing a number that can reach a patient's reports revokes the live consent, so a new number receives no report until consent is recorded again.
+**Opt-in is not a new table.** It is `patient_consent` with channel `whatsapp` (§5.2). It is patient-level (owner decision, 24 Dec 2026): changing the patient's phone or WhatsApp number never revokes it, and without it no number receives a report.
 
 #### `whatsapp_setting`
 

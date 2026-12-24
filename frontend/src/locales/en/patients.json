@@ -132,7 +132,7 @@
     "whatsapp_remove": "Remove number",
     "whatsapp_hint": "The old number loses access as soon as you save.",
     "whatsapp_others": "Also on record; changing or removing the number here replaces these too:",
-    "whatsapp_consent": "Patient agrees to receive reports on WhatsApp at these numbers",
+    "whatsapp_consent": "Patient agrees to receive reports on WhatsApp",
     "save": "Save changes",
     "validation": {
       "name": "Name must be between 2 and 120 characters."
