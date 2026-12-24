@@ -25,9 +25,12 @@ from apps.platform.tasks import provision_tenant_task
 from apps.reports.models import ReportVersion
 from apps.results.models import CriticalNotification
 from apps.samples.models import SampleEvent
+from apps.whatsapp.models import Message, MessageEvent
 from tests.factories import (
     AuditLogFactory,
     CriticalNotificationFactory,
+    MessageEventFactory,
+    MessageFactory,
     PaymentFactory,
     PlanFactory,
     PlatformUserFactory,
@@ -47,11 +50,11 @@ def _drop_schema_if_exists(schema_name: str) -> None:
 class TestStepP5AppendOnlyRevokeEnforcement:
     """
     Subtask 4 (KAN-75): Step P-5 — apply and confirm the REVOKE set and append-only
-    protections on all 6 tenant append-only tables in a freshly provisioned
+    protections on all tenant append-only tables in a freshly provisioned
     schema (TN-07).
     """
 
-    def test_tn07_provisioned_schema_blocks_update_delete_and_truncate_on_all_6_tables(
+    def test_tn07_provisioned_schema_blocks_update_delete_and_truncate_on_all_tables(
         self,
     ) -> None:
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
@@ -80,7 +83,7 @@ class TestStepP5AppendOnlyRevokeEnforcement:
             state = get_provisioning_state(res.tenant)
             execute_step_p5_revoke_append_only(res.tenant, state)
 
-            # Verify inside the newly provisioned schema that every one of the 6
+            # Verify inside the newly provisioned schema that every one of the
             # append-only tables refuses UPDATE, DELETE, and TRUNCATE.
             with schema_context(schema_name):
                 audit_row = AuditLogFactory(action="test.created")
@@ -106,6 +109,13 @@ class TestStepP5AppendOnlyRevokeEnforcement:
                         ShareLedgerEntry,
                         "period",
                         ledger_row,
+                    ),
+                    ("whatsapp_message", Message, "body", MessageFactory()),
+                    (
+                        "whatsapp_message_event",
+                        MessageEvent,
+                        "error_code",
+                        MessageEventFactory(),
                     ),
                 ]
 

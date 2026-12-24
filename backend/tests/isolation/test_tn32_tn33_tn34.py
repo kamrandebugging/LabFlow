@@ -280,6 +280,12 @@ RAW_CACHE_ALLOWLIST: dict[str, str] = {
         "construction (labflow:rl:<scope>:<ip>). Migration to a "
         "tenant:-prefixed wrapper is tracked follow-up work, not this ticket."
     ),
+    "apps/whatsapp/bot.py": (
+        "Failed-lookup limiter keys are tenant-segmented by construction "
+        "(tenant:<schema>:whatsapp:<conversation uuid>:failed_at|blocked) and "
+        "hold only timestamps or a flag, never a phone number. Migration to a "
+        "tenant:-prefixed wrapper belongs with the other tenant call sites."
+    ),
     "apps/platform/tls.py": (
         "TLS-ask cache keys are platform-scope (platform keys per Doc 04 "
         "§13.3), not tenant data. Migration to a platform:-prefixed wrapper "

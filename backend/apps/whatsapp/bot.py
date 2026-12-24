@@ -7,7 +7,6 @@ information is released only on the last step.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import time
 from datetime import timedelta
@@ -58,9 +57,9 @@ class RateLimit:
     """5 failed lookups in an hour block that sender for an hour."""
 
     def __init__(self, conversation: Conversation) -> None:
-        sender = conversation.wa_number or conversation.wa_user_id or ""
-        digest = hashlib.sha256(sender.encode()).hexdigest()[:32]
-        base = f"whatsapp:{current_schema()}:{digest}"
+        # Doc 04 §13.3: tenant-prefixed, and no patient data in the cache. A
+        # sender has one conversation, so its random id stands in for the number.
+        base = f"tenant:{current_schema()}:whatsapp:{conversation.pk}"
         self._times_key = f"{base}:failed_at"
         self._block_key = f"{base}:blocked"
 
