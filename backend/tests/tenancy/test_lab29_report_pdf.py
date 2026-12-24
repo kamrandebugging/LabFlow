@@ -88,7 +88,6 @@ def make_context(**overrides: object) -> ReportContext:
         mrn="MRN-000123",
         age_display="34 years",
         sex="Male",
-        referred_by="Dr. Sana Malik",
         branch="Gulberg Branch",
         specimen="EDTA Whole Blood",
         collected="03-Nov-2026, 09:15",
@@ -217,7 +216,6 @@ def make_amended_context() -> ReportContext:
             mrn=base.patient.mrn,
             age_display=base.patient.age_display,
             sex=base.patient.sex,
-            referred_by=base.patient.referred_by,
             branch=base.patient.branch,
             specimen=base.patient.specimen,
             collected=base.patient.collected,
@@ -474,7 +472,6 @@ def test_empty_optional_fields_are_hidden_not_blank() -> None:
             mrn="MRN-000123",
             age_display="34 years",
             sex="Male",
-            referred_by="",
             branch="Gulberg Branch",
             specimen="",
             collected="03-Nov-2026, 09:15",
@@ -487,7 +484,6 @@ def test_empty_optional_fields_are_hidden_not_blank() -> None:
     html = render_report_html(ctx)
     v = _visible(html).upper()
     assert "SPECIMEN" not in v
-    assert "REFERRED BY" not in v
     assert "UAN" not in v
     assert "WHATSAPP" not in v
     assert 'class="lab-urdu"' not in html  # header Urdu line hidden when unset

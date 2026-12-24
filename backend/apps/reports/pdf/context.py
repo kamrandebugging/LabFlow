@@ -37,14 +37,14 @@ class LabInfo:
 
 @dataclass(frozen=True)
 class PatientInfo:
-    """Compact patient strip. Never CNIC, never the full phone number."""
+    """Compact patient strip. Never CNIC, never the full phone number, never the
+    referral partner: every role can open the PDF (Doc 05 RM-8)."""
 
     name: str
     mrn: str
     age_display: str = ""  # "39 years" | "8 months" | "12 days"; "" if unknown
     sex: str = ""  # "Male" | "Female" | "" if unknown
     dob_display: str = ""  # "12-Apr-1988" — only ever set when age is unknown
-    referred_by: str = ""
     branch: str = ""
     specimen: str = ""  # from Test.specimen_type when the catalog carries it
     collected: str = ""  # "05-Dec-2026, 09:14"

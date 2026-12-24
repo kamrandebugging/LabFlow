@@ -1023,11 +1023,6 @@ def build_report_context(
         dob_display=""
         if dob is None or format_age(dob, collected_local.date())
         else fmt_date(dob),
-        referred_by=(
-            invoice.referral_partner.name
-            if invoice.referral_partner is not None
-            else "Walk-in"
-        ),
         branch=branch.name,
         specimen=next(iter(specimen_types)) if len(specimen_types) == 1 else "",
         collected=fmt_dt(sample.collected_at),
