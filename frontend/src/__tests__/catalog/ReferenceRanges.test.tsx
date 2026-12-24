@@ -38,11 +38,13 @@ const createInput: ReferenceRangeCreateInput = {
 function mockFetchOnce(status: number, body: unknown): void {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue({
-      ok: status >= 200 && status < 300,
-      status,
-      json: () => Promise.resolve(body),
-    }),
+    vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(status === 204 ? null : JSON.stringify(body), {
+          status,
+        }),
+      ),
+    ),
   );
 }
 

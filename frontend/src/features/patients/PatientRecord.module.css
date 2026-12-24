@@ -334,6 +334,11 @@
   line-height: 1.5;
 }
 
+/* Amounts and phones stay left-to-right in Urdu, but line up with their label. */
+html[dir="rtl"] .fieldValue[dir="ltr"] {
+  text-align: right;
+}
+
 .monoValue {
   display: inline-flex;
   align-items: center;

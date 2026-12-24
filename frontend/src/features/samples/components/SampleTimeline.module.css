@@ -20,7 +20,7 @@
 
 .spine {
   position: absolute;
-  left: 0.4375rem;
+  inset-inline-start: 0.4375rem;
   top: 1rem;
   bottom: 0;
   width: 2px;
@@ -90,7 +90,7 @@
 
 .timestamp {
   font-size: 0.75rem;
-  font-mono: tabular-nums;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
   white-space: nowrap;
 }

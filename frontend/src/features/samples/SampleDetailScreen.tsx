@@ -433,7 +433,7 @@ export function SampleDetailScreen({
               {sample.patient_name}
             </span>
             <span>·</span>
-            <span className="font-mono">
+            <span>
               <bdi dir="ltr">{sample.patient_mrn}</bdi>
             </span>
             <span>·</span>
@@ -505,7 +505,7 @@ export function SampleDetailScreen({
                 <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.collected_at")}
                 </span>
-                <span className="font-mono text-[color:var(--color-text)] font-semibold mt-0.5 block">
+                <span className="text-[color:var(--color-text)] font-semibold mt-0.5 block">
                   <bdi dir="ltr">{formatPkt(sample.collected_at)}</bdi>
                 </span>
               </div>
@@ -534,7 +534,7 @@ export function SampleDetailScreen({
                   <span className="text-[color:var(--color-text-muted)] block font-medium">
                     {t("samples:detail_page.bench_code")}
                   </span>
-                  <span className="font-mono text-[color:var(--color-text)] font-semibold mt-0.5 block">
+                  <span className="text-[color:var(--color-text)] font-semibold mt-0.5 block">
                     <bdi dir="ltr">{sample.bench_code}</bdi>
                   </span>
                 </div>
@@ -580,7 +580,7 @@ export function SampleDetailScreen({
                 <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.mrn")}
                 </span>
-                <span className="font-mono font-semibold text-[color:var(--color-text)] mt-0.5 block">
+                <span className="font-semibold text-[color:var(--color-text)] mt-0.5 block">
                   <bdi dir="ltr">{sample.patient_mrn}</bdi>
                 </span>
               </div>
@@ -603,7 +603,7 @@ export function SampleDetailScreen({
                 <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.linked_invoice")}
                 </span>
-                <span className="font-mono text-[color:var(--color-text)] font-medium mt-0.5 block">
+                <span className="text-[color:var(--color-text)] font-medium mt-0.5 block">
                   {!sample.invoice_id ? (
                     "—"
                   ) : canAccessPath(user?.role, "/invoices") ? (
@@ -646,7 +646,7 @@ export function SampleDetailScreen({
                   <div>
                     <div className="font-bold text-[color:var(--color-text)] text-sm">
                       {tItem.test_name}{" "}
-                      <span className="text-[color:var(--color-text-muted)] font-mono text-xs font-normal">
+                      <span className="text-[color:var(--color-text-muted)] text-xs font-normal">
                         (<bdi dir="ltr">{tItem.test_code}</bdi>)
                       </span>
                     </div>
