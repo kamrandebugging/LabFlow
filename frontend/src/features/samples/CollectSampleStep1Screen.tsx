@@ -77,6 +77,12 @@ export function CollectSampleStep1Screen({
     }
   }, [handleSearchInvoice, invoiceQuery]);
 
+  // A sample row links here by invoice id; people only know the INV number.
+  const shownQuery =
+    invoiceQuery === preselectedInvoiceId
+      ? (invoice?.invoice_number ?? "")
+      : invoiceQuery;
+
   const toggleItem = (itemId: string) => {
     setSelectedItemIds((prev) => {
       const next = new Set(prev);
@@ -171,7 +177,7 @@ export function CollectSampleStep1Screen({
               type="text"
               aria-label={t("samples:collect_page.locate_invoice")}
               placeholder={t("samples:collect_page.invoice_placeholder")}
-              value={invoiceQuery}
+              value={shownQuery}
               onChange={(e) => setInvoiceQuery(e.target.value)}
               className={styles.searchInput}
             />
@@ -202,11 +208,7 @@ export function CollectSampleStep1Screen({
                 {t("samples:collect_page.age_sex")}
               </span>
               <span className={styles.previewMetaValue}>
-                {invoice.patient_age
-                  ? t("samples:collect_page.age_years", {
-                      n: invoice.patient_age,
-                    })
-                  : "—"}{" "}
+                <bdi dir="ltr">{invoice.patient_age || "—"}</bdi>{" "}
                 {invoice.patient_sex ? `· ${invoice.patient_sex}` : ""}
               </span>
             </div>

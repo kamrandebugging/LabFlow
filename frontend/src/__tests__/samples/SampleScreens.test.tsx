@@ -13,6 +13,8 @@ import {
   type SampleCreatedResponse,
 } from "../../features/samples";
 import { useAuthStore } from "../../features/auth/authStore";
+import { sampleService } from "../../features/samples/sampleService";
+import { settingsService } from "../../features/settings/settingsService";
 
 const mockSampleSummary: SampleSummary = {
   id: "sample-001",
@@ -248,7 +250,7 @@ describe("Screen 17: CollectSampleStep1Screen", () => {
         patient_name: "Muhammad Imran",
         patient_mrn: "MRN-2026-00417",
         patient_sex: "M",
-        patient_age: "34",
+        patient_age: "34y",
         branch_id: "br-001",
         branch_name: "Gulberg Branch",
         status: "settled",
@@ -285,6 +287,9 @@ describe("Screen 17: CollectSampleStep1Screen", () => {
       ).toBeInTheDocument();
       expect(screen.getByText("MRN-2026-00417")).toBeInTheDocument();
     });
+    // The page was opened by invoice id; staff must see the INV number.
+    expect(screen.getByRole("textbox")).toHaveValue("INV-2026-0891");
+    expect(screen.getByText("34y")).toBeInTheDocument();
 
     const continueBtn = screen.getByRole("button", {
       name: /Continue to Step 2/i,
@@ -447,6 +452,46 @@ describe("Screen 19: SampleDetailScreen", () => {
     await waitFor(() => {
       expect(mockService.receiveSample).toHaveBeenCalledWith("sample-001");
     });
+  });
+
+  it("offers only branches that can receive a transfer", async () => {
+    const branch = (id: string, name: string, centre: boolean) => ({
+      id,
+      name,
+      code: id,
+      address: null,
+      phone: null,
+      is_collection_centre: centre,
+      result_entry_enabled: !centre,
+      deleted_at: null,
+    });
+    vi.spyOn(settingsService, "getBranches").mockResolvedValue([
+      branch("br-001", "Gulberg Branch", false),
+      branch("br-002", "Main Lab", false),
+      branch("br-003", "Satellite Centre", true),
+    ]);
+    render(
+      <MemoryRouter>
+        <SampleDetailScreen
+          sampleId="sample-001"
+          service={
+            {
+              getSample: vi.fn().mockResolvedValue(mockSampleDetail),
+            } as unknown as typeof sampleService
+          }
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /transfer to branch/i }),
+    );
+
+    expect(screen.getByRole("option", { name: "Main Lab" })).toBeVisible();
+    expect(
+      screen.queryByRole("option", { name: "Satellite Centre" }),
+    ).toBeNull();
+    expect(screen.queryByRole("option", { name: "Gulberg Branch" })).toBeNull();
   });
 
   it("opens reject modal with all reasons and confirms rejection", async () => {

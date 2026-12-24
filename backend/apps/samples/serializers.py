@@ -106,9 +106,15 @@ class SampleListSerializer(serializers.Serializer):
             return None
         if days < 30:
             return f"{days}d"
-        months = days // 30
+        dob = patient.date_of_birth
+        months = (
+            (collected_on.year - dob.year) * 12
+            + collected_on.month
+            - dob.month
+            - (collected_on.day < dob.day)
+        )
         if months < 24:
-            return f"{months}m"
+            return f"{max(months, 1)}m"
         return f"{months // 12}y"
 
     def get_tests(self, obj: Sample) -> list[str]:

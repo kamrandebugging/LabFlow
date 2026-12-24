@@ -243,6 +243,7 @@ class PatientDetailSerializer(serializers.ModelSerializer[Patient]):
 
     contacts = PatientContactSerializer(many=True, read_only=True)
     consents = PatientConsentSerializer(many=True, read_only=True)
+    branch_name = serializers.CharField(source="branch.name", read_only=True)
     referral_partner_id = serializers.SerializerMethodField()
     referral_partner_name = serializers.SerializerMethodField()
     last_visit = serializers.SerializerMethodField()
@@ -260,6 +261,7 @@ class PatientDetailSerializer(serializers.ModelSerializer[Patient]):
             "sex",
             "date_of_birth",
             "branch_id",
+            "branch_name",
             "referral_partner_id",
             "referral_partner_name",
             "last_visit",

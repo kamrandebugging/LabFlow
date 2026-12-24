@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, act } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
+import {
+  MemoryRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 
 import { PageTransition } from "@/features/layout/PageTransition";
 
@@ -65,6 +72,41 @@ describe("Page transition (Veyla)", () => {
     );
 
     expect(screen.getByText("Home screen")).toBeInTheDocument();
+    expect(layerStates(container)).toEqual(["idle"]);
+  });
+
+  it("does not let the leaving page redirect the navigation away", async () => {
+    // Like the collect-sample page: without its state it sends you back.
+    function NeedsState(): JSX.Element {
+      const navigate = useNavigate();
+      if (!useLocation().state) return <Navigate to="/" replace />;
+      return (
+        <button type="button" onClick={() => navigate("/details")}>
+          view details
+        </button>
+      );
+    }
+    const { container } = render(
+      <MemoryRouter initialEntries={[{ pathname: "/step2", state: "draft" }]}>
+        <Routes>
+          <Route element={<PageTransition />}>
+            <Route path="/" element={<div>Home screen</div>} />
+            <Route path="/step2" element={<NeedsState />} />
+            <Route path="/details" element={<div>Details screen</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      screen.getByRole("button", { name: "view details" }).click();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(screen.getByText("Details screen")).toBeInTheDocument();
+    expect(screen.queryByText("Home screen")).toBeNull();
     expect(layerStates(container)).toEqual(["idle"]);
   });
 

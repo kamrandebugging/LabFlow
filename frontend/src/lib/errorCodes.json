@@ -12,6 +12,7 @@
   "enrolment_expired": "errors.unauthorized",
   "account_locked": "errors.account_locked",
   "forbidden": "errors.forbidden",
+  "step_up_required": "errors.step_up_required",
   "role_not_enabled": "errors.forbidden",
   "role_state_unknown": "errors.forbidden",
   "owner_role_immutable": "errors.forbidden",

@@ -19,7 +19,7 @@ from typing import Any
 from django.conf import settings
 from django.core.cache import cache
 
-from apps.core.exceptions import RoleDenied
+from apps.core.exceptions import RoleDenied, StepUpLocked, StepUpRequired
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ def enforce_step_up(user: Any, request: Any, *, action: str) -> None:
         except Exception:
             attempts = 0
         if attempts >= MAX_ATTEMPTS:
-            raise RoleDenied(
+            raise StepUpLocked(
                 f"Too many failed step-up attempts; try again shortly before {action}."
             )
 
@@ -107,10 +107,12 @@ def enforce_step_up(user: Any, request: Any, *, action: str) -> None:
                     (cache.get(_attempts_key(user_id)) or 0) + 1,
                     timeout=LOCKOUT_SECONDS,
                 )
-        raise RoleDenied(f"Fresh TOTP required before {action}.")
+        raise StepUpRequired(f"Fresh TOTP required before {action}.")
 
     if not code:
-        _fail()
+        # The web app's first request never has a code; that is the question,
+        # not a wrong guess, so it must not count towards the lockout.
+        raise StepUpRequired(f"Fresh TOTP required before {action}.")
     if user_id:
         used_code = None
         with contextlib.suppress(Exception):

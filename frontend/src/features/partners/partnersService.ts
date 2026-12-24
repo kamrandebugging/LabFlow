@@ -8,6 +8,7 @@
  * Direct integration with backend endpoints; zero mock fallbacks.
  */
 
+import { sessionFetch } from "../../lib/apiClient";
 import { useAuthStore } from "../auth/authStore";
 import type {
   CreatePartnerPayload,
@@ -102,7 +103,7 @@ export const partnersService = {
    * Lists all referral partners for tenant.
    */
   async getPartners(): Promise<ReferralPartner[]> {
-    const res = await fetch("/api/v1/referral-partners", {
+    const res = await sessionFetch("/api/v1/referral-partners", {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -115,7 +116,7 @@ export const partnersService = {
    * Active partners, id and name only, for the invoice and patient pickers.
    */
   async getPartnerNames(): Promise<PartnerName[]> {
-    const res = await fetch("/api/v1/referral-partner-names", {
+    const res = await sessionFetch("/api/v1/referral-partner-names", {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -128,7 +129,7 @@ export const partnersService = {
    * Single partner details.
    */
   async getPartner(id: string): Promise<ReferralPartner> {
-    const res = await fetch(`/api/v1/referral-partners/${id}`, {
+    const res = await sessionFetch(`/api/v1/referral-partners/${id}`, {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -141,7 +142,7 @@ export const partnersService = {
    */
   async createPartner(payload: CreatePartnerPayload): Promise<ReferralPartner> {
     const idempotencyKey = `partner-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-    const res = await fetch("/api/v1/referral-partners", {
+    const res = await sessionFetch("/api/v1/referral-partners", {
       method: "POST",
       headers: getAuthHeaders({
         "Idempotency-Key": idempotencyKey,
@@ -159,7 +160,7 @@ export const partnersService = {
     id: string,
     payload: UpdatePartnerPayload,
   ): Promise<ReferralPartner> {
-    const res = await fetch(`/api/v1/referral-partners/${id}`, {
+    const res = await sessionFetch(`/api/v1/referral-partners/${id}`, {
       method: "PATCH",
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
@@ -172,7 +173,7 @@ export const partnersService = {
    * Soft deletes a partner. Returns 409 partner_has_ledger_entries if ledger entries exist.
    */
   async deletePartner(id: string): Promise<void> {
-    const res = await fetch(`/api/v1/referral-partners/${id}`, {
+    const res = await sessionFetch(`/api/v1/referral-partners/${id}`, {
       method: "DELETE",
       headers: getAuthHeaders(),
     });
@@ -184,10 +185,13 @@ export const partnersService = {
    * Live financial and operational metrics for partner.
    */
   async getPartnerDashboard(id: string): Promise<PartnerDashboardData> {
-    const res = await fetch(`/api/v1/referral-partners/${id}/dashboard`, {
-      method: "GET",
-      headers: getAuthHeaders(),
-    });
+    const res = await sessionFetch(
+      `/api/v1/referral-partners/${id}/dashboard`,
+      {
+        method: "GET",
+        headers: getAuthHeaders(),
+      },
+    );
     return handleResponse<PartnerDashboardData>(res);
   },
 
@@ -196,7 +200,7 @@ export const partnersService = {
    * Revenue share rules configured for partner.
    */
   async getPartnerRules(id: string): Promise<RevenueShareRule[]> {
-    const res = await fetch(`/api/v1/referral-partners/${id}/rules`, {
+    const res = await sessionFetch(`/api/v1/referral-partners/${id}/rules`, {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -212,11 +216,14 @@ export const partnersService = {
     partnerId: string,
     payload: CreateRulePayload,
   ): Promise<RevenueShareRule> {
-    const res = await fetch(`/api/v1/referral-partners/${partnerId}/rules`, {
-      method: "POST",
-      headers: getAuthHeaders(),
-      body: JSON.stringify(payload),
-    });
+    const res = await sessionFetch(
+      `/api/v1/referral-partners/${partnerId}/rules`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      },
+    );
     return handleResponse<RevenueShareRule>(res);
   },
 
@@ -228,7 +235,7 @@ export const partnersService = {
     ruleId: string,
     payload: UpdateRulePayload,
   ): Promise<RevenueShareRule> {
-    const res = await fetch(`/api/v1/revenue-share-rules/${ruleId}`, {
+    const res = await sessionFetch(`/api/v1/revenue-share-rules/${ruleId}`, {
       method: "PATCH",
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
@@ -256,7 +263,7 @@ export const partnersService = {
 
     const queryString = query.toString();
     const endpoint = `/api/v1/referral-partners/ledger${queryString ? `?${queryString}` : ""}`;
-    const res = await fetch(endpoint, {
+    const res = await sessionFetch(endpoint, {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -284,7 +291,7 @@ export const partnersService = {
 
     const queryString = query.toString();
     const endpoint = `/api/v1/settlements${queryString ? `?${queryString}` : ""}`;
-    const res = await fetch(endpoint, {
+    const res = await sessionFetch(endpoint, {
       method: "GET",
       headers: getAuthHeaders(),
       signal: params?.signal,
@@ -297,7 +304,7 @@ export const partnersService = {
    * Single settlement detail including line items and version.
    */
   async getSettlement(id: string): Promise<Settlement> {
-    const res = await fetch(`/api/v1/settlements/${id}`, {
+    const res = await sessionFetch(`/api/v1/settlements/${id}`, {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -309,7 +316,7 @@ export const partnersService = {
    * Settlement exception counters.
    */
   async getSettlementExceptions(): Promise<SettlementExceptionsData> {
-    const res = await fetch("/api/v1/settlements/exceptions", {
+    const res = await sessionFetch("/api/v1/settlements/exceptions", {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -321,7 +328,7 @@ export const partnersService = {
    * Approves a settlement (Owner only; requires If-Match version header).
    */
   async approveSettlement(id: string, version: string): Promise<Settlement> {
-    const res = await fetch(`/api/v1/settlements/${id}/approve`, {
+    const res = await sessionFetch(`/api/v1/settlements/${id}/approve`, {
       method: "POST",
       headers: getAuthHeaders({
         "If-Match": version,
@@ -339,7 +346,7 @@ export const partnersService = {
     version: string,
     reason: string,
   ): Promise<Settlement> {
-    const res = await fetch(`/api/v1/settlements/${id}/cancel`, {
+    const res = await sessionFetch(`/api/v1/settlements/${id}/cancel`, {
       method: "POST",
       headers: getAuthHeaders({
         "If-Match": version,
@@ -359,7 +366,7 @@ export const partnersService = {
     version: string,
     reference?: string,
   ): Promise<Settlement> {
-    const res = await fetch(`/api/v1/settlements/${id}/mark-paid`, {
+    const res = await sessionFetch(`/api/v1/settlements/${id}/mark-paid`, {
       method: "POST",
       headers: getAuthHeaders({
         "If-Match": version,
@@ -374,7 +381,7 @@ export const partnersService = {
    * Sends statement notification to partner (Owner only).
    */
   async sendSettlement(id: string): Promise<unknown> {
-    const res = await fetch(`/api/v1/settlements/${id}/send`, {
+    const res = await sessionFetch(`/api/v1/settlements/${id}/send`, {
       method: "POST",
       headers: getAuthHeaders(),
     });
@@ -400,7 +407,7 @@ export const partnersService = {
     if (params.months) q.set("months", String(params.months));
     if (params.compare !== undefined) q.set("compare", String(params.compare));
     const qs = q.toString();
-    const res = await fetch(
+    const res = await sessionFetch(
       `/api/v1/settlements/analytics${qs ? `?${qs}` : ""}`,
       { method: "GET", headers: getAuthHeaders() },
     );
@@ -408,7 +415,7 @@ export const partnersService = {
   },
 
   async createManualDraft(period?: string): Promise<SettlementDraftResponse> {
-    const res = await fetch("/api/v1/settlements/draft", {
+    const res = await sessionFetch("/api/v1/settlements/draft", {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify(period ? { period } : {}),

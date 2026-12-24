@@ -20,6 +20,7 @@ import {
 } from "../auth/postLoginNotice";
 import { fetchTenantContext, getSubdomainTenant } from "../auth/tenantContext";
 import { ForcedPasswordChangeScreen } from "../auth/ForcedPasswordChangeScreen";
+import { StepUpDialog } from "../auth/StepUpDialog";
 import { PostLoginNotice } from "../../components/ui/PostLoginNotice";
 import { useTheme } from "../../theme/themeContext";
 import { partnersService } from "../partners/partnersService";
@@ -670,6 +671,8 @@ export function TenantLayout(): ReactElement {
           </PatientsDrawerProvider>
         </main>
       </div>
+
+      <StepUpDialog />
 
       {/* Dismissible Post-Login Notice: optional-TOTP role reminder only.
           must_change_password and mandatory-TOTP are hard blocks above. */}

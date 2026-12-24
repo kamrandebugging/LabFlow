@@ -183,6 +183,7 @@
     "network": "Could not reach the server. Check your connection and try again.",
     "unauthorized": "Your session has expired. Please sign in again.",
     "forbidden": "You do not have permission to do this.",
+    "step_up_required": "This needs the 6-digit code from your authenticator app.",
     "not_found": "The requested record was not found.",
     "validation": "Please check the form and try again.",
     "conflict": "This record changed since you opened it. Reload and try again.",

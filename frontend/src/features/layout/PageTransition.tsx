@@ -13,13 +13,26 @@
  * - The leaving page stays mounted until its exit animation ends. React keeps
  *   that instance alive because the layer keeps its key, so no screen is ever
  *   mounted twice and no request is ever sent twice.
+ * - A leaving page keeps the location it was opened with. Otherwise its last
+ *   150ms are spent reading the next page's location, and a screen that
+ *   redirects when its state is missing hijacks the navigation.
  * - Redirect routes (<Navigate />) resolve themselves, so the current page
  *   stays on screen until the real destination arrives.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { ContextType, ReactNode } from "react";
 import { isValidElement } from "react";
-import { Navigate, useLocation, useOutlet } from "react-router-dom";
+import {
+  Navigate,
+  UNSAFE_LocationContext as LocationContext,
+  useOutlet,
+} from "react-router-dom";
 
 import { motionDurationMs, prefersReducedMotion } from "../../lib/motion";
 
@@ -44,6 +57,8 @@ interface PageLayer {
   pathname: string;
   element: ReactNode;
   state: LayerState;
+  /** Set once the page is no longer current; frozen from then on. */
+  router?: ContextType<typeof LocationContext>;
 }
 
 function isRedirectRoute(element: ReactNode): boolean {
@@ -51,10 +66,12 @@ function isRedirectRoute(element: ReactNode): boolean {
 }
 
 export function PageTransition(): JSX.Element {
-  const location = useLocation();
+  const router = useContext(LocationContext);
+  const { location } = router;
   const outlet = useOutlet();
   const nextId = useRef(1);
   const livePath = useRef(location.pathname);
+  const liveRouter = useRef(router);
   const timers = useRef<number[]>([]);
 
   const [layers, setLayers] = useState<PageLayer[]>(() => [
@@ -63,6 +80,8 @@ export function PageTransition(): JSX.Element {
   const stackRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
+    const leaving = liveRouter.current;
+    liveRouter.current = router;
     if (livePath.current === location.pathname) return;
     livePath.current = location.pathname;
 
@@ -84,7 +103,9 @@ export function PageTransition(): JSX.Element {
       setLayers((prev): PageLayer[] => [
         { ...incoming, state: "idle" },
         ...prev.map((layer): PageLayer =>
-          layer.state === "exit" ? layer : { ...layer, state: "idle" },
+          layer.state === "exit"
+            ? layer
+            : { ...layer, state: "idle", router: layer.router ?? leaving },
         ),
       ]);
       return;
@@ -101,7 +122,9 @@ export function PageTransition(): JSX.Element {
     setLayers((prev): PageLayer[] => [
       incoming,
       ...prev.map((layer): PageLayer =>
-        layer.state === "exit" ? layer : { ...layer, state: "exit" },
+        layer.state === "exit"
+          ? layer
+          : { ...layer, state: "exit", router: layer.router ?? leaving },
       ),
     ]);
 
@@ -135,7 +158,7 @@ export function PageTransition(): JSX.Element {
     );
 
     timers.current.push(exitTimer, enterTimer);
-  }, [location.pathname, outlet]);
+  }, [location.pathname, outlet, router]);
 
   useEffect(
     () => () => {
@@ -152,7 +175,16 @@ export function PageTransition(): JSX.Element {
           data-page-state={layer.state}
           className={`lf-page-layer lf-page-layer--${layer.state}`}
         >
-          {layer.element}
+          <LocationContext.Provider
+            value={
+              layer.router ??
+              (layer.pathname === location.pathname
+                ? router
+                : liveRouter.current)
+            }
+          >
+            {layer.element}
+          </LocationContext.Provider>
         </div>
       ))}
     </div>

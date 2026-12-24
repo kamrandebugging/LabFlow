@@ -43,13 +43,14 @@ describe("onboarding-incomplete 403 routing", () => {
       totp_enabled: true,
     });
 
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 403,
-      json: async () => ({
-        error: { code: "totp_enrollment_required", message: "Enrol 2FA" },
-      }),
-    });
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: "totp_enrollment_required", message: "Enrol 2FA" },
+        }),
+        { status: 403 },
+      ),
+    );
 
     await expect(apiRequest("/patients", { session: "staff" })).rejects.toThrow(
       ApiError,
@@ -67,13 +68,14 @@ describe("onboarding-incomplete 403 routing", () => {
       totp_enabled: true,
     });
 
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 403,
-      json: async () => ({
-        error: { code: "password_change_required", message: "Change it" },
-      }),
-    });
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: "password_change_required", message: "Change it" },
+        }),
+        { status: 403 },
+      ),
+    );
 
     await expect(apiRequest("/invoices", { session: "staff" })).rejects.toThrow(
       ApiError,
@@ -91,11 +93,14 @@ describe("onboarding-incomplete 403 routing", () => {
       totp_enabled: true,
     });
 
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 403,
-      json: async () => ({ error: { code: "forbidden", message: "No." } }),
-    });
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ error: { code: "forbidden", message: "No." } }),
+          { status: 403 },
+        ),
+      );
 
     await expect(apiRequest("/catalog", { session: "staff" })).rejects.toThrow(
       ApiError,

@@ -755,7 +755,7 @@ export function SampleAccessioningListScreen({
                       </td>
                       <td className={styles.td}>{item.branch_name}</td>
                       <td className={styles.td}>
-                        <span className="font-mono text-xs">
+                        <span className="text-xs">
                           <bdi dir="ltr">
                             {new Date(item.ordered_at).toLocaleTimeString([], {
                               timeZone: "Asia/Karachi",
@@ -884,7 +884,7 @@ export function SampleAccessioningListScreen({
                           </span>
                         </td>
                         <td className={styles.td}>
-                          <span className="font-mono text-xs">
+                          <span className="text-xs">
                             <bdi dir="ltr">
                               {tItem.dispatched_at
                                 ? new Date(

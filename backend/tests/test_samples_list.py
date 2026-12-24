@@ -6,7 +6,8 @@ Tenancy: Tenant-scoped, authenticated staff only, respects branch scope.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from typing import Any, cast
 
 import jwt
@@ -19,6 +20,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import Role, StaffUser
 from apps.core.models import Tenant
 from apps.samples.models import Sample
+from apps.samples.serializers import SampleListSerializer
 from tests.factories.accounts import StaffUserFactory
 from tests.factories.billing import InvoiceFactory
 from tests.factories.branches import BranchFactory
@@ -298,3 +300,22 @@ class TestSamplesListEndpoint:
         from apps.branches.scope_views import assert_branch_scope_conformance
 
         assert_branch_scope_conformance()
+
+
+@pytest.mark.parametrize(
+    ("dob", "shown"),
+    [
+        # 12 x 30-day blocks would call this patient 42 four months early.
+        ("1985-04-12", "41y"),
+        ("2026-12-01", "23d"),
+        ("2026-11-24", "1m"),
+        ("2025-01-10", "23m"),
+    ],
+)
+def test_age_display_uses_calendar_age(dob: str, shown: str) -> None:
+    patient = SimpleNamespace(date_of_birth=date.fromisoformat(dob))
+    sample = SimpleNamespace(
+        invoice=SimpleNamespace(patient=patient),
+        collected_at=datetime(2026, 12, 24, 13, 0, tzinfo=UTC),
+    )
+    assert SampleListSerializer().get_age_display(cast(Sample, sample)) == shown

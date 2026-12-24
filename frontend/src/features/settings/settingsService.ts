@@ -7,6 +7,7 @@
  * Direct integration with backend endpoints; zero mock fallbacks.
  */
 
+import { sessionFetch } from "../../lib/apiClient";
 import { useAuthStore } from "../auth/authStore";
 import type {
   Branch,
@@ -90,7 +91,7 @@ export const settingsService = {
    */
   async getBranches(includeClosed = false): Promise<Branch[]> {
     const url = `/api/v1/branches${includeClosed ? "?include_closed=true" : ""}`;
-    const res = await fetch(url, {
+    const res = await sessionFetch(url, {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -101,7 +102,7 @@ export const settingsService = {
    * POST /api/v1/branches (Owner only)
    */
   async createBranch(payload: CreateBranchPayload): Promise<Branch> {
-    const res = await fetch("/api/v1/branches", {
+    const res = await sessionFetch("/api/v1/branches", {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
@@ -122,7 +123,7 @@ export const settingsService = {
     if (ifMatch) {
       extraHeaders["If-Match"] = ifMatch;
     }
-    const res = await fetch(`/api/v1/branches/${branchId}`, {
+    const res = await sessionFetch(`/api/v1/branches/${branchId}`, {
       method: "PATCH",
       headers: getAuthHeaders(extraHeaders),
       body: JSON.stringify(payload),
@@ -135,7 +136,7 @@ export const settingsService = {
    * Soft-deletes branch; fails with 409 branch_has_open_work if open work exists.
    */
   async closeBranch(branchId: string, reason?: string): Promise<Branch> {
-    const res = await fetch(`/api/v1/branches/${branchId}/close`, {
+    const res = await sessionFetch(`/api/v1/branches/${branchId}/close`, {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify(reason ? { reason } : {}),
@@ -148,7 +149,7 @@ export const settingsService = {
    * Clears deleted_at on the branch.
    */
   async reopenBranch(branchId: string): Promise<Branch> {
-    const res = await fetch(`/api/v1/branches/${branchId}/reopen`, {
+    const res = await sessionFetch(`/api/v1/branches/${branchId}/reopen`, {
       method: "POST",
       headers: getAuthHeaders(),
     });
@@ -174,7 +175,7 @@ export const settingsService = {
       }
     >
   > {
-    const res = await fetch("/api/v1/settings", {
+    const res = await sessionFetch("/api/v1/settings", {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -199,7 +200,7 @@ export const settingsService = {
   async updateSettings(
     updates: Record<string, string>,
   ): Promise<Record<string, { value: unknown }>> {
-    const res = await fetch("/api/v1/settings", {
+    const res = await sessionFetch("/api/v1/settings", {
       method: "PATCH",
       headers: getAuthHeaders(),
       body: JSON.stringify({ settings: updates }),
@@ -222,7 +223,7 @@ export const settingsService = {
     const idempotencyKey = crypto.randomUUID
       ? crypto.randomUUID()
       : `export-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-    const res = await fetch("/api/v1/exports", {
+    const res = await sessionFetch("/api/v1/exports", {
       method: "POST",
       headers: getAuthHeaders({
         "Idempotency-Key": idempotencyKey,
@@ -236,7 +237,7 @@ export const settingsService = {
    * Polls status of data export.
    */
   async getExportStatus(exportId: string): Promise<DataExport> {
-    const res = await fetch(`/api/v1/exports/${exportId}`, {
+    const res = await sessionFetch(`/api/v1/exports/${exportId}`, {
       method: "GET",
       headers: getAuthHeaders(),
     });

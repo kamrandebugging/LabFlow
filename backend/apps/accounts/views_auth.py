@@ -20,6 +20,7 @@ from apps.accounts.models import (
     Role,
     StaffUser,
 )
+from apps.accounts.onboarding import STATE_TOTP_REQUIRED, derive_onboarding_state
 from apps.accounts.password_policy import validate_password_policy
 from apps.accounts.serializers_auth import (
     LoginRequestSerializer,
@@ -1011,16 +1012,12 @@ class ProfileSelfView(APIView):
                 "email": user.email,
                 "display_name": user.display_name,
                 "role": user.role,
-                # Computed live from the user row (never from the access
-                # token's onboarding claim), so a long-lived tab or a token
-                # minted before TOTP enforcement existed still learns the
-                # current state on its next /auth/me call.
-                "must_change_password": bool(user.password_is_temporary),
-                # Matches authentication.py's enforcement exactly: Owner and
-                # Manager only (pathologist is in MANDATORY_TOTP_ROLES for
-                # other purposes but isn't blocked by the 403 this mirrors).
-                "totp_enrollment_required": bool(
-                    user.role in {Role.OWNER, Role.MANAGER} and not user.totp_enabled
+                # Live from the user row, never from the token, so a long-lived
+                # tab learns the current state on its next call. Temporary
+                # passwords no longer exist; login reports False as well.
+                "must_change_password": False,
+                "totp_enrollment_required": (
+                    derive_onboarding_state(user) == STATE_TOTP_REQUIRED
                 ),
             },
             status=status.HTTP_200_OK,

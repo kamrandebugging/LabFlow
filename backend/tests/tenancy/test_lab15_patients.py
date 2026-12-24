@@ -794,6 +794,22 @@ class TestPatientEditAndConcurrencyPT4:
             )
             assert res_phone.status_code == 200
 
+            # 2b. The edit form sends the unchanged identity fields too.
+            res_form = client.patch(
+                f"/api/v1/patients/{p.id}",
+                data={
+                    "name": "Reported Patient",
+                    "phone": "03007776666",
+                    "sex": "M",
+                    "date_of_birth": "1990-01-01",
+                },
+                content_type="application/json",
+                **headers_rec,
+            )
+            assert res_form.status_code == 200
+            assert res_form.json()["phone"] == "03007776666"
+            assert res_form.json()["branch_name"] == branch_isb.name
+
             # 3. Owner performing identity edit succeeds (PT-4)
             headers_owner = auth_headers(owner, tenant_id=tenant_a.schema_name)
             res_owner = client.patch(

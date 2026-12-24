@@ -8,6 +8,7 @@
  * - POST /api/v1/auth/totp/disable
  */
 
+import { sessionFetch } from "../../lib/apiClient";
 import { useAuthStore } from "../auth/authStore";
 
 function getAuthHeaders(): Record<string, string> {
@@ -62,7 +63,7 @@ export const accountService = {
     display_name: string;
     role: string;
   }> {
-    const res = await fetch("/api/v1/auth/me", {
+    const res = await sessionFetch("/api/v1/auth/me", {
       method: "PATCH",
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
@@ -79,7 +80,7 @@ export const accountService = {
     currentPassword: string,
     newPassword: string,
   ): Promise<{ status: string; message: string }> {
-    const res = await fetch("/api/v1/auth/password/change", {
+    const res = await sessionFetch("/api/v1/auth/password/change", {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify({
@@ -95,7 +96,7 @@ export const accountService = {
     otpauth_uri: string;
     qr_png_base64: string;
   }> {
-    const res = await fetch("/api/v1/auth/totp/enroll", {
+    const res = await sessionFetch("/api/v1/auth/totp/enroll", {
       method: "POST",
       headers: getAuthHeaders(),
     });
@@ -107,7 +108,7 @@ export const accountService = {
   },
 
   async confirmTotpEnroll(code: string): Promise<{ backup_codes: string[] }> {
-    const res = await fetch("/api/v1/auth/totp/enroll/confirm", {
+    const res = await sessionFetch("/api/v1/auth/totp/enroll/confirm", {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify({ code: code.trim() }),
@@ -120,7 +121,7 @@ export const accountService = {
     message: string;
     re_enrol_required?: boolean;
   }> {
-    const res = await fetch("/api/v1/auth/totp/disable", {
+    const res = await sessionFetch("/api/v1/auth/totp/disable", {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify({ current_password: currentPassword }),

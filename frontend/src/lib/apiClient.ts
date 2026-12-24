@@ -9,6 +9,7 @@
  */
 
 import { getSession, type SessionKind } from "./sessionBridge";
+import { askStepUpCode, STEP_UP_REQUIRED } from "./stepUp";
 import { errorKeyForCode, errorKeyForStatus } from "./errors";
 
 const API_PREFIX = "/api/v1";
@@ -187,6 +188,54 @@ async function parseProblem(
   }
 }
 
+/**
+ * `fetch` for a signed-in session, for services that read the response
+ * themselves. It attaches the current token and handles what every call needs:
+ * - 401: refresh the session once and retry once;
+ * - 403 `step_up_required`: ask for a fresh 2FA code and send it again. A wrong
+ *   code asks again; cancelling returns the refusal.
+ */
+export async function sessionFetch(
+  url: string,
+  init: Omit<RequestInit, "headers"> & {
+    headers?: Record<string, string>;
+  } = {},
+  {
+    session = "staff",
+    noRetry = false,
+  }: { session?: SessionKind; noRetry?: boolean } = {},
+): Promise<Response> {
+  const binding = getSession(session);
+  let stepUpCode: string | null = null;
+
+  const send = (token: string | null): Promise<Response> =>
+    fetch(url, {
+      ...init,
+      headers: {
+        ...init.headers,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(stepUpCode ? { "X-StepUp-Token": stepUpCode } : {}),
+      },
+    });
+  const sendWithRefresh = async (): Promise<Response> => {
+    const first = await send(binding?.getAccessToken() ?? null);
+    if (first.status !== 401 || !binding || noRetry) return first;
+    const fresh = await refreshOnce(session);
+    return fresh ? send(fresh) : first;
+  };
+
+  let response = await sendWithRefresh();
+  while (response.status === 403 && session === "staff") {
+    const problem = await parseProblem(response.clone());
+    if (new ApiError(403, problem, "").code !== STEP_UP_REQUIRED) break;
+    const code = await askStepUpCode(stepUpCode !== null);
+    if (!code) break;
+    stepUpCode = code;
+    response = await sendWithRefresh();
+  }
+  return response;
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
@@ -200,32 +249,24 @@ export async function apiRequest<T>(
     noRetry,
   } = options;
 
-  const send = async (token: string | null): Promise<Response> => {
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-      ...(options.headers || {}),
-    };
-    if (body !== undefined) headers["Content-Type"] = "application/json";
-    if (token) headers.Authorization = `Bearer ${token}`;
+  const binding = getSession(session);
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...(options.headers || {}),
+  };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
 
-    return fetch(buildUrl(path, query), {
+  const response = await sessionFetch(
+    buildUrl(path, query),
+    {
       method,
       headers,
       credentials: "include",
       signal,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-  };
-
-  const binding = session ? getSession(session) : null;
-  let response = await send(binding?.getAccessToken() ?? null);
-
-  if (response.status === 401 && session && binding && !noRetry) {
-    const fresh = await refreshOnce(session);
-    if (fresh) {
-      response = await send(fresh);
-    }
-  }
+    },
+    { session, noRetry },
+  );
 
   if (response.status === 204) {
     return undefined as T;

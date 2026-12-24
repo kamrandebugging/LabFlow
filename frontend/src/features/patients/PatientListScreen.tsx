@@ -548,9 +548,11 @@ export const PatientListScreen: React.FC<PatientListScreenProps> = ({
                       </td>
                       <td className={styles.td}>
                         <span className={styles.lastVisit}>
-                          {patient.last_visit
-                            ? formatDate(patient.last_visit)
-                            : "—"}
+                          <bdi dir="ltr">
+                            {patient.last_visit
+                              ? formatDate(patient.last_visit)
+                              : "—"}
+                          </bdi>
                         </span>
                       </td>
                       <td className={styles.tdRight}>

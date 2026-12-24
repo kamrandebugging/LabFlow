@@ -3,6 +3,7 @@
  * GET /api/v1/integrations, /catalog, /health; Owner-only connect/status/test.
  */
 
+import { sessionFetch } from "../../lib/apiClient";
 import { useAuthStore } from "../auth/authStore";
 
 export interface ConnectedService {
@@ -76,21 +77,23 @@ async function handle<T>(res: Response): Promise<T> {
 export const integrationsService = {
   async list(): Promise<ConnectedService[]> {
     const d = await handle<{ results: ConnectedService[] }>(
-      await fetch("/api/v1/integrations", { headers: headers() }),
+      await sessionFetch("/api/v1/integrations", { headers: headers() }),
     );
     return d.results;
   },
 
   async catalog(): Promise<CatalogService[]> {
     const d = await handle<{ results: CatalogService[] }>(
-      await fetch("/api/v1/integrations/catalog", { headers: headers() }),
+      await sessionFetch("/api/v1/integrations/catalog", {
+        headers: headers(),
+      }),
     );
     return d.results;
   },
 
   async health(): Promise<IntegrationHealth> {
     return handle<IntegrationHealth>(
-      await fetch("/api/v1/integrations/health", { headers: headers() }),
+      await sessionFetch("/api/v1/integrations/health", { headers: headers() }),
     );
   },
 
@@ -103,7 +106,7 @@ export const integrationsService = {
     test: { ok: boolean; latency_ms: number | null };
   }> {
     return handle(
-      await fetch(`/api/v1/integrations/${serviceKey}/connect`, {
+      await sessionFetch(`/api/v1/integrations/${serviceKey}/connect`, {
         method: "POST",
         headers: headers(),
         body: JSON.stringify({ credentials, dry_run: dryRun }),
@@ -116,7 +119,7 @@ export const integrationsService = {
     status: "on" | "limited" | "off",
   ): Promise<ConnectedService> {
     const d = await handle<{ integration: ConnectedService }>(
-      await fetch(`/api/v1/integrations/${serviceKey}`, {
+      await sessionFetch(`/api/v1/integrations/${serviceKey}`, {
         method: "PATCH",
         headers: headers(),
         body: JSON.stringify({ status }),
@@ -129,7 +132,7 @@ export const integrationsService = {
     serviceKey: string,
   ): Promise<{ ok: boolean; latency_ms: number | null; error: string | null }> {
     // A failing test returns 422; surface the structured body, not a throw.
-    const res = await fetch(`/api/v1/integrations/${serviceKey}/test`, {
+    const res = await sessionFetch(`/api/v1/integrations/${serviceKey}/test`, {
       method: "POST",
       headers: headers(),
     });

@@ -387,7 +387,11 @@ class PatientService:
 
         # PT-4 identity edit gate
         identity_fields = {"name", "sex", "date_of_birth"}
-        touches_identity = any(k in data for k in identity_fields)
+        # The edit form sends every field, so compare: correcting only the phone
+        # is not an identity edit.
+        touches_identity = any(
+            k in data and data[k] != getattr(patient, k) for k in identity_fields
+        )
 
         if touches_identity:
             has_finalised_report = (

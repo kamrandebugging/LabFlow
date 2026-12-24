@@ -258,11 +258,16 @@ export function SampleDetailScreen({
     (status === "collected" || status === "received") &&
     !hasOpenTransfer;
 
+  // The server only sends samples to branches that process them.
+  const transferBranches = branches.filter(
+    (b) => b.id !== sample.branch_id && !b.is_collection_centre,
+  );
+
   const canCreateTransfer =
     (isOwner || isManager || isReception || isTechnician) &&
     (status === "collected" || status === "received") &&
     !hasOpenTransfer &&
-    branches.length > 1;
+    transferBranches.length > 0;
 
   const canPrintLabel =
     (isOwner || isManager || isReception || isTechnician) && !isPathologist;
@@ -428,7 +433,7 @@ export function SampleDetailScreen({
               {sample.patient_name}
             </span>
             <span>·</span>
-            <span className="font-mono">
+            <span>
               <bdi dir="ltr">{sample.patient_mrn}</bdi>
             </span>
             <span>·</span>
@@ -438,7 +443,7 @@ export function SampleDetailScreen({
                 <span>·</span>
                 <span>
                   {t("samples:detail_page.collected_ago", {
-                    age: sample.age_display || t("samples:list.recent"),
+                    age: formatPkt(sample.collected_at),
                   })}
                 </span>
               </>
@@ -500,7 +505,7 @@ export function SampleDetailScreen({
                 <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.collected_at")}
                 </span>
-                <span className="font-mono text-[color:var(--color-text)] font-semibold mt-0.5 block">
+                <span className="text-[color:var(--color-text)] font-semibold mt-0.5 block">
                   <bdi dir="ltr">{formatPkt(sample.collected_at)}</bdi>
                 </span>
               </div>
@@ -529,7 +534,7 @@ export function SampleDetailScreen({
                   <span className="text-[color:var(--color-text-muted)] block font-medium">
                     {t("samples:detail_page.bench_code")}
                   </span>
-                  <span className="font-mono text-[color:var(--color-text)] font-semibold mt-0.5 block">
+                  <span className="text-[color:var(--color-text)] font-semibold mt-0.5 block">
                     <bdi dir="ltr">{sample.bench_code}</bdi>
                   </span>
                 </div>
@@ -575,7 +580,7 @@ export function SampleDetailScreen({
                 <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.mrn")}
                 </span>
-                <span className="font-mono font-semibold text-[color:var(--color-text)] mt-0.5 block">
+                <span className="font-semibold text-[color:var(--color-text)] mt-0.5 block">
                   <bdi dir="ltr">{sample.patient_mrn}</bdi>
                 </span>
               </div>
@@ -598,7 +603,7 @@ export function SampleDetailScreen({
                 <span className="text-[color:var(--color-text-muted)] block font-medium">
                   {t("samples:detail_page.linked_invoice")}
                 </span>
-                <span className="font-mono text-[color:var(--color-text)] font-medium mt-0.5 block">
+                <span className="text-[color:var(--color-text)] font-medium mt-0.5 block">
                   {!sample.invoice_id ? (
                     "—"
                   ) : canAccessPath(user?.role, "/invoices") ? (
@@ -641,7 +646,7 @@ export function SampleDetailScreen({
                   <div>
                     <div className="font-bold text-[color:var(--color-text)] text-sm">
                       {tItem.test_name}{" "}
-                      <span className="text-[color:var(--color-text-muted)] font-mono text-xs font-normal">
+                      <span className="text-[color:var(--color-text-muted)] text-xs font-normal">
                         (<bdi dir="ltr">{tItem.test_code}</bdi>)
                       </span>
                     </div>
@@ -1025,13 +1030,11 @@ export function SampleDetailScreen({
                 <option value="">
                   {t("samples:detail_page.select_destination")}
                 </option>
-                {branches
-                  .filter((b) => b.id !== sample.branch_id)
-                  .map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
+                {transferBranches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
               </select>
             </div>
 
