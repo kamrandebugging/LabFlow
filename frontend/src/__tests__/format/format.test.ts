@@ -52,6 +52,8 @@ describe("shared formatting (Doc 07 §10)", () => {
       value: 41,
       unit: "years",
     });
+    // Born today in Pakistan, while UTC is still on yesterday.
+    expect(ageBand("2026-12-05", birthday)).toEqual({ value: 0, unit: "days" });
     expect(ageBand(null, now)).toBeNull();
   });
 

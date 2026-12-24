@@ -150,19 +150,17 @@ export function ageBand(
 ): AgeBand | null {
   const parts = dateOfBirth ? parseDateParts(dateOfBirth) : null;
   if (!parts) return null;
-  const born = Date.UTC(
-    Number(parts.year),
-    Number(parts.month) - 1,
-    Number(parts.day),
-  );
+  const today = parseDateParts(businessTodayIso(now));
+  if (!today) return null;
+  const utc = (p: typeof parts) =>
+    Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day));
+  const born = utc(parts);
   if (!Number.isFinite(born)) return null;
-  const days = Math.floor((now.getTime() - born) / 86_400_000);
+  const days = Math.round((utc(today) - born) / 86_400_000);
   if (days < 0) return null;
   if (days < 90) return { value: days, unit: "days" };
   // Calendar months, as the printed report counts them, so both show the same
   // age on a birthday.
-  const today = parseDateParts(businessTodayIso(now));
-  if (!today) return null;
   const months =
     (Number(today.year) - Number(parts.year)) * 12 +
     Number(today.month) -

@@ -1,3 +1,4 @@
+import { formatDate } from "../../lib/format";
 import React, {
   useCallback,
   useEffect,
@@ -73,23 +74,13 @@ function formatEffectiveHuman(
   _locale: string,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
-  const fmtDate = (iso: string): string => {
-    const parsed = new Date(`${iso}T00:00:00`);
-    if (Number.isNaN(parsed.getTime())) return iso;
-    return parsed.toLocaleDateString("en-GB", {
-      timeZone: "Asia/Karachi",
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
-  const fromStr = fmtDate(effectiveFrom);
+  const fromStr = formatDate(effectiveFrom);
   if (!effectiveTo) {
     return t("settings:ranges.effective_since", { date: fromStr });
   }
   return t("settings:ranges.effective_window", {
     from: fromStr,
-    to: fmtDate(effectiveTo),
+    to: formatDate(effectiveTo),
   });
 }
 
