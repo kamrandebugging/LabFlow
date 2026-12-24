@@ -38,6 +38,10 @@
   color: var(--color-text-muted);
 }
 
+.error {
+  color: var(--color-error);
+}
+
 .actions {
   margin-top: 22px;
   display: flex;

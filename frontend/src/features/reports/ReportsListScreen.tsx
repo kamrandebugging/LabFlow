@@ -4,6 +4,7 @@
  * Icons: lucide-react exclusively. No emojis.
  */
 
+import { sessionFetch } from "../../lib/apiClient";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -325,10 +326,7 @@ export function ReportsListScreen(): JSX.Element {
       "checks" | "pass_rate" | "median_time" | "declined";
     const period = (searchParams.get("period") || "14d") as "7d" | "14d";
     const url = reportsService.analyticsCsvUrl({ metric, period });
-    const token = useAuthStore.getState().accessToken;
-    const res = await fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).catch(() => null);
+    const res = await sessionFetch(url).catch(() => null);
     if (!res?.ok) {
       pushErrorToast(t("reports:analytics.export_failed"));
       return;

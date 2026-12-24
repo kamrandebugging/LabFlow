@@ -1206,3 +1206,6 @@ These strings arrive with PR #96. Notes on some of them are in `REVIEW-NEEDED-in
 
 366. The quick reply list is full. Delete one first.  
      فوری جوابات کی فہرست بھر گئی ہے۔ پہلے ایک حذف کریں۔
+
+367. This needs the 6-digit code from your authenticator app.  
+     اس کام کے لیے authenticator ایپ کا 6 ہندسوں کا کوڈ درکار ہے۔

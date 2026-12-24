@@ -258,11 +258,16 @@ export function SampleDetailScreen({
     (status === "collected" || status === "received") &&
     !hasOpenTransfer;
 
+  // The server only sends samples to branches that process them.
+  const transferBranches = branches.filter(
+    (b) => b.id !== sample.branch_id && !b.is_collection_centre,
+  );
+
   const canCreateTransfer =
     (isOwner || isManager || isReception || isTechnician) &&
     (status === "collected" || status === "received") &&
     !hasOpenTransfer &&
-    branches.length > 1;
+    transferBranches.length > 0;
 
   const canPrintLabel =
     (isOwner || isManager || isReception || isTechnician) && !isPathologist;
@@ -1025,13 +1030,11 @@ export function SampleDetailScreen({
                 <option value="">
                   {t("samples:detail_page.select_destination")}
                 </option>
-                {branches
-                  .filter((b) => b.id !== sample.branch_id)
-                  .map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
+                {transferBranches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
               </select>
             </div>
 

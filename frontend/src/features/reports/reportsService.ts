@@ -4,6 +4,7 @@
  * Never uses mocks or seed-data fallbacks in production.
  */
 
+import { sessionFetch } from "../../lib/apiClient";
 import { useAuthStore } from "../auth/authStore";
 import type {
   DeliverReportRequest,
@@ -99,7 +100,7 @@ export const reportsService = {
 
     const queryString = params.toString();
     const url = `/api/v1/reports${queryString ? `?${queryString}` : ""}`;
-    const res = await fetch(url, {
+    const res = await sessionFetch(url, {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -176,7 +177,7 @@ export const reportsService = {
    * GET /api/v1/reports/:id — Staff report detail.
    */
   async getReport(reportId: string): Promise<ReportDetail> {
-    const res = await fetch(`/api/v1/reports/${reportId}`, {
+    const res = await sessionFetch(`/api/v1/reports/${reportId}`, {
       method: "GET",
       headers: getAuthHeaders(),
     });
@@ -188,7 +189,7 @@ export const reportsService = {
    * GET /api/v1/reports/:id/pdf — Direct staff PDF download (renders on-demand if missing).
    */
   async downloadReportPdf(reportId: string): Promise<Blob> {
-    const res = await fetch(`/api/v1/reports/${reportId}/pdf`, {
+    const res = await sessionFetch(`/api/v1/reports/${reportId}/pdf`, {
       method: "GET",
       headers: getAuthHeaders({
         Accept: "application/pdf, application/json, */*",
@@ -218,7 +219,7 @@ export const reportsService = {
    * Permitted roles: Owner, Manager, Pathologist.
    */
   async regenerateReport(reportId: string): Promise<RegenerateReportResponse> {
-    const res = await fetch(`/api/v1/reports/${reportId}/regenerate`, {
+    const res = await sessionFetch(`/api/v1/reports/${reportId}/regenerate`, {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify({}),
@@ -235,7 +236,7 @@ export const reportsService = {
     reportId: string,
     data: DeliverReportRequest,
   ): Promise<DeliverReportResponse> {
-    const res = await fetch(`/api/v1/reports/${reportId}/deliver`, {
+    const res = await sessionFetch(`/api/v1/reports/${reportId}/deliver`, {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
@@ -249,7 +250,7 @@ export const reportsService = {
    * Permitted roles: Owner, Manager, Reception.
    */
   async issueAccessToken(reportId: string): Promise<IssueAccessTokenResponse> {
-    const res = await fetch(`/api/v1/reports/${reportId}/access-token`, {
+    const res = await sessionFetch(`/api/v1/reports/${reportId}/access-token`, {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify({}),
@@ -273,7 +274,7 @@ export const reportsService = {
       payload.all = true;
     }
 
-    const res = await fetch(`/api/v1/reports/${reportId}/revoke-token`, {
+    const res = await sessionFetch(`/api/v1/reports/${reportId}/revoke-token`, {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
@@ -286,7 +287,7 @@ export const reportsService = {
    * GET /api/v1/exceptions — Staff triage exceptions queue derived from real data.
    */
   async getExceptions(signal?: AbortSignal): Promise<ExceptionsResponse> {
-    const res = await fetch("/api/v1/exceptions", {
+    const res = await sessionFetch("/api/v1/exceptions", {
       method: "GET",
       headers: getAuthHeaders(),
       signal,
@@ -364,10 +365,13 @@ export const reportsService = {
     if (params.period) q.set("period", params.period);
     if (params.compare !== undefined) q.set("compare", String(params.compare));
     const qs = q.toString();
-    const res = await fetch(`/api/v1/reports/analytics${qs ? `?${qs}` : ""}`, {
-      method: "GET",
-      headers: getAuthHeaders(),
-    });
+    const res = await sessionFetch(
+      `/api/v1/reports/analytics${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        headers: getAuthHeaders(),
+      },
+    );
     return handleResponse<ReportsAnalyticsResponse>(res);
   },
 

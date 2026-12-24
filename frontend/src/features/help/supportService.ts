@@ -5,6 +5,7 @@
  * GET /api/v1/support/changelog.
  */
 
+import { sessionFetch } from "../../lib/apiClient";
 import { useAuthStore } from "../auth/authStore";
 
 export interface SupportTicketSummary {
@@ -76,7 +77,7 @@ async function handle<T>(res: Response): Promise<T> {
 export const supportService = {
   async listTickets(): Promise<SupportTicketSummary[]> {
     const data = await handle<{ results: SupportTicketSummary[] }>(
-      await fetch("/api/v1/support/tickets", { headers: headers() }),
+      await sessionFetch("/api/v1/support/tickets", { headers: headers() }),
     );
     return data.results;
   },
@@ -87,7 +88,7 @@ export const supportService = {
     message: string;
   }): Promise<SupportTicketDetail> {
     const data = await handle<{ ticket: SupportTicketDetail }>(
-      await fetch("/api/v1/support/tickets", {
+      await sessionFetch("/api/v1/support/tickets", {
         method: "POST",
         headers: headers(),
         body: JSON.stringify(payload),
@@ -98,14 +99,16 @@ export const supportService = {
 
   async getTicket(id: string): Promise<SupportTicketDetail> {
     const data = await handle<{ ticket: SupportTicketDetail }>(
-      await fetch(`/api/v1/support/tickets/${id}`, { headers: headers() }),
+      await sessionFetch(`/api/v1/support/tickets/${id}`, {
+        headers: headers(),
+      }),
     );
     return data.ticket;
   },
 
   async changelog(): Promise<ChangelogItem[]> {
     const data = await handle<{ results: ChangelogItem[] }>(
-      await fetch("/api/v1/support/changelog", { headers: headers() }),
+      await sessionFetch("/api/v1/support/changelog", { headers: headers() }),
     );
     return data.results;
   },

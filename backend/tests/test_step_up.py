@@ -14,7 +14,11 @@ from django.test import override_settings
 
 from apps.accounts.auth_service import AuthService
 from apps.accounts.step_up import enforce_step_up
-from apps.core.exceptions import RoleDenied
+from apps.core.exceptions import (
+    RoleDenied,
+    StepUpRequired,
+    problem_json_exception_handler,
+)
 
 
 def _request(code: str | None) -> Any:
@@ -59,3 +63,18 @@ def test_step_up_has_no_bypass_rejects_replay_and_locks_out(totp_user: Any) -> N
     fresh_code = pyotp.TOTP(secret).now()
     with pytest.raises(RoleDenied):
         enforce_step_up(user, _request(fresh_code), action="a refund")
+
+
+@override_settings(STEP_UP_ENABLED=True)
+def test_asking_for_a_code_is_not_a_failed_attempt(totp_user: Any) -> None:
+    """The web app's first request has no code. It must get its own error code,
+    and asking many times must not lock out a user who then types a good one."""
+    user, secret = totp_user
+    for _ in range(10):
+        with pytest.raises(StepUpRequired) as refused:
+            enforce_step_up(user, _request(""), action="a refund")
+    response = problem_json_exception_handler(refused.value, {})
+    assert response.status_code == 403
+    assert response.data["error"]["code"] == "step_up_required"
+
+    enforce_step_up(user, _request(pyotp.TOTP(secret).now()), action="a refund")
