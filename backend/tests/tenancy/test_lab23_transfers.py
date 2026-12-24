@@ -841,3 +841,22 @@ class TestTransferExceptions:
         headers = auth_headers(setup["pathologist"])
         resp = _get(Client(), f"{TRANSFERS_URL}/exceptions", headers)
         assert resp.status_code == 403
+
+
+def test_transfer_note_is_kept_on_the_timeline(
+    tenant_a: Any, lab23_setup: Any, auth_headers: Any
+) -> None:
+    """The courier note the screen offers is stored on TRANSFERRED_OUT."""
+    setup = lab23_setup
+    sample = _collect_sample(tenant_a, setup, auth_headers)
+    headers = auth_headers(setup["manager"])
+    resp = _post(
+        Client(),
+        f"{SAMPLES_URL}/{sample['id']}/transfer",
+        headers,
+        {"to_branch_id": str(setup["other_branch"].id), "note": " Ice pack included "},
+    )
+    assert resp.status_code == 201, resp.content[:500]
+    detail = _get(Client(), f"{SAMPLES_URL}/{sample['id']}", headers).json()
+    out = [e for e in detail["events"] if e["event"] == "TRANSFERRED_OUT"]
+    assert [e["payload"]["note"] for e in out] == ["Ice pack included"]

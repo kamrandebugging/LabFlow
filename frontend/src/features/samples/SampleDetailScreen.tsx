@@ -340,7 +340,7 @@ export function SampleDetailScreen({
       setActionLoading(true);
       await service.transferSample(sample.id, {
         to_branch_id: transferBranchId,
-        notes: transferNotes.trim() || undefined,
+        note: transferNotes.trim() || undefined,
       });
       setTransferModalOpen(false);
       setToastMessage(t("samples:detail_page.toast_transfer_dispatched"));
@@ -883,6 +883,7 @@ export function SampleDetailScreen({
           <button
             type="button"
             onClick={() => setToastMessage(null)}
+            aria-label={t("common:actions.dismiss")}
             className="ms-2 opacity-70 hover:opacity-100"
           >
             <X className="w-3.5 h-3.5" />
@@ -1035,6 +1036,7 @@ export function SampleDetailScreen({
               <textarea
                 id="transfer-note"
                 rows={2}
+                maxLength={500}
                 value={transferNotes}
                 onChange={(e) => setTransferNotes(e.target.value)}
                 placeholder={t("samples:detail_page.courier_placeholder")}

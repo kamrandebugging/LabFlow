@@ -305,10 +305,14 @@ class TransferCreateSerializer(serializers.Serializer):
 
     to_branch_id is required; unknown fields rejected. Destination
     eligibility (open processing branch) is enforced in the service
-    (422 branch_cannot_receive).
+    (422 branch_cannot_receive). The optional courier note is kept on the
+    append-only TRANSFERRED_OUT event (Doc 02 sample_event.note).
     """
 
     to_branch_id = serializers.UUIDField()
+    note = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=500
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         return _reject_unknown_fields(self, attrs)
