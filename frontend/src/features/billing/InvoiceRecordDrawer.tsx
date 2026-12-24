@@ -143,7 +143,11 @@ export function InvoiceRecordDrawer({
         kind,
         method,
         amount,
-        reference: reference.trim() || null,
+        // The refund form hides the field for cash; never store a leftover.
+        reference:
+          kind === "refund" && method === "cash"
+            ? null
+            : reference.trim() || null,
         refund_reason: kind === "refund" ? refundReason.trim() : null,
       });
       if (kind === "payment") {

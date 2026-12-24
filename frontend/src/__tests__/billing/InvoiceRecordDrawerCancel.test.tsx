@@ -171,4 +171,29 @@ describe("money reversals in the invoice drawer", () => {
       }),
     );
   });
+
+  it("drops a leftover reference when the refund is in cash", async () => {
+    const pay = vi.fn().mockResolvedValue({});
+    await show("manager", pay);
+    fireEvent.click(screen.getByRole("tab", { name: "Refund" }));
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "40" },
+    });
+    fireEvent.change(screen.getByLabelText(/Reason/), {
+      target: { value: "Duplicate charge" },
+    });
+    const method = screen.getByLabelText("Payment Method");
+    fireEvent.change(method, { target: { value: "card" } });
+    fireEvent.change(screen.getByLabelText(/Reference/), {
+      target: { value: "TRX-9" },
+    });
+    fireEvent.change(method, { target: { value: "cash" } });
+    fireEvent.click(screen.getByRole("button", { name: "Refund" }));
+    await waitFor(() =>
+      expect(pay).toHaveBeenCalledWith(
+        "inv-1",
+        expect.objectContaining({ method: "cash", reference: null }),
+      ),
+    );
+  });
 });
