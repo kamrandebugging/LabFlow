@@ -731,6 +731,7 @@ export function SampleDetailScreen({
                   {new Date(sample.open_transfer.dispatched_at).toLocaleString(
                     "en-GB",
                     {
+                      timeZone: "Asia/Karachi",
                       hour: "2-digit",
                       minute: "2-digit",
                     },

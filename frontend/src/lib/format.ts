@@ -5,6 +5,7 @@
  *   - digits are Latin 0-9; dates use English month names;
  *   - money, dates, IDs and phones stay LTR and are never re-ordered by RTL.
  */
+import { businessTodayIso } from "../features/billing/dayCloseDefaults";
 import statusValues from "./statusValues.json";
 
 export type Lang = "en" | "ur";
@@ -158,8 +159,18 @@ export function ageBand(
   const days = Math.floor((now.getTime() - born) / 86_400_000);
   if (days < 0) return null;
   if (days < 90) return { value: days, unit: "days" };
-  if (days < 730) return { value: Math.floor(days / 30.4375), unit: "months" };
-  return { value: Math.floor(days / 365.25), unit: "years" };
+  // Calendar months, as the printed report counts them, so both show the same
+  // age on a birthday.
+  const today = parseDateParts(businessTodayIso(now));
+  if (!today) return null;
+  const months =
+    (Number(today.year) - Number(parts.year)) * 12 +
+    Number(today.month) -
+    Number(parts.month) -
+    (Number(today.day) < Number(parts.day) ? 1 : 0);
+  return months < 24
+    ? { value: months, unit: "months" }
+    : { value: Math.floor(months / 12), unit: "years" };
 }
 
 const AGE_UNITS: Record<Lang, Record<AgeBand["unit"], string>> = {

@@ -46,6 +46,12 @@ describe("shared formatting (Doc 07 §10)", () => {
     expect(ageBand("2026-10-01", now)).toEqual({ value: 43, unit: "days" });
     expect(ageBand("2025-09-01", now)).toEqual({ value: 14, unit: "months" });
     expect(ageBand("1992-11-01", now)).toEqual({ value: 34, unit: "years" });
+    // On the birthday itself, in Pakistan, as on the printed report.
+    const birthday = new Date("2026-12-04T20:00:00Z");
+    expect(ageBand("1985-12-05", birthday)).toEqual({
+      value: 41,
+      unit: "years",
+    });
     expect(ageBand(null, now)).toBeNull();
   });
 

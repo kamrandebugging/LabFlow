@@ -45,6 +45,7 @@ const RANGE_COMPONENTS = {
 /** Baseline timestamps: 20 Oct 2026, 10:12 — never a locale-dependent guess. */
 function formatStamp(iso: string): string {
   return new Date(iso).toLocaleString([], {
+    timeZone: "Asia/Karachi",
     day: "2-digit",
     month: "short",
     year: "numeric",

@@ -509,6 +509,7 @@ export function InvoicesListScreen({
                           {new Date(inv.created_at).toLocaleDateString(
                             "en-GB",
                             {
+                              timeZone: "Asia/Karachi",
                               day: "2-digit",
                               month: "short",
                               year: "numeric",

@@ -77,6 +77,7 @@ function formatEffectiveHuman(
     const parsed = new Date(`${iso}T00:00:00`);
     if (Number.isNaN(parsed.getTime())) return iso;
     return parsed.toLocaleDateString("en-GB", {
+      timeZone: "Asia/Karachi",
       day: "numeric",
       month: "short",
       year: "numeric",

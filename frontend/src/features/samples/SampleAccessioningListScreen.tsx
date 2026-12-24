@@ -754,6 +754,7 @@ export function SampleAccessioningListScreen({
                         <span className="font-mono text-xs">
                           <bdi dir="ltr">
                             {new Date(item.ordered_at).toLocaleTimeString([], {
+                              timeZone: "Asia/Karachi",
                               hour: "2-digit",
                               minute: "2-digit",
                               hour12: false,
@@ -885,6 +886,7 @@ export function SampleAccessioningListScreen({
                                 ? new Date(
                                     tItem.dispatched_at,
                                   ).toLocaleTimeString([], {
+                                    timeZone: "Asia/Karachi",
                                     hour: "2-digit",
                                     minute: "2-digit",
                                   })
