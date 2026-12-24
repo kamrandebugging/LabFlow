@@ -16,6 +16,7 @@ Format: screen/file — English source — Urdu used — why unsure.
 
 Every area keeps its own honest uncertainty register next to the locale files:
 
+- `REVIEW-NEEDED-all.md` — every recent string awaiting review, English over Urdu, by screen
 - `REVIEW-NEEDED-auth.md` — auth, TOTP, enrolment, forced password change
 - `REVIEW-NEEDED-patients.md`
 - `REVIEW-NEEDED-billing.md`
