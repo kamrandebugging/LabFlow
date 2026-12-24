@@ -860,3 +860,12 @@ def test_transfer_note_is_kept_on_the_timeline(
     detail = _get(Client(), f"{SAMPLES_URL}/{sample['id']}", headers).json()
     out = [e for e in detail["events"] if e["event"] == "TRANSFERRED_OUT"]
     assert [e["payload"]["note"] for e in out] == ["Ice pack included"]
+    # The sample page needs the open transfer to receive, cancel or mark it lost.
+    transfer = resp.json()
+    assert detail["open_transfer"]["id"] == transfer["id"]
+    assert detail["open_transfer"]["status"] == "open"
+    assert detail["open_transfer"]["to_branch"]["id"] == str(setup["other_branch"].id)
+    cancel = _post(Client(), f"/api/v1/transfers/{transfer['id']}/cancel", headers, {})
+    assert cancel.status_code == 200, cancel.content[:500]
+    detail = _get(Client(), f"{SAMPLES_URL}/{sample['id']}", headers).json()
+    assert detail["open_transfer"] is None
