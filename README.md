@@ -308,7 +308,7 @@ flowchart TB
 | React SPA, API-only backend | The backend never renders HTML for staff; the SPA is a separate build artifact (`frontend-dist` in CI). | `frontend/`, `.github/workflows/ci.yml` |
 | Celery worker + beat | PDF generation, deliveries and scheduled jobs run off the request path, with an in-flight guard per report. | `docker-compose.yml` (`worker`, `beat`) |
 | n8n behind the API, never the DB | Automation calls signed API callbacks; it cannot reach Postgres directly, so a compromised workflow cannot dump clinical tables. | `docker-compose.yml`, Doc 06 §5 |
-| Caddy at the edge | One ingress, TLS, subdomain routing per tenant, and the `/admin/` allowlist gate. | `infra/Caddyfile` |
+| Caddy at the edge | One ingress, TLS and subdomain routing per tenant. The `/admin/` IP allowlist is enforced in Django (`ADMIN_ALLOWED_IPS`). | `infra/Caddyfile` |
 | Two Docker networks | `edge` (Caddy + n8n webhook surface only) and `internal` (backend, workers, Postgres, Redis, MinIO). | `docker-compose.yml` header (Doc 01 §15) |
 
 ### Request path, in one paragraph
@@ -1034,7 +1034,7 @@ variable. Silent defaults for required secrets are forbidden by design.
 | Redis | `REDIS_PASSWORD`, `REDIS_URL` | Password required even on the internal network |
 | Object storage | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL` | MinIO locally (`http://minio:9000`), R2 in production |
 | n8n | `N8N_WEBHOOK_SECRET`, `N8N_WEBHOOK_URL`, `N8N_CALLBACK_KEY`, `N8N_CALLBACK_KEY_NEXT` | HMAC secret + bearer keys; `_NEXT` is for zero-downtime rotation |
-| Domain / edge | `PLATFORM_BASE_DOMAIN` | `localhost` locally; set to `labflow.pk` at deploy. Caddy `ADMIN_ALLOWED_IPS` gates `/admin/` (off by default — enable it) |
+| Domain / edge | `PLATFORM_BASE_DOMAIN` | `localhost` locally; set to `labflow.pk` at deploy. Also set `ADMIN_ALLOWED_IPS` (space-separated IPs/CIDRs): Django returns 404 on `/admin/*` to every other client IP, and to everyone when it is empty (dev/test settings stay open) |
 | Django / crypto | `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY`, `LABFLOW_TOTP_ENCRYPTION_KEY`, `DJANGO_SETTINGS_MODULE` | JWT key **must differ** from the Django secret key; TOTP key is a Fernet key |
 | Email | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`, `FRONTEND_BASE_URL`, `FRONTEND_RESET_PATH` | Gmail SMTP app-password direction in Doc 08 |
 | Observability / flags | `SENTRY_DSN`, `DOCS_ENABLED`, `STEP_UP_ENABLED`, `HIBP_ENABLED`, `N8N_CALLBACK_REQUIRE_SIGNATURE`, `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` | `DOCS_ENABLED=0` in production; `SECURE_*` forced on by `prod.py` |

@@ -38,6 +38,7 @@ from apps.branches.services import (
     BranchError,
     BranchService,
 )
+from apps.core.ip import client_ip_or_blank
 
 
 def _today_start() -> datetime:
@@ -90,13 +91,6 @@ def _attach_today_metrics(branches: list[Branch]) -> None:
         # setattr keeps this off the model's declared surface (mypy-clean).
         setattr(branch, "samples_today", samples_map.get(branch.id, 0))  # noqa: B010
         setattr(branch, "staff_count", len(staff_map.get(branch.id, ())))  # noqa: B010
-
-
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 def _format_error(code: str, message: str, details: Any = None) -> dict[str, Any]:
@@ -168,7 +162,7 @@ class BranchListCreateView(APIView):
             branch = BranchService.create_branch(
                 actor=user,
                 data=serializer.validated_data,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BranchError as exc:
@@ -202,7 +196,7 @@ class BranchDetailView(APIView):
                 branch_id=branch_id,
                 data=serializer.validated_data,
                 if_match=if_match,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BranchError as exc:
@@ -225,7 +219,7 @@ class BranchCloseView(APIView):
             branch = BranchService.close_branch(
                 actor=user,
                 branch_id=branch_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
                 reason=reason,
             )
@@ -247,7 +241,7 @@ class BranchReopenView(APIView):
             branch = BranchService.reopen_branch(
                 actor=user,
                 branch_id=branch_id,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except BranchError as exc:

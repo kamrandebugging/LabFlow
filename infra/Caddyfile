@@ -39,10 +39,10 @@ http://backend:8000 {
 	}
 
 	handle /admin/* {
-		# AL8-3 / G9-3: restrict the Django admin to operator IPs. Set
-		# ADMIN_ALLOWED_IPS (space-separated CIDRs) in the edge environment.
-		# When unset, the block below is skipped and Django's own auth is the
-		# only gate — never expose this without an allowlist in production.
+		# AL8-3 / G9-3: Caddy does not filter by IP here. Django does, in
+		# AdminIPAllowlistMiddleware: clients outside ADMIN_ALLOWED_IPS (a
+		# backend variable, space-separated CIDRs) get 404. In production an
+		# empty allowlist denies everyone.
 		reverse_proxy backend:8000
 	}
 
