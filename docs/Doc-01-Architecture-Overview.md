@@ -873,6 +873,8 @@ This table is the summary of record for each ADR: the decision taken and the mai
 | 012 | WhatsApp click-to-send in v1 | Cloud API, unofficial automation, SMS |
 | 013 | Neutral, configurable referral partner revenue share | Hard-coded commission |
 
+> **ADR-012 amended — 2026-12-24.** The owner-approved locked design of **5 Dec 2026** adds the Meta WhatsApp Cloud API with a rule-based bot in Django (`docs/WhatsApp-Inbox.md`, Doc 06 §16). It supersedes ADR-012, OQ-01 and §13 wherever they rule out the Cloud API or unattended WhatsApp replies. Click-to-send stays for staff report delivery. The bot ships switched off until Meta credentials are configured. The original text above is kept for the record.
+
 ## 19. Decisions resolved and open questions
 
 | # | Decision |

@@ -611,6 +611,9 @@ def deliver_report_task(schema_name: str, delivery_id: str) -> dict[str, Any]:
                 return {"status": "skipped", "reason": "already_sent"}
             if delivery.status == ReportDelivery.Status.BOUNCED:
                 return {"status": "skipped", "reason": "bounced"}
+            if delivery.contact.kind != delivery.channel:
+                # The number was changed or removed after this was queued.
+                return {"status": "skipped", "reason": "contact_changed"}
             if delivery.report.status not in (
                 Report.Status.FINAL,
                 Report.Status.AMENDED,

@@ -52,6 +52,8 @@ urlpatterns = [
     path("api/v1/", include("apps.support.urls")),
     # Connected Services (Admin Foundation, Screen 5)
     path("api/v1/", include("apps.integrations.urls")),
+    # WhatsApp Inbox (staff side; Meta's webhook is on the platform host)
+    path("api/v1/", include("apps.whatsapp.urls")),
     # Reports: async PDF pipeline (Doc 03 §5.6, KAN-155 / LAB-30)
     path("api/v1/", include("apps.reports.urls")),
     # Referral Partners: registry + revenue-share rules + settlement

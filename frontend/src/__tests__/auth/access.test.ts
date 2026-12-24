@@ -54,6 +54,15 @@ describe("role-aware navigation and route capability map", () => {
     }
   });
 
+  it("gives the WhatsApp Inbox to the front desk only", () => {
+    for (const role of STAFF_ROLES) {
+      const allowed = ["owner", "manager", "reception"].includes(role);
+      const links = navForRole(role).operations.map((item) => item.to);
+      expect(links.includes("/inbox")).toBe(allowed);
+      expect(canAccessPath(role, "/inbox")).toBe(allowed);
+    }
+  });
+
   it("shows staff management only to the Owner", () => {
     const ownerLinks = [
       ...navForRole("owner").operations,

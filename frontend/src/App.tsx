@@ -54,6 +54,7 @@ import {
 } from "./features/reports";
 import { BranchesScreen, TenantSettingsScreen } from "./features/settings";
 import { HelpScreen } from "./features/help/HelpScreen";
+import { InboxScreen } from "./features/inbox/InboxScreen";
 import { ConnectedServicesScreen } from "./features/integrations/ConnectedServicesScreen";
 import {
   PartnersListScreen,
@@ -802,6 +803,7 @@ function App(): JSX.Element {
             element={<Navigate to="/settings/tenant" replace />}
           />
           <Route path="/patients" element={<PatientListWrapper />} />
+          <Route path="/inbox" element={<InboxScreen />} />
           {/* The register form, the edit form and history are drawers/tabs on
               the list now; the old page addresses open that drawer. */}
           <Route

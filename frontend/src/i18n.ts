@@ -2,7 +2,7 @@
  * i18n configuration — LabFlow
  *
  * Two locales: English (en, LTR) and Urdu (ur, RTL), per Doc 07 §9.
- * Ten namespaces, one JSON file per namespace per locale, bundled at build time.
+ * Twelve namespaces, one JSON file per namespace per locale, bundled at build time.
  *
  * The staff UI language is a client-only preference stored in localStorage
  * under `labflow.lang`. It is never sent to the API and never stored on
@@ -25,6 +25,7 @@ import enPartners from "./locales/en/partners.json";
 import enSettlements from "./locales/en/settlements.json";
 import enSettings from "./locales/en/settings.json";
 import enHelp from "./locales/en/help.json";
+import enInbox from "./locales/en/inbox.json";
 
 import urCommon from "./locales/ur/common.json";
 import urAuth from "./locales/ur/auth.json";
@@ -37,6 +38,7 @@ import urPartners from "./locales/ur/partners.json";
 import urSettlements from "./locales/ur/settlements.json";
 import urSettings from "./locales/ur/settings.json";
 import urHelp from "./locales/ur/help.json";
+import urInbox from "./locales/ur/inbox.json";
 
 export const APP_LANGUAGES = ["en", "ur"] as const;
 export type AppLanguage = (typeof APP_LANGUAGES)[number];
@@ -55,6 +57,7 @@ export const NAMESPACES = [
   "settlements",
   "settings",
   "help",
+  "inbox",
 ] as const;
 
 const resources = {
@@ -70,6 +73,7 @@ const resources = {
     settlements: enSettlements,
     settings: enSettings,
     help: enHelp,
+    inbox: enInbox,
   },
   ur: {
     common: urCommon,
@@ -83,6 +87,7 @@ const resources = {
     settlements: urSettlements,
     settings: urSettings,
     help: urHelp,
+    inbox: urInbox,
   },
 } as const;
 

@@ -280,6 +280,11 @@ RAW_CACHE_ALLOWLIST: dict[str, str] = {
         "construction (labflow:rl:<scope>:<ip>). Migration to a "
         "tenant:-prefixed wrapper is tracked follow-up work, not this ticket."
     ),
+    "apps/core/tenant_cache.py": (
+        "This IS the Doc 04 §13.3 wrapper, not a caller around it: it adds "
+        "tenant:<active schema>: to every key, refuses the public schema and "
+        "requires an expiry. Tenant code imports this module, never the client."
+    ),
     "apps/platform/tls.py": (
         "TLS-ask cache keys are platform-scope (platform keys per Doc 04 "
         "§13.3), not tenant data. Migration to a platform:-prefixed wrapper "

@@ -89,6 +89,14 @@ from tests.factories.staff_user import StaffUserFactory
 from tests.factories.support import ChangelogEntryFactory, SupportTicketFactory
 from tests.factories.tenant_setting import TenantSettingFactory
 from tests.factories.tenants import TenantFixtureFactory
+from tests.factories.whatsapp import (
+    ConversationFactory,
+    MessageEventFactory,
+    MessageFactory,
+    QuickReplyFactory,
+    WhatsAppSettingFactory,
+    WhatsAppTemplateFactory,
+)
 
 __all__ = [
     "AccessionCounterFactory",
@@ -154,4 +162,10 @@ __all__ = [
     "TestFactory",
     "TestPriceFactory",
     "WebhookDeliveryFactory",
+    "ConversationFactory",
+    "MessageEventFactory",
+    "MessageFactory",
+    "QuickReplyFactory",
+    "WhatsAppSettingFactory",
+    "WhatsAppTemplateFactory",
 ]
