@@ -156,9 +156,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 MIDDLEWARE = [
     # Task 16: liveness probe answers before host/SSL/tenant resolution.
     "apps.core.middleware.HealthzMiddleware",
+    "apps.core.middleware.TlsAskMiddleware",
     "apps.core.middleware.PayloadLimitMiddleware",
     "django_tenants.middleware.main.TenantMainMiddleware",
     "apps.core.middleware.InternalPathMiddleware",
+    "apps.core.middleware.AdminIPAllowlistMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "apps.core.middleware.SecurityHeadersMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -398,6 +400,10 @@ TRUSTED_PROXY_CIDRS = env(
     "TRUSTED_PROXY_CIDRS",
     default="127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",
 )
+# Client IPs allowed to reach /admin/* (space-separated IPs/CIDRs). Empty means
+# nobody, except under the dev and test settings modules.
+ADMIN_ALLOWED_IPS = env("ADMIN_ALLOWED_IPS", default="")
+ADMIN_IP_ALLOWLIST_REQUIRED = not _IS_LOCAL_DEV
 DATA_UPLOAD_MAX_MEMORY_SIZE = env.int(
     "DATA_UPLOAD_MAX_MEMORY_SIZE", default=5 * 1024 * 1024
 )

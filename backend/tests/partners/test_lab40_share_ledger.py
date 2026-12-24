@@ -10,6 +10,7 @@ Verifies Doc 05 §6 (SL-1–SL-12):
 - SL-10: No original row → no reversal
 - SL-11: Period routing (closed → current; live DRAFT → current; else original)
 - Rule resolution: specificity order Rank 1-4
+- RR-10 / RS-13 / RS-14: a category rule needs every billed line in its category
 """
 
 from __future__ import annotations
@@ -35,11 +36,17 @@ from apps.partners.services import (
 from apps.partners.services import (
     _resolve_ledger_rule as resolve_rule,
 )
-from tests.factories.billing import InvoiceFactory, PaymentFactory
+from tests.factories.billing import (
+    InvoiceFactory,
+    InvoiceItemFactory,
+    PaymentFactory,
+)
 from tests.factories.branches import BranchFactory
+from tests.factories.catalog import PanelFactory, PanelTestFactory, TestFactory
 from tests.factories.partners import (
     ReferralPartnerFactory,
     RevenueShareRuleFactory,
+    ShareLedgerEntryFactory,
 )
 
 
@@ -303,6 +310,129 @@ class TestRecordShareEntry:
 
             entry = record_share_entry(payment)
             assert entry is None
+
+
+HEM = "Hematology"
+BIO = "Biochemistry"
+
+
+def _pay(lines: list[Any], *, partner: Any, amount: str = "1000.00") -> Any:
+    """Bill ``lines`` and pay. A str (or None) is a test line in that category;
+    a list is a panel line whose tests have those categories."""
+    invoice = InvoiceFactory(referral_partner=partner)
+    for line in lines:
+        if isinstance(line, list):
+            panel = PanelFactory()
+            for category in line:
+                PanelTestFactory(panel=panel, test=TestFactory(category=category))
+            InvoiceItemFactory(
+                invoice=invoice, test=None, panel=panel, description="Panel"
+            )
+        else:
+            InvoiceItemFactory(invoice=invoice, test=TestFactory(category=line))
+    return PaymentFactory(
+        invoice=invoice, kind=Payment.Kind.PAYMENT, amount=Decimal(amount)
+    )
+
+
+def _partner_with_rules(*, general: bool = True) -> Any:
+    """30% on Hematology, and 10% on everything unless ``general`` is False."""
+    partner = ReferralPartnerFactory()
+    RevenueShareRuleFactory(
+        referral_partner=partner,
+        branch=None,
+        test_category=HEM,
+        percent=Decimal("30.00"),
+    )
+    if general:
+        RevenueShareRuleFactory(
+            referral_partner=partner,
+            branch=None,
+            test_category=None,
+            percent=Decimal("10.00"),
+        )
+    return partner
+
+
+@pytest.mark.django_db
+class TestInvoiceCategory:
+    """Doc 05 RR-10, RS-13, RS-14: category matching is all-or-nothing."""
+
+    @pytest.mark.parametrize(
+        ("lines", "percent"),
+        [
+            pytest.param([HEM, HEM], "30.00", id="same-category"),
+            pytest.param([HEM, BIO], "10.00", id="mixed-rule-category-first"),
+            pytest.param([BIO, HEM], "10.00", id="mixed-rule-category-last"),
+            pytest.param([HEM, None], "10.00", id="uncategorised-line"),
+            pytest.param([[HEM, HEM]], "30.00", id="single-category-panel"),
+            pytest.param([[HEM, BIO]], "10.00", id="mixed-panel"),
+            pytest.param([[]], "10.00", id="empty-panel"),
+            pytest.param([HEM, [HEM, HEM]], "30.00", id="test-and-panel-agree"),
+            pytest.param([HEM, [BIO]], "10.00", id="test-and-panel-differ"),
+        ],
+    )
+    def test_percent_follows_every_line(
+        self, tenant_a: Tenant, lines: list[Any], percent: str
+    ) -> None:
+        with schema_context(tenant_a.schema_name):
+            entry = record_share_entry(_pay(lines, partner=_partner_with_rules()))
+            assert entry is not None
+            assert entry.percent_applied == Decimal(percent)
+            assert isinstance(entry.amount, Decimal)
+            assert entry.amount == Decimal("1000.00") * Decimal(percent) / 100
+
+    def test_mixed_invoice_without_a_general_rule_earns_nothing(
+        self, tenant_a: Tenant
+    ) -> None:
+        with schema_context(tenant_a.schema_name):
+            payment = _pay([HEM, BIO], partner=_partner_with_rules(general=False))
+            assert record_share_entry(payment) is None
+            assert not ShareLedgerEntry.objects.filter(payment=payment).exists()
+
+    def test_walk_in_earns_nothing(self, tenant_a: Tenant) -> None:
+        with schema_context(tenant_a.schema_name):
+            _partner_with_rules()
+            payment = _pay([HEM], partner=None)
+            assert record_share_entry(payment) is None
+            assert not ShareLedgerEntry.objects.filter(payment=payment).exists()
+
+    def test_cancelled_line_does_not_count(self, tenant_a: Tenant) -> None:
+        with schema_context(tenant_a.schema_name):
+            payment = _pay([HEM, BIO], partner=_partner_with_rules())
+            payment.invoice.items.filter(test__category=BIO).update(is_cancelled=True)
+            entry = record_share_entry(payment)
+            assert entry is not None
+            assert entry.percent_applied == Decimal("30.00")
+
+    def test_refund_keeps_the_percent_already_recorded(self, tenant_a: Tenant) -> None:
+        """An entry written before this rule was enforced reverses at its own
+        percent (SL-8), and is itself left as it was."""
+        with schema_context(tenant_a.schema_name):
+            partner = _partner_with_rules()
+            payment = _pay([HEM, BIO], partner=partner)
+            old = ShareLedgerEntryFactory(
+                payment=payment,
+                referral_partner=partner,
+                rule=partner.revenue_share_rules.get(test_category=HEM),
+                amount=Decimal("300.00"),
+                percent_applied=Decimal("30.00"),
+                basis_amount=Decimal("1000.00"),
+            )
+            assert record_share_entry(payment) == old
+
+            reversal = record_reversal(
+                PaymentFactory(
+                    invoice=payment.invoice,
+                    kind=Payment.Kind.REFUND,
+                    amount=Decimal("400.00"),
+                )
+            )
+            assert reversal is not None
+            assert reversal.percent_applied == Decimal("30.00")
+            assert reversal.amount == Decimal("-120.00")
+            old.refresh_from_db()
+            assert old.amount == Decimal("300.00")
 
 
 @pytest.mark.django_db

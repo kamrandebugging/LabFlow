@@ -43,6 +43,7 @@ from apps.catalog.services import (
     OverlappingRangeError,
     RangeWindowError,
 )
+from apps.core.ip import client_ip_or_blank
 
 CATALOG_READ_ROLES = {
     Role.OWNER,
@@ -63,13 +64,6 @@ PRICE_READ_ROLES = {
     Role.RECEPTION,
     Role.PATHOLOGIST,
 }
-
-
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 def _format_error(code: str, message: str, details: Any = None) -> dict[str, Any]:
@@ -135,7 +129,7 @@ class TestListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         test_obj = CatalogService.create_test(
@@ -188,7 +182,7 @@ class TestDetailView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         updated = CatalogService.update_test(
@@ -297,7 +291,7 @@ class PanelListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         panel = CatalogService.create_panel(
@@ -368,7 +362,7 @@ class PanelDetailView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         updated = CatalogService.update_panel(
@@ -432,7 +426,7 @@ class TestPriceListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         price = CatalogService.set_price(
@@ -501,7 +495,7 @@ class PanelPriceListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         price = CatalogService.set_price(
@@ -563,7 +557,7 @@ class ReferenceRangeListCreateView(APIView):
             )
 
         data = serializer.validated_data
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         # Governance guard (KAN-144/LAB-24): the ranges API rejects backdated
@@ -647,7 +641,7 @@ class ReferenceRangeDetailView(APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         try:

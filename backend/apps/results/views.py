@@ -28,6 +28,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import StaffUser
 from apps.branches.scope_views import IsInBranchScope
+from apps.core.ip import client_ip_or_blank
 from apps.results.models import Result
 from apps.results.serializers import (
     CriticalNotificationSerializer,
@@ -47,13 +48,6 @@ from apps.results.services import (
     ResultError,
     ResultService,
 )
-
-
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 def _format_error(code: str, message: str, details: Any = None) -> dict[str, Any]:
@@ -116,7 +110,7 @@ class ResultEntryView(APIView):
                 sample_id=sample_id,
                 rows=data["results"],
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ResultBatchValidationError as exc:
@@ -220,7 +214,7 @@ class ResultApproveView(APIView):
                 range_override=data.get("range_override", False),
                 attestation=data.get("attestation", False),
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ResultError as exc:
@@ -250,7 +244,7 @@ class ResultWithdrawView(APIView):
             payload = ResultService.withdraw_result(
                 result_id=result_id,
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ResultError as exc:
@@ -292,7 +286,7 @@ class ResultAmendView(APIView):
                 unit=data.get("unit"),
                 reason=data.get("reason"),
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ResultError as exc:
@@ -335,7 +329,7 @@ class CriticalNotificationView(APIView):
                 notified_at=data["notified_at"],
                 read_back=data["read_back"],
                 actor=user,
-                ip=_get_client_ip(request),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except ResultError as exc:

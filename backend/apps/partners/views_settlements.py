@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import Role, StaffUser
+from apps.core.ip import client_ip_or_blank
 from apps.partners.services_settlements import (
     InvalidStateTransitionError,
     SettlementError,
@@ -36,13 +37,6 @@ def _format_error(code: str, message: str, details: Any = None) -> dict[str, Any
     if details is not None:
         err["details"] = details
     return {"error": err}
-
-
-def _get_client_ip(request: Request) -> str:
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 def _service_error_response(exc: SettlementError) -> Response:
@@ -181,7 +175,7 @@ def _mutate_view(
         enforce_step_up(user, request, action=f"settlement {action}")
     tenant = getattr(request, "tenant", None)
     if_match = request.META.get("HTTP_IF_MATCH")
-    ip = _get_client_ip(request)
+    ip = client_ip_or_blank(request)
     user_agent = request.META.get("HTTP_USER_AGENT", "")
     try:
         if action == "approve":
@@ -283,7 +277,7 @@ class SettlementSendView(APIView):
 
         enforce_step_up(user, request, action="settlement send")
         tenant = getattr(request, "tenant", None)
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
         try:
             notification = SettlementService.send(

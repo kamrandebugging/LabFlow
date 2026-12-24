@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import Role, StaffUser
+from apps.core.ip import client_ip_or_blank
 from apps.platform.settings_accessor import (
     UnknownSettingKeyError,
     get_setting,
@@ -26,13 +27,6 @@ from apps.platform.settings_accessor import (
 from apps.platform.settings_registry import SETTING_REGISTRY, get_default
 
 SETTINGS_WRITE_ROLES = {Role.OWNER, Role.MANAGER}
-
-
-def _get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
 
 
 def _format_error(code: str, message: str) -> dict[str, Any]:
@@ -81,7 +75,7 @@ class SettingsView(APIView):
 
         updates: dict[str, str] = body["settings"]
         results: dict[str, dict[str, Any]] = {}
-        ip = _get_client_ip(request)
+        ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
 
         for key, raw_value in updates.items():

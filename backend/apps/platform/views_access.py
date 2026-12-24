@@ -22,6 +22,7 @@ from apps.accounts.role_config import (
     normalize_role,
     normalize_role_list,
 )
+from apps.core.ip import client_ip_or_blank
 from apps.core.models import (
     Subscription,
     TenantFeatureFlag,
@@ -417,7 +418,7 @@ class PlatformAccessControlView(APIView):
             entity_id=tenant.id,
             before=before_state,
             after=after_state,
-            ip=request.META.get("REMOTE_ADDR"),
+            ip=client_ip_or_blank(request),
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
 
@@ -435,7 +436,7 @@ class PlatformAccessControlView(APIView):
                 entity_id=tenant.id,
                 before={"role": role, "enabled": not enabled},
                 after={"role": role, "enabled": enabled},
-                ip=request.META.get("REMOTE_ADDR"),
+                ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT"),
             )
 
