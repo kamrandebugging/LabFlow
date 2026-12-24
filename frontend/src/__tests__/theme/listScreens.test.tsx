@@ -77,7 +77,7 @@ describe("Patients + Invoices themed list screens", () => {
     await i18n.changeLanguage("en");
   });
 
-  it("renders the patients header, sync badge, search, refresh and columns", async () => {
+  it("renders the patients header, search, refresh and columns", async () => {
     render(
       <PatientListScreen
         service={patientServiceMock(patientRows)}
@@ -89,7 +89,8 @@ describe("Patients + Invoices themed list screens", () => {
     expect(
       screen.getByRole("heading", { name: /patients/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/branch sync active/i)).toBeInTheDocument();
+    // The badge was fixed text, not a real sync state.
+    expect(screen.queryByText(/branch sync active/i)).not.toBeInTheDocument();
     expect(
       screen.getByRole("searchbox", { name: /search by name, phone or mrn/i }),
     ).toBeInTheDocument();

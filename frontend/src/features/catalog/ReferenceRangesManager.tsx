@@ -1,3 +1,4 @@
+import { formatDate } from "../../lib/format";
 import React, {
   useCallback,
   useEffect,
@@ -6,6 +7,7 @@ import React, {
   useState,
 } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { businessTodayIso } from "../billing/dayCloseDefaults";
 import {
   AlertCircle,
   AlertTriangle,
@@ -72,22 +74,13 @@ function formatEffectiveHuman(
   _locale: string,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
-  const fmtDate = (iso: string): string => {
-    const parsed = new Date(`${iso}T00:00:00`);
-    if (Number.isNaN(parsed.getTime())) return iso;
-    return parsed.toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
-  const fromStr = fmtDate(effectiveFrom);
+  const fromStr = formatDate(effectiveFrom);
   if (!effectiveTo) {
     return t("settings:ranges.effective_since", { date: fromStr });
   }
   return t("settings:ranges.effective_window", {
     from: fromStr,
-    to: fmtDate(effectiveTo),
+    to: formatDate(effectiveTo),
   });
 }
 
@@ -152,7 +145,7 @@ function splitActiveAndHistory(ranges: ReferenceRange[]): {
   activeRanges: ReferenceRange[];
   historyRanges: ReferenceRange[];
 } {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = businessTodayIso();
   const activeRanges: ReferenceRange[] = [];
   const historyRanges: ReferenceRange[] = [];
   for (const range of ranges) {
@@ -194,7 +187,7 @@ function createInitialForm(defaultUnit: string): RangeFormState {
     critical_low: "",
     critical_high: "",
     unit: defaultUnit,
-    effective_from: new Date().toISOString().slice(0, 10),
+    effective_from: businessTodayIso(),
     effective_to: "",
   };
 }
@@ -390,7 +383,7 @@ export function ReferenceRangesManager({
     setError(null);
     try {
       const updated = await service.updateTestRange(testId, rangeId, {
-        effective_to: new Date().toISOString().slice(0, 10),
+        effective_to: businessTodayIso(),
       });
       setRanges((prev) => prev.map((r) => (r.id === rangeId ? updated : r)));
       onRangesChanged?.();

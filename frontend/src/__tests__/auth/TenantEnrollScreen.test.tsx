@@ -12,17 +12,19 @@ const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 describe("TenantEnrollScreen (/login/enroll)", () => {
   const fetchMock = vi.fn();
   let confirmStatus = 200;
+  let startStatus = 200;
 
   const json = (status: number, body: unknown): Response =>
     new Response(JSON.stringify(body), { status });
 
   beforeEach(() => {
     confirmStatus = 200;
+    startStatus = 200;
     fetchMock.mockReset();
     fetchMock.mockImplementation((url: string) => {
       if (url.endsWith("/totp/enroll")) {
         return Promise.resolve(
-          json(200, {
+          json(startStatus, {
             secret: SECRET,
             otpauth_uri: `otpauth://totp/x?secret=${SECRET}`,
           }),
@@ -96,5 +98,21 @@ describe("TenantEnrollScreen (/login/enroll)", () => {
       /did not match/i,
     );
     expect(screen.queryByText("AAAA-1111")).toBeNull();
+  });
+
+  it.each([
+    ["the set-up is waiting for a code", 200, "Sign out and go back"],
+    ["the set-up could not start", 500, "Sign in again"],
+  ])("lets the person leave when %s", async (_case, status, label) => {
+    startStatus = status;
+    open();
+
+    await userEvent.click(await screen.findByRole("button", { name: label }));
+
+    expect(await screen.findByText("Lab console")).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/logout")),
+    ).toBe(true);
+    expect(useAuthStore.getState().accessToken).toBeNull();
   });
 });

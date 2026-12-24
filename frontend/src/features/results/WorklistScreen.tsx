@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { resultsService } from "./resultsService";
 import type { WorklistItem } from "./types";
+import { useAuthStore } from "../auth/authStore";
 import { settingsService } from "../settings/settingsService";
 import type { Branch } from "../settings/types";
 import { sampleService } from "../samples/sampleService";
@@ -49,6 +50,9 @@ const STATUS_TABS = [
 ] as const;
 
 export function WorklistScreen(): JSX.Element {
+  // Receiving is bench work: the server refuses a Pathologist (sample-receive).
+  const canReceive =
+    useAuthStore((state) => state.user?.role) !== "pathologist";
   const { t } = useTranslation(["results", "common"]);
   const branchFilterId = useId();
   const testFilterId = useId();
@@ -527,7 +531,7 @@ export function WorklistScreen(): JSX.Element {
                         )}
                       </td>
                       <td className={styles.td}>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-[color:var(--color-text-muted)]">
                           {item.collected_at ? (
                             <bdi dir="ltr">
                               {formatCollected(item.collected_at)}
@@ -555,6 +559,9 @@ export function WorklistScreen(): JSX.Element {
                       <td className={styles.td}>{statusPill(item.status)}</td>
                       <td className={styles.tdRight}>
                         {item.status === "rejected" ? (
+                          <span className={styles.noAction}>—</span>
+                        ) : item.status === "awaiting_receipt" &&
+                          !canReceive ? (
                           <span className={styles.noAction}>—</span>
                         ) : item.status === "awaiting_receipt" ? (
                           <button
@@ -602,9 +609,6 @@ export function WorklistScreen(): JSX.Element {
                 shown: filteredItems.length,
                 total: items.length,
               })}
-            </span>
-            <span className="text-xs">
-              {t("results:worklist.queue_version")}
             </span>
           </footer>
         ) : null}

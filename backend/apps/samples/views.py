@@ -554,6 +554,7 @@ class SampleTransferCreateView(APIView):
             transfer = TransferService.create_transfer(
                 sample_id=sample_id,
                 to_branch_id=data["to_branch_id"],
+                note=data["note"],
                 actor=user,
                 ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),

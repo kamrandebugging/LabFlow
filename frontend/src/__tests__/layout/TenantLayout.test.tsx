@@ -114,7 +114,9 @@ describe("TenantLayout role sidebar and Veyla shell", () => {
     ).not.toBeInTheDocument();
 
     // Veyla Topbar controls
-    expect(screen.getByRole("button", { name: /\+ New/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "New invoice" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Live")).toBeInTheDocument();
 
     // The manager badge loader must not probe the pathologist-only queue.

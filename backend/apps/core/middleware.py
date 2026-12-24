@@ -105,7 +105,7 @@ class TlsAskMiddleware:
     def __call__(self, request: Any) -> HttpResponse:
         if request.path not in self._PATHS:
             return self.get_response(request)
-        if _is_public_address(request.META.get("REMOTE_ADDR")):
+        if _is_public_address(get_client_ip(request)):
             return JsonResponse(_ERROR_404, status=404)
 
         from django_tenants.utils import get_public_schema_name, schema_context

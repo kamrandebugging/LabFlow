@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
 
+export type PatientRecordTab = "overview" | "invoices" | "history";
+
 export interface PatientsDrawerContextValue {
   /** False when no shell provider is mounted (standalone render). */
   hasProvider: boolean;
@@ -13,7 +15,7 @@ export interface PatientsDrawerContextValue {
   setRegisterTrigger: (element: HTMLElement | null) => void;
   /** Patient detail drawer. */
   detailPatientId: string | null;
-  openDetail: (patientId: string) => void;
+  openDetail: (patientId: string, tab?: PatientRecordTab) => void;
   closeDetail: () => void;
   /** The element the detail drawer returns focus to. */
   setDetailTrigger: (element: HTMLElement | null) => void;

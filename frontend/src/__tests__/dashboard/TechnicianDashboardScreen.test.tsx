@@ -179,7 +179,9 @@ describe("Technician dashboard", () => {
     );
 
     expect(
-      await screen.findByText("Unavailable — the results API did not respond."),
+      await screen.findByText(
+        "Results could not be loaded. Refresh the page to try again.",
+      ),
     ).toBeInTheDocument();
     expect(
       within(screen.getByTestId("stat-critical-pending")).getByText("—"),

@@ -14,6 +14,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.core.serializers import StrictSerializer
+from apps.partners.visibility import request_can_see_partner_names
 from apps.patients.models import Patient, PatientConsent, PatientContact
 
 
@@ -160,6 +161,8 @@ class PatientSummarySerializer(serializers.Serializer):
         return str(obj.referral_partner_id) if obj.referral_partner_id else None
 
     def get_referral_partner_name(self, obj: Patient) -> str | None:
+        if not request_can_see_partner_names(self.context):
+            return None
         partner = getattr(obj, "referral_partner", None)
         return partner.name if partner is not None else None
 
@@ -296,6 +299,8 @@ class PatientDetailSerializer(serializers.ModelSerializer[Patient]):
         )
 
     def get_referral_partner_name(self, instance: Patient) -> str | None:
+        if not request_can_see_partner_names(self.context):
+            return None
         partner = getattr(instance, "referral_partner", None)
         return partner.name if partner is not None else None
 

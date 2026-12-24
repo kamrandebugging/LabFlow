@@ -9,8 +9,10 @@ import {
   Truck,
   X,
   AlertTriangle,
+  ArrowRight,
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
+import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import { sampleService } from "./sampleService";
 import { useAuthStore } from "../auth/authStore";
 import { settingsService } from "../settings/settingsService";
@@ -51,12 +53,18 @@ export function SampleAccessioningListScreen({
 }: SampleAccessioningListScreenProps): JSX.Element {
   const { t } = useTranslation(["samples", "common"]);
   const user = useAuthStore((s) => s.user);
+  // The server lets only the destination receive, and only the sender cancel.
+  const worksAt = (branchId: string | undefined) =>
+    user?.role === "owner" ||
+    (branchId !== undefined && (user?.branch_ids ?? []).includes(branchId));
   const userRole = (user?.role || "").toLowerCase();
   const canCollect =
     userRole === "owner" ||
     userRole === "manager" ||
     userRole === "reception" ||
     userRole === "technician";
+  // The API refuses transfers and labels to a Pathologist.
+  const canHandleSamples = userRole !== "pathologist";
   const isManagerOrOwner = userRole === "owner" || userRole === "manager";
 
   // Tab State
@@ -92,6 +100,7 @@ export function SampleAccessioningListScreen({
 
   // Transfer Action Modals
   const [markLostId, setMarkLostId] = useState<string | null>(null);
+  const [cancelTransferId, setCancelTransferId] = useState<string | null>(null);
   const [markLostNote, setMarkLostNote] = useState("");
   const [transferActionLoading, setTransferActionLoading] = useState(false);
 
@@ -146,7 +155,9 @@ export function SampleAccessioningListScreen({
         await Promise.allSettled([
           service.listSamples({ order: sortOrder }),
           service.listAwaitingCollection(),
-          service.listTransfers({ status: "open", direction: "all" }),
+          canHandleSamples
+            ? service.listTransfers({ status: "open", direction: "all" })
+            : Promise.resolve({ results: [] }),
         ]);
 
       if (samplesResult.status === "fulfilled") {
@@ -184,7 +195,7 @@ export function SampleAccessioningListScreen({
     } finally {
       setSummaryLoading(false);
     }
-  }, [service, sortOrder, t]);
+  }, [service, sortOrder, t, canHandleSamples]);
 
   // Fetch filtered samples for the standard queue
   const loadSamples = useCallback(async () => {
@@ -309,19 +320,17 @@ export function SampleAccessioningListScreen({
     }
   };
 
-  const handleCancelTransfer = async (
-    transferId: string,
-    e: React.MouseEvent,
-  ) => {
-    e.stopPropagation();
-    if (!window.confirm(t("samples:list_page.cancel_transfer_confirm"))) {
-      return;
-    }
+  const closeCancelTransfer = useCallback(() => setCancelTransferId(null), []);
+
+  const handleCancelTransfer = async () => {
+    if (!cancelTransferId) return;
     try {
       setTransferActionLoading(true);
-      await service.cancelTransfer(transferId);
+      await service.cancelTransfer(cancelTransferId);
+      setCancelTransferId(null);
       await refreshAll();
     } catch (err) {
+      setCancelTransferId(null);
       setErrorMessage(messageForError(err, t));
     } finally {
       setTransferActionLoading(false);
@@ -393,11 +402,15 @@ export function SampleAccessioningListScreen({
       label: t("samples:tabs.all_samples"),
       count: summaryTotal,
     },
-    {
-      id: "transfers",
-      label: t("samples:tabs.transfers"),
-      count: transfers.length,
-    },
+    ...(canHandleSamples
+      ? [
+          {
+            id: "transfers",
+            label: t("samples:tabs.transfers"),
+            count: transfers.length,
+          },
+        ]
+      : []),
   ];
 
   // Filtered Awaiting Items
@@ -427,17 +440,19 @@ export function SampleAccessioningListScreen({
           </p>
         </div>
         <div className={styles.headerActions}>
-          <button
-            type="button"
-            onClick={handleBatchPrint}
-            disabled={selectedIds.size === 0}
-            className={styles.outlinePill}
-          >
-            <Printer className="w-4 h-4" />
-            <span>
-              {t("samples:page.print_labels", { n: selectedIds.size })}
-            </span>
-          </button>
+          {canHandleSamples ? (
+            <button
+              type="button"
+              onClick={handleBatchPrint}
+              disabled={selectedIds.size === 0}
+              className={styles.outlinePill}
+            >
+              <Printer className="w-4 h-4" />
+              <span>
+                {t("samples:page.print_labels", { n: selectedIds.size })}
+              </span>
+            </button>
+          ) : null}
           {onCollectNew && canCollect && (
             <button
               type="button"
@@ -458,14 +473,14 @@ export function SampleAccessioningListScreen({
       {errorMessage && (
         <div
           role="alert"
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className="p-3 bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-xl text-xs text-[color:var(--color-danger)] flex items-center justify-between"
         >
           <span>{errorMessage}</span>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
             aria-label={t("samples:page.dismiss")}
-            className="text-red-500 hover:text-red-700"
+            className="text-[color:var(--color-danger)] hover:text-[color:var(--color-danger)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -492,6 +507,11 @@ export function SampleAccessioningListScreen({
               ref={searchInputRef}
               id={searchInputId}
               type="text"
+              aria-label={
+                activeTab === "awaiting_collection"
+                  ? t("samples:list_page.search_awaiting")
+                  : t("samples:list_page.search_all")
+              }
               placeholder={
                 activeTab === "awaiting_collection"
                   ? t("samples:list_page.search_awaiting")
@@ -509,6 +529,7 @@ export function SampleAccessioningListScreen({
           {activeTab === "all" && (
             <select
               id={statusSelectId}
+              aria-label={t("samples:list_page.status_aria")}
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
               className={styles.selectDropdown}
@@ -537,6 +558,7 @@ export function SampleAccessioningListScreen({
 
           {activeTab === "transfers" && (
             <select
+              aria-label={t("samples:list_page.direction_aria")}
               value={transferDirection}
               onChange={(e) =>
                 setTransferDirection(e.target.value as TransferDirection)
@@ -557,6 +579,7 @@ export function SampleAccessioningListScreen({
 
           <select
             id={branchSelectId}
+            aria-label={t("samples:list_page.branch_aria")}
             value={selectedBranch}
             onChange={(e) => setSelectedBranch(e.target.value)}
             className={styles.selectDropdown}
@@ -570,6 +593,7 @@ export function SampleAccessioningListScreen({
           </select>
 
           <select
+            aria-label={t("samples:list_page.sort_aria")}
             value={sortOrder}
             onChange={(e) =>
               setSortOrder(e.target.value as "oldest" | "newest")
@@ -607,7 +631,7 @@ export function SampleAccessioningListScreen({
             }}
             className={styles.outlinePill}
           >
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+            <AlertTriangle className="w-3.5 h-3.5 text-[color:var(--color-warning)]" />
             <span>
               {showExceptions
                 ? t("samples:list_page.hide_exceptions")
@@ -621,7 +645,7 @@ export function SampleAccessioningListScreen({
       {activeTab === "transfers" && showExceptions && exceptionsData && (
         <div className={styles.exceptionPanel}>
           <h2 className={styles.exceptionTitle}>
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
+            <AlertTriangle className="w-4 h-4 text-[color:var(--color-warning)]" />
             <span>{t("samples:list_page.exceptions_title")}</span>
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -734,6 +758,7 @@ export function SampleAccessioningListScreen({
                         <span className="font-mono text-xs">
                           <bdi dir="ltr">
                             {new Date(item.ordered_at).toLocaleTimeString([], {
+                              timeZone: "Asia/Karachi",
                               hour: "2-digit",
                               minute: "2-digit",
                               hour12: false,
@@ -754,7 +779,9 @@ export function SampleAccessioningListScreen({
                             <span>{t("samples:page.collect_cta")}</span>
                           </button>
                         ) : (
-                          <span className="text-slate-400 text-xs">—</span>
+                          <span className="text-[color:var(--color-text-muted)] text-xs">
+                            —
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -845,11 +872,14 @@ export function SampleAccessioningListScreen({
                           </div>
                         </td>
                         <td className={styles.td}>
-                          <span className="font-semibold text-slate-800">
+                          <span className="font-semibold text-[color:var(--color-text)]">
                             {tItem.from_branch?.name}
                           </span>{" "}
-                          →{" "}
-                          <span className="font-semibold text-slate-800">
+                          <ArrowRight
+                            className="inline w-3.5 h-3.5 rtl:rotate-180"
+                            aria-hidden="true"
+                          />{" "}
+                          <span className="font-semibold text-[color:var(--color-text)]">
                             {tItem.to_branch?.name}
                           </span>
                         </td>
@@ -860,6 +890,7 @@ export function SampleAccessioningListScreen({
                                 ? new Date(
                                     tItem.dispatched_at,
                                   ).toLocaleTimeString([], {
+                                    timeZone: "Asia/Karachi",
                                     hour: "2-digit",
                                     minute: "2-digit",
                                   })
@@ -878,44 +909,47 @@ export function SampleAccessioningListScreen({
                             {/* Destination Receive Action */}
                             {(userRole === "owner" ||
                               userRole === "manager" ||
-                              userRole === "technician") && (
-                              <button
-                                type="button"
-                                disabled={transferActionLoading}
-                                onClick={(e) =>
-                                  handleReceiveTransfer(tItem.id, e)
-                                }
-                                className={styles.primaryBlackPill}
-                              >
-                                {t("samples:list_page.receive")}
-                              </button>
-                            )}
-                            {/* Sender Cancel & Mark Lost Actions */}
-                            {isManagerOrOwner && (
-                              <>
+                              userRole === "technician") &&
+                              worksAt(tItem.to_branch?.id) && (
                                 <button
                                   type="button"
                                   disabled={transferActionLoading}
                                   onClick={(e) =>
-                                    handleCancelTransfer(tItem.id, e)
+                                    handleReceiveTransfer(tItem.id, e)
                                   }
-                                  className={styles.outlinePill}
+                                  className={styles.primaryBlackPill}
                                 >
-                                  {t("samples:list_page.cancel")}
+                                  {t("samples:list_page.receive")}
                                 </button>
-                                <button
-                                  type="button"
-                                  disabled={transferActionLoading}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setMarkLostId(tItem.id);
-                                  }}
-                                  className={styles.outlinePill}
-                                >
-                                  {t("samples:list_page.mark_lost")}
-                                </button>
-                              </>
-                            )}
+                              )}
+                            {/* Sender Cancel & Mark Lost Actions */}
+                            {isManagerOrOwner &&
+                              worksAt(tItem.from_branch?.id) && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={transferActionLoading}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setCancelTransferId(tItem.id);
+                                    }}
+                                    className={styles.outlinePill}
+                                  >
+                                    {t("samples:list_page.cancel")}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={transferActionLoading}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setMarkLostId(tItem.id);
+                                    }}
+                                    className={styles.outlinePill}
+                                  >
+                                    {t("samples:list_page.mark_lost")}
+                                  </button>
+                                </>
+                              )}
                           </div>
                         </td>
                       </tr>
@@ -936,13 +970,14 @@ export function SampleAccessioningListScreen({
                   <th className={styles.thCenter}>
                     <input
                       type="checkbox"
+                      disabled={!canHandleSamples}
                       aria-label={t("samples:list.select_all_aria")}
                       checked={
                         samples.length > 0 &&
                         selectedIds.size === samples.length
                       }
                       onChange={toggleSelectAll}
-                      className="w-4 h-4 rounded border-slate-300 text-teal-600 cursor-pointer"
+                      className="w-4 h-4 rounded border-[color:var(--color-border)] text-[color:var(--color-brand)] cursor-pointer"
                     />
                   </th>
                   <th className={styles.th}>
@@ -1027,6 +1062,7 @@ export function SampleAccessioningListScreen({
                         >
                           <input
                             type="checkbox"
+                            disabled={!canHandleSamples}
                             aria-label={t("samples:list.select_one_aria", {
                               accession: sample.accession_id,
                             })}
@@ -1037,7 +1073,7 @@ export function SampleAccessioningListScreen({
                                 e as unknown as React.MouseEvent,
                               )
                             }
-                            className="w-4 h-4 rounded border-slate-300 text-teal-600 cursor-pointer"
+                            className="w-4 h-4 rounded border-[color:var(--color-border)] text-[color:var(--color-brand)] cursor-pointer"
                           />
                         </td>
                         <td className={styles.td}>
@@ -1116,9 +1152,6 @@ export function SampleAccessioningListScreen({
                     : samples.length,
             })}
           </span>
-          <span className="font-mono text-xs">
-            {t("samples:page.iso_compliant")}
-          </span>
         </footer>
       </div>
 
@@ -1137,14 +1170,14 @@ export function SampleAccessioningListScreen({
           aria-labelledby="mark-lost-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 veyla-modal-scrim"
         >
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-slate-200 veyla-modal space-y-4">
+          <div className="bg-[var(--color-surface)] rounded-2xl p-6 max-w-md w-full shadow-2xl border border-[color:var(--color-border)] veyla-modal space-y-4">
             <h2
               id="mark-lost-title"
-              className="text-base font-bold text-slate-900"
+              className="text-base font-bold text-[color:var(--color-text)]"
             >
               {t("samples:list_page.mark_lost_title")}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[color:var(--color-text-muted)]">
               {t("samples:list_page.mark_lost_desc")}
             </p>
             <textarea
@@ -1152,7 +1185,7 @@ export function SampleAccessioningListScreen({
               value={markLostNote}
               onChange={(e) => setMarkLostNote(e.target.value)}
               placeholder={t("samples:list_page.mark_lost_placeholder")}
-              className="w-full p-2.5 text-xs border border-slate-200 rounded-xl outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+              className="w-full p-2.5 text-xs border border-[color:var(--color-border)] rounded-xl outline-none focus:border-[color:var(--ring-color)] focus:ring-1 focus:ring-[color:var(--ring-color)]"
             />
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -1177,6 +1210,17 @@ export function SampleAccessioningListScreen({
           </div>
         </div>
       )}
+      <ControlsConfirmModal
+        isOpen={cancelTransferId !== null}
+        title={t("samples:detail_page.cancel_transfer")}
+        body={t("samples:list_page.cancel_transfer_confirm")}
+        confirmLabel={t("samples:detail_page.cancel_transfer")}
+        cancelLabel={t("samples:detail_page.keep_transfer")}
+        closeAriaLabel={t("common:actions.close")}
+        busy={transferActionLoading}
+        onConfirm={() => void handleCancelTransfer()}
+        onCancel={closeCancelTransfer}
+      />
     </div>
   );
 }

@@ -46,6 +46,7 @@ const mockPartner: ReferralPartner = {
 const mockSettlement: Settlement = {
   id: "set-uuid-001",
   referral_partner_id: "p-uuid-1",
+  referral_partner_name: "Dr. Farhan Qureshi",
   period: "2026-10",
   status: "DRAFT",
   total: "22140.00",

@@ -138,7 +138,7 @@ export const PatientEditScreen: React.FC<PatientEditScreenProps> = ({
         <button
           type="button"
           onClick={() => void loadPatient()}
-          className={styles.secondaryButton}
+          className={styles.cancelButton}
         >
           <RefreshCw className={styles.buttonIcon} aria-hidden="true" />
           <span>{t("patients:edit.reload")}</span>

@@ -76,7 +76,7 @@ export const SettlementDetailScreen: React.FC = () => {
       const settData = await partnersService.getSettlement(id);
       setSettlement(settData);
 
-      if (settData.referral_partner_id) {
+      if (settData.referral_partner_id && isOwner) {
         try {
           const partnerData = await partnersService.getPartner(
             settData.referral_partner_id,
@@ -95,7 +95,7 @@ export const SettlementDetailScreen: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [id, isAuthorized, translateError, t]);
+  }, [id, isAuthorized, isOwner, translateError, t]);
 
   useEffect(() => {
     void fetchData();
@@ -219,7 +219,7 @@ export const SettlementDetailScreen: React.FC = () => {
           </Link>
           <h1 className="m-0 text-2xl font-extrabold">
             {settlement
-              ? `${t("settlements:detail.heading")} — ${partner?.name || t("settlements:unknown_partner")} — ${settlement.period}`
+              ? `${t("settlements:detail.heading")} — ${settlement.referral_partner_name} — ${settlement.period}`
               : t("common:nav.settlements")}
           </h1>
           {settlement && (
@@ -265,11 +265,7 @@ export const SettlementDetailScreen: React.FC = () => {
             <div className={styles.partnerTopRow}>
               <div>
                 <h2 className="m-0 text-lg font-bold">
-                  {partner ? (
-                    <bdi dir="ltr">{partner.name}</bdi>
-                  ) : (
-                    t("settlements:unknown_partner")
-                  )}
+                  <bdi dir="ltr">{settlement.referral_partner_name}</bdi>
                 </h2>
                 <div className={styles.metaRow}>
                   {partner?.phone && (
@@ -411,13 +407,16 @@ export const SettlementDetailScreen: React.FC = () => {
                 </h2>
                 <p className="m-0 text-xs">{t("settlements:lines.subtitle")}</p>
               </div>
-              <Link
-                to={`/partners/ledger?partner_id=${settlement.referral_partner_id}`}
-                className={styles.backLink}
-              >
-                <span>{t("settlements:lines.open_ledger")}</span>
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </Link>
+              {/* The ledger and partner records are Owner-only. */}
+              {isOwner ? (
+                <Link
+                  to={`/partners/ledger?partner_id=${settlement.referral_partner_id}`}
+                  className={styles.backLink}
+                >
+                  <span>{t("settlements:lines.open_ledger")}</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              ) : null}
             </div>
 
             {!settlement.lines || settlement.lines.length === 0 ? (

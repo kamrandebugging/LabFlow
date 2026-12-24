@@ -4,6 +4,7 @@
  * Fails when:
  *  - a key exists in one locale but not the other (per namespace);
  *  - a value is empty in either locale;
+ *  - an Urdu value is question marks or replacement characters, not text;
  *  - an API error code maps to a key that is missing in either locale;
  *  - a Doc 02 status value has no translated display word;
  *  - any Urdu string contains Eastern Arabic / Persian digits (must be 0-9).
@@ -71,6 +72,23 @@ for (const [ns, map] of Object.entries(ur)) {
   for (const [key, value] of map) {
     if (typeof value !== "string" || !value.trim()) {
       problems.push(`empty ur ${ns}:${key}`);
+    }
+  }
+}
+
+// Text that lost its letters. Urdu that passes through a non-Unicode step (an
+// ANSI shell pipe, a bad save) comes out as one "?" per letter: valid JSON, not
+// empty, unreadable on screen.
+const words = (value) => String(value).replace(/\{\{.*?\}\}/g, "");
+const hasLetters = (value) => /\p{L}/u.test(words(value));
+for (const ns of NAMESPACES) {
+  for (const [key, value] of ur[ns]) {
+    const onlyMarks =
+      words(value).includes("?") &&
+      !hasLetters(value) &&
+      hasLetters(en[ns].get(key) ?? "");
+    if (onlyMarks || /\?{2,}|\uFFFD/.test(value)) {
+      problems.push(`unreadable ur ${ns}:${key}: ${value}`);
     }
   }
 }

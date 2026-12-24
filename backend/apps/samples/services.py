@@ -1163,6 +1163,7 @@ class TransferService:
         sample_id: uuid.UUID,
         to_branch_id: uuid.UUID,
         actor: StaffUser,
+        note: str = "",
         ip: str | None = None,
         user_agent: str | None = None,
     ) -> SampleTransfer:
@@ -1217,6 +1218,7 @@ class TransferService:
                 event=SampleEvent.EventType.TRANSFERRED_OUT,
                 actor=actor,
                 branch=sample.branch,
+                note=note.strip() or None,
             )
             _write_transfer_audit(
                 transfer=transfer,
@@ -1533,7 +1535,7 @@ def _event_payload(ev: SampleEvent, transfers: list[SampleTransfer]) -> dict[str
             "from_branch": _branch_ref(transfer.from_branch) if transfer else None,
             "to_branch": _branch_ref(transfer.to_branch) if transfer else None,
         }
-        if ev.event == SampleEvent.EventType.TRANSFER_LOST:
+        if ev.note:
             payload["note"] = ev.note
         return payload
     if ev.note:

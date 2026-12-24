@@ -175,8 +175,13 @@
   cursor: pointer;
 }
 
-.link:hover {
+.link:hover:not(:disabled) {
   text-decoration: underline;
+}
+
+.link:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .primary:focus-visible,

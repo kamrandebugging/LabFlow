@@ -16,6 +16,7 @@ import {
   formatInvoiceId,
 } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
+import { canSeePartnerNames } from "../auth/access";
 import { useAuthStore } from "../auth/authStore";
 import { VeylaDrawer } from "../patients/VeylaDrawer";
 import record from "../patients/PatientRecord.module.css";
@@ -39,6 +40,9 @@ const STATUS_CLASS: Record<InvoiceStatus, string | undefined> = {
   voided: styles.statusCancelled,
 };
 
+/** The server cancels an invoice only before any money is settled on it. */
+const CANCELLABLE = new Set<InvoiceStatus>(["draft", "unpaid"]);
+
 /**
  * Invoice record in the same right-side drawer as a patient record:
  * identity header, Overview | Payments tabs, sticky footer.
@@ -51,11 +55,18 @@ export function InvoiceRecordDrawer({
   const { t } = useTranslation(["billing", "common"]);
   const location = useLocation();
   const navigate = useNavigate();
+  const role = useAuthStore((state) => state.user?.role);
+  const isOwner = role === "owner";
+  // Refunds and credit notes are Owner/Manager only (server BL-7).
+  const canReverse = isOwner || role === "manager";
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const initialTab = useMemo(() => {
     const requested = new URLSearchParams(location.search).get("tab");
+    if ((requested === "refund" || requested === "credit") && !canReverse) {
+      return "overview";
+    }
     return requested === "settle" ||
       requested === "refund" ||
       requested === "payments" ||
@@ -63,9 +74,15 @@ export function InvoiceRecordDrawer({
       requested === "credit"
       ? requested
       : "overview";
-  }, [location.search]);
+  }, [location.search, canReverse]);
   const [tab, setTab] = useState<
-    "overview" | "settle" | "refund" | "payments" | "history" | "credit"
+    | "overview"
+    | "settle"
+    | "refund"
+    | "payments"
+    | "history"
+    | "credit"
+    | "cancel"
   >(initialTab);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const [history, setHistory] = useState<InvoiceHistoryEvent[]>([]);
@@ -76,10 +93,12 @@ export function InvoiceRecordDrawer({
     "cash" | "card" | "bank_transfer" | "easypaisa" | "jazzcash" | "other"
   >("cash");
   const [reference, setReference] = useState("");
+  const [refundReason, setRefundReason] = useState("");
   const [creditReason, setCreditReason] = useState("");
   const [creditMethod, setCreditMethod] = useState("cash");
   const [voidReason, setVoidReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [lastPayment, setLastPayment] = useState<{
@@ -87,7 +106,6 @@ export function InvoiceRecordDrawer({
     method: string;
     reference?: string | null;
   } | null>(null);
-  const isOwner = useAuthStore((state) => state.user?.role) === "owner";
 
   const reload = () => setReloadKey((n) => n + 1);
 
@@ -115,7 +133,7 @@ export function InvoiceRecordDrawer({
 
   const submitSettle = async (kind: "payment" | "refund") => {
     if (!invoice) return;
-    if (kind === "refund" && !reference.trim()) {
+    if (kind === "refund" && !refundReason.trim()) {
       setActionError(t("billing:detail.refund_reason_required"));
       return;
     }
@@ -126,29 +144,27 @@ export function InvoiceRecordDrawer({
         kind,
         method,
         amount,
-        reference: kind === "refund" ? null : reference || null,
-        refund_reason: kind === "refund" ? reference || null : null,
+        // The refund form hides the field for cash; never store a leftover.
+        reference:
+          kind === "refund" && method === "cash"
+            ? null
+            : reference.trim() || null,
+        refund_reason: kind === "refund" ? refundReason.trim() : null,
       });
       if (kind === "payment") {
         setLastPayment({
-          amount,
+          amount: Number(amount).toFixed(2),
           method,
           reference: reference || null,
         });
       }
       setAmount("");
       setReference("");
+      setRefundReason("");
       reload();
       setTab("payments");
     } catch (err: unknown) {
-      const raw = messageForError(err, t);
-      setActionError(
-        /^[a-z_]+\.[a-z_]+/i.test(raw)
-          ? kind === "refund"
-            ? "Refund could not be processed — check the amount and the reason."
-            : "Payment could not be recorded — check the amount."
-          : raw,
-      );
+      setActionError(messageForError(err, t));
     } finally {
       setBusy(false);
     }
@@ -204,22 +220,27 @@ export function InvoiceRecordDrawer({
     }
   };
 
+  // An error belongs to the form that raised it.
+  const openTab = (next: typeof tab) => {
+    setActionError(null);
+    setTab(next);
+  };
+
   const cancelInvoice = async () => {
-    if (!invoice) return;
+    const reason = cancelReason.trim();
+    if (!invoice || !reason) return;
     setBusy(true);
     setActionError(null);
     try {
-      await service.cancelInvoice(
-        invoice.id,
-        "Cancelled from the record drawer",
-      );
+      await service.cancelInvoice(invoice.id, reason);
+      setCancelReason("");
+      setTab("overview");
       reload();
     } catch (err: unknown) {
-      const raw = messageForError(err, t);
       setActionError(
-        /^[a-z_]+\.[a-z_]+/i.test(raw) || /conflict/i.test(raw)
-          ? "This invoice cannot be cancelled — it already has payments or a settled balance. Use Refund instead."
-          : raw,
+        (err as { code?: string }).code === "invalid_state_transition"
+          ? t("billing:detail.cancel_not_allowed")
+          : messageForError(err, t),
       );
     } finally {
       setBusy(false);
@@ -291,6 +312,7 @@ export function InvoiceRecordDrawer({
   const reversed = Boolean(activeCreditNote) || invoice?.status === "refunded";
 
   const canCreditNote =
+    canReverse &&
     (invoice?.status === "paid" || invoice?.status === "partial") &&
     !anyCreditNote;
 
@@ -319,33 +341,31 @@ export function InvoiceRecordDrawer({
 
   const footer = invoice ? (
     <>
-      <button
-        type="button"
-        disabled={
-          busy ||
-          (!canCreditNote &&
-            (invoice.status === "paid" ||
-              invoice.status === "refunded" ||
-              invoice.status === "cancelled"))
-        }
-        onClick={() => {
-          if (canCreditNote) {
+      {canCreditNote ||
+      (CANCELLABLE.has(invoice.status) && tab !== "cancel") ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (canCreditNote) {
+              setActionError(null);
+              setTab("credit");
+              return;
+            }
             setActionError(null);
-            setTab("credit");
-            return;
-          }
-          void cancelInvoice();
-        }}
-        className={record.secondaryButton}
-        style={{
-          color: "var(--color-danger)",
-          borderColor: "var(--color-danger)",
-        }}
-      >
-        {canCreditNote
-          ? t("billing:detail.credit_note_action")
-          : t("billing:detail.cancel_invoice") || "Cancel Invoice"}
-      </button>
+            setTab("cancel");
+          }}
+          className={record.secondaryButton}
+          style={{
+            color: "var(--color-danger)",
+            borderColor: "var(--color-danger)",
+          }}
+        >
+          {canCreditNote
+            ? t("billing:detail.credit_note_action")
+            : t("billing:detail.cancel_invoice") || "Cancel Invoice"}
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={() =>
@@ -386,14 +406,14 @@ export function InvoiceRecordDrawer({
                 className={record.drawerTabs}
                 role="tablist"
                 style={{
-                  gridTemplateColumns: `repeat(${canCreditNote ? 6 : 5}, 1fr)`,
+                  gridTemplateColumns: `repeat(${4 + Number(canReverse) + Number(canCreditNote)}, 1fr)`,
                 }}
               >
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={tab === "overview"}
-                  onClick={() => setTab("overview")}
+                  aria-selected={tab === "overview" || tab === "cancel"}
+                  onClick={() => openTab("overview")}
                   className={`${record.drawerTab} ${tab === "overview" ? record.drawerTabActive : ""}`}
                 >
                   {t("common:labels.summary")}
@@ -402,25 +422,27 @@ export function InvoiceRecordDrawer({
                   type="button"
                   role="tab"
                   aria-selected={tab === "settle"}
-                  onClick={() => setTab("settle")}
+                  onClick={() => openTab("settle")}
                   className={`${record.drawerTab} ${tab === "settle" ? record.drawerTabActive : ""}`}
                 >
                   {t("billing:detail.record_payment_title")}
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === "refund"}
-                  onClick={() => setTab("refund")}
-                  className={`${record.drawerTab} ${tab === "refund" ? record.drawerTabActive : ""}`}
-                >
-                  {t("billing:detail.kind.refund")}
-                </button>
+                {canReverse ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "refund"}
+                    onClick={() => openTab("refund")}
+                    className={`${record.drawerTab} ${tab === "refund" ? record.drawerTabActive : ""}`}
+                  >
+                    {t("billing:detail.kind.refund")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="tab"
                   aria-selected={tab === "payments"}
-                  onClick={() => setTab("payments")}
+                  onClick={() => openTab("payments")}
                   className={`${record.drawerTab} ${tab === "payments" ? record.drawerTabActive : ""}`}
                 >
                   {t("billing:detail.ledger_title")}
@@ -429,7 +451,7 @@ export function InvoiceRecordDrawer({
                   type="button"
                   role="tab"
                   aria-selected={tab === "history"}
-                  onClick={() => setTab("history")}
+                  onClick={() => openTab("history")}
                   className={`${record.drawerTab} ${tab === "history" ? record.drawerTabActive : ""}`}
                 >
                   {t("billing:detail.history_title")}
@@ -439,7 +461,7 @@ export function InvoiceRecordDrawer({
                     type="button"
                     role="tab"
                     aria-selected={tab === "credit"}
-                    onClick={() => setTab("credit")}
+                    onClick={() => openTab("credit")}
                     className={`${record.drawerTab} ${tab === "credit" ? record.drawerTabActive : ""}`}
                   >
                     {t("billing:detail.credit_note_title")}
@@ -490,17 +512,19 @@ export function InvoiceRecordDrawer({
                           {formatMoney(invoice.total, "en")}
                         </p>
                       </div>
-                      <div>
-                        <p className={record.fieldLabel}>
-                          {t("billing:detail.referred_by")}
-                        </p>
-                        <p className={record.fieldValue}>
-                          {invoice.referral_partner_name ||
-                            (invoice.referral_partner_id
-                              ? t("billing:detail.referral_partner_selected")
-                              : t("billing:detail.walk_in"))}
-                        </p>
-                      </div>
+                      {canSeePartnerNames(role) && (
+                        <div>
+                          <p className={record.fieldLabel}>
+                            {t("billing:detail.referred_by")}
+                          </p>
+                          <p className={record.fieldValue}>
+                            {invoice.referral_partner_name ||
+                              (invoice.referral_partner_id
+                                ? t("billing:detail.referral_partner_selected")
+                                : t("billing:detail.walk_in"))}
+                          </p>
+                        </div>
+                      )}
                       <div>
                         <p className={record.fieldLabel}>
                           {t("billing:detail.balance_due")}
@@ -635,7 +659,7 @@ export function InvoiceRecordDrawer({
                         })}
                       </p>
 
-                      <div className={record.field}>
+                      <label className={record.field}>
                         <span className={record.fieldLabel}>
                           {t("billing:detail.credit_note_reason")} *
                         </span>
@@ -648,9 +672,9 @@ export function InvoiceRecordDrawer({
                             "billing:detail.credit_note_reason_hint",
                           )}
                         />
-                      </div>
+                      </label>
 
-                      <div className={record.field}>
+                      <label className={record.field}>
                         <span className={record.fieldLabel}>
                           {t("billing:detail.credit_note_method")}
                         </span>
@@ -672,7 +696,7 @@ export function InvoiceRecordDrawer({
                             </option>
                           ))}
                         </select>
-                      </div>
+                      </label>
 
                       <div className={record.field}>
                         <span className={record.fieldLabel}>
@@ -696,6 +720,58 @@ export function InvoiceRecordDrawer({
                       </button>
                     </>
                   )}
+                </div>
+              ) : tab === "cancel" ? (
+                <div className={record.card}>
+                  <div className={record.cardHead}>
+                    <h2 className={record.cardTitle}>
+                      {t("billing:detail.cancel_modal_title")}
+                    </h2>
+                  </div>
+                  <p className={record.fieldLabel}>
+                    {t("billing:detail.cancel_modal_body")}
+                  </p>
+                  {actionError ? (
+                    <div role="alert" className={record.alert}>
+                      <AlertCircle
+                        className={record.statusIcon}
+                        aria-hidden="true"
+                      />
+                      <span>{actionError}</span>
+                    </div>
+                  ) : null}
+                  <label className={record.field}>
+                    <span className={record.fieldLabel}>
+                      {t("billing:detail.cancel_reason_label")} *
+                    </span>
+                    <input
+                      type="text"
+                      autoFocus
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      className={styles.input}
+                      placeholder={t(
+                        "billing:detail.cancel_reason_placeholder",
+                      )}
+                    />
+                  </label>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => openTab("overview")}
+                      className={record.secondaryButton}
+                    >
+                      {t("billing:detail.keep_invoice")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !cancelReason.trim()}
+                      onClick={() => void cancelInvoice()}
+                      className={record.primaryButton}
+                    >
+                      {t("billing:detail.confirm_cancel")}
+                    </button>
+                  </div>
                 </div>
               ) : tab === "refund" ? (
                 <div className={record.card}>
@@ -727,7 +803,7 @@ export function InvoiceRecordDrawer({
                     </div>
                   ) : null}
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
                       {t("common:labels.amount")}
                     </span>
@@ -740,11 +816,11 @@ export function InvoiceRecordDrawer({
                       className={`${styles.input} ${styles.moneyMono}`}
                       dir="ltr"
                     />
-                  </div>
+                  </label>
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
-                      {t("billing:detail.method.cash")}
+                      {t("billing:detail.payment_method_label")}
                     </span>
                     <select
                       value={method}
@@ -768,22 +844,38 @@ export function InvoiceRecordDrawer({
                         </option>
                       ))}
                     </select>
-                  </div>
+                  </label>
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
                       {t("common:labels.reason")}{" "}
                       <span style={{ color: "var(--color-danger)" }}>*</span>
                     </span>
                     <input
                       type="text"
-                      value={reference}
-                      onChange={(e) => setReference(e.target.value)}
+                      value={refundReason}
+                      onChange={(e) => setRefundReason(e.target.value)}
                       className={styles.input}
                       placeholder={t("common:labels.reason")}
                       required
                     />
-                  </div>
+                  </label>
+
+                  {method !== "cash" ? (
+                    <label className={record.field}>
+                      <span className={record.fieldLabel}>
+                        {t("billing:detail.reference_field_label")}{" "}
+                        <span style={{ color: "var(--color-danger)" }}>*</span>
+                      </span>
+                      <input
+                        type="text"
+                        value={reference}
+                        onChange={(e) => setReference(e.target.value)}
+                        className={styles.input}
+                        dir="ltr"
+                      />
+                    </label>
+                  ) : null}
 
                   <div
                     style={{
@@ -800,7 +892,8 @@ export function InvoiceRecordDrawer({
                         reversed ||
                         !amount ||
                         Number(amount) <= 0 ||
-                        Number(amount) > Number(invoice.net_paid || 0)
+                        Number(amount) > Number(invoice.net_paid || 0) ||
+                        (method !== "cash" && !reference.trim())
                       }
                       onClick={() => void submitSettle("refund")}
                       className={record.primaryButton}
@@ -950,7 +1043,7 @@ export function InvoiceRecordDrawer({
                     </div>
                   ) : null}
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
                       {t("common:labels.amount")}
                     </span>
@@ -964,11 +1057,11 @@ export function InvoiceRecordDrawer({
                       className={`${styles.input} ${styles.moneyMono}`}
                       dir="ltr"
                     />
-                  </div>
+                  </label>
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
-                      {t("billing:detail.method.cash")}
+                      {t("billing:detail.payment_method_label")}
                     </span>
                     <select
                       value={method}
@@ -992,11 +1085,11 @@ export function InvoiceRecordDrawer({
                         </option>
                       ))}
                     </select>
-                  </div>
+                  </label>
 
-                  <div className={record.field}>
+                  <label className={record.field}>
                     <span className={record.fieldLabel}>
-                      {t("billing:detail.reference_label")}
+                      {t("billing:detail.reference_field_label")}
                     </span>
                     <input
                       type="text"
@@ -1005,7 +1098,7 @@ export function InvoiceRecordDrawer({
                       className={styles.input}
                       dir="ltr"
                     />
-                  </div>
+                  </label>
 
                   <div
                     style={{

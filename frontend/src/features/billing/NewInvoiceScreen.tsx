@@ -12,8 +12,10 @@ import { catalogService } from "../catalog/catalogService";
 import type { DiagnosticPanel, DiagnosticTest } from "../catalog/types";
 import { patientService } from "../patients/patientService";
 import type { PatientSummary } from "../patients/types";
+import { canSeePartnerNames } from "../auth/access";
+import { useAuthStore } from "../auth/authStore";
 import { partnersService } from "../partners/partnersService";
-import type { ReferralPartner } from "../partners/types";
+import type { PartnerName } from "../partners/types";
 import { billingService } from "./billingService";
 import { SearchSelect } from "./SearchSelect";
 import { formatMoney } from "../../lib/format";
@@ -87,8 +89,12 @@ export function NewInvoiceScreen({
   const [discountAmount, setDiscountAmount] = useState<string>("0");
   const [discountReason, setDiscountReason] = useState<string>("");
 
-  // Referral: the patient's partner carries onto the invoice and can be changed.
-  const [partners, setPartners] = useState<ReferralPartner[]>([]);
+  // Referral: the patient's partner carries onto the invoice. Owner and Manager
+  // can change it; Reception never sees partner names (Doc 05 RM-8).
+  const showPartners = useAuthStore((state) =>
+    canSeePartnerNames(state.user?.role),
+  );
+  const [partners, setPartners] = useState<PartnerName[]>([]);
   const [referralPartnerId, setReferralPartnerId] = useState<string>("");
 
   // Submission & Feedback
@@ -129,11 +135,12 @@ export function NewInvoiceScreen({
   // Referral partners: the patient's partner carries onto the invoice, and
   // the operator can change it before the invoice is created.
   useEffect(() => {
+    if (!showPartners) return;
     let active = true;
     partnersService
-      .getPartners()
+      .getPartnerNames()
       .then((rows) => {
-        if (active) setPartners(rows.filter((p) => p.is_active));
+        if (active) setPartners(rows);
       })
       .catch(() => {
         // The picker degrades to Walk-in only; the server still validates.
@@ -141,7 +148,7 @@ export function NewInvoiceScreen({
     return () => {
       active = false;
     };
-  }, []);
+  }, [showPartners]);
 
   useEffect(() => {
     setReferralPartnerId(selectedPatient?.referral_partner_id ?? "");
@@ -306,12 +313,23 @@ export function NewInvoiceScreen({
         discount_reason: discountVal > 0 ? discountReason.trim() : null,
       });
 
-      setCreatedInvoice(created);
+      // The create response carries only patient_id; the dialog needs the label.
+      setCreatedInvoice({
+        ...created,
+        patient_name: created.patient_name || selectedPatient.name,
+        patient_mrn: created.patient_mrn || selectedPatient.mrn,
+      });
       if (onSuccess) {
         onSuccess(created);
       }
     } catch (err) {
-      setErrorMessage(messageForError(err, t));
+      const partnerInactive =
+        (err as { code?: string } | null)?.code === "inactive_referral_partner";
+      setErrorMessage(
+        partnerInactive && !showPartners
+          ? t("billing:new.error_partner_needs_manager")
+          : messageForError(err, t),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -583,7 +601,6 @@ export function NewInvoiceScreen({
                     ariaLabel={t("billing:new.select_test_placeholder")}
                     placeholder={t("billing:new.select_test_placeholder")}
                     disabled={catalogLoading}
-                    className={styles.select}
                     inputClassName={styles.select}
                     options={selectableTests.map((test) => ({
                       id: test.id,
@@ -611,7 +628,6 @@ export function NewInvoiceScreen({
                     ariaLabel={t("billing:new.select_panel_placeholder")}
                     placeholder={t("billing:new.select_panel_placeholder")}
                     disabled={catalogLoading}
-                    className={styles.select}
                     inputClassName={styles.select}
                     options={availablePanels.map((panel) => ({
                       id: panel.id,
@@ -630,24 +646,26 @@ export function NewInvoiceScreen({
 
             {/* 3. DISCOUNTS SECTION */}
             <div className={styles.section}>
-              <div className={styles.field} style={{ marginBottom: 12 }}>
-                <label htmlFor="referralPartner" className={styles.label}>
-                  {t("billing:new.referred_by")}
-                </label>
-                <select
-                  id="referralPartner"
-                  value={referralPartnerId}
-                  onChange={(e) => setReferralPartnerId(e.target.value)}
-                  className={styles.input}
-                >
-                  <option value="">{t("billing:new.walk_in")}</option>
-                  {partners.map((partner) => (
-                    <option key={partner.id} value={partner.id}>
-                      {partner.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {showPartners && (
+                <div className={styles.field} style={{ marginBottom: 12 }}>
+                  <label htmlFor="referralPartner" className={styles.label}>
+                    {t("billing:new.referred_by")}
+                  </label>
+                  <select
+                    id="referralPartner"
+                    value={referralPartnerId}
+                    onChange={(e) => setReferralPartnerId(e.target.value)}
+                    className={styles.input}
+                  >
+                    <option value="">{t("billing:new.walk_in")}</option>
+                    {partners.map((partner) => (
+                      <option key={partner.id} value={partner.id}>
+                        {partner.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className={styles.grid2}>
                 <div className={styles.field}>
                   <label htmlFor={discountAmountId} className={styles.label}>

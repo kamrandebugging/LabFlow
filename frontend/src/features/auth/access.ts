@@ -122,7 +122,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     "/reports",
     "/exceptions",
     "/settlements",
-    "/billing",
+    "/billing/day-close",
     "/settings/tenant",
   ]),
   reception: pick([
@@ -188,6 +188,7 @@ const ALLOWED_PREFIXES: Record<UserRole, string[]> = {
     "/reports",
     "/exceptions",
     "/settlements",
+    "/billing/day-close",
     "/settings/tenant",
     "/help",
   ],
@@ -268,6 +269,11 @@ export function canAccessPath(
   return ALLOWED_PREFIXES[role].some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   );
+}
+
+/** Partner names are for Owner and Manager only (Doc 05 RM-8). */
+export function canSeePartnerNames(role: UserRole | undefined): boolean {
+  return role === "owner" || role === "manager";
 }
 
 export function needsTotpEnrolment(

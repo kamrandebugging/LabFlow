@@ -86,7 +86,7 @@ describe("Task 19: + New button and 404", () => {
     signIn("reception");
     renderShell();
     await userEvent.click(
-      await screen.findByRole("button", { name: /\+ New/i }),
+      await screen.findByRole("button", { name: "New invoice" }),
     );
     expect(await screen.findByText("Invoices list")).toBeInTheDocument();
     expect(await screen.findByText("New invoice form")).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("Task 19: + New button and 404", () => {
     renderShell();
     expect((await screen.findAllByText("Test Lab")).length).toBeGreaterThan(0);
     expect(
-      screen.queryByRole("button", { name: /\+ New/i }),
+      screen.queryByRole("button", { name: "New invoice" }),
     ).not.toBeInTheDocument();
   });
 

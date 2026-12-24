@@ -454,7 +454,12 @@
     },
     "issue_code": "Issue setup code",
     "issue_code_failed": "Could not issue a setup code.",
-    "issue_code_help": "Issue a one-time setup code (10 minutes, shown once) or reset a lost 2FA. Staff change their own password in Settings."
+    "issue_code_help": "Issue a one-time setup code (10 minutes, shown once) or reset a lost 2FA. Staff change their own password in Settings.",
+    "passwords_title": "Staff passwords",
+    "passwords_empty": "There are no staff accounts to reset.",
+    "col_member": "Staff member",
+    "col_actions": "Actions",
+    "working": "Working…"
   },
   "catalog": {
     "title": "Diagnostic Test Catalog",
@@ -515,10 +520,10 @@
     }
   },
   "panels": {
-    "title": "Diagnostic Panels (Screen 32)",
+    "title": "Test panels",
     "subtitle": "Configure multi-test diagnostic panels, specimen routing, and bundled package rates.",
-    "tab_individual": "Individual Tests (31)",
-    "tab_panels": "Test Panels (32)",
+    "tab_individual": "Individual tests",
+    "tab_panels": "Test panels",
     "create": "Create Panel",
     "kpi_total": "Total Panels",
     "kpi_active": "Active Panels",

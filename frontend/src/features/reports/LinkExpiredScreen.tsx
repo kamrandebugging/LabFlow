@@ -20,14 +20,14 @@ export function LinkExpiredScreen(): JSX.Element {
   const labPhone = state?.phone?.trim() || null;
 
   return (
-    <div className="bg-slate-50 text-slate-900 min-h-screen flex flex-col justify-between items-center px-4 py-8">
+    <div className="bg-[var(--color-well)] text-[color:var(--color-text)] min-h-screen flex flex-col justify-between items-center px-4 py-8">
       {/* Brand Indicator */}
       <header className="w-full max-w-md pt-4 sm:pt-8 flex justify-between items-center gap-3">
-        <div className="inline-flex items-center gap-2.5 text-slate-700">
-          <div className="w-8 h-8 rounded-lg bg-teal-50 border border-teal-200/70 flex items-center justify-center text-teal-700 font-bold text-xs">
+        <div className="inline-flex items-center gap-2.5 text-[color:var(--color-body)]">
+          <div className="w-8 h-8 rounded-lg bg-[var(--color-accent)] border border-[color:var(--color-border)] flex items-center justify-center text-[color:var(--color-brand)] font-bold text-xs">
             LF
           </div>
-          <span className="font-semibold text-sm tracking-tight text-slate-800">
+          <span className="font-semibold text-sm tracking-tight text-[color:var(--color-text)]">
             {t("common:brand.labflow")}
           </span>
         </div>
@@ -36,37 +36,37 @@ export function LinkExpiredScreen(): JSX.Element {
 
       {/* Centered Calm Minimal Card */}
       <main className="w-full max-w-md my-auto">
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-10 shadow-sm text-center">
+        <div className="bg-[var(--color-surface)] border border-[color:var(--color-border)] rounded-2xl p-8 sm:p-10 shadow-sm text-center">
           {/* Calm Icon Badge */}
-          <div className="mx-auto w-12 h-12 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 mb-6">
-            <Clock className="w-6 h-6 text-slate-600" />
+          <div className="mx-auto w-12 h-12 rounded-full bg-[var(--color-well)] border border-[color:var(--color-border)] flex items-center justify-center text-[color:var(--color-text-muted)] mb-6">
+            <Clock className="w-6 h-6 text-[color:var(--color-body)]" />
           </div>
 
           {/* Headline */}
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 mb-3">
+          <h1 className="text-2xl font-bold tracking-tight text-[color:var(--color-text)] mb-3">
             {t("reports:expired.title")}
           </h1>
 
           {/* Guidance */}
-          <p className="text-slate-600 text-sm leading-relaxed mb-6">
+          <p className="text-[color:var(--color-body)] text-sm leading-relaxed mb-6">
             {t("reports:expired.guidance")}
           </p>
 
           {/* Lab Contact Box — only when the API supplied a real phone */}
           {labPhone && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-8 text-start">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            <div className="bg-[var(--color-well)] border border-[color:var(--color-border)] rounded-xl p-4 mb-8 text-start">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[color:var(--color-text-muted)] mb-1">
                 {t("common:brand.labflow")}
               </div>
               <div className="flex items-center justify-between gap-3">
                 <a
                   href={`tel:${labPhone.replace(/\s+/g, "")}`}
-                  className="text-slate-900 font-semibold text-base hover:text-teal-700 transition-colors flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-teal-600 rounded"
+                  className="text-[color:var(--color-text)] font-semibold text-base hover:text-[color:var(--color-brand)] transition-colors flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-[color:var(--ring-color)] rounded"
                 >
-                  <Phone className="w-4 h-4 text-teal-600" />
+                  <Phone className="w-4 h-4 text-[color:var(--color-brand)]" />
                   <bdi dir="ltr">{labPhone}</bdi>
                 </a>
-                <span className="text-xs text-slate-500 font-medium">
+                <span className="text-xs text-[color:var(--color-text-muted)] font-medium">
                   {t("reports:expired.front_desk")}
                 </span>
               </div>
@@ -77,7 +77,7 @@ export function LinkExpiredScreen(): JSX.Element {
           <div>
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-600 hover:text-teal-700 transition-colors focus:outline-none focus:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[color:var(--color-brand)] hover:text-[color:var(--color-brand)] transition-colors focus:outline-none focus:underline"
             >
               <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
               {t("reports:expired.back_home")}
@@ -88,7 +88,9 @@ export function LinkExpiredScreen(): JSX.Element {
 
       {/* Muted Footer */}
       <footer className="w-full max-w-md pb-4 text-center">
-        <p className="text-xs text-slate-400">{t("common:brand.labflow")}</p>
+        <p className="text-xs text-[color:var(--color-text-muted)]">
+          {t("common:brand.labflow")}
+        </p>
       </footer>
     </div>
   );

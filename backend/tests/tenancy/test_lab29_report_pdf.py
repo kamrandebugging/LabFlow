@@ -88,7 +88,6 @@ def make_context(**overrides: object) -> ReportContext:
         mrn="MRN-000123",
         age_display="34 years",
         sex="Male",
-        referred_by="Dr. Sana Malik",
         branch="Gulberg Branch",
         specimen="EDTA Whole Blood",
         collected="03-Nov-2026, 09:15",
@@ -217,7 +216,6 @@ def make_amended_context() -> ReportContext:
             mrn=base.patient.mrn,
             age_display=base.patient.age_display,
             sex=base.patient.sex,
-            referred_by=base.patient.referred_by,
             branch=base.patient.branch,
             specimen=base.patient.specimen,
             collected=base.patient.collected,
@@ -474,7 +472,6 @@ def test_empty_optional_fields_are_hidden_not_blank() -> None:
             mrn="MRN-000123",
             age_display="34 years",
             sex="Male",
-            referred_by="",
             branch="Gulberg Branch",
             specimen="",
             collected="03-Nov-2026, 09:15",
@@ -487,7 +484,6 @@ def test_empty_optional_fields_are_hidden_not_blank() -> None:
     html = render_report_html(ctx)
     v = _visible(html).upper()
     assert "SPECIMEN" not in v
-    assert "REFERRED BY" not in v
     assert "UAN" not in v
     assert "WHATSAPP" not in v
     assert 'class="lab-urdu"' not in html  # header Urdu line hidden when unset
@@ -812,8 +808,15 @@ def test_render_failure_is_clean() -> None:
 def test_format_age_never_prints_not_recorded() -> None:
     from datetime import date
 
-    assert format_age(date(1990, 1, 1), date(2026, 12, 5)) == "37 years"
+    assert format_age(date(1990, 1, 1), date(2026, 12, 5)) == "36 years"
+    # The birthday itself turns the year over; the day before does not.
+    assert format_age(date(1985, 12, 5), date(2026, 12, 4)) == "40 years"
+    assert format_age(date(1985, 12, 5), date(2026, 12, 5)) == "41 years"
+    assert format_age(date(2025, 11, 6), date(2026, 12, 5)) == "12 months"
     assert format_age(date(2026, 11, 1), date(2026, 12, 5)) == "34 days"
+    # Two short months are 60 days or more, but never "1 months".
+    assert format_age(date(2026, 7, 1), date(2026, 8, 30)) == "60 days"
+    assert format_age(date(2026, 9, 6), date(2026, 12, 5)) == "2 months"
     assert format_age(None, date(2026, 12, 5)) == ""
 
 

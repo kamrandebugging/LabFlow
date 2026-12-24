@@ -564,7 +564,7 @@
 
 .rowIssue {
   font-size: 0.8125rem;
-  color: var(--color-text-body, var(--color-body));
+  color: var(--color-body);
 }
 
 .rowMeta {

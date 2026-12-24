@@ -327,14 +327,14 @@ export function InvoicesListScreen({
       {error && (
         <div
           role="alert"
-          className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between"
+          className="p-3 bg-[var(--color-danger-tint)] border border-[color:var(--color-danger-border)] rounded-xl text-xs text-[color:var(--color-danger)] flex items-center justify-between"
         >
           <span>{error}</span>
           <button
             type="button"
             onClick={() => void fetchInvoices()}
             aria-label={t("billing:shared.dismiss_error_aria")}
-            className="text-red-500 hover:text-red-700"
+            className="text-[color:var(--color-danger)] hover:text-[color:var(--color-danger)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -509,6 +509,7 @@ export function InvoicesListScreen({
                           {new Date(inv.created_at).toLocaleDateString(
                             "en-GB",
                             {
+                              timeZone: "Asia/Karachi",
                               day: "2-digit",
                               month: "short",
                               year: "numeric",

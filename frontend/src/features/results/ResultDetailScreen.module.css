@@ -68,7 +68,6 @@
 
 .breadcrumbSeparator {
   color: var(--color-text-muted);
-  opacity: 0.6;
 }
 
 .breadcrumbMono {
@@ -112,7 +111,7 @@
   border-radius: var(--radius-pill);
   background-color: var(--color-danger-tint);
   border: 1px solid var(--color-danger-border);
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
   font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -157,7 +156,6 @@
 
 .patientSeparator {
   color: var(--color-text-muted);
-  opacity: 0.6;
 }
 
 .headerActions {
@@ -198,7 +196,7 @@
 .neutralDanger {
   background-color: var(--color-surface);
   border-color: var(--color-danger-border);
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .neutralDanger:hover {
@@ -263,7 +261,7 @@
 }
 
 .cardIconWarning {
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
 }
 
 /* Section labels are the small uppercase eyebrow used across the suite. */
@@ -348,19 +346,19 @@
 }
 
 .heroValueLow {
-  color: var(--color-info-text, var(--color-info));
+  color: var(--color-info);
 }
 
 .heroValueHigh {
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .heroValueCritical {
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .heroValueAbnormal {
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
 }
 
 .heroUnit {
@@ -394,19 +392,19 @@
 .flagNormal {
   background-color: var(--color-success-tint);
   border-color: var(--color-success-border);
-  color: var(--color-success-text, var(--color-success));
+  color: var(--color-success);
 }
 
 .flagHigh {
   background-color: var(--color-danger-tint);
   border-color: var(--color-danger-border);
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .flagLow {
   background-color: var(--color-info-tint);
   border-color: var(--color-info-border);
-  color: var(--color-info-text, var(--color-info));
+  color: var(--color-info);
 }
 
 .flagCritical {
@@ -418,7 +416,7 @@
 .flagAbnormal {
   background-color: var(--color-warning-tint);
   border-color: var(--color-warning-border);
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
 }
 
 .heroVerdictLine {
@@ -474,8 +472,7 @@
   top: 0;
   bottom: 0;
   border-radius: var(--radius-pill);
-  background-color: var(--color-success-tint);
-  border-inline: 1px solid var(--color-success-border);
+  background-color: var(--color-success-border);
 }
 
 .rangeMarker {
@@ -512,11 +509,12 @@
   background-color: var(--color-success);
 }
 
+/* Each limit sits under its own edge of the band, so the marker can be read
+   against it. */
 .rangeScale {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.625rem;
+  position: relative;
+  height: 16px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--color-text-muted);
 }
@@ -530,7 +528,7 @@
   border-radius: var(--radius-panel);
   background-color: var(--color-warning-tint);
   border: 1px solid var(--color-warning-border);
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
 }
 
 .refMissingBody {
@@ -628,7 +626,7 @@
   border-radius: var(--radius-pill);
   background-color: var(--color-warning-tint);
   border: 1px solid var(--color-warning-border);
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
   font-size: 0.6875rem;
   font-weight: 700;
   white-space: nowrap;
@@ -654,13 +652,13 @@
 .readBackYes {
   background-color: var(--color-success-tint);
   border-color: var(--color-success-border);
-  color: var(--color-success-text, var(--color-success));
+  color: var(--color-success);
 }
 
 .readBackNo {
   background-color: var(--color-danger-tint);
   border-color: var(--color-danger-border);
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .innerPanel {
@@ -715,7 +713,7 @@
 
 .deltaRateValue {
   font-weight: 700;
-  color: var(--color-warning-text, var(--color-warning));
+  color: var(--color-warning);
 }
 
 .mutedPanel {
@@ -856,7 +854,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--color-danger-text, var(--color-danger));
+  color: var(--color-danger);
 }
 
 .noteInput {
@@ -1093,4 +1091,14 @@
 /* DESIGN.md: money and result figures use the mono font. */
 .resultMono {
   font-family: var(--font-mono);
+}
+
+.rangeScale > span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+:global([dir="rtl"]) .rangeScale > span {
+  transform: translateX(50%);
 }

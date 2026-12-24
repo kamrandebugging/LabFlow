@@ -92,7 +92,7 @@ def test_patient_partner_carries_onto_invoice_and_shows_in_summary_and_history(
     tenant_a: Any, referral_setup: dict[str, Any], auth_headers: Any
 ) -> None:
     client = Client()
-    headers = auth_headers(referral_setup["receptionist"])
+    headers = auth_headers(referral_setup["manager"])
     partner = referral_setup["partner"]
 
     patient = _register_patient(client, referral_setup, headers, partner.id)
@@ -125,6 +125,92 @@ def test_patient_partner_carries_onto_invoice_and_shows_in_summary_and_history(
     with tenant_context(tenant_a):
         stored = Invoice.objects.get(pk=invoice["id"])
         assert stored.referral_partner_id == partner.id
+
+
+@pytest.mark.django_db
+def test_only_owner_and_manager_receive_partner_names(
+    tenant_a: Any, referral_setup: dict[str, Any], auth_headers: Any
+) -> None:
+    """Doc 05 RM-8, on every endpoint that carries the name."""
+    client = Client()
+    partner = referral_setup["partner"]
+    branch = referral_setup["branch"]
+    reception = auth_headers(referral_setup["receptionist"])
+    manager = auth_headers(referral_setup["manager"])
+    with tenant_context(tenant_a):
+        clinical = []
+        for role in (Role.TECHNICIAN, Role.PATHOLOGIST):
+            staff = StaffUserFactory(role=role, branch=branch)
+            StaffBranch.objects.create(staff_user=staff, branch=branch, is_primary=True)
+            clinical.append(staff)
+    others = [auth_headers(staff) for staff in clinical]
+
+    # The patient's partner still carries onto Reception's invoice, by id.
+    patient = _register_patient(client, referral_setup, reception, partner.id)
+    assert patient["referral_partner_id"] == str(partner.id)
+    assert patient["referral_partner_name"] is None
+
+    def create(headers: dict[str, str], key: str, **extra: Any) -> dict[str, Any]:
+        response = client.post(
+            INVOICES_URL,
+            data={
+                "patient_id": patient["id"],
+                "branch_id": str(branch.id),
+                "referral_partner_id": str(partner.id),
+                "items": [{"test_id": str(referral_setup["test"].id), "qty": 1}],
+                "discount_amount": "0.00",
+                **extra,
+            },
+            content_type="application/json",
+            HTTP_IDEMPOTENCY_KEY=key,
+            headers=headers,
+        )
+        assert response.status_code == 201, response.content
+        return response.json()
+
+    own = create(reception, "rf-names-1")
+    assert own["referral_partner_id"] == str(partner.id)
+    assert own["referral_partner_name"] is None
+    discounted = create(
+        manager,
+        "rf-names-2",
+        discount_amount="100.00",
+        discount_reason="Referral discount - Dr. Ayesha Khan",
+    )
+
+    cancelled = client.post(
+        f"{INVOICES_URL}/{own['id']}/cancel",
+        data={"reason": "dr. ayesha  khan sent the wrong patient"},
+        content_type="application/json",
+        headers=reception,
+    )
+    assert cancelled.status_code == 200, cancelled.content
+    assert "ayesha" not in cancelled.content.decode().lower()
+
+    invoice_url = f"{INVOICES_URL}/{discounted['id']}"
+    urls = [
+        PATIENTS_URL,
+        f"{PATIENTS_URL}/{patient['id']}",
+        f"{PATIENTS_URL}/{patient['id']}/history",
+        INVOICES_URL,
+        invoice_url,
+        f"{invoice_url}/history",
+        f"{INVOICES_URL}/{own['id']}/history",
+    ]
+    for headers in [reception, *others]:
+        for url in urls:
+            response = client.get(url, headers=headers)
+            assert response.status_code == 200, (url, response.content)
+            assert "ayesha" not in response.content.decode().lower(), url
+
+    for headers in (manager, auth_headers(referral_setup["owner"])):
+        listing = client.get(PATIENTS_URL, headers=headers).json()
+        assert listing[0]["referral_partner_name"] == "Dr. Ayesha Khan"
+        detail = client.get(invoice_url, headers=headers).json()
+        assert detail["referral_partner_name"] == "Dr. Ayesha Khan"
+        assert detail["discount_reason"] == "Referral discount - Dr. Ayesha Khan"
+        history = client.get(f"{invoice_url}/history", headers=headers)
+        assert "Dr. Ayesha Khan" in history.content.decode()
 
 
 @pytest.mark.django_db

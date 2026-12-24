@@ -20,7 +20,10 @@ import { TwoFactorAuthScreen } from "./features/auth/TwoFactorAuthScreen";
 import { EnrollScreen } from "./features/enroll/EnrollScreen";
 import { ResetPasswordScreen } from "./features/auth/ResetPasswordScreen";
 import { PatientListScreen } from "./features/patients/PatientListScreen";
-import { usePatientsDrawer } from "./features/patients/patientsDrawerContext";
+import {
+  usePatientsDrawer,
+  type PatientRecordTab,
+} from "./features/patients/patientsDrawerContext";
 import { useInvoiceDrawer } from "./features/billing/invoiceDrawerContext";
 import { TestCatalogScreen } from "./features/catalog/TestCatalogScreen";
 import { TestPanelsScreen } from "./features/catalog/TestPanelsScreen";
@@ -194,15 +197,25 @@ function TwoFactorAuthWrapper(): JSX.Element {
   );
 }
 
-function PatientListWrapper(): JSX.Element {
+function PatientListWrapper({
+  registerOnLoad = false,
+}: {
+  registerOnLoad?: boolean;
+}): JSX.Element {
+  const { openRegister } = usePatientsDrawer();
   const user = useAuthStore((state) => state.user);
   const canRegister = canAccessPath(user?.role, "/patients/new");
+
+  useEffect(() => {
+    if (registerOnLoad && canRegister) openRegister();
+  }, [registerOnLoad, canRegister, openRegister]);
+
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <PatientListScreen
         onNewPatient={canRegister ? () => undefined : undefined}
       />
-    </main>
+    </div>
   );
 }
 
@@ -210,40 +223,44 @@ function PatientListWrapper(): JSX.Element {
  * Direct load of /patients/:id must show the list with the record drawer
  * already open, not a full-page record. The list stays mounted behind it.
  */
-function PatientDetailRouteWrapper(): JSX.Element {
+function PatientDetailRouteWrapper({
+  tab,
+}: {
+  tab?: PatientRecordTab;
+}): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const { openDetail } = usePatientsDrawer();
   const user = useAuthStore((state) => state.user);
   const canRegister = canAccessPath(user?.role, "/patients/new");
 
   useEffect(() => {
-    if (id) openDetail(id);
-  }, [id, openDetail]);
+    if (id) openDetail(id, tab);
+  }, [id, tab, openDetail]);
 
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <PatientListScreen
         onNewPatient={canRegister ? () => undefined : undefined}
       />
-    </main>
+    </div>
   );
 }
 
 function TestCatalogWrapper(): JSX.Element {
   const navigate = useNavigate();
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <TestCatalogScreen onSwitchToPanels={() => navigate("/catalog/panels")} />
-    </main>
+    </div>
   );
 }
 
 function TestPanelsWrapper(): JSX.Element {
   const navigate = useNavigate();
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <TestPanelsScreen onSwitchToTests={() => navigate("/catalog/tests")} />
-    </main>
+    </div>
   );
 }
 
@@ -267,13 +284,13 @@ function InvoicesListWrapper(): JSX.Element {
 
   // Refresh the list behind the drawer after a create.
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <InvoicesListScreen
         key={listRevision}
         onNewInvoice={() => openNew()}
         onSelectInvoice={(id) => openInvoice(id)}
       />
-    </main>
+    </div>
   );
 }
 
@@ -290,12 +307,12 @@ function InvoiceDetailRouteWrapper(): JSX.Element {
   }, [id, openInvoice]);
 
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <InvoicesListScreen
         onNewInvoice={() => openNew()}
         onSelectInvoice={(id) => openInvoice(id)}
       />
-    </main>
+    </div>
   );
 }
 
@@ -328,7 +345,7 @@ function SamplesListWrapper(): JSX.Element {
   const user = useAuthStore((state) => state.user);
   const canCollect = canAccessPath(user?.role, "/samples/collect/step1");
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div>
       <SampleAccessioningListScreen
         onSelectSample={(id) => navigate(`/samples/${id}`)}
         onCollectNew={
@@ -344,7 +361,7 @@ function SamplesListWrapper(): JSX.Element {
           }
         }}
       />
-    </main>
+    </div>
   );
 }
 
@@ -374,7 +391,7 @@ function CollectSampleStep1Wrapper(): JSX.Element {
     undefined;
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <CollectSampleStep1Screen
         preselectedInvoiceId={invoiceIdParam}
         initialDraft={stateDraft}
@@ -383,7 +400,7 @@ function CollectSampleStep1Wrapper(): JSX.Element {
           navigate("/samples/collect/step2", { state: { draft } });
         }}
       />
-    </main>
+    </div>
   );
 }
 
@@ -411,7 +428,7 @@ function CollectSampleStep2Wrapper(): JSX.Element {
   }
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <CollectSampleStep2Screen
         draft={stateDraft}
         onBack={() =>
@@ -422,7 +439,7 @@ function CollectSampleStep2Wrapper(): JSX.Element {
         onCollectAnother={() => navigate("/samples/collect/step1")}
         onClose={() => navigate("/samples")}
       />
-    </main>
+    </div>
   );
 }
 
@@ -431,14 +448,14 @@ function SampleDetailWrapper(): JSX.Element {
   const { id } = useParams<{ id: string }>();
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <SampleDetailScreen
         sampleId={id || ""}
         onBack={() => navigate("/samples")}
         onPrintLabel={(sampleId) => navigate(`/samples/${sampleId}/label`)}
         onViewPatient={(patientId) => navigate(`/patients/${patientId}`)}
       />
-    </main>
+    </div>
   );
 }
 
@@ -447,12 +464,12 @@ function SampleLabelWrapper(): JSX.Element {
   const { id } = useParams<{ id: string }>();
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <SampleLabelScreen
         sampleId={id || ""}
         onBack={() => navigate(`/samples/${id}`)}
       />
-    </main>
+    </div>
   );
 }
 
@@ -466,68 +483,68 @@ function SampleLabelsBulkWrapper(): JSX.Element {
     .filter(Boolean);
 
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <SampleLabelScreen
         sampleIds={sampleIds}
         onBack={() => navigate("/samples")}
       />
-    </main>
+    </div>
   );
 }
 
 function WorklistWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <WorklistScreen />
-    </main>
+    </div>
   );
 }
 
 function ResultEntryWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ResultEntryScreen />
-    </main>
+    </div>
   );
 }
 
 function ApprovalsQueueWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ApprovalsQueueScreen />
-    </main>
+    </div>
   );
 }
 
 function ResultDetailWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ResultDetailScreen />
-    </main>
+    </div>
   );
 }
 
 function AmendResultWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <AmendResultScreen />
-    </main>
+    </div>
   );
 }
 
 function ReportsListWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <ReportsListScreen />
-    </main>
+    </div>
   );
 }
 
 function ReportDetailWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ReportDetailScreen />
-    </main>
+    </div>
   );
 }
 
@@ -541,9 +558,9 @@ function LinkExpiredWrapper(): JSX.Element {
 
 function ExceptionsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <ExceptionsScreen />
-    </main>
+    </div>
   );
 }
 
@@ -554,89 +571,89 @@ function ExceptionsWrapper(): JSX.Element {
 
 function BranchesWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <BranchesScreen />
-    </main>
+    </div>
   );
 }
 
 function TenantSettingsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <TenantSettingsScreen />
-    </main>
+    </div>
   );
 }
 
 function HelpWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <HelpScreen />
-    </main>
+    </div>
   );
 }
 
 function ConnectedServicesWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <ConnectedServicesScreen />
-    </main>
+    </div>
   );
 }
 
 function PartnersListWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <PartnersListScreen />
-    </main>
+    </div>
   );
 }
 
 function PartnerDetailWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <PartnerDetailScreen />
-    </main>
+    </div>
   );
 }
 
 function RulesWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <RulesScreen />
-    </main>
+    </div>
   );
 }
 
 function LedgerWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <LedgerScreen />
-    </main>
+    </div>
   );
 }
 
 function PartnerDashboardWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <PartnerDashboardScreen />
-    </main>
+    </div>
   );
 }
 
 function SettlementsWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen py-6">
+    <div>
       <SettlementsScreen />
-    </main>
+    </div>
   );
 }
 
 function SettlementDetailWrapper(): JSX.Element {
   return (
-    <main className="min-h-screen bg-slate-50 py-6">
+    <div>
       <SettlementDetailScreen />
-    </main>
+    </div>
   );
 }
 
@@ -747,7 +764,7 @@ function App(): JSX.Element {
 
   if (!bootstrapped) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
+      <div className="min-h-screen flex items-center justify-center bg-[var(--color-well)] text-sm text-[color:var(--color-text-muted)]">
         Restoring session…
       </div>
     );
@@ -786,29 +803,35 @@ function App(): JSX.Element {
           />
           <Route path="/patients" element={<PatientListWrapper />} />
           {/* The register form, the edit form and history are drawers/tabs on
-              the list now; the old full pages just send people back. */}
+              the list now; the old page addresses open that drawer. */}
           <Route
             path="/patients/new"
-            element={<Navigate to="/patients" replace />}
+            element={<PatientListWrapper registerOnLoad />}
           />
           <Route path="/patients/:id" element={<PatientDetailRouteWrapper />} />
           <Route
             path="/patients/:id/edit"
-            element={<Navigate to="/patients" replace />}
+            element={<PatientDetailRouteWrapper />}
           />
           <Route
             path="/patients/:id/history"
-            element={<Navigate to="/patients" replace />}
+            element={<PatientDetailRouteWrapper tab="history" />}
           />
           <Route path="/catalog/tests" element={<TestCatalogWrapper />} />
           <Route path="/catalog/panels" element={<TestPanelsWrapper />} />
           <Route path="/settings/tests" element={<TestCatalogWrapper />} />
           <Route path="/settings/panels" element={<TestPanelsWrapper />} />
           <Route path="/invoices" element={<InvoicesListWrapper />} />
-          {/* New invoice is a drawer; the old page route returns to the list. */}
+          {/* New invoice is a drawer; the old page route opens it. */}
           <Route
             path="/invoices/new"
-            element={<Navigate to="/invoices" replace />}
+            element={
+              <Navigate
+                to="/invoices"
+                replace
+                state={{ openNewInvoice: true }}
+              />
+            }
           />
           <Route path="/invoices/:id" element={<InvoiceDetailRouteWrapper />} />
           <Route path="/billing/day-close" element={<DayCloseRouteWrapper />} />

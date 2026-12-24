@@ -55,7 +55,6 @@
     "receive_sample": "Receive sample",
     "enter_results": "Enter results",
     "showing": "Showing {{shown}} of {{total}} items",
-    "queue_version": "Worklist Queue v2.4",
     "kpi_total": "Total Pending",
     "kpi_total_sub": "across all queues",
     "kpi_awaiting_receipt": "Awaiting Receipt",
@@ -101,9 +100,7 @@
     "placeholder_example": "e.g. {{value}}",
     "placeholder_value": "Enter value",
     "range_label": "Range:",
-    "direct_lis": "Direct LIS protocol entry",
-    "protocol": "Critical value",
-    "policy_note": "Saving is all-or-nothing — one invalid row saves nothing. Values will transition specimen to \"in_process\".",
+    "policy_note": "All rows are saved together. If one row is not valid, nothing is saved. The sample then moves to In process.",
     "saving": "Saving results...",
     "save": "Save results",
     "patient_card_title": "Patient",
@@ -144,13 +141,17 @@
     "critical_modal_confirm": "I confirm this critical value has been verified.",
     "critical_modal_submit": "Confirm and Submit",
     "critical_modal_cancel": "Cancel",
-    "critical_threshold_both": "Critical: ≤ {{low}} or ≥ {{high}}",
-    "critical_threshold_low": "Critical: ≤ {{low}}",
-    "critical_threshold_high": "Critical: ≥ {{high}}",
+    "critical_threshold_both": "Critical: < {{low}} or > {{high}}",
+    "critical_threshold_low": "Critical: < {{low}}",
+    "critical_threshold_high": "Critical: > {{high}}",
+    "discard_title": "Leave without saving?",
+    "discard_leave": "Leave without saving",
+    "discard_stay": "Keep editing",
     "discard_confirm": "You have entered values that have not been saved. Leave without saving?",
     "empty_title": "No ordered tests",
     "shortcut_hint": "Tab or Enter moves to the next value · Ctrl+S saves · Esc goes back",
-    "reference_bar_aria": "Reference range {{range}}"
+    "reference_bar_aria": "Reference range {{range}}",
+    "page_title": "Enter results"
   },
   "detail": {
     "load_error": "Failed to load result detail record.",
@@ -210,7 +211,8 @@
     "panic_missing": "No panic threshold configured",
     "panic_missing_help": "Critical values are not detected automatically for this test.",
     "method_label": "Method",
-    "analyzer_label": "Analyzer"
+    "analyzer_label": "Analyzer",
+    "already_decided": "This result already has a decision, so it cannot be decided again. Use Amend result to correct an approved value."
   },
   "approvals": {
     "denied_body": "Only a registered Pathologist or Owner may access the clinical verification and approvals queue (Doc 03 §6.6).",
@@ -275,7 +277,6 @@
   "amend": {
     "crumb": "Amend",
     "test_fallback": "Diagnostic Test",
-    "session_active": "Clinical Session Active",
     "iso_badge": "Amendment",
     "baseline_title": "Approved value — read-only",
     "immutable_badge": "Immutable Baseline",

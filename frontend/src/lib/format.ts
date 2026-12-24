@@ -5,6 +5,7 @@
  *   - digits are Latin 0-9; dates use English month names;
  *   - money, dates, IDs and phones stay LTR and are never re-ordered by RTL.
  */
+import { businessTodayIso } from "../features/billing/dayCloseDefaults";
 import statusValues from "./statusValues.json";
 
 export type Lang = "en" | "ur";
@@ -51,6 +52,24 @@ export function formatMoney(
 /** The one money formatter (task 20); same as formatMoney. */
 export const formatPKR = formatMoney;
 
+const PKT_OFFSET_MS = 5 * 60 * 60 * 1000;
+
+/**
+ * Bring a timestamp to Pakistan wall-clock before its fields are read.
+ *
+ * Most endpoints already send +05:00, but some send UTC; reading those as they
+ * stand prints a time five hours early. Pakistan has no daylight saving, so a
+ * fixed offset is exact. Plain dates and zone-less values are left untouched.
+ */
+function toPktWall(value: string): string {
+  const text = value.trim();
+  const match = /^\d{4}-\d{2}-\d{2}[T ].*?(Z|[+-]\d{2}:?\d{2})$/i.exec(text);
+  if (!match || match[1] === "+05:00" || match[1] === "+0500") return text;
+  const stamp = Date.parse(text.replace(" ", "T"));
+  if (Number.isNaN(stamp)) return text;
+  return new Date(stamp + PKT_OFFSET_MS).toISOString();
+}
+
 interface DateParts {
   year: string;
   month: string;
@@ -58,7 +77,7 @@ interface DateParts {
 }
 
 function parseDateParts(value: string): DateParts | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(toPktWall(value));
   if (!match) return null;
   return {
     year: match[1] as string,
@@ -82,8 +101,7 @@ export function formatDate(
 
 /**
  * ISO 8601 datetime → DD MMM YYYY, HH:mm.
- * The wall-clock fields are read from the wire string, so the stored +05:00
- * offset is honoured and the browser's own zone never re-derives the time.
+ * Always Pakistan time: the browser's own zone never re-derives it.
  */
 export function formatDateTime(
   value: string | null | undefined,
@@ -91,7 +109,7 @@ export function formatDateTime(
 ): string {
   if (!value) return fallback;
   const date = formatDate(value, fallback);
-  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(value.trim());
+  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(toPktWall(value));
   if (!match) return date;
   return `${date}, ${match[1]}:${match[2]}`;
 }
@@ -101,7 +119,7 @@ export function formatDateTime(
  */
 export function formatClock(value: string | null | undefined): string {
   if (!value) return "—";
-  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(value.trim());
+  const match = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(toPktWall(value));
   return match ? `${match[1]}:${match[2]}` : "—";
 }
 
@@ -132,17 +150,25 @@ export function ageBand(
 ): AgeBand | null {
   const parts = dateOfBirth ? parseDateParts(dateOfBirth) : null;
   if (!parts) return null;
-  const born = Date.UTC(
-    Number(parts.year),
-    Number(parts.month) - 1,
-    Number(parts.day),
-  );
+  const today = parseDateParts(businessTodayIso(now));
+  if (!today) return null;
+  const utc = (p: typeof parts) =>
+    Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day));
+  const born = utc(parts);
   if (!Number.isFinite(born)) return null;
-  const days = Math.floor((now.getTime() - born) / 86_400_000);
+  const days = Math.round((utc(today) - born) / 86_400_000);
   if (days < 0) return null;
   if (days < 90) return { value: days, unit: "days" };
-  if (days < 730) return { value: Math.floor(days / 30.4375), unit: "months" };
-  return { value: Math.floor(days / 365.25), unit: "years" };
+  // Calendar months, as the printed report counts them, so both show the same
+  // age on a birthday.
+  const months =
+    (Number(today.year) - Number(parts.year)) * 12 +
+    Number(today.month) -
+    Number(parts.month) -
+    (Number(today.day) < Number(parts.day) ? 1 : 0);
+  return months < 24
+    ? { value: months, unit: "months" }
+    : { value: Math.floor(months / 12), unit: "years" };
 }
 
 const AGE_UNITS: Record<Lang, Record<AgeBand["unit"], string>> = {

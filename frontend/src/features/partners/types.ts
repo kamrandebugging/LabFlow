@@ -138,9 +138,16 @@ export interface SettlementLine {
   percent_applied?: string | null;
 }
 
+/** What roles other than the Owner may know about a partner. */
+export interface PartnerName {
+  id: string;
+  name: string;
+}
+
 export interface Settlement {
   id: string;
   referral_partner_id: string;
+  referral_partner_name: string;
   period: string;
   status: SettlementStatus;
   total: string;

@@ -1,284 +1,220 @@
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 
-import { useAuthStore } from "../auth/authStore";
 import { resultsService } from "../results/resultsService";
-import type { ResultDetailRecord, WorklistItem } from "../results/types";
 import {
+  attention,
   fetchSampleStatusCounts,
   formatCount,
-  type SampleStatusCounts,
 } from "./dashboardService";
 import {
+  Chip,
+  type ChipTone,
+  Code,
   DashboardDateLine,
   DashboardHeader,
   DashboardLink,
-  EmptyState,
+  DataTable,
+  ItemList,
   Panel,
+  ReadState,
+  ResultValue,
+  RowLink,
+  ScopeList,
   StatCard,
 } from "./DashboardUI";
+import styles from "./DashboardUI.module.css";
+import { settled, useDashboardData } from "./useDashboardData";
 
-interface TechnicianData {
-  worklist: WorklistItem[] | null;
-  sampleCounts: SampleStatusCounts | null;
-  criticalResults: ResultDetailRecord[] | null;
+const STATUS_TONE: Record<string, ChipTone> = {
+  received: "info",
+  in_process: "warning",
+  ready: "success",
+  rejected: "danger",
+};
+
+async function loadTechnician(signal: AbortSignal) {
+  const [worklist, counts, entered] = await Promise.allSettled([
+    resultsService.getWorklist({ signal }),
+    fetchSampleStatusCounts(signal),
+    resultsService.listResults("entered", signal),
+  ]);
+  return {
+    worklist: settled(worklist),
+    counts: settled(counts),
+    critical: settled(entered)?.filter((result) => result.is_critical) ?? null,
+  };
 }
 
 export function TechnicianDashboardScreen(): ReactElement {
   const { t } = useTranslation("common");
-  const accessToken = useAuthStore((state) => state.accessToken);
-  const [data, setData] = useState<TechnicianData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, loading } = useDashboardData(loadTechnician);
 
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    const load = async () => {
-      if (!accessToken) {
-        if (active) setLoading(false);
-        return;
-      }
-
-      const [worklistResult, countsResult, enteredResult] =
-        await Promise.allSettled([
-          resultsService.getWorklist({ signal: controller.signal }),
-          fetchSampleStatusCounts(controller.signal),
-          resultsService.listResults("entered", controller.signal),
-        ]);
-
-      if (!active) return;
-
-      setData({
-        worklist:
-          worklistResult.status === "fulfilled" ? worklistResult.value : null,
-        sampleCounts:
-          countsResult.status === "fulfilled" ? countsResult.value : null,
-        criticalResults:
-          enteredResult.status === "fulfilled"
-            ? enteredResult.value.filter((result) => result.is_critical)
-            : null,
-      });
-      setLoading(false);
-    };
-
-    void load();
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [accessToken]);
-
-  const worklistCount = data?.sampleCounts
-    ? data.sampleCounts.collected +
-      data.sampleCounts.received +
-      data.sampleCounts.inProcess +
-      data.sampleCounts.rejected
-    : null;
-  const awaitingResultEntry = data?.sampleCounts
-    ? data.sampleCounts.received + data.sampleCounts.inProcess
-    : null;
+  const counts = data?.counts;
+  const onBench = counts ? counts.received + counts.inProcess : null;
+  const onWorklist =
+    counts && onBench !== null
+      ? onBench + counts.collected + counts.rejected
+      : null;
 
   return (
-    <div className="p-8">
-      <div className="flex flex-col w-full max-w-7xl mx-auto">
-        <DashboardHeader
-          title={t("dashboard.technician.title")}
-          subtitle={
-            <DashboardDateLine
-              suffix={t("dashboard.technician.subtitle_suffix")}
-            />
-          }
-          badge={t("dashboard.technician.badge")}
+    <div className={styles.page}>
+      <DashboardHeader
+        title={t("dashboard.technician.title")}
+        subtitle={
+          <DashboardDateLine
+            suffix={t("dashboard.technician.subtitle_suffix")}
+          />
+        }
+        badge={t("dashboard.technician.badge")}
+      />
+
+      <div className={styles.stats}>
+        <StatCard
+          testId="stat-worklist"
+          label={t("nav.worklist")}
+          value={formatCount(onWorklist)}
+          loading={loading}
+          hint={t("dashboard.hint.worklist")}
+          icon="assignment"
         />
+        <StatCard
+          testId="stat-awaiting-receipt"
+          label={t("dashboard.stat.awaiting_receipt")}
+          value={formatCount(counts?.collected)}
+          loading={loading}
+          hint={t("dashboard.hint.awaiting_receipt")}
+          icon="hourglass_top"
+          tone={attention(counts?.collected, "warning")}
+        />
+        <StatCard
+          testId="stat-awaiting-result-entry"
+          label={t("dashboard.stat.awaiting_result_entry")}
+          value={formatCount(onBench)}
+          loading={loading}
+          hint={t("dashboard.hint.awaiting_result_entry")}
+          icon="edit"
+        />
+        <StatCard
+          testId="stat-critical-pending"
+          label={t("dashboard.stat.critical_pending")}
+          value={formatCount(data?.critical?.length)}
+          loading={loading}
+          hint={t("dashboard.hint.critical_pending")}
+          icon="monitor_heart"
+          tone={attention(data?.critical?.length, "danger")}
+        />
+      </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard
-            testId="stat-worklist"
-            label={t("nav.worklist")}
-            value={loading ? "—" : formatCount(worklistCount)}
-            hint={
-              <Trans
-                i18nKey="dashboard.hint.worklist"
-                components={{ acc: <bdi dir="ltr" /> }}
-              />
-            }
-            icon="assignment"
-          />
-          <StatCard
-            testId="stat-awaiting-receipt"
-            label={t("dashboard.stat.awaiting_receipt")}
-            value={
-              loading ? "—" : formatCount(data?.sampleCounts?.collected ?? null)
-            }
-            hint={t("dashboard.hint.awaiting_receipt")}
-            icon="inventory"
-            tone="warning"
-          />
-          <StatCard
-            testId="stat-awaiting-result-entry"
-            label={t("dashboard.stat.awaiting_result_entry")}
-            value={loading ? "—" : formatCount(awaitingResultEntry)}
-            hint={t("dashboard.hint.awaiting_result_entry")}
-            icon="edit_note"
-          />
-          <StatCard
-            testId="stat-critical-pending"
-            label={t("dashboard.stat.critical_pending")}
-            value={
-              loading ? "—" : formatCount(data?.criticalResults?.length ?? null)
-            }
-            hint={t("dashboard.hint.critical_pending")}
-            icon="crisis_alert"
-            tone="danger"
-          />
-        </div>
-
-        <Panel
-          title={t("nav.worklist")}
-          subtitle={
-            <Trans
-              i18nKey="dashboard.technician.worklist_subtitle"
-              components={{ acc: <bdi dir="ltr" /> }}
-            />
-          }
-          className="mt-6"
-          testId="panel-worklist"
-          action={
-            <DashboardLink to="/worklist">
-              {t("dashboard.links.open_worklist")}
-            </DashboardLink>
-          }
+      <Panel
+        title={t("nav.worklist")}
+        subtitle={t("dashboard.technician.worklist_subtitle")}
+        testId="panel-worklist"
+        action={
+          <DashboardLink to="/worklist">
+            {t("dashboard.links.open_worklist")}
+          </DashboardLink>
+        }
+      >
+        <ReadState
+          loading={loading}
+          data={data?.worklist}
+          loadingText={t("dashboard.loading.worklist")}
+          failedText={t("dashboard.unavailable.worklist")}
+          emptyText={t("dashboard.empty.no_bench_samples")}
         >
-          {loading ? (
-            <EmptyState message={t("dashboard.loading.worklist")} />
-          ) : data?.worklist === null ? (
-            <EmptyState message={t("dashboard.unavailable.worklist")} />
-          ) : data?.worklist.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-sm">
-                <thead>
-                  <tr className="text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-100">
-                    <th className="py-2 pe-3 font-semibold">
-                      {t("dashboard.table.accession")}
-                    </th>
-                    <th className="py-2 pe-3 font-semibold">
-                      {t("dashboard.table.patient")}
-                    </th>
-                    <th className="py-2 pe-3 font-semibold">
-                      {t("dashboard.table.tests")}
-                    </th>
-                    <th className="py-2 pe-3 font-semibold">
-                      {t("dashboard.table.waiting")}
-                    </th>
-                    <th className="py-2 font-semibold">{t("labels.status")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {data.worklist.slice(0, 6).map((item) => (
-                    <tr key={item.sample_id}>
-                      <td className="py-2.5 pe-3 font-mono text-xs text-slate-700">
-                        {item.accession_id}
-                      </td>
-                      <td className="py-2.5 pe-3 font-medium text-slate-900">
+          {(worklist) => (
+            <DataTable
+              columns={[
+                { key: "patient", label: t("dashboard.table.patient") },
+                { key: "accession", label: t("dashboard.table.accession") },
+                { key: "tests", label: t("dashboard.table.tests") },
+                { key: "waiting", label: t("dashboard.table.waiting") },
+                { key: "status", label: t("labels.status") },
+              ]}
+              rows={worklist.slice(0, 6).map((item) => {
+                const status = item.sample_status ?? item.status;
+                return {
+                  id: item.sample_id,
+                  cells: {
+                    patient: (
+                      <RowLink to={`/samples/${item.sample_id}`}>
                         {item.patient_name}
-                      </td>
-                      <td className="py-2.5 pe-3 text-slate-600">
+                      </RowLink>
+                    ),
+                    accession: <Code>{item.accession_id}</Code>,
+                    tests: (
+                      <bdi>
                         {item.tests.length ? item.tests.join(", ") : "—"}
-                      </td>
-                      <td className="py-2.5 pe-3 font-mono text-xs text-slate-600">
-                        {item.waiting_time}
-                      </td>
-                      <td className="py-2.5">
-                        <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-                          {t(
-                            `status.sample.${item.sample_status ?? item.status}`,
-                          )}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <EmptyState message={t("dashboard.empty.no_bench_samples")} />
+                      </bdi>
+                    ),
+                    waiting: <Code>{item.waiting_time}</Code>,
+                    status: (
+                      <Chip tone={STATUS_TONE[status]}>
+                        {t(`status.sample.${status}`)}
+                      </Chip>
+                    ),
+                  },
+                };
+              })}
+            />
           )}
+        </ReadState>
+      </Panel>
+
+      <div className={styles.columns}>
+        <Panel
+          title={t("dashboard.technician.critical_title")}
+          subtitle={t("dashboard.technician.critical_subtitle")}
+          testId="panel-critical-results"
+        >
+          <ReadState
+            loading={loading}
+            data={data?.critical}
+            loadingText={t("dashboard.loading.critical_results")}
+            failedText={t("dashboard.unavailable.results")}
+            emptyText={t("dashboard.empty.no_critical_pending")}
+          >
+            {(results) => (
+              <ItemList
+                items={results.slice(0, 6).map((result) => ({
+                  id: result.id,
+                  title: (
+                    <RowLink to={`/results/${result.id}`}>
+                      {result.patient_name}
+                    </RowLink>
+                  ),
+                  meta: (
+                    <>
+                      <bdi>{result.test_name}</bdi> ·{" "}
+                      <ResultValue value={result.value} unit={result.unit} />
+                    </>
+                  ),
+                  end: <Chip tone="danger">{t("status.flag.critical")}</Chip>,
+                }))}
+              />
+            )}
+          </ReadState>
         </Panel>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-          <Panel
-            title={t("dashboard.technician.critical_title")}
-            subtitle={t("dashboard.technician.critical_subtitle")}
-            testId="panel-critical-results"
-          >
-            {loading ? (
-              <EmptyState message={t("dashboard.loading.critical_results")} />
-            ) : data?.criticalResults === null ? (
-              <EmptyState message={t("dashboard.unavailable.results")} />
-            ) : data?.criticalResults.length ? (
-              <ul className="divide-y divide-slate-100">
-                {data.criticalResults.slice(0, 6).map((result) => (
-                  <li
-                    key={result.id}
-                    className="py-2.5 flex items-center justify-between gap-3 text-sm"
-                  >
-                    <div>
-                      <p className="font-medium text-slate-900">
-                        {result.patient_name}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {result.test_name} · {result.value} {result.unit}
-                      </p>
-                    </div>
-                    <span className="text-xs font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded uppercase">
-                      {result.flag}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState message={t("dashboard.empty.no_critical_pending")} />
-            )}
-          </Panel>
-
-          <Panel
-            title={t("dashboard.technician.scope_title")}
-            subtitle={t("dashboard.scope.subtitle")}
-          >
-            <ul className="space-y-3 text-sm text-slate-700">
-              <li className="flex items-start gap-2">
-                <span
-                  aria-hidden="true"
-                  className="material-symbols-outlined text-[18px] text-teal-700"
-                >
-                  check_circle
-                </span>
-                <span>{t("dashboard.scope.technician_receive")}</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span
-                  aria-hidden="true"
-                  className="material-symbols-outlined text-[18px] text-teal-700"
-                >
-                  block
-                </span>
-                <span>{t("dashboard.scope.technician_billing_hidden")}</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span
-                  aria-hidden="true"
-                  className="material-symbols-outlined text-[18px] text-teal-700"
-                >
-                  block
-                </span>
-                <span>{t("dashboard.scope.technician_approval_owner")}</span>
-              </li>
-            </ul>
-          </Panel>
-        </div>
+        <Panel
+          title={t("dashboard.technician.scope_title")}
+          subtitle={t("dashboard.scope.subtitle")}
+        >
+          <ScopeList
+            items={[
+              { allowed: true, text: t("dashboard.scope.technician_receive") },
+              {
+                allowed: false,
+                text: t("dashboard.scope.technician_billing_hidden"),
+              },
+              {
+                allowed: false,
+                text: t("dashboard.scope.technician_approval_owner"),
+              },
+            ]}
+          />
+        </Panel>
       </div>
     </div>
   );

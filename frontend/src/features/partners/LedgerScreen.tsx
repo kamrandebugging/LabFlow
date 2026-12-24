@@ -10,7 +10,6 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowDownToLine,
   ChevronRight,
-  Lock,
   Search,
   ShieldCheck,
   X,
@@ -310,7 +309,7 @@ export const LedgerScreen: React.FC = () => {
   return (
     <div className={styles.page}>
       <ResultsToastHost />
-      <main className={styles.main}>
+      <div className={styles.main}>
         <nav
           className={styles.breadcrumb}
           aria-label={t("common:nav.management")}
@@ -340,10 +339,6 @@ export const LedgerScreen: React.FC = () => {
             </p>
           </div>
           <div className={styles.headerActions}>
-            <div className={styles.lockChip}>
-              <Lock size={14} aria-hidden="true" />
-              <span>{t("partners:ledger.audit_lock")}</span>
-            </div>
             <button
               type="button"
               onClick={handleExportCsv}
@@ -389,6 +384,7 @@ export const LedgerScreen: React.FC = () => {
             <input
               ref={searchInputRef}
               type="text"
+              aria-label={t("partners:ledger.search_placeholder")}
               placeholder={t("partners:ledger.search_placeholder")}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -417,10 +413,13 @@ export const LedgerScreen: React.FC = () => {
           <div className={styles.periodFilter}>
             <input
               type="text"
+              dir="ltr"
+              inputMode="numeric"
+              aria-label={t("partners:ledger.period_aria")}
               placeholder={t("partners:ledger.period_placeholder")}
               value={selectedPeriod}
               onChange={(e) => handlePeriodChange(e.target.value)}
-              className={`${styles.input} ${styles.monoInput}`}
+              className={styles.input}
             />
           </div>
 
@@ -614,7 +613,7 @@ export const LedgerScreen: React.FC = () => {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
       <ControlsDetailDrawer
         isOpen={drawerEntry !== null}

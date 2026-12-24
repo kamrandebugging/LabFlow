@@ -35,6 +35,8 @@ from apps.catalog.serializers import (
     TestPriceSerializer,
     TestSerializer,
     TestUpdateSerializer,
+    panels_for_list,
+    tests_for_list,
 )
 from apps.catalog.services import (
     CatalogService,
@@ -84,9 +86,7 @@ class TestListCreateView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        queryset = (
-            Test.objects.prefetch_related("reference_ranges").all().order_by("code")
-        )
+        queryset = tests_for_list(Test.objects.order_by("code"))
         q = request.query_params.get("q")
         if q:
             queryset = queryset.filter(Q(code__icontains=q) | Q(name__icontains=q))
@@ -243,9 +243,7 @@ class PanelListCreateView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        queryset = (
-            Panel.objects.all().prefetch_related("panel_tests__test").order_by("code")
-        )
+        queryset = panels_for_list(Panel.objects.order_by("code"))
         q = request.query_params.get("q")
         if q:
             queryset = queryset.filter(Q(code__icontains=q) | Q(name__icontains=q))

@@ -193,7 +193,30 @@
     "rate_limited": "Too many requests. Please wait a moment and try again.",
     "already_exists": "A record with these details already exists.",
     "limit": "Your plan limit has been reached. Contact the platform administrator.",
-    "not_available": "This feature is not available for this lab right now."
+    "not_available": "This feature is not available for this lab right now.",
+    "day_closed": "This day is already closed for the branch. Record the money on the next open day.",
+    "day_not_closed": "This day is not closed yet, so it cannot be reopened.",
+    "counted_required": "Enter the counted amount for every payment method used today.",
+    "reason_required": "Enter a reason to continue.",
+    "discount_locked": "The discount is locked because a payment was recorded or the invoice is closed.",
+    "credit_note_used": "This invoice already has a credit note.",
+    "credit_note_after_refund": "This invoice already has a refund, so a credit note cannot be issued.",
+    "refund_after_credit_note": "This invoice has an active credit note, so a refund cannot be recorded.",
+    "exceeds_method": "The amount is more than was paid by this method. Choose the method the patient paid with.",
+    "report_approved": "A result on this invoice is already approved, so a credit note cannot be issued.",
+    "sample_collected": "Samples for this invoice are already collected, so a credit note cannot be issued.",
+    "partner_inactive": "This referral partner is not active. Choose another partner.",
+    "partner_required": "Choose a referral partner first.",
+    "panel_empty": "Add at least one test to the panel.",
+    "panel_inactive_test": "The panel includes an inactive test. Remove it or activate it first.",
+    "date_in_past": "The start date cannot be in the past.",
+    "range_overlap": "This overlaps an existing range for the same age and sex.",
+    "link_expired": "This link or code is no longer valid. Ask for a new one.",
+    "password_required": "Set a password first.",
+    "totp_enabled": "This account already has an authenticator. Ask for a two-factor reset to replace it.",
+    "open_invoices": "This patient still has unpaid invoices. Settle or cancel them first.",
+    "reference_required": "Enter the reference number for this payment method.",
+    "pdf_missing": "The report file is missing from storage. Contact support to restore it."
   },
   "toast": {
     "saved": "Saved.",
@@ -234,25 +257,34 @@
     "notice_password_action": "Change it now",
     "notice_totp_title": "Two-factor authentication is off",
     "notice_totp_body": "Protect your account with an authenticator app.",
-    "notice_totp_action": "Enable 2FA"
+    "notice_totp_action": "Enable 2FA",
+    "workspace": "Lab workspace",
+    "status_offline": "Offline",
+    "breadcrumb": "Breadcrumb",
+    "badge_approvals_one": "{{count}} result waiting for approval",
+    "badge_approvals_other": "{{count}} results waiting for approval",
+    "badge_exceptions_one": "{{count}} open exception",
+    "badge_exceptions_other": "{{count}} open exceptions",
+    "badge_settlements_one": "{{count}} draft settlement",
+    "badge_settlements_other": "{{count}} draft settlements",
+    "new_invoice": "New invoice"
   },
   "dashboard": {
     "pkt_label": "times are PKT",
-    "live_data": "Live tenant data",
     "samples_by_status": "Samples by status",
     "exceptions": "Exceptions",
-    "requires_action": "Requires action",
-    "requires_action_inline": "requires action",
     "critical_badge": "critical",
     "view_all": "View all",
     "unavailable": {
-      "samples": "Unavailable — the samples API did not respond.",
-      "exceptions": "Unavailable — the exceptions API did not respond.",
-      "patients": "Unavailable — the patient API did not respond.",
-      "invoices": "Unavailable — the invoice API did not respond.",
-      "worklist": "Unavailable — the worklist API did not respond.",
-      "results": "Unavailable — the results API did not respond.",
-      "approvals": "Unavailable — the approvals API did not respond."
+      "samples": "Samples could not be loaded. Refresh the page to try again.",
+      "exceptions": "Exceptions could not be loaded. Refresh the page to try again.",
+      "patients": "Patients could not be loaded. Refresh the page to try again.",
+      "invoices": "Invoices could not be loaded. Refresh the page to try again.",
+      "worklist": "The worklist could not be loaded. Refresh the page to try again.",
+      "results": "Results could not be loaded. Refresh the page to try again.",
+      "approvals": "Approvals could not be loaded. Refresh the page to try again.",
+      "settlements": "Settlements could not be loaded. Refresh the page to try again.",
+      "checks": "Check history could not be loaded. Refresh the page to try again."
     },
     "loading": {
       "registrations": "Loading registrations…",
@@ -264,7 +296,9 @@
       "worklist": "Loading worklist…",
       "critical_results": "Loading critical results…",
       "approvals": "Loading approvals…",
-      "recent_approvals": "Loading recent approvals…"
+      "recent_approvals": "Loading recent approvals…",
+      "settlements": "Loading settlements…",
+      "checks": "Loading check history…"
     },
     "links": {
       "open_samples": "Open samples",
@@ -273,7 +307,8 @@
       "open_exceptions": "Open exceptions",
       "open_worklist": "Open worklist",
       "open_approvals": "Open approvals",
-      "review_settlements": "Review settlements"
+      "review_settlements": "Review settlements",
+      "collect_sample": "Collect a sample"
     },
     "table": {
       "patient": "Patient",
@@ -289,7 +324,7 @@
     },
     "panel": {
       "today_registrations": "Today's registrations",
-      "today_registrations_subtitle": "Real patient rows created today (PKT)"
+      "today_registrations_subtitle": "Patients registered today, newest first"
     },
     "empty": {
       "no_patients_today": "No patients were registered today.",
@@ -302,21 +337,19 @@
       "no_recent_approvals": "No approved results are available yet."
     },
     "counts": {
-      "late_transfers": "{{count}} late sample transfers",
-      "failed_deliveries": "{{count}} failed report deliveries",
-      "critical_unacknowledged": "{{count}} critical result unacknowledged",
-      "critical_results_unacknowledged": "{{count}} critical results unacknowledged",
-      "failed_generations": "{{count}} failed report generations",
-      "stuck_samples": "{{count}} stuck samples",
-      "late_transfers_unknown": "— late sample transfers",
-      "failed_deliveries_unknown": "— failed report deliveries",
-      "critical_unacknowledged_unknown": "— critical result unacknowledged"
+      "late_transfers_one": "{{count}} late sample transfer",
+      "late_transfers_other": "{{count}} late sample transfers",
+      "failed_deliveries_one": "{{count}} failed report delivery",
+      "failed_deliveries_other": "{{count}} failed report deliveries",
+      "critical_unacknowledged_one": "{{count}} critical result not acknowledged",
+      "critical_unacknowledged_other": "{{count}} critical results not acknowledged",
+      "failed_generations_one": "{{count}} report that could not be generated",
+      "failed_generations_other": "{{count}} reports that could not be generated",
+      "stuck_samples_one": "{{count}} stuck sample",
+      "stuck_samples_other": "{{count}} stuck samples"
     },
     "samples": {
-      "accessions_in_scope": "{{total}} accessions in scope",
-      "live_accession_counts": "Live accession counts",
-      "total_accessions_scope": "{{total}} total accessions in scope",
-      "totals_unavailable": "Sample totals unavailable"
+      "all_time": "Every sample in your branches, by its current status"
     },
     "stat": {
       "registrations_today": "Registrations today",
@@ -335,43 +368,53 @@
       "outstanding_unavailable": "Outstanding balance unavailable"
     },
     "hint": {
-      "registrations_manager": "Patients registered in your branches today (PKT).",
-      "registrations_reception": "Patients registered at your desk today (PKT).",
-      "revenue_today": "Server total of today's non-cancelled invoices; not cash collected.",
-      "pending_approvals": "Results awaiting a Pathologist or Owner decision.",
-      "exceptions": "Open operational exceptions across the lab.",
-      "collected_awaiting_receipt": "Samples collected at the desk and not yet received by the lab.",
-      "awaiting_collection": "Ordered tests with no accession yet (branch scope).",
-      "worklist": "Collected, received, in-process and rejected accessions.",
-      "awaiting_receipt": "Collected samples not yet received into the lab.",
-      "awaiting_result_entry": "Status count of received and in-process samples on the bench.",
-      "critical_pending": "Entered results flagged critical and awaiting verification.",
-      "awaiting_verification": "Entered result rows waiting for a clinical decision.",
-      "critical": "Critical panic values in the queue.",
-      "routine": "Non-critical result rows in the queue.",
-      "approved_today": "Approved result rows whose approval timestamp is today (PKT)."
+      "registrations_manager": "Registered in your branches today",
+      "registrations_reception": "Registered in your branches today",
+      "revenue_today": "Billed today, less refunds. Not cash collected.",
+      "pending_approvals": "Waiting for a Pathologist or the Owner",
+      "exceptions": "Open across the lab",
+      "collected_awaiting_receipt": "Collected, not yet received by the lab",
+      "awaiting_collection": "Ordered tests with no sample yet",
+      "worklist": "Collected, received, in process or rejected",
+      "awaiting_receipt": "Collected, not yet received by the lab",
+      "awaiting_result_entry": "Received or in process on the bench",
+      "critical_pending": "Entered and waiting for verification",
+      "awaiting_verification": "Entered results waiting for your decision",
+      "critical": "Critical results in the queue",
+      "routine": "Other results in the queue",
+      "approved_today": "Approved by any approver today"
     },
     "owner": {
       "title": "Business overview",
-      "today_business": "Today's business",
-      "day_to_date_batch": "Day-to-date batch",
-      "invoices_label": "Invoices",
-      "invoiced_total": "Invoiced total",
-      "collections_today": "Collections (on today's invoices)",
-      "business_footer": "Server rows for the current Asia/Karachi day. A failed read shows an em dash, never a zero.",
-      "pending_hint": "results awaiting your decision, critical first",
-      "review_badge": "review",
+      "invoices_label": "Invoices today",
+      "invoiced_total": "Invoiced today",
+      "collections_today": "Collected today",
+      "pending_hint": "Results waiting for your decision",
       "settlements": "Settlements",
-      "draft_settlements": "DRAFT settlements awaiting approval",
-      "counts_only": "Counts only — no partner names or partner figures on this screen."
+      "draft_settlements": "Partner settlements waiting for approval",
+      "welcome": "Welcome back, {{name}}",
+      "start_check": "Start a check",
+      "open_reports": "Reports",
+      "invoices_hint": "Not counting cancelled invoices",
+      "invoiced_hint": "Total of today’s invoices, all branches",
+      "collections_hint": "Paid so far on today’s invoices",
+      "drafts_one": "draft waiting for review",
+      "drafts_other": "drafts waiting for review",
+      "exceptions_subtitle": "Things that need someone’s attention",
+      "channel_title": "Channel breakdown",
+      "channel_subtitle": "Report deliveries by WhatsApp, email and SMS",
+      "channel_empty": "Delivery counts by channel are not collected yet, so there is nothing to show here.",
+      "turnaround_title": "Turnaround time by hour",
+      "turnaround_subtitle": "From sample receipt to result, by hour of the day",
+      "turnaround_empty": "Hourly turnaround is not collected yet, so there is nothing to show here."
     },
     "manager": {
       "title": "Branch operations",
       "badge": "Manager view",
-      "subtitle_suffix": "read-only overview",
-      "triage_subtitle": "Read-only operational triage",
-      "scope_title": "Manager scope",
-      "scope_subtitle": "Summaries only — clinical and financial decisions stay with their roles"
+      "subtitle_suffix": "overview of your branches",
+      "triage_subtitle": "Open items across the lab",
+      "scope_title": "What you can do here",
+      "scope_subtitle": "Clinical and financial decisions stay with their roles"
     },
     "reception": {
       "title": "Front desk",
@@ -381,38 +424,68 @@
       "awaiting_receipt_title": "Samples awaiting lab receipt",
       "awaiting_receipt_subtitle": "Collected specimens currently held at the desk",
       "awaiting_collection_subtitle": "Requested tests with no accession yet",
-      "showing_first": "Showing the first {{shown}} of {{total}} collected samples.",
-      "collected_badge": "collected"
+      "showing_first": "Showing the first {{shown}} of {{total}} collected samples."
     },
     "technician": {
       "title": "Bench worklist",
       "badge": "Technician",
       "subtitle_suffix": "samples awaiting receipt or result entry",
-      "worklist_subtitle": "Oldest accession first — real rows from the worklist API",
+      "worklist_subtitle": "Oldest sample first",
       "critical_title": "Critical results awaiting verification",
-      "critical_subtitle": "Entered rows flagged critical by the reference-range engine",
-      "scope_title": "Bench scope"
+      "critical_subtitle": "Entered results flagged critical",
+      "scope_title": "What you can do here"
     },
     "pathologist": {
       "title": "Clinical approvals",
       "subtitle_suffix": "results awaiting your verification",
       "priority_queue": "Priority approvals queue",
-      "priority_subtitle": "Critical first, then longest waiting — real result rows",
+      "priority_subtitle": "Critical first, then the longest wait",
       "recent_title": "Recent approvals",
-      "recent_subtitle": "Newest approval first — real rows from the results API",
-      "scope_title": "Clinical scope"
+      "recent_subtitle": "Newest approval first",
+      "scope_title": "What you can do here"
     },
     "scope": {
       "subtitle": "What this role can and cannot do",
-      "manager_restricted": "Result approval is restricted to Pathologists and the Owner.",
-      "manager_catalog_owner": "Catalog and price edits are Owner-only; this dashboard never exposes an edit action.",
-      "manager_partner_ledger": "Partner registry and share-ledger writes stay with the Owner.",
+      "manager_restricted": "Only a Pathologist or the Owner can approve results.",
+      "manager_catalog_owner": "Only the Owner can edit the catalog and prices.",
+      "manager_partner_ledger": "Only the Owner can change partners and the share ledger.",
       "technician_receive": "Receive samples, enter results, and flag/reject bench specimens.",
-      "technician_billing_hidden": "Billing, payments, settlements and the partner ledger are hidden and refused by the API.",
+      "technician_billing_hidden": "Billing, payments, settlements and the partner ledger are not part of this role.",
       "technician_approval_owner": "Clinical approval remains with the Pathologist or Owner.",
       "pathologist_approve": "Approve or reject entered results, amend results, and record critical notifications.",
       "pathologist_reference": "Review each result against its reference range before approving.",
       "pathologist_billing": "Invoicing, payments and partner settlements are not part of this role."
+    },
+    "urgent": "Urgent",
+    "not_available": "Not available yet",
+    "today": "today so far",
+    "queue": {
+      "critical_one": "{{count}} critical",
+      "critical_other": "{{count}} critical",
+      "routine_one": "{{count}} routine",
+      "routine_other": "{{count}} routine",
+      "title": "Review queue",
+      "subtitle": "Results waiting for approval",
+      "next_title": "Next up",
+      "next_subtitle": "Critical first, then the longest wait",
+      "clear": "The review queue is clear. No results are waiting for approval.",
+      "review": "Review"
+    },
+    "waffle": {
+      "title": "Checks per day",
+      "subtitle": "Every test result, by the day it was entered",
+      "range": "Date range",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "checks_one": "{{count}} check",
+      "checks_other": "{{count}} checks",
+      "tile_one": "1 tile = {{count}} check",
+      "tile_other": "1 tile = up to {{count}} checks",
+      "passed": "Passed",
+      "review": "Review",
+      "declined": "Declined",
+      "empty": "No checks in this range.",
+      "view_reports": "View reports"
     }
   },
   "timezone_pill": "Asia/Karachi (PKT, UTC+5)",

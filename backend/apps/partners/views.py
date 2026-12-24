@@ -1,8 +1,9 @@
 """DRF views for the referral-partner registry (Doc 05 §5.1–§5.4, §10,
 KAN-164 / LAB-39).
 
-Access matrix (Doc 05 §4, RM-1..RM-6): every endpoint here is Owner only.
-A "—" cell returns 403; hiding the menu is not the control.
+Access matrix (Doc 05 §4, RM-1..RM-6): every endpoint here is Owner only,
+except the names-only picker list (``PartnerNamesView``). A "—" cell returns
+403; hiding the menu is not the control.
 
 Thin views: all business logic lives in PartnerService / RuleService /
 DashboardService.
@@ -47,6 +48,7 @@ from apps.partners.services import (
     PartnerService,
     RuleService,
 )
+from apps.partners.visibility import can_see_partner_names
 
 OWNER_ONLY = {Role.OWNER}
 
@@ -171,6 +173,36 @@ class PartnerCollectionView(APIView):
         return Response(
             format_partner(partner),
             status=(status.HTTP_201_CREATED if created else status.HTTP_200_OK),
+        )
+
+
+class PartnerNamesView(APIView):
+    """GET /api/v1/referral-partner-names — O, M: id and name only (RM-8).
+
+    Feeds the partner picker on the new-invoice and patient forms. Reception
+    uses those forms without the picker. Contact details, rules and money stay in the
+    Owner-only registry. Inactive partners are left out: an invoice cannot
+    name one.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        user = cast(StaffUser, request.user)
+        if not can_see_partner_names(user.role):
+            return Response(
+                _format_error("forbidden", "You may not list referral partners."),
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        partners = PartnerService.list_partners().filter(is_active=True)
+        return Response(
+            {
+                "results": [
+                    {"id": str(partner_id), "name": name}
+                    for partner_id, name in partners.values_list("id", "name")
+                ]
+            },
+            status=status.HTTP_200_OK,
         )
 
 

@@ -129,8 +129,8 @@ export function PatientRegistrationSuccessModal({
           >
             {copied ? (
               <>
-                <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="text-emerald-500">
+                <CheckCheck className="w-3.5 h-3.5 text-[color:var(--color-success)]" />
+                <span className="text-[color:var(--color-success)]">
                   {t("patients:success_modal.copied")}
                 </span>
               </>

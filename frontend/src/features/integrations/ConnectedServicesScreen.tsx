@@ -18,6 +18,7 @@ import React, {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { formatMoney } from "../../lib/format";
 import { useSearchParams } from "react-router-dom";
 import {
   CreditCard,
@@ -341,7 +342,7 @@ export const ConnectedServicesScreen: React.FC = () => {
                 {rows === null || kpis.cost === 0 ? (
                   "—"
                 ) : (
-                  <bdi dir="ltr">Rs {kpis.cost.toFixed(2)}</bdi>
+                  <bdi dir="ltr">{formatMoney(kpis.cost.toFixed(2))}</bdi>
                 )}
               </p>
             </div>

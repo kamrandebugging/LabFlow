@@ -44,7 +44,7 @@ describe("PaymentSuccessModal", () => {
       screen.getByRole("heading", { name: /Payment Recorded Successfully/i }),
     ).toBeInTheDocument();
     expect(screen.getByText("REC-20261124001")).toBeInTheDocument();
-    expect(screen.getByText("PKR 2500.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 2,500.00")).toBeInTheDocument();
     expect(screen.getByText("Fatima Noor")).toBeInTheDocument();
     expect(screen.getByText(/Fully Settled/i)).toBeInTheDocument();
     expect(screen.getByTestId("print-receipt-btn")).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe("PaymentSuccessModal", () => {
       />,
     );
 
-    expect(screen.getByText("PKR 3000.00")).toBeInTheDocument();
+    expect(screen.getByText("PKR 3,000.00")).toBeInTheDocument();
   });
 
   it("calls onPrintReceipt when print button is clicked", () => {
