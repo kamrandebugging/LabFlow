@@ -69,8 +69,8 @@ Applied via `data-theme="dark"` on `<html>`. Activated via circular-reveal view 
 ## 3. Typography
 
 - **Font Family**: Urbanist (400–700), system-ui, sans-serif. Urdu fonts are separate and unaffected.
-- **Font Mono**: `--font-mono` is `"JetBrains Mono", ui-monospace, monospace` (weights 500 and 600, from Google Fonts). Courier New must never render.
-- **Money and result figures**: Urbanist as served by Google Fonts has no tabular figures, so money amounts and totals and result values use `var(--font-mono)`. On money and result screens nothing else does: dates, invoice and MRN ids, waiting times, counts and percentages stay in Urbanist, as does the currency label of the Daily Total KPI. OTP code cells keep the mono font.
+- **Font Mono**: `--font-mono` is `"JetBrains Mono", ui-monospace, monospace` (weights 500 and 600, self-hosted in `frontend/public/fonts`). Courier New must never render.
+- **Money and result figures**: Urbanist has no tabular figures, so money amounts and totals and result values use `var(--font-mono)`. On money and result screens nothing else does: dates, invoice and MRN ids, waiting times, counts and percentages stay in Urbanist, as does the currency label of the Daily Total KPI. OTP code cells keep the mono font.
 - **Amount columns**: header and cells are right-aligned in invoice, ledger, settlement and Day Close tables, so decimal points line up.
 - **Page Titles**: `font-bold` (700), `clamp(24px, 2.5vw, 32px)`, `tracking-tight`
 - **Section Headings**: `font-bold` (700), `18px–20px`

@@ -391,6 +391,7 @@ export function ExceptionsScreen(): JSX.Element {
     if (!lastCheckedAt) return "—";
     const locale = "en-GB";
     return lastCheckedAt.toLocaleTimeString(locale, {
+      timeZone: "Asia/Karachi",
       hour: "2-digit",
       minute: "2-digit",
     });

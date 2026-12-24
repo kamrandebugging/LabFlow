@@ -232,7 +232,7 @@ export interface SampleCancelInput {
 
 export interface SampleTransferInput {
   to_branch_id: string;
-  notes?: string;
+  note?: string;
 }
 
 export interface SampleListFilter {

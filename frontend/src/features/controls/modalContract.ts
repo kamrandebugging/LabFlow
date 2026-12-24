@@ -15,6 +15,10 @@ export function useModalContract(
   triggerRef?: RefObject<HTMLElement | null>,
 ): void {
   const fallbackTriggerRef = useRef<HTMLElement | null>(null);
+  // In a ref so an inline handler does not re-run the effect, which would pull
+  // focus out of the field being typed in on every parent render.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -33,7 +37,7 @@ export function useModalContract(
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === "Tab" && container) {
@@ -59,5 +63,5 @@ export function useModalContract(
       const returnTarget = explicitTrigger ?? fallbackTriggerRef.current;
       returnTarget?.focus?.();
     };
-  }, [containerRef, isOpen, onClose, triggerRef]);
+  }, [containerRef, isOpen, triggerRef]);
 }

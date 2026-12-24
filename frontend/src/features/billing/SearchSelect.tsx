@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export interface SearchOption {
   id: string;
@@ -33,6 +34,8 @@ export function SearchSelect({
   inputClassName,
   inputId,
 }: SearchSelectProps): JSX.Element {
+  const { t } = useTranslation("common");
+  const listId = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -73,7 +76,7 @@ export function SearchSelect({
         type="text"
         role="combobox"
         aria-expanded={open}
-        aria-controls="search-select-list"
+        aria-controls={listId}
         aria-label={ariaLabel}
         placeholder={placeholder}
         value={query}
@@ -107,7 +110,7 @@ export function SearchSelect({
 
       {open && matches.length > 0 ? (
         <ul
-          id="search-select-list"
+          id={listId}
           role="listbox"
           style={{
             position: "absolute",
@@ -127,7 +130,7 @@ export function SearchSelect({
           }}
         >
           {matches.map((option, index) => (
-            <li key={option.id}>
+            <li key={option.id} role="presentation">
               <button
                 type="button"
                 role="option"
@@ -171,6 +174,18 @@ export function SearchSelect({
             </li>
           ))}
         </ul>
+      ) : null}
+      {open && query.trim() && matches.length === 0 ? (
+        <p
+          role="status"
+          style={{
+            margin: "6px 2px 0",
+            fontSize: 12,
+            color: "var(--color-text-muted)",
+          }}
+        >
+          {t("empty.no_results")}
+        </p>
       ) : null}
     </div>
   );

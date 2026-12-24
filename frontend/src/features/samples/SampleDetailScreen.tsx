@@ -15,6 +15,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
+import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import { formatInvoiceId } from "../../lib/format";
 import { useDialogFocus } from "../../lib/dialogFocus";
 import { sampleService } from "./sampleService";
@@ -133,6 +134,11 @@ export function SampleDetailScreen({
 
   const [recollectModalOpen, setRecollectModalOpen] = useState(false);
   const [markLostModalOpen, setMarkLostModalOpen] = useState(false);
+  const [cancelTransferOpen, setCancelTransferOpen] = useState(false);
+  const closeCancelTransfer = useCallback(
+    () => setCancelTransferOpen(false),
+    [],
+  );
   const [markLostNote, setMarkLostNote] = useState("");
 
   // WCAG Focus Traps for Modals
@@ -224,6 +230,9 @@ export function SampleDetailScreen({
 
   if (!sample) return <div />;
 
+  // The server lets only the destination receive, and only the sender cancel.
+  const worksAt = (branchId: string) =>
+    isOwner || (user?.branch_ids ?? []).includes(branchId);
   const hasOpenTransfer = Boolean(sample.open_transfer);
   const status = sample.status;
 
@@ -334,7 +343,7 @@ export function SampleDetailScreen({
       setActionLoading(true);
       await service.transferSample(sample.id, {
         to_branch_id: transferBranchId,
-        notes: transferNotes.trim() || undefined,
+        note: transferNotes.trim() || undefined,
       });
       setTransferModalOpen(false);
       setToastMessage(t("samples:detail_page.toast_transfer_dispatched"));
@@ -363,15 +372,14 @@ export function SampleDetailScreen({
 
   const handleCancelTransferAction = async () => {
     if (!sample.open_transfer) return;
-    if (!window.confirm(t("samples:detail_page.cancel_transfer_confirm"))) {
-      return;
-    }
     try {
       setActionLoading(true);
       await service.cancelTransfer(sample.open_transfer.id);
+      setCancelTransferOpen(false);
       setToastMessage(t("samples:detail_page.toast_transfer_cancelled"));
       await loadDetail();
     } catch (err) {
+      setCancelTransferOpen(false);
       setErrorMessage(messageForError(err, t));
     } finally {
       setActionLoading(false);
@@ -710,7 +718,10 @@ export function SampleDetailScreen({
                   <Truck className="w-4 h-4 text-[color:var(--color-brand)]" />
                   <span>{t("samples:detail_page.transfer_in_transit")}</span>
                 </span>
-                <SampleStatusPill status={sample.open_transfer.status} />
+                <SampleStatusPill
+                  status={sample.open_transfer.status}
+                  label={t("common:status.transfer.open")}
+                />
               </div>
               <div className={styles.transferRouteText}>
                 {sample.open_transfer.from_branch.name}{" "}
@@ -726,6 +737,7 @@ export function SampleDetailScreen({
                   {new Date(sample.open_transfer.dispatched_at).toLocaleString(
                     "en-GB",
                     {
+                      timeZone: "Asia/Karachi",
                       hour: "2-digit",
                       minute: "2-digit",
                     },
@@ -734,37 +746,39 @@ export function SampleDetailScreen({
               </div>
               <div className="pt-2 flex flex-col gap-2">
                 {/* Destination Branch Receive */}
-                {(isOwner || isManager || isTechnician) && (
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={handleReceiveTransferAction}
-                    className={styles.primaryBlackPill}
-                  >
-                    {t("samples:detail_page.receive_at_destination")}
-                  </button>
-                )}
+                {(isOwner || isManager || isTechnician) &&
+                  worksAt(sample.open_transfer.to_branch.id) && (
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={handleReceiveTransferAction}
+                      className={styles.primaryBlackPill}
+                    >
+                      {t("samples:detail_page.receive_at_destination")}
+                    </button>
+                  )}
                 {/* Sender Branch Actions */}
-                {(isOwner || isManager) && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={handleCancelTransferAction}
-                      className={styles.outlinePill}
-                    >
-                      {t("samples:detail_page.cancel_transfer")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={() => setMarkLostModalOpen(true)}
-                      className={styles.outlinePill}
-                    >
-                      {t("samples:detail_page.mark_lost")}
-                    </button>
-                  </div>
-                )}
+                {(isOwner || isManager) &&
+                  worksAt(sample.open_transfer.from_branch.id) && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => setCancelTransferOpen(true)}
+                        className={styles.outlinePill}
+                      >
+                        {t("samples:detail_page.cancel_transfer")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => setMarkLostModalOpen(true)}
+                        className={styles.outlinePill}
+                      >
+                        {t("samples:detail_page.mark_lost")}
+                      </button>
+                    </div>
+                  )}
               </div>
             </div>
           )}
@@ -878,6 +892,7 @@ export function SampleDetailScreen({
           <button
             type="button"
             onClick={() => setToastMessage(null)}
+            aria-label={t("common:actions.dismiss")}
             className="ms-2 opacity-70 hover:opacity-100"
           >
             <X className="w-3.5 h-3.5" />
@@ -1030,6 +1045,7 @@ export function SampleDetailScreen({
               <textarea
                 id="transfer-note"
                 rows={2}
+                maxLength={500}
                 value={transferNotes}
                 onChange={(e) => setTransferNotes(e.target.value)}
                 placeholder={t("samples:detail_page.courier_placeholder")}
@@ -1153,6 +1169,18 @@ export function SampleDetailScreen({
       )}
 
       {/* MODAL 5: Mark Lost Modal */}
+      <ControlsConfirmModal
+        isOpen={cancelTransferOpen}
+        title={t("samples:detail_page.cancel_transfer")}
+        body={t("samples:detail_page.cancel_transfer_confirm")}
+        confirmLabel={t("samples:detail_page.cancel_transfer")}
+        cancelLabel={t("samples:detail_page.keep_transfer")}
+        closeAriaLabel={t("common:actions.close")}
+        busy={actionLoading}
+        onConfirm={() => void handleCancelTransferAction()}
+        onCancel={closeCancelTransfer}
+      />
+
       {markLostModalOpen && (
         <div className={styles.modalBackdrop}>
           <div

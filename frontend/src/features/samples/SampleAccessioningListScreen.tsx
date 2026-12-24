@@ -12,6 +12,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { messageForError } from "../../lib/errors";
+import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import { sampleService } from "./sampleService";
 import { useAuthStore } from "../auth/authStore";
 import { settingsService } from "../settings/settingsService";
@@ -52,6 +53,10 @@ export function SampleAccessioningListScreen({
 }: SampleAccessioningListScreenProps): JSX.Element {
   const { t } = useTranslation(["samples", "common"]);
   const user = useAuthStore((s) => s.user);
+  // The server lets only the destination receive, and only the sender cancel.
+  const worksAt = (branchId: string | undefined) =>
+    user?.role === "owner" ||
+    (branchId !== undefined && (user?.branch_ids ?? []).includes(branchId));
   const userRole = (user?.role || "").toLowerCase();
   const canCollect =
     userRole === "owner" ||
@@ -95,6 +100,7 @@ export function SampleAccessioningListScreen({
 
   // Transfer Action Modals
   const [markLostId, setMarkLostId] = useState<string | null>(null);
+  const [cancelTransferId, setCancelTransferId] = useState<string | null>(null);
   const [markLostNote, setMarkLostNote] = useState("");
   const [transferActionLoading, setTransferActionLoading] = useState(false);
 
@@ -314,19 +320,17 @@ export function SampleAccessioningListScreen({
     }
   };
 
-  const handleCancelTransfer = async (
-    transferId: string,
-    e: React.MouseEvent,
-  ) => {
-    e.stopPropagation();
-    if (!window.confirm(t("samples:list_page.cancel_transfer_confirm"))) {
-      return;
-    }
+  const closeCancelTransfer = useCallback(() => setCancelTransferId(null), []);
+
+  const handleCancelTransfer = async () => {
+    if (!cancelTransferId) return;
     try {
       setTransferActionLoading(true);
-      await service.cancelTransfer(transferId);
+      await service.cancelTransfer(cancelTransferId);
+      setCancelTransferId(null);
       await refreshAll();
     } catch (err) {
+      setCancelTransferId(null);
       setErrorMessage(messageForError(err, t));
     } finally {
       setTransferActionLoading(false);
@@ -754,6 +758,7 @@ export function SampleAccessioningListScreen({
                         <span className="font-mono text-xs">
                           <bdi dir="ltr">
                             {new Date(item.ordered_at).toLocaleTimeString([], {
+                              timeZone: "Asia/Karachi",
                               hour: "2-digit",
                               minute: "2-digit",
                               hour12: false,
@@ -885,6 +890,7 @@ export function SampleAccessioningListScreen({
                                 ? new Date(
                                     tItem.dispatched_at,
                                   ).toLocaleTimeString([], {
+                                    timeZone: "Asia/Karachi",
                                     hour: "2-digit",
                                     minute: "2-digit",
                                   })
@@ -903,44 +909,47 @@ export function SampleAccessioningListScreen({
                             {/* Destination Receive Action */}
                             {(userRole === "owner" ||
                               userRole === "manager" ||
-                              userRole === "technician") && (
-                              <button
-                                type="button"
-                                disabled={transferActionLoading}
-                                onClick={(e) =>
-                                  handleReceiveTransfer(tItem.id, e)
-                                }
-                                className={styles.primaryBlackPill}
-                              >
-                                {t("samples:list_page.receive")}
-                              </button>
-                            )}
-                            {/* Sender Cancel & Mark Lost Actions */}
-                            {isManagerOrOwner && (
-                              <>
+                              userRole === "technician") &&
+                              worksAt(tItem.to_branch?.id) && (
                                 <button
                                   type="button"
                                   disabled={transferActionLoading}
                                   onClick={(e) =>
-                                    handleCancelTransfer(tItem.id, e)
+                                    handleReceiveTransfer(tItem.id, e)
                                   }
-                                  className={styles.outlinePill}
+                                  className={styles.primaryBlackPill}
                                 >
-                                  {t("samples:list_page.cancel")}
+                                  {t("samples:list_page.receive")}
                                 </button>
-                                <button
-                                  type="button"
-                                  disabled={transferActionLoading}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setMarkLostId(tItem.id);
-                                  }}
-                                  className={styles.outlinePill}
-                                >
-                                  {t("samples:list_page.mark_lost")}
-                                </button>
-                              </>
-                            )}
+                              )}
+                            {/* Sender Cancel & Mark Lost Actions */}
+                            {isManagerOrOwner &&
+                              worksAt(tItem.from_branch?.id) && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={transferActionLoading}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setCancelTransferId(tItem.id);
+                                    }}
+                                    className={styles.outlinePill}
+                                  >
+                                    {t("samples:list_page.cancel")}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={transferActionLoading}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setMarkLostId(tItem.id);
+                                    }}
+                                    className={styles.outlinePill}
+                                  >
+                                    {t("samples:list_page.mark_lost")}
+                                  </button>
+                                </>
+                              )}
                           </div>
                         </td>
                       </tr>
@@ -1201,6 +1210,17 @@ export function SampleAccessioningListScreen({
           </div>
         </div>
       )}
+      <ControlsConfirmModal
+        isOpen={cancelTransferId !== null}
+        title={t("samples:detail_page.cancel_transfer")}
+        body={t("samples:list_page.cancel_transfer_confirm")}
+        confirmLabel={t("samples:detail_page.cancel_transfer")}
+        cancelLabel={t("samples:detail_page.keep_transfer")}
+        closeAriaLabel={t("common:actions.close")}
+        busy={transferActionLoading}
+        onConfirm={() => void handleCancelTransfer()}
+        onCancel={closeCancelTransfer}
+      />
     </div>
   );
 }

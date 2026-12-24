@@ -31,7 +31,6 @@ import {
 } from "../results/resultsNotifications";
 import { partnersService } from "./partnersService";
 import type {
-  ReferralPartner,
   Settlement,
   SettlementStatus,
   SettlementsAnalyticsMetric,
@@ -68,8 +67,8 @@ function dueDateForPeriod(period: string): string {
   const y = Number(parts[0]);
   const m = Number(parts[1]);
   if (!y || !m) return "—";
-  const next = m === 12 ? new Date(y + 1, 0, 1) : new Date(y, m, 1);
-  return formatDate(next.toISOString());
+  const next = m === 12 ? [y + 1, 1] : [y, m + 1];
+  return formatDate(`${next[0]}-${String(next[1]).padStart(2, "0")}-01`);
 }
 
 export function SettlementsScreen(): ReactElement {
@@ -99,7 +98,6 @@ export function SettlementsScreen(): ReactElement {
   const [analytics, setAnalytics] =
     useState<SettlementsAnalyticsResponse | null>(null);
   const [settlements, setSettlements] = useState<Settlement[]>([]);
-  const [partners, setPartners] = useState<ReferralPartner[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -119,18 +117,16 @@ export function SettlementsScreen(): ReactElement {
     setLoading(true);
     setError(null);
     try {
-      const [anaRes, listRes, partRes] = await Promise.all([
+      const [anaRes, listRes] = await Promise.all([
         partnersService.getSettlementsAnalytics({
           metric,
           months: 6,
           compare,
         }),
         partnersService.getSettlements({ limit: 100 }),
-        partnersService.getPartners().catch(() => [] as ReferralPartner[]),
       ]);
       setAnalytics(anaRes);
       setSettlements(listRes.results);
-      setPartners(partRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("common:errors.generic"));
     } finally {
@@ -155,11 +151,16 @@ export function SettlementsScreen(): ReactElement {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const partnerMap = useMemo(() => {
-    const m = new Map<string, ReferralPartner>();
-    for (const p of partners) m.set(p.id, p);
-    return m;
-  }, [partners]);
+  // The name comes with each settlement: a Manager may read settlements but
+  // not partner records (Doc 05 §4).
+  const partners = useMemo(() => {
+    const names = new Map(
+      settlements.map((s) => [s.referral_partner_id, s.referral_partner_name]),
+    );
+    return Array.from(names, ([id, name]) => ({ id, name })).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+  }, [settlements]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<"ALL" | SettlementStatus, number> = {
@@ -184,11 +185,12 @@ export function SettlementsScreen(): ReactElement {
         return false;
       if (monthFilter && s.period !== monthFilter) return false;
       if (!q) return true;
-      const partnerName =
-        partnerMap.get(s.referral_partner_id)?.name.toLowerCase() ?? "";
-      return partnerName.includes(q) || s.period.toLowerCase().includes(q);
+      return (
+        s.referral_partner_name.toLowerCase().includes(q) ||
+        s.period.toLowerCase().includes(q)
+      );
     });
-  }, [settlements, statusTab, partnerFilter, monthFilter, search, partnerMap]);
+  }, [settlements, statusTab, partnerFilter, monthFilter, search]);
 
   const openDrawer = async (row: Settlement): Promise<void> => {
     setDrawerSettlement(row);
@@ -680,9 +682,7 @@ export function SettlementsScreen(): ReactElement {
               </thead>
               <tbody>
                 {filteredSettlements.map((row) => {
-                  const pName =
-                    partnerMap.get(row.referral_partner_id)?.name ??
-                    t("partners:settlements.partner_fallback");
+                  const pName = row.referral_partner_name;
                   return (
                     <tr
                       key={row.id}
@@ -761,10 +761,7 @@ export function SettlementsScreen(): ReactElement {
       {drawerSettlement && (
         <SettlementPreviewDrawer
           settlement={drawerDetail ?? drawerSettlement}
-          partnerName={
-            partnerMap.get(drawerSettlement.referral_partner_id)?.name ??
-            t("partners:settlements.partner_fallback")
-          }
+          partnerName={drawerSettlement.referral_partner_name}
           onClose={() => setDrawerSettlement(null)}
         />
       )}

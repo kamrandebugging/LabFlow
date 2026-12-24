@@ -219,7 +219,7 @@ export const SettlementDetailScreen: React.FC = () => {
           </Link>
           <h1 className="m-0 text-2xl font-extrabold">
             {settlement
-              ? `${t("settlements:detail.heading")} — ${partner?.name || t("settlements:unknown_partner")} — ${settlement.period}`
+              ? `${t("settlements:detail.heading")} — ${settlement.referral_partner_name} — ${settlement.period}`
               : t("common:nav.settlements")}
           </h1>
           {settlement && (
@@ -265,11 +265,7 @@ export const SettlementDetailScreen: React.FC = () => {
             <div className={styles.partnerTopRow}>
               <div>
                 <h2 className="m-0 text-lg font-bold">
-                  {partner ? (
-                    <bdi dir="ltr">{partner.name}</bdi>
-                  ) : (
-                    t("settlements:unknown_partner")
-                  )}
+                  <bdi dir="ltr">{settlement.referral_partner_name}</bdi>
                 </h2>
                 <div className={styles.metaRow}>
                   {partner?.phone && (

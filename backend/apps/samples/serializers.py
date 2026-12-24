@@ -212,6 +212,31 @@ class SampleDetailSerializer(SampleListSerializer):
     )
     sample_tests = SampleTestItemSerializer(many=True, read_only=True)
     events = serializers.SerializerMethodField()
+    open_transfer = serializers.SerializerMethodField()
+
+    def get_open_transfer(self, obj: Sample) -> dict[str, Any] | None:
+        """The transfer in transit, so the sample page can receive, cancel or
+        mark it lost, and does not offer a second transfer (SM-7)."""
+        transfer = (
+            obj.transfers.filter(status="open")
+            .select_related("from_branch", "to_branch")
+            .first()
+        )
+        if transfer is None:
+            return None
+        return {
+            "id": str(transfer.id),
+            "from_branch": {
+                "id": str(transfer.from_branch_id),
+                "name": transfer.from_branch.name,
+            },
+            "to_branch": {
+                "id": str(transfer.to_branch_id),
+                "name": transfer.to_branch.name,
+            },
+            "dispatched_at": transfer.dispatched_at,
+            "status": transfer.status,
+        }
 
     def get_events(self, obj: Sample) -> list[dict[str, Any]]:
         """Append-only custody timeline, oldest first (Doc 02 §5.5, §6).
@@ -305,10 +330,14 @@ class TransferCreateSerializer(serializers.Serializer):
 
     to_branch_id is required; unknown fields rejected. Destination
     eligibility (open processing branch) is enforced in the service
-    (422 branch_cannot_receive).
+    (422 branch_cannot_receive). The optional courier note is kept on the
+    append-only TRANSFERRED_OUT event (Doc 02 sample_event.note).
     """
 
     to_branch_id = serializers.UUIDField()
+    note = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=500
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         return _reject_unknown_fields(self, attrs)

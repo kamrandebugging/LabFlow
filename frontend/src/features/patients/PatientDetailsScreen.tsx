@@ -323,6 +323,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
             {isEditing ? (
               <input
                 id="inlineFullName"
+                aria-label={t("patients:details.field_full_name")}
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 className={formStyles.input}
@@ -426,6 +427,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
               {isEditing ? (
                 <input
                   id="inlineDob"
+                  aria-label={t("patients:details.field_dob")}
                   type="date"
                   lang="en-GB"
                   value={editDob}
@@ -447,6 +449,7 @@ export const PatientDetailsScreen: React.FC<PatientDetailsScreenProps> = ({
               {isEditing ? (
                 <input
                   id="inlinePhone"
+                  aria-label={t("patients:details.field_phone")}
                   type="tel"
                   // Task 22: this is the patient's phone, not the staff member's.
                   autoComplete="off"

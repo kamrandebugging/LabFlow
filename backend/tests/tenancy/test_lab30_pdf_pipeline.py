@@ -31,7 +31,7 @@ from django_tenants.utils import tenant_context
 
 from apps.accounts.auth_service import AuthService
 from apps.accounts.models import AuditLog, Role, StaffUser
-from apps.reports.models import Report, ReportVersion
+from apps.reports.models import Report, ReportAccessToken, ReportVersion
 from apps.results.models import Result
 from apps.samples.models import Sample
 from tests.factories.branch import BranchFactory
@@ -230,6 +230,85 @@ def test_task_happy_path(tenant_a: Any, lab30_setup: dict[str, Any]) -> None:
         from apps.reports.storage import ReportStorage
 
         assert ReportStorage().pdf_exists(version.pdf_key)
+
+
+def test_first_released_version_prints_final_not_preliminary(
+    tenant_a: Any, lab30_setup: dict[str, Any], monkeypatch: Any
+) -> None:
+    """RP-2: version 1 is the final report, though its row is still draft
+    while the PDF renders. It must not promise a later "final" report."""
+    from apps.reports import tasks
+
+    seen: list[str] = []
+    render = tasks.render_report_pdf
+
+    def _spy(ctx: Any) -> bytes:
+        seen.append(ctx.status)
+        assert ctx.qr_data_uri
+        return render(ctx)
+
+    monkeypatch.setattr(tasks, "render_report_pdf", _spy)
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        sample = Sample.objects.get(pk=s["sample"].id)
+        _ready_sample_for_task(s)
+        report = ReportFactory(sample=sample)
+        assert report.status == Report.Status.DRAFT
+        result = tasks.generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
+        audit = AuditLog.objects.get(action="report.version_generated")
+        token = ReportAccessToken.objects.get(report=report)
+        assert audit.after_jsonb["access_token_id"] == str(token.id)
+        assert token.revoked_at is None
+    assert result["status"] == "ok"
+    assert seen == ["final"]
+
+
+def test_failed_render_leaves_no_live_patient_link(
+    tenant_a: Any, lab30_setup: dict[str, Any], monkeypatch: Any
+) -> None:
+    """The QR link is minted before the PDF renders; a failure must kill it."""
+    from apps.reports import tasks
+
+    def _boom(ctx: Any) -> bytes:
+        assert ctx.access_token_id
+        raise RuntimeError("render failed")
+
+    monkeypatch.setattr(tasks, "render_report_pdf", _boom)
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        _ready_sample_for_task(s)
+        report = ReportFactory(sample=s["sample"])
+        with pytest.raises(RuntimeError):
+            tasks.generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
+        token = ReportAccessToken.objects.get(report=report)
+        assert token.revoked_at is not None
+
+
+def test_link_survives_when_its_version_already_exists(
+    tenant_a: Any, lab30_setup: dict[str, Any]
+) -> None:
+    """Racing attempts share one PDF key, so the stored file may carry either
+    link: the loser's must stay alive, and be audited."""
+    from types import SimpleNamespace
+
+    from apps.reports import tasks
+
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        _ready_sample_for_task(s)
+        report = ReportFactory(sample=s["sample"])
+        tasks.generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
+        token = ReportAccessToken.objects.get(report=report)
+        ctx: Any = SimpleNamespace(access_token_id=token.id)
+        tasks._revoke_unreleased_link(ctx, report.id, 1)
+        token.refresh_from_db()
+        assert token.revoked_at is None
+        assert AuditLog.objects.filter(
+            action="report.token_issued", entity_id=token.id
+        ).exists()
+        tasks._revoke_unreleased_link(ctx, report.id, 2)
+        token.refresh_from_db()
+        assert token.revoked_at is not None
 
 
 def test_task_idempotent_rerun(tenant_a: Any, lab30_setup: dict[str, Any]) -> None:

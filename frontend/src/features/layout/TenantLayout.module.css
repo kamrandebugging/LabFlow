@@ -205,6 +205,12 @@
   color: var(--color-danger);
 }
 
+/* The selected row turns light in dark mode; a translucent tint would leave the
+   pale count unreadable there. */
+.navLinkActive .badge {
+  background: var(--veyla-card);
+}
+
 .collapsed .badge {
   position: absolute;
   inset-block-start: 0;

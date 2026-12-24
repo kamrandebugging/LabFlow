@@ -12,7 +12,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from typing import Any, cast
 
-from django.db.models import Q
+from django.db.models import OuterRef, Q, QuerySet, Subquery
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -25,20 +25,50 @@ def _effective_tenant_price(
     *, test_id: uuid.UUID | None = None, panel_id: uuid.UUID | None = None
 ) -> Decimal | None:
     """Current tenant-wide effective price for a test or panel (read view)."""
-    now = timezone.now()
-    queryset = TestPrice.objects.filter(branch_id__isnull=True, effective_from__lte=now)
+    queryset = _effective_tenant_prices()
     if test_id is not None:
         queryset = queryset.filter(test_id=test_id)
     elif panel_id is not None:
         queryset = queryset.filter(panel_id=panel_id)
     else:
         return None
-    row = (
-        queryset.filter(Q(effective_to__isnull=True) | Q(effective_to__gt=now))
-        .order_by("-effective_from")
-        .first()
-    )
+    row = queryset.first()
     return row.price if row is not None else None
+
+
+def _effective_tenant_prices() -> QuerySet[TestPrice]:
+    """Tenant-wide prices in force now, newest first."""
+    now = timezone.now()
+    return TestPrice.objects.filter(
+        Q(effective_to__isnull=True) | Q(effective_to__gt=now),
+        branch_id__isnull=True,
+        effective_from__lte=now,
+    ).order_by("-effective_from")
+
+
+def tests_for_list(queryset: QuerySet[Test]) -> QuerySet[Test]:
+    """Load everything ``TestSerializer`` needs without per-row queries."""
+    prices = _effective_tenant_prices().filter(test_id=OuterRef("pk"))
+    return queryset.annotate(
+        effective_price=Subquery(prices.values("price")[:1])
+    ).prefetch_related("reference_ranges", "panel_memberships__panel")
+
+
+def panels_for_list(queryset: QuerySet[Panel]) -> QuerySet[Panel]:
+    """Load everything ``PanelSerializer`` needs without per-row queries."""
+    prices = _effective_tenant_prices().filter(panel_id=OuterRef("pk"))
+    return queryset.annotate(
+        effective_price=Subquery(prices.values("price")[:1])
+    ).prefetch_related("panel_tests__test")
+
+
+def _price_of(obj: Test | Panel) -> Decimal | None:
+    """The annotated list price, or a lookup for a single object."""
+    if hasattr(obj, "effective_price"):
+        return cast("Decimal | None", obj.effective_price)
+    if isinstance(obj, Test):
+        return _effective_tenant_price(test_id=obj.pk)
+    return _effective_tenant_price(panel_id=obj.pk)
 
 
 class MoneyField(serializers.Field):
@@ -111,20 +141,18 @@ class TestSerializer(serializers.ModelSerializer[Test]):
 
     def get_price(self, obj: Test) -> str | None:
         """Effective standalone price, or null when only a panel is priced."""
-        price = _effective_tenant_price(test_id=obj.id)
+        price = _price_of(obj)
         return f"{price:.2f}" if price is not None else None
 
     def get_panel_codes(self, obj: Test) -> list[str]:
         return sorted(
-            Panel.objects.filter(
-                panel_tests__test_id=obj.id, is_active=True
-            ).values_list("code", flat=True)
+            membership.panel.code
+            for membership in obj.panel_memberships.all()
+            if membership.panel.is_active
         )
 
     def get_is_panel_only(self, obj: Test) -> bool:
-        if _effective_tenant_price(test_id=obj.id) is not None:
-            return False
-        return Panel.objects.filter(panel_tests__test_id=obj.id).exists()
+        return _price_of(obj) is None and len(obj.panel_memberships.all()) > 0
 
     def _active_ranges(self, obj: Test) -> list[ReferenceRange]:
         today = timezone.localdate()
@@ -240,14 +268,14 @@ class PanelSerializer(serializers.ModelSerializer[Panel]):
         read_only_fields = ["id", "created_at", "updated_at"]
 
     def get_price(self, obj: Panel) -> str | None:
-        price = _effective_tenant_price(panel_id=obj.id)
+        price = _price_of(obj)
         return f"{price:.2f}" if price is not None else None
 
     def get_test_ids(self, obj: Panel) -> list[str]:
         return [str(pt.test_id) for pt in obj.panel_tests.all()]
 
     def get_tests(self, obj: Panel) -> list[dict[str, Any]]:
-        tests = [pt.test for pt in obj.panel_tests.select_related("test").all()]
+        tests = [pt.test for pt in obj.panel_tests.all()]
         return cast(
             list[dict[str, Any]],
             PanelTestComponentSerializer(tests, many=True).data,

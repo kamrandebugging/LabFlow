@@ -45,6 +45,7 @@ import { resultsService } from "./resultsService";
 import type { ResultRowInput } from "./types";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import styles from "./ResultEntryScreen.module.css";
 
 interface TestParamEntry {
@@ -100,13 +101,13 @@ function calculateFlag(p: TestParamEntry): Flag {
   return "normal";
 }
 
-/** Panic/critical detection uses the configured critical thresholds. */
+/** Critical means strictly beyond the threshold, as the server flags it (Doc 03 §8.3). */
 function isCriticalValue(p: TestParamEntry): boolean {
   if (!p.value.trim()) return false;
   const num = parseFloat(p.value);
   if (Number.isNaN(num)) return false;
-  if (p.criticalLow !== null && num <= p.criticalLow) return true;
-  if (p.criticalHigh !== null && num >= p.criticalHigh) return true;
+  if (p.criticalLow !== null && num < p.criticalLow) return true;
+  if (p.criticalHigh !== null && num > p.criticalHigh) return true;
   return false;
 }
 
@@ -423,6 +424,8 @@ export function ResultEntryScreen(): JSX.Element {
   const didAutoFocus = useRef(false);
   const saveRef = useRef<() => void>(() => {});
   const dirtyRef = useRef(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const discardOpenRef = useRef(false);
   const showCriticalRef = useRef(false);
   const navTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -446,6 +449,7 @@ export function ResultEntryScreen(): JSX.Element {
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return "—";
     return date.toLocaleString([], {
+      timeZone: "Asia/Karachi",
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -600,6 +604,7 @@ export function ResultEntryScreen(): JSX.Element {
   );
 
   dirtyRef.current = isDirty;
+  discardOpenRef.current = discardOpen;
   showCriticalRef.current = showCriticalConfirm;
 
   // Auto-focus the first empty value input once the specimen has loaded.
@@ -686,24 +691,26 @@ export function ResultEntryScreen(): JSX.Element {
 
   const handleCancel = () => {
     if (isDirty) {
-      try {
-        if (!window.confirm(t("results:entry.discard_confirm"))) return;
-      } catch {
-        // jsdom and locked-down browsers may not implement confirm().
-      }
+      setDiscardOpen(true);
+      return;
     }
     navigate("/worklist");
   };
+
+  const closeDiscard = useCallback(() => setDiscardOpen(false), []);
 
   // Keyboard shortcuts: Ctrl/Cmd+S saves, Esc cancels/back.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
+        if (discardOpenRef.current) return;
         saveRef.current();
         return;
       }
       if (event.key === "Escape") {
+        // The dialog closes itself on Escape.
+        if (discardOpenRef.current) return;
         if (showCriticalRef.current) {
           setShowCriticalConfirm(false);
           setPendingSubmit(false);
@@ -711,18 +718,15 @@ export function ResultEntryScreen(): JSX.Element {
           return;
         }
         if (dirtyRef.current) {
-          try {
-            if (!window.confirm(t("results:entry.discard_confirm"))) return;
-          } catch {
-            // Ignore unavailable confirm().
-          }
+          setDiscardOpen(true);
+          return;
         }
         navigate("/worklist");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate, t]);
+  }, [navigate]);
 
   const criticalThreshold = (p: TestParamEntry): string => {
     const unit = p.unit ? ` ${p.unit}` : "";
@@ -1276,6 +1280,18 @@ export function ResultEntryScreen(): JSX.Element {
           )}
         </div>
       </div>
+
+      <ControlsConfirmModal
+        isOpen={discardOpen}
+        title={t("results:entry.discard_title")}
+        body={t("results:entry.discard_confirm")}
+        confirmLabel={t("results:entry.discard_leave")}
+        cancelLabel={t("results:entry.discard_stay")}
+        closeAriaLabel={t("common:actions.close")}
+        busy={false}
+        onConfirm={() => navigate("/worklist")}
+        onCancel={closeDiscard}
+      />
 
       {/* Critical-value confirmation gate */}
       {showCriticalConfirm && (

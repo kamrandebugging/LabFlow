@@ -1,3 +1,5 @@
+import { ageBand } from "../../lib/format";
+
 /**
  * Age in whole years from a date of birth, falling back to a year of birth.
  *
@@ -11,10 +13,10 @@ export function calculatePatientAge(
   yob?: number | null,
 ): number | null {
   if (dobString) {
-    const birth = new Date(dobString);
-    const diff = Date.now() - birth.getTime();
-    const ageDate = new Date(diff);
-    return Math.abs(ageDate.getUTCFullYear() - 1970);
+    const band = ageBand(dobString);
+    if (!band) return null;
+    if (band.unit === "years") return band.value;
+    return band.unit === "months" ? Math.floor(band.value / 12) : 0;
   }
   if (yob) {
     return new Date().getFullYear() - yob;

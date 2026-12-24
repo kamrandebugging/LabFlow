@@ -104,6 +104,7 @@ function parseNumber(value: string): number | null {
 
 function stamp(iso: string): string {
   return new Date(iso).toLocaleString([], {
+    timeZone: "Asia/Karachi",
     day: "2-digit",
     month: "short",
     year: "numeric",

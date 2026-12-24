@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
+import { ControlsConfirmModal } from "../controls/ControlsPrimitives";
 import { staffService } from "../staff/staffService";
 import { SetupResult } from "../staff/SetupResult";
 import type { StaffIssueResponse, StaffRow } from "../staff/types";
@@ -24,6 +25,11 @@ export function StaffPasswordSection(): ReactElement {
   const [rows, setRows] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pending, setPending] = useState<{
+    action: "reset" | "totp";
+    row: StaffRow;
+  } | null>(null);
+  const closePending = useCallback(() => setPending(null), []);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [issued, setIssued] = useState<StaffIssueResponse | null>(null);
@@ -54,13 +60,6 @@ export function StaffPasswordSection(): ReactElement {
   }, [load]);
 
   const issueSetupCode = async (row: StaffRow): Promise<void> => {
-    if (
-      !window.confirm(
-        t("settings:staff.confirm_reset", { name: row.display_name }),
-      )
-    ) {
-      return;
-    }
     setBusyId(row.id);
     setError(null);
     setNotice(null);
@@ -76,13 +75,6 @@ export function StaffPasswordSection(): ReactElement {
   };
 
   const resetTotp = async (row: StaffRow): Promise<void> => {
-    if (
-      !window.confirm(
-        t("settings:staff.confirm_reset_totp", { name: row.display_name }),
-      )
-    ) {
-      return;
-    }
     setBusyId(row.id);
     setError(null);
     setNotice(null);
@@ -95,6 +87,14 @@ export function StaffPasswordSection(): ReactElement {
     } finally {
       setBusyId(null);
     }
+  };
+
+  const confirmPending = (): void => {
+    if (!pending) return;
+    setPending(null);
+    void (pending.action === "reset"
+      ? issueSetupCode(pending.row)
+      : resetTotp(pending.row));
   };
 
   return (
@@ -182,7 +182,7 @@ export function StaffPasswordSection(): ReactElement {
                         <button
                           type="button"
                           disabled={busyId !== null}
-                          onClick={() => void issueSetupCode(row)}
+                          onClick={() => setPending({ action: "reset", row })}
                           className={styles.primary}
                         >
                           {busyId === row.id
@@ -192,7 +192,7 @@ export function StaffPasswordSection(): ReactElement {
                         <button
                           type="button"
                           disabled={busyId !== null}
-                          onClick={() => void resetTotp(row)}
+                          onClick={() => setPending({ action: "totp", row })}
                           className={styles.secondary}
                         >
                           {t("settings:staff.reset_totp")}
@@ -206,6 +206,30 @@ export function StaffPasswordSection(): ReactElement {
           </div>
         )}
       </div>
+      <ControlsConfirmModal
+        isOpen={pending !== null}
+        title={
+          pending?.action === "totp"
+            ? t("settings:staff.reset_totp")
+            : t("settings:staff.issue_code")
+        }
+        body={t(
+          pending?.action === "totp"
+            ? "settings:staff.confirm_reset_totp"
+            : "settings:staff.confirm_reset",
+          { name: pending?.row.display_name ?? "" },
+        )}
+        confirmLabel={
+          pending?.action === "totp"
+            ? t("settings:staff.reset_totp")
+            : t("settings:staff.issue_code")
+        }
+        cancelLabel={t("common:actions.cancel")}
+        closeAriaLabel={t("common:actions.close")}
+        busy={false}
+        onConfirm={confirmPending}
+        onCancel={closePending}
+      />
     </section>
   );
 }

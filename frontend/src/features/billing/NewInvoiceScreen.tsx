@@ -13,7 +13,7 @@ import type { DiagnosticPanel, DiagnosticTest } from "../catalog/types";
 import { patientService } from "../patients/patientService";
 import type { PatientSummary } from "../patients/types";
 import { partnersService } from "../partners/partnersService";
-import type { ReferralPartner } from "../partners/types";
+import type { PartnerName } from "../partners/types";
 import { billingService } from "./billingService";
 import { SearchSelect } from "./SearchSelect";
 import { formatMoney } from "../../lib/format";
@@ -88,7 +88,7 @@ export function NewInvoiceScreen({
   const [discountReason, setDiscountReason] = useState<string>("");
 
   // Referral: the patient's partner carries onto the invoice and can be changed.
-  const [partners, setPartners] = useState<ReferralPartner[]>([]);
+  const [partners, setPartners] = useState<PartnerName[]>([]);
   const [referralPartnerId, setReferralPartnerId] = useState<string>("");
 
   // Submission & Feedback
@@ -131,9 +131,9 @@ export function NewInvoiceScreen({
   useEffect(() => {
     let active = true;
     partnersService
-      .getPartners()
+      .getPartnerNames()
       .then((rows) => {
-        if (active) setPartners(rows.filter((p) => p.is_active));
+        if (active) setPartners(rows);
       })
       .catch(() => {
         // The picker degrades to Walk-in only; the server still validates.
@@ -306,7 +306,12 @@ export function NewInvoiceScreen({
         discount_reason: discountVal > 0 ? discountReason.trim() : null,
       });
 
-      setCreatedInvoice(created);
+      // The create response carries only patient_id; the dialog needs the label.
+      setCreatedInvoice({
+        ...created,
+        patient_name: created.patient_name || selectedPatient.name,
+        patient_mrn: created.patient_mrn || selectedPatient.mrn,
+      });
       if (onSuccess) {
         onSuccess(created);
       }
@@ -583,7 +588,6 @@ export function NewInvoiceScreen({
                     ariaLabel={t("billing:new.select_test_placeholder")}
                     placeholder={t("billing:new.select_test_placeholder")}
                     disabled={catalogLoading}
-                    className={styles.select}
                     inputClassName={styles.select}
                     options={selectableTests.map((test) => ({
                       id: test.id,
@@ -611,7 +615,6 @@ export function NewInvoiceScreen({
                     ariaLabel={t("billing:new.select_panel_placeholder")}
                     placeholder={t("billing:new.select_panel_placeholder")}
                     disabled={catalogLoading}
-                    className={styles.select}
                     inputClassName={styles.select}
                     options={availablePanels.map((panel) => ({
                       id: panel.id,

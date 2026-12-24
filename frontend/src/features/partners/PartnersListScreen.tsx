@@ -38,6 +38,7 @@ import {
 } from "../results/resultsNotifications";
 import { partnersService } from "./partnersService";
 import type { ReferralPartner, ShareLedgerEntry } from "./types";
+import { businessTodayIso } from "../billing/dayCloseDefaults";
 import styles from "./PartnersListScreen.module.css";
 
 type StatusFilter = "all" | "active" | "paused";
@@ -1075,7 +1076,7 @@ function PartnerFormModal({
         if (trimmedShare !== "") {
           await partnersService.createPartnerRule(created.id, {
             percent: String(Number(trimmedShare)),
-            effective_from: new Date().toISOString().slice(0, 10),
+            effective_from: businessTodayIso(),
           });
           created.share_percent = String(Number(trimmedShare));
         }

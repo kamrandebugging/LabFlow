@@ -485,6 +485,9 @@ class SettlementService:
         data: dict[str, Any] = {
             "id": str(settlement.id),
             "referral_partner_id": str(settlement.referral_partner_id),
+            # Doc 05 §4: the Manager reads settlements but not partner records,
+            # so the name has to come with the settlement.
+            "referral_partner_name": settlement.referral_partner.name,
             "period": settlement.period,
             "status": settlement.status,
             "total": format(settlement.total, ".2f"),

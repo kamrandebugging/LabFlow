@@ -451,7 +451,6 @@
     "col_partner": "Partner",
     "col_batch": "Batch",
     "col_due_date": "Due date",
-    "partner_fallback": "Partner",
     "approve": "Approve",
     "send_pdf": "Send PDF",
     "toast_approved": "Settlement approved.",
