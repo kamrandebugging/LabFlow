@@ -168,6 +168,7 @@
     "cancel_reason_label": "Cancellation Reason",
     "cancel_reason_placeholder": "e.g. Patient did not arrive, test ordered in error...",
     "keep_invoice": "Keep Invoice",
+    "cancel_not_allowed": "This invoice can no longer be cancelled because a payment or a collected sample is recorded on it. Use a refund or credit note instead.",
     "confirm_cancel": "Confirm Cancellation",
     "cancelling": "Cancelling...",
     "error_invalid_payment": "Please enter a valid positive payment amount.",
