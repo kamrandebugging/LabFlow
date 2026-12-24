@@ -818,6 +818,9 @@ def test_format_age_never_prints_not_recorded() -> None:
     assert format_age(date(1985, 12, 5), date(2026, 12, 5)) == "41 years"
     assert format_age(date(2025, 11, 6), date(2026, 12, 5)) == "12 months"
     assert format_age(date(2026, 11, 1), date(2026, 12, 5)) == "34 days"
+    # Two short months are 60 days or more, but never "1 months".
+    assert format_age(date(2026, 7, 1), date(2026, 8, 30)) == "60 days"
+    assert format_age(date(2026, 9, 6), date(2026, 12, 5)) == "2 months"
     assert format_age(None, date(2026, 12, 5)) == ""
 
 

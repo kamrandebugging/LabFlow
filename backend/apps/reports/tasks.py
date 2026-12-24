@@ -35,8 +35,14 @@ from django_tenants.utils import schema_context
 
 from apps.accounts.models import AuditLog, TenantSetting
 from apps.notifications.models import NotificationTemplate
-from apps.reports.models import Report, ReportDelivery, ReportVersion
+from apps.reports.models import (
+    Report,
+    ReportAccessToken,
+    ReportDelivery,
+    ReportVersion,
+)
 from apps.reports.pdf.builder import build_report_context
+from apps.reports.pdf.context import ReportContext
 from apps.reports.pdf.rendering import render_report_pdf
 from apps.reports.services import _mint_access_token_core
 from apps.reports.storage import ReportStorage
@@ -75,6 +81,14 @@ def _log_metric(name: str, **fields: Any) -> None:
 
 def _pdf_key(report_id: uuid.UUID, version: int) -> str:
     return f"reports/{report_id}/{version}.pdf"
+
+
+def _revoke_unreleased_link(ctx: ReportContext | None) -> None:
+    """Kill the QR's patient link when its PDF never becomes a version."""
+    if ctx is not None and ctx.access_token_id is not None:
+        ReportAccessToken.objects.filter(
+            pk=ctx.access_token_id, revoked_at__isnull=True
+        ).update(revoked_at=timezone.now())
 
 
 @shared_task(name=TASK_NAME)
@@ -195,6 +209,7 @@ def generate_pdf_task(
         # the in-flight guard is generation_status=running). Any exception ->
         # visible failure, no partial version row (§10).
         finalised_at = timezone.now()
+        ctx = None
         try:
             ctx = build_report_context(
                 report, next_version, finalised_at=finalised_at, releasing=True
@@ -215,6 +230,7 @@ def generate_pdf_task(
                 error=type(exc).__name__,
             )
             with transaction.atomic():
+                _revoke_unreleased_link(ctx)
                 locked = Report.objects.select_for_update().get(pk=report.pk)
                 if locked.current_version < next_version:
                     locked.generation_status = Report.GenerationStatus.FAILED
@@ -250,6 +266,7 @@ def generate_pdf_task(
                 or post_render_result_count != pre_render_result_count
                 or post_render_latest_approval != pre_render_latest_approval
             ):
+                _revoke_unreleased_link(ctx)
                 if locked.generation_status != Report.GenerationStatus.IDLE:
                     locked.generation_status = Report.GenerationStatus.IDLE
                     locked.generation_error = None
@@ -276,6 +293,7 @@ def generate_pdf_task(
                     post_render_latest_approval is None
                     or post_render_latest_approval <= previous_version.created_at
                 ):
+                    _revoke_unreleased_link(ctx)
                     if locked.generation_status != Report.GenerationStatus.IDLE:
                         locked.generation_status = Report.GenerationStatus.IDLE
                         locked.generation_error = None
@@ -350,6 +368,10 @@ def generate_pdf_task(
                     "status": locked.status,
                     "pdf_key": pdf_key,
                     "event": "report.version_generated",
+                    # The patient link printed in the QR: row id only.
+                    "access_token_id": str(ctx.access_token_id)
+                    if ctx.access_token_id
+                    else None,
                 },
             )
         logger.info(

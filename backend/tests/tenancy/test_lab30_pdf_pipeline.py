@@ -31,7 +31,7 @@ from django_tenants.utils import tenant_context
 
 from apps.accounts.auth_service import AuthService
 from apps.accounts.models import AuditLog, Role, StaffUser
-from apps.reports.models import Report, ReportVersion
+from apps.reports.models import Report, ReportAccessToken, ReportVersion
 from apps.results.models import Result
 from apps.samples.models import Sample
 from tests.factories.branch import BranchFactory
@@ -255,8 +255,33 @@ def test_first_released_version_prints_final_not_preliminary(
         report = ReportFactory(sample=sample)
         assert report.status == Report.Status.DRAFT
         result = tasks.generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
+        audit = AuditLog.objects.get(action="report.version_generated")
+        token = ReportAccessToken.objects.get(report=report)
+        assert audit.after_jsonb["access_token_id"] == str(token.id)
+        assert token.revoked_at is None
     assert result["status"] == "ok"
     assert seen == ["final"]
+
+
+def test_failed_render_leaves_no_live_patient_link(
+    tenant_a: Any, lab30_setup: dict[str, Any], monkeypatch: Any
+) -> None:
+    """The QR link is minted before the PDF renders; a failure must kill it."""
+    from apps.reports import tasks
+
+    def _boom(ctx: Any) -> bytes:
+        assert ctx.access_token_id
+        raise RuntimeError("render failed")
+
+    monkeypatch.setattr(tasks, "render_report_pdf", _boom)
+    s = lab30_setup
+    with tenant_context(tenant_a):
+        _ready_sample_for_task(s)
+        report = ReportFactory(sample=s["sample"])
+        with pytest.raises(RuntimeError):
+            tasks.generate_pdf_task(_schema(tenant_a), str(report.id), None, 1)
+        token = ReportAccessToken.objects.get(report=report)
+        assert token.revoked_at is not None
 
 
 def test_task_idempotent_rerun(tenant_a: Any, lab30_setup: dict[str, Any]) -> None:

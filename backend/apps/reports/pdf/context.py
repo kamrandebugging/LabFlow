@@ -12,6 +12,7 @@ never invents values.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 
 
@@ -202,6 +203,9 @@ class ReportContext:
     critical_notes: tuple[CriticalNote, ...] = ()
     verifier: Verifier | None = None
     amended: AmendedBanner | None = None
+    # Row id of the patient link inside the QR (never the token itself), so the
+    # caller can audit it, or revoke it when the PDF is not released.
+    access_token_id: uuid.UUID | None = None
     urdu_summary: str = ""  # easy-Urdu patient summary when an approved
     #   template exists for the (single) test; hero.urdu_summary mirrors it.
     qr_data_uri: str = ""

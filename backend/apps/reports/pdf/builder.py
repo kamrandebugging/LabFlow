@@ -143,7 +143,7 @@ def format_age(dob: date | None, on: date) -> str:
     days = (on - dob).days
     if days < 0:
         return ""
-    if days < 60:
+    if days < 90:  # Doc 07 §10, the same band the screens use
         return f"{days} days"
     # Calendar months, not 30-day blocks: those add a year by about age 36.
     months = (on.year - dob.year) * 12 + on.month - dob.month - (on.day < dob.day)
@@ -996,13 +996,15 @@ def build_report_context(
     # released (final/amended) report; a preliminary PDF prints no QR.
     qr_data_uri = ""
     verify_url = ""
+    access_token_id = None
     if status in {"final", "amended"}:
         from django.urls import reverse
 
         from apps.reports.services import _mint_access_token_core
         from apps.reports.tasks import _patient_link_base
 
-        _token_row, plain = _mint_access_token_core(report)
+        token_row, plain = _mint_access_token_core(report)
+        access_token_id = token_row.id
         path = reverse("report-access", kwargs={"token": plain})
         from django.db import connection
 
@@ -1068,6 +1070,7 @@ def build_report_context(
         lab=lab,
         report_no=sample.accession_id,
         status=status,
+        access_token_id=access_token_id,
         patient=patient_info,
         timeline=timeline,
         departments=tuple(departments),
