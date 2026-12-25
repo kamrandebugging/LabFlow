@@ -462,7 +462,6 @@ export function ResultDetailScreen(): JSX.Element {
       {showCriticalAlert ? (
         <ResultsAlertModal
           variant="critical"
-          eyebrow={t("results:notify.critical_eyebrow")}
           title={t("results:notify.critical_title")}
           value={detail.value}
           unit={detail.unit}

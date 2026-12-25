@@ -200,9 +200,16 @@
   color: var(--color-warning);
 }
 
-.badgeDanger {
-  background: var(--color-danger-tint);
-  color: var(--color-danger);
+/* The icon rail has room for the count only; the tube would hide the icon. */
+.triageBadgeCollapsed.triageBadgeCollapsed {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  padding: 0 4px;
+}
+
+.triageBadgeCollapsed > svg {
+  display: none;
 }
 
 /* The selected row turns light in dark mode; a translucent tint would leave the

@@ -1699,15 +1699,17 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
       screen.getByRole("button", { name: /Open notifications/i }),
     );
     const panel = await screen.findByRole("dialog", {
-      name: /Desk notifications/i,
+      name: "Notifications",
     });
-    // One button per item, plus "Mark all read".
-    const buttons = within(panel).getAllByRole("button");
-    expect(buttons).toHaveLength(items.length + 1);
+    // One link per desk alert.
+    const desk = within(panel).getByRole("region", {
+      name: "New on this desk",
+    });
+    expect(within(desk).getAllByRole("link")).toHaveLength(items.length);
 
     // Clicking an item navigates to that result.
     await user.click(
-      within(panel).getByRole("button", { name: /Critical result/i }),
+      within(panel).getByRole("link", { name: /Critical result/i }),
     );
     expect(await screen.findByText("verdict page")).toBeInTheDocument();
   });

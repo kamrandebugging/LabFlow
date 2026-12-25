@@ -170,7 +170,8 @@ export type ExceptionKind =
   | "failed_delivery"
   | "late_transfer"
   | "critical_unacknowledged"
-  | "stuck_sample";
+  | "stuck_sample"
+  | "integration_off";
 
 export type ExceptionSeverity = "critical" | "error" | "warning";
 
@@ -183,7 +184,8 @@ export interface ExceptionItem {
   reference_code: string;
   patient_name: string | null;
   branch_name: string | null;
-  created_at: string;
+  /** Null only for a service that never recorded a change. */
+  created_at: string | null;
   details: Record<string, unknown>;
 }
 
@@ -194,6 +196,8 @@ export interface ExceptionCounts {
   late_transfer: number;
   critical_unacknowledged: number;
   stuck_sample: number;
+  /** Connected services the Owner switched off. */
+  integration_off?: number;
 }
 
 export interface ExceptionsResponse {

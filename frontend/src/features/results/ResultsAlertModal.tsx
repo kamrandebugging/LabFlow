@@ -1,30 +1,30 @@
 /**
  * ResultsAlertModal — the one blocking pop-up for the results desk.
  *
- * Two variants share a single shell: a critical result that needs immediate
- * sign-off, and a turnaround-time breach count. Dismissal is limited to Escape,
- * the X button and the action button. The backdrop deliberately has no onClick:
- * a click-through must never hide a clinical alert the pathologist has not
- * acknowledged. No sound, and no extra fetch — it renders data the page already
- * loaded.
+ * Two variants: a critical result that needs immediate sign-off, and a count
+ * of results past the turnaround limit. It closes with Escape, the X or a
+ * button, never with a click beside it: a stray click must not hide a clinical
+ * alert nobody has acknowledged. No sound and no extra fetch; it shows data
+ * the page has already loaded.
  */
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, ArrowRight, Clock, X } from "lucide-react";
-import styles from "./ResultsNotifications.module.css";
+import { ArrowRight } from "lucide-react";
+import { TriageTube } from "../../components/ui/triage";
+import styles from "./ResultsAlertModal.module.css";
+import desk from "./ui/desk.module.css";
+import { DeskDialog } from "./ui/DeskDialog";
 
 export interface ResultsAlertModalProps {
   variant: "critical" | "tat";
-  /** Small uppercase line above the title. */
-  eyebrow: string;
   title: string;
   /** Critical variant: the value, its unit, and the flag label. */
   value?: string;
   unit?: string;
   flag?: string;
-  /** Supporting lines (patient, accession, protocol note). Rendered by the
-   * caller so each keeps its own <bdi dir="ltr"> wrappers. */
+  /** Supporting lines (patient, accession). Rendered by the caller so each
+   * keeps its own <bdi dir="ltr"> wrappers. */
   lines?: ReactNode[];
   protocol?: ReactNode;
   /** TAT variant: how many specimens breached. */
@@ -36,12 +36,11 @@ export interface ResultsAlertModalProps {
 
 export function ResultsAlertModal({
   variant,
-  eyebrow,
   title,
   value,
   unit,
   flag,
-  lines,
+  lines = [],
   protocol,
   count,
   actionLabel,
@@ -50,136 +49,60 @@ export function ResultsAlertModal({
 }: ResultsAlertModalProps): JSX.Element {
   const { t } = useTranslation("results");
   const actionRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    actionRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onDismiss();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onDismiss]);
-
   const isCritical = variant === "critical";
 
+  // Runs after the dialog's own focus handling, so Enter reviews the result.
+  useEffect(() => actionRef.current?.focus(), []);
+
   return (
-    /* No onClick here on purpose: see the file header. */
-    <div className={styles.modalBackdrop} role="presentation">
-      <div
-        className={[
-          styles.modalPanel,
-          isCritical ? styles.modalPanelCritical : styles.modalPanelTat,
-        ].join(" ")}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="results-alert-title"
-      >
-        <div className={styles.modalHead}>
-          <div className={styles.modalTitleGroup}>
-            <span
-              className={[
-                styles.modalGlyph,
-                isCritical ? "" : styles.modalGlyphTat,
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              aria-hidden="true"
-            >
-              {isCritical ? (
-                <AlertTriangle className={styles.modalGlyphIcon} />
-              ) : (
-                <Clock className={styles.modalGlyphIcon} />
-              )}
-            </span>
-            <div className={styles.modalTitleGroup}>
-              <p
-                className={[
-                  styles.modalEyebrow,
-                  isCritical ? "" : styles.modalEyebrowTat,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              >
-                {eyebrow}
-              </p>
-              <h2 id="results-alert-title" className={styles.modalTitle}>
-                {title}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label={t("results:notify.close_alert")}
-            className={styles.modalClose}
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        {isCritical && value ? (
-          <div className={styles.modalValueRow}>
-            <span className={styles.modalValue}>
-              <bdi dir="ltr">{value}</bdi>
-            </span>
-            {unit ? (
-              <span className={styles.modalUnit}>
-                <bdi dir="ltr">{unit}</bdi>
-              </span>
-            ) : null}
-            {flag ? <span className={styles.modalFlag}>{flag}</span> : null}
-          </div>
-        ) : null}
-
-        {!isCritical && typeof count === "number" ? (
-          <div className={styles.modalValueRow}>
-            <span className={styles.modalCount}>
-              <bdi dir="ltr">{count}</bdi>
-            </span>
-            <span className={styles.modalUnit}>
-              {t("results:notify.tat_count_unit")}
-            </span>
-          </div>
-        ) : null}
-
-        {lines && lines.length > 0 ? (
-          <div className={styles.modalList}>
-            {lines.map((line, index) => (
-              <p key={index} className={styles.modalMeta}>
-                {line}
-              </p>
-            ))}
-          </div>
-        ) : null}
-
-        {protocol ? <p className={styles.modalProtocol}>{protocol}</p> : null}
-
-        <div className={styles.modalActions}>
-          <button
-            type="button"
-            onClick={onDismiss}
-            className={styles.modalGhost}
-          >
+    <DeskDialog
+      role="alertdialog"
+      title={title}
+      icon={<TriageTube tone={isCritical ? "critical" : "delay"} />}
+      closeLabel={t("results:notify.close_alert")}
+      onClose={onDismiss}
+      actions={
+        <>
+          <button type="button" onClick={onDismiss} className={desk.secondary}>
             {t("results:notify.dismiss")}
           </button>
           <button
             type="button"
             ref={actionRef}
             onClick={onAction}
-            className={styles.modalPrimary}
+            className={desk.primary}
           >
             <span>{actionLabel}</span>
             <ArrowRight
-              className="w-3.5 h-3.5 rtl:rotate-180"
+              className={[desk.icon, "rtl:rotate-180"].join(" ")}
               aria-hidden="true"
             />
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <p className={styles.figure} data-variant={variant}>
+        <bdi dir="ltr" className={styles.value}>
+          {isCritical ? value : count}
+        </bdi>
+        <span className={styles.unit}>
+          {isCritical ? (
+            <bdi dir="ltr">{unit}</bdi>
+          ) : (
+            t("results:notify.tat_count_unit")
+          )}
+        </span>
+        {isCritical && flag ? (
+          <span className={styles.flag}>{flag}</span>
+        ) : null}
+      </p>
+      {lines.map((line, index) => (
+        <p key={index} className={styles.line}>
+          {line}
+        </p>
+      ))}
+      {protocol ? <p className={styles.protocol}>{protocol}</p> : null}
+    </DeskDialog>
   );
 }
 

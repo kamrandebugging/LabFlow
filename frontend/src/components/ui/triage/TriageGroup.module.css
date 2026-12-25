@@ -1,0 +1,176 @@
+.header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  padding-inline: 4px;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--color-text);
+}
+
+.help {
+  grid-column: 2;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+/* Narrow: a card. The tube edge runs the full height of the item. */
+.row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "edge who wait"
+    "edge what what"
+    "edge where where"
+    "edge action action";
+  gap: 6px 14px;
+  padding-block: 14px;
+  padding-inline-end: 16px;
+  position: relative;
+}
+
+.row + .row {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.edge {
+  grid-area: edge;
+  display: grid;
+  place-items: start center;
+  margin-block: -14px;
+  padding-block: 14px;
+  background-color: var(--color-well);
+}
+
+.row[data-tone="critical"] .edge {
+  background-color: var(--color-danger-tint);
+}
+
+.row[data-tone="failure"] .edge {
+  background-color: var(--color-warning-tint);
+}
+
+.who {
+  grid-area: who;
+}
+
+.what {
+  grid-area: what;
+}
+
+.where {
+  grid-area: where;
+}
+
+.wait {
+  grid-area: wait;
+}
+
+.action {
+  grid-area: action;
+  margin-block-start: 6px;
+}
+
+.action > a {
+  width: 100%;
+}
+
+.who,
+.what,
+.where {
+  min-width: 0;
+}
+
+.primary,
+.subject,
+.place,
+.note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.primary {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--color-text);
+}
+
+.subject {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.place {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-body);
+}
+
+.note {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+/* Between phone and desktop a full-width button would be a banner. */
+@container (min-width: 480px) and (max-width: 751.98px) {
+  .action {
+    justify-self: start;
+    min-width: 200px;
+  }
+}
+
+/* Wide: fixed columns, so the eye runs straight down each fact. */
+@container (min-width: 752px) {
+  .row {
+    grid-template-columns:
+      44px minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.1fr)
+      92px 152px;
+    grid-template-areas: "edge who what where wait action";
+    align-items: center;
+    gap: 16px;
+  }
+
+  .edge {
+    place-items: center;
+    align-self: stretch;
+  }
+
+  .wait {
+    justify-self: end;
+  }
+
+  .action {
+    margin-block-start: 0;
+  }
+}

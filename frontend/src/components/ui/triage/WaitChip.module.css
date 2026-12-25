@@ -1,0 +1,45 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  background-color: var(--color-well);
+  color: var(--color-body);
+}
+
+.icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.chip[data-band="1"] {
+  border-color: var(--color-text-muted);
+  color: var(--color-text);
+}
+
+.chip[data-band="2"] {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-tint);
+  color: var(--color-warning);
+}
+
+.chip[data-band="3"] {
+  background-color: var(--color-veyla-worst-bg);
+  color: var(--color-veyla-worst-text);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

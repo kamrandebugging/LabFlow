@@ -10,6 +10,7 @@ import {
   pktDateLabel,
   type SampleStatusCounts,
 } from "./dashboardService";
+import { TriageTube } from "../../components/ui/triage";
 import styles from "./DashboardUI.module.css";
 
 /**
@@ -499,10 +500,18 @@ export function ExceptionSignals({
     ["failed_generations", counts.failed_generation],
     ["stuck_samples", counts.stuck_sample],
   ];
+  // Rare, so it is listed only when a service really is off.
+  if (counts.integration_off)
+    rows.push(["services_off", counts.integration_off]);
   return (
     <ul className={styles.list}>
       {rows.map(([kind, count]) => {
         const critical = kind === "critical_unacknowledged";
+        const tone = critical
+          ? "critical"
+          : kind.startsWith("failed")
+            ? "failure"
+            : "delay";
         return (
           <li
             key={kind}
@@ -512,7 +521,7 @@ export function ExceptionSignals({
             )}
           >
             <span className={styles.signalText}>
-              <span aria-hidden="true" className={styles.signalDot} />
+              <TriageTube tone={tone} size="sm" empty={count === 0} />
               <span>{t(`dashboard.counts.${kind}`, { count })}</span>
             </span>
             {critical && count > 0 ? (

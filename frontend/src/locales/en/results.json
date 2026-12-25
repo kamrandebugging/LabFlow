@@ -317,7 +317,7 @@
     "action_notified": "Doctor notified"
   },
   "notify": {
-    "title": "Desk notifications",
+    "title": "Notifications",
     "region_aria": "Notifications",
     "button_aria": "Open notifications",
     "button_unread_aria": "Open notifications, {{n}} unread",
@@ -325,20 +325,26 @@
     "close_alert": "Close alert",
     "dismiss": "Dismiss",
     "mark_all": "Mark all read",
-    "empty": "No alerts on this desk yet.",
+    "empty": "No open exceptions and no new alerts on this desk.",
     "review_result": "Review result",
     "view_queue": "View queue",
     "tat_count_unit": "specimens past the 2 hour target",
-    "critical_eyebrow": "Critical value",
     "critical_title": "Critical result needs sign-off",
-    "tat_eyebrow": "Turnaround breach",
     "tat_title": "Specimens past turnaround target",
     "kind": {
       "critical": "Critical result",
       "tat_breach": "TAT breach",
       "amendment": "Amendment",
       "rejection": "Rejection"
-    }
+    },
+    "button_count_aria_one": "Open notifications, {{count}} open exception",
+    "button_count_aria_other": "Open notifications, {{count}} open exceptions",
+    "exceptions_section": "Open exceptions",
+    "desk_section": "New on this desk",
+    "empty_title": "All clear",
+    "open_all": "Open exceptions page",
+    "stale": "Could not refresh. Showing the last list.",
+    "new": "New"
   },
   "worded_range": "Answered in words, no numeric range",
   "amendment": "Amendment"

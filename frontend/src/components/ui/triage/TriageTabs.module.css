@@ -1,0 +1,76 @@
+/* Wraps instead of scrolling sideways: a hidden tab is a hidden problem. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  background-color: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-body);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.count {
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.tab[data-zero],
+.tab[data-zero] .count {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.tab[aria-selected="true"],
+.tab[aria-selected="true"] .count {
+  background-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.tab[aria-selected="true"] {
+  border-color: var(--color-accent-text);
+  font-weight: 700;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: 2px;
+}
+
+/* Phones: tighter, so the first critical row is on the first screen. */
+@media (max-width: 639px) {
+  .tabs {
+    gap: 0 4px;
+  }
+
+  .tab {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab[aria-selected="false"]:hover {
+    background-color: var(--color-well);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
+}

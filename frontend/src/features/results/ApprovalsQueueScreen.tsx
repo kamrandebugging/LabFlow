@@ -475,7 +475,6 @@ export function ApprovalsQueueScreen(): JSX.Element {
       {deskAlert?.kind === "critical" ? (
         <ResultsAlertModal
           variant="critical"
-          eyebrow={t("results:notify.critical_eyebrow")}
           title={t("results:notify.critical_title")}
           value={deskAlert.item.value}
           unit={deskAlert.item.unit}
@@ -512,7 +511,6 @@ export function ApprovalsQueueScreen(): JSX.Element {
       {deskAlert?.kind === "tat" ? (
         <ResultsAlertModal
           variant="tat"
-          eyebrow={t("results:notify.tat_eyebrow")}
           title={t("results:notify.tat_title")}
           count={deskAlert.count}
           lines={[

@@ -3,12 +3,13 @@
  *
  * Approvals, Result Detail and Amend Result each mount this component; none of
  * them build their own toast. Messages come from `resultsNotifications`, are
- * shown for 4 seconds, then dismiss themselves. A toast always pairs an icon
- * with text, so state is never carried by colour alone.
+ * shown for 4 seconds, then dismiss themselves. A toast always pairs the LabFlow
+ * tube and an icon with text, so state is never carried by colour alone.
  */
 
 import { useTranslation } from "react-i18next";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
+import { TriageTube } from "../../components/ui/triage";
 import { dismissToast, useToasts } from "./resultsNotifications";
 import styles from "./ResultsNotifications.module.css";
 
@@ -39,6 +40,10 @@ export function ResultsToastHost(): JSX.Element {
             toast.kind === "error" ? styles.toastError : styles.toastSuccess,
           ].join(" ")}
         >
+          <TriageTube
+            tone={toast.kind === "error" ? "failure" : "done"}
+            size="sm"
+          />
           {toast.kind === "error" ? (
             <AlertCircle
               className={[styles.toastIcon, styles.toastIconError].join(" ")}
