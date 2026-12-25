@@ -1,0 +1,58 @@
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 5.5rem;
+  color: var(--wait-text, var(--color-text-muted));
+}
+
+.text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+}
+
+.track {
+  height: 0.25rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--wait-track, var(--color-well));
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--color-leaf);
+  transform-origin: left center;
+}
+
+:global([dir="rtl"]) .fill {
+  transform-origin: right center;
+}
+
+.long {
+  color: var(--color-warning);
+}
+
+.long .fill {
+  background-color: var(--color-warning);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

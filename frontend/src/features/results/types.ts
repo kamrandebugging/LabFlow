@@ -134,6 +134,10 @@ export interface WorklistItem {
   branch_id?: string;
   branch_name?: string;
   tests: string[];
+  /** Tests with an entered or approved result; absent on older servers. */
+  tests_entered?: number | null;
+  /** Names of tests the pathologist rejected and nobody has repeated yet. */
+  tests_rejected?: string[];
   collected_at: string;
   waiting_time: string;
   status: WorklistStatus;
@@ -158,8 +162,22 @@ export interface ApprovalQueueItem {
   entered_by_name: string;
   entered_at: string;
   waiting_time: string;
-  delta_alert?: string;
-  previous_value?: string;
+  matched_range?: string;
+  /** Corrects an approved result, which stands until this one is approved. */
+  is_amendment?: boolean;
+}
+
+/** The patient's last approved value for a test, from an earlier sample. */
+export interface PreviousResult {
+  result_id: string;
+  test_id: string;
+  value: string;
+  unit: string | null;
+  flag: ResultFlag | null;
+  collected_at: string;
+  /** Sent with one result only; null when the two cannot be compared. */
+  delta_absolute?: string | null;
+  delta_percent?: string | null;
 }
 
 export interface ResultDetailRecord {
@@ -190,10 +208,7 @@ export interface ResultDetailRecord {
   approved_at?: string;
   amend_reason?: string;
   supersedes?: string;
-  previous_value?: string;
-  previous_date?: string;
-  shift_rate?: string;
-  delta_note?: string;
+  previous_result?: PreviousResult | null;
   audit_history?: Array<{
     version: string;
     action?: string;

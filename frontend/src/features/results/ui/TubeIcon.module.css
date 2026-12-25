@@ -1,0 +1,37 @@
+.tube {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.cap {
+  fill: var(--color-text-muted);
+}
+
+.glass {
+  fill: var(--color-surface);
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+}
+
+.fluid {
+  fill: var(--color-text-muted);
+}
+
+.awaiting_receipt .fluid {
+  fill: var(--color-warning);
+}
+
+.pending_entry .fluid {
+  fill: var(--color-info);
+}
+
+.in_process .fluid {
+  fill: var(--color-accent-text);
+}
+
+.cross {
+  fill: none;
+  stroke: var(--color-danger);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}

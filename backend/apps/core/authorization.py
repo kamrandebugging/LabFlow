@@ -143,6 +143,7 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
         "GET": ALL_STAFF,
         "POST": frozenset({ROLE_TECHNICIAN, ROLE_PATHOLOGIST, ROLE_OWNER}),
     },
+    "previous-results": {"GET": ALL_STAFF},
     "result-list": {"GET": ALL_STAFF},
     "result-detail": {"GET": ALL_STAFF},
     "result-approve": {

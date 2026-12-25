@@ -1,386 +1,722 @@
-/* WorklistScreen.module.css - Samples-style polished UI */
-.pageContainer {
-  width: 100%;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
+/* WorklistScreen.module.css — Veyla tokens only, logical properties only so
+   Urdu mirrors without overrides. Shared controls live in ui/desk.module.css. */
+
+.minWidth0 {
+  min-width: 0;
 }
 
-@media (min-width: 640px) {
-  .pageContainer {
-    padding: 2rem 1.5rem 4rem 1.5rem;
-  }
-}
-
-.headerRow {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-@media (min-width: 640px) {
-  .headerRow {
-    flex-direction: row;
-    align-items: flex-end;
-    justify-content: space-between;
-  }
-}
-
-.titleArea {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.pageTitle {
-  font-size: clamp(1.5rem, 2.5vw, 2rem);
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  color: var(--color-text);
-  margin: 0;
-}
-
-.pageSubtitle {
-  font-size: 0.875rem;
+.muted,
+.updated {
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--color-text-muted);
-  margin: 0;
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.telemetryBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-veyla-pill);
-}
-
-.telemetryDot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 9999px;
-  background-color: var(--color-success);
-  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
-.outlinePill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  cursor: pointer;
-  box-shadow: var(--shadow-veyla-pill);
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.outlinePill:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.outlinePill:not(:disabled):hover {
-  background-color: var(--color-well);
 }
 
 /* ---------------------------------------------------------------- */
-/* Feedback banners — identical tokens to the Approvals Queue        */
+/* Error banner                                                     */
 /* ---------------------------------------------------------------- */
 
 .banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-card);
-  font-size: 0.8125rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-panel);
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
 .errorBanner {
-  justify-content: space-between;
   background-color: var(--color-danger-tint);
   border: 1px solid var(--color-danger-border);
   color: var(--color-danger);
-}
-
-.bannerMain {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.bannerIcon {
-  width: 1.125rem;
-  height: 1.125rem;
-  flex-shrink: 0;
 }
 
 .bannerText {
+  flex: 1 1 12rem;
   min-width: 0;
 }
 
-.retryButton {
-  flex-shrink: 0;
-  padding: 0.25rem 0.75rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
+/* ---------------------------------------------------------------- */
+/* Overview: the sample to do now, and the age of the queue         */
+/* ---------------------------------------------------------------- */
+
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 1024px) {
+  .overview {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+
+.focusCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: var(--radius-card);
+  background-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.focusHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 1.75rem;
+}
+
+.focusHead button {
+  margin-block: -0.5rem;
+  color: var(--color-accent-text);
+}
+
+.focusTitle {
+  margin: 0;
+  font-size: 1rem;
   font-weight: 700;
+  color: var(--color-accent-text);
+}
+
+.focusBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.focusBody :global(bdi) {
+  overflow-wrap: anywhere;
+}
+
+.focusIdentity {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.focusTube {
+  width: 1.125rem;
+  height: 2.625rem;
+}
+
+.focusPatient {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.focusCodes,
+.codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.focusCodes {
+  font-size: 0.875rem;
+  color: var(--color-body);
+}
+
+.focusCard .chips > * {
   background-color: var(--color-surface);
-  color: var(--color-danger);
-  border: 1px solid var(--color-danger-border);
+}
+
+.focusFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: auto;
+}
+
+.focusFoot > a,
+.focusFoot > button {
+  min-height: 3rem;
+  padding-inline: 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.focusWait {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 9rem;
+  color: var(--color-body);
+  --wait-track: var(--color-surface);
+  --wait-text: var(--color-body);
+}
+
+.focusCollected {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.focusEmpty {
+  margin: auto 0;
+  max-width: 34ch;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--color-body);
+}
+
+/* ---------------------------------------------------------------- */
+/* Specimen rack                                                    */
+/* ---------------------------------------------------------------- */
+
+.rackCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.rackHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.rackTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.rackTotal {
+  margin-inline-start: 0.25rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.legendTube {
+  width: 0.5rem;
+  height: 1.125rem;
+}
+
+.rack {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+  flex: 1;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 7.5rem;
+  padding: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-well);
+  color: var(--color-body);
+  font-family: inherit;
+  text-align: start;
   cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  touch-action: manipulation;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
 }
 
-.retryButton:hover {
-  background-color: var(--color-danger-tint);
+.slot:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
 }
 
-.retryButton:focus-visible {
+.slotLate {
+  background-color: var(--color-warning-tint);
+  color: var(--color-warning);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .slot:not(:disabled):hover {
+    border-color: var(--color-border-strong);
+  }
+
+  .viewButton:hover {
+    color: var(--color-text);
+  }
+
+  .rejectedToggle:hover {
+    background-color: var(--color-well);
+  }
+}
+
+.slotActive,
+.slot.slotActive:hover {
+  border-color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-text);
+}
+
+.slot:focus-visible,
+.viewButton:focus-visible,
+.rejectedToggle:focus-visible {
   outline: 2px solid var(--ring-color);
   outline-offset: 2px;
 }
 
-.filterCard {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  padding: 0.875rem 1rem;
-  box-shadow: var(--shadow-veyla-card);
+.tubes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.tubesMore {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.slotLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.slotCount {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+@media (max-width: 639px) {
+  .rack {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.375rem;
+  }
+
+  .slot {
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.75rem;
+    padding-block: 0.375rem;
+  }
+
+  .slot .tubes {
+    justify-content: flex-end;
+  }
+
+  .slotCount {
+    display: inline-block;
+    min-width: 1.5rem;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Toolbar                                                          */
+/* ---------------------------------------------------------------- */
+
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0.625rem;
+}
+
+.toolbar > select {
+  flex: 0 1 10.5rem;
+  width: auto;
+  min-width: 8rem;
+}
+
+.scanForm {
+  position: relative;
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.scanInput {
+  padding-inline: 2.75rem;
+}
+
+.scanInput::-webkit-search-cancel-button {
+  display: none;
+}
+
+.scanIcon {
+  position: absolute;
+  inset-inline-start: 0.875rem;
+  inset-block-start: 50%;
+  width: 1.25rem;
+  height: 1.25rem;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.shortcut {
+  position: absolute;
+  inset-inline-end: 0.75rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  min-width: 1.5rem;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+@media (hover: none) {
+  .shortcut {
+    display: none;
+  }
+}
+
+.scanMissed {
+  margin: -0.5rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
+.viewSwitch {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+  padding: 0.25rem;
+  border-radius: var(--radius-input);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.viewButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.viewButton[aria-pressed="true"] {
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+@media (pointer: coarse) {
+  .viewButton {
+    min-height: 2.75rem;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Board                                                            */
+/* ---------------------------------------------------------------- */
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+@media (min-width: 900px) {
+  .board {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.lane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.laneHead {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.25rem 0.25rem 0;
+}
+
+.laneTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.laneCount {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.laneEmpty {
+  margin: 0;
+  padding: 1.25rem;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-panel);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sampleCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-veyla-card);
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
 }
 
-.filterGroup {
+.patientName {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.codes {
+  color: var(--color-text-muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* A rejected test: icon, tint and words, so it never rests on colour. */
+.repeatNote {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--color-danger);
+}
+
+.repeatChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background-color: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
+.repeatIcon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+}
+
+.noAction {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------- */
+/* Rejected                                                         */
+/* ---------------------------------------------------------------- */
+
+.rejected {
+  border-top: 1px solid var(--color-border-strong);
+  padding-top: 0.5rem;
+}
+
+.rejectedHeading {
+  margin: 0;
+}
+
+.rejectedToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-button);
+  background-color: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rejectedToggle > :last-child {
+  margin-inline-start: auto;
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.rejectedList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0.5rem;
+  list-style: none;
+}
+
+.rejectedList[hidden] {
+  display: none;
+}
+
+.rejectedRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  flex: 1;
+  gap: 0.75rem 1.25rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
 }
 
-.searchBox {
+.rejectedRow:last-child {
+  border-bottom: 0;
+}
+
+.rejectedRow > :first-child {
+  flex: 0 1 16rem;
+}
+
+.rejectedRow > :last-child {
+  margin-inline-start: auto;
+}
+
+/* ---------------------------------------------------------------- */
+/* List                                                             */
+/* ---------------------------------------------------------------- */
+
+.tableScroll {
+  /* Contains the visually hidden labels, which would widen the page. */
   position: relative;
-  min-width: 260px;
-  flex: 1;
-  max-width: 400px;
-}
-
-.searchInput {
-  width: 100%;
-  padding-block: 0.4375rem;
-  padding-inline: 2.25rem;
-  font-size: 0.8125rem;
-  background-color: var(--color-well);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  color: var(--color-text);
-  outline: none;
-  transition:
-    border-color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
-}
-
-.searchInput:focus {
-  border-color: var(--color-accent-text);
-  background-color: var(--color-surface);
-}
-
-.searchIcon {
-  position: absolute;
-  inset-inline-start: 0.75rem;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 1rem;
-  height: 1rem;
-  color: var(--color-text-muted);
-  pointer-events: none;
-}
-
-.shortcutHint {
-  position: absolute;
-  inset-inline-end: 0.75rem;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  padding: 0.0625rem 0.375rem;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-muted);
-  pointer-events: none;
-}
-
-.selectDropdown {
-  padding: 0.4375rem 2rem 0.4375rem 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  background-color: var(--color-well);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  color: var(--color-text);
-  outline: none;
-  cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.5rem center;
-  background-size: 1rem;
-}
-
-.tableCard {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-veyla-card);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.tableContainer {
+  container: worklist-table / inline-size;
   overflow-x: auto;
-  width: 100%;
 }
 
 .table {
   width: 100%;
+  min-width: 60rem;
   border-collapse: collapse;
-  text-align: left;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 
-.tableHead {
-  background-color: var(--color-well);
-  border-bottom: 1px solid var(--color-border);
-  font-size: 0.6875rem;
+.table th {
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--color-border-strong);
+  font-size: 0.8125rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  text-align: start;
+  white-space: nowrap;
   color: var(--color-text-muted);
 }
 
-.th {
-  padding: 0.875rem 1rem;
-  white-space: nowrap;
-}
-
-.thRight {
-  padding: 0.875rem 1rem;
-  text-align: right;
-}
-
-.tableRow {
+.table td {
+  padding: 0.75rem 1rem;
   border-bottom: 1px solid var(--color-border);
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.tableRow:last-child {
-  border-bottom: none;
-}
-
-.tableRow:hover {
-  background-color: var(--color-well);
-}
-
-.td {
-  padding: 0.875rem 1rem;
   vertical-align: middle;
-  color: var(--color-body);
 }
 
-.tdRight {
-  padding: 0.875rem 1rem;
-  text-align: right;
+.table td .patientName {
+  display: block;
+  font-size: 0.9375rem;
 }
 
-.accessionLink {
+.accession {
   font-weight: 700;
   white-space: nowrap;
-  color: var(--color-brand);
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.patientName {
-  font-weight: 600;
   color: var(--color-text);
 }
 
-.patientMrn {
-  font-size: 0.6875rem;
+.nowrap {
   white-space: nowrap;
+}
+
+.actionCell > * {
+  white-space: nowrap;
+}
+
+.tableFoot {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  font-size: 0.8125rem;
   color: var(--color-text-muted);
 }
 
-.testChip {
-  display: inline-block;
-  padding: 0.0625rem 0.4375rem;
-  background-color: var(--color-well);
-  border-radius: var(--radius-pill);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: var(--color-body);
-  margin-right: 0.25rem;
-  margin-bottom: 0.25rem;
-}
-
-.waitingPill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.125rem 0.5rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  background-color: var(--color-well);
-  color: var(--color-text-muted);
-}
-
-.waitingPillLong {
-  background-color: var(--color-warning-tint);
-  color: var(--color-warning);
-}
+/* ---------------------------------------------------------------- */
+/* Stage badge                                                      */
+/* ---------------------------------------------------------------- */
 
 .statusBadge {
   display: inline-flex;
@@ -388,8 +724,19 @@
   gap: 0.375rem;
   padding: 0.25rem 0.625rem;
   border-radius: var(--radius-pill);
-  font-size: 0.6875rem;
-  font-weight: 600;
+  background-color: var(--color-well);
+  color: var(--color-body);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-text-muted);
 }
 
 .statusAwaitingReceipt {
@@ -397,33 +744,13 @@
   color: var(--color-warning);
 }
 
-.statusPendingEntry,
-.statusReady {
-  background-color: var(--color-info-tint);
-  color: var(--color-info);
-}
-
-.statusInProcess {
-  background-color: var(--color-accent);
-  color: var(--color-accent-text);
-}
-
-.statusRejected {
-  background-color: var(--color-danger-tint);
-  color: var(--color-danger);
-}
-
-.statusDot {
-  width: 0.375rem;
-  height: 0.375rem;
-  border-radius: 9999px;
-  background-color: var(--color-text-muted);
-}
-
-/* The dot always carries the solid tone of its pill so it stays visible
-   against the tinted pill background. */
 .statusAwaitingReceipt .statusDot {
   background-color: var(--color-warning);
+}
+
+.statusPendingEntry {
+  background-color: var(--color-info-tint);
+  color: var(--color-info);
 }
 
 .statusPendingEntry .statusDot,
@@ -431,148 +758,143 @@
   background-color: var(--color-info);
 }
 
+.statusInProcess {
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
 .statusInProcess .statusDot {
   background-color: var(--color-accent-text);
+}
+
+.statusRejected {
+  background-color: var(--color-danger-tint);
+  color: var(--color-danger);
 }
 
 .statusRejected .statusDot {
   background-color: var(--color-danger);
 }
 
-.actionLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--color-brand);
-  text-decoration: none;
+/* ---------------------------------------------------------------- */
+/* Empty and loading                                                */
+/* ---------------------------------------------------------------- */
+
+.skeletonPage {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
 }
 
-.actionLink:hover {
-  text-decoration: underline;
+.skeletonHero {
+  height: 14rem;
+  border-radius: var(--radius-card);
 }
 
-.receiveButton {
-  display: inline-flex;
+.skeletonLane {
+  height: 20rem;
+  border-radius: var(--radius-panel);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot {
+    transition: none;
+  }
+}
+
+.entryProgress,
+.entryDone {
+  display: flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.375rem 0.875rem;
-  border-radius: var(--radius-pill);
+  margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
-  background-color: var(--color-info-tint);
-  color: var(--color-info);
-  border: 1px solid var(--color-info-border);
-  cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.receiveButton:hover {
-  background-color: var(--color-info-tint);
-}
-
-.receiveButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.noAction {
-  color: var(--color-text-muted);
-  font-size: 0.8125rem;
-}
-
-.tableFooter {
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--color-border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.75rem;
   color: var(--color-text-muted);
 }
 
-/* Skeletons */
-.skeletonRow {
-  padding: 1.25rem 1rem;
-  border-bottom: 1px solid var(--color-border);
+.entryDone {
+  color: var(--color-success);
 }
 
-.skeletonBar {
-  height: 1rem;
-  background-color: #e2e5e5;
-  border-radius: var(--radius-sm);
-}
-
-:global([data-theme="dark"]) .skeletonBar {
-  background-color: #282b2c;
-}
-
-/* Empty State */
-.emptyCard {
-  padding: 4rem 1.5rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 1rem;
-}
-
-.emptyIconCircle {
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-accent);
-  color: var(--color-accent-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.emptyTitle {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--color-text);
-  margin: 0;
-}
-
-.emptySubtitle {
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
-  max-width: 24rem;
-  margin: 0;
-}
-
-/* Loading State */
-.loadingPanel {
-  padding: 4rem 1.5rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 0.75rem;
-  color: var(--color-text-muted);
-}
-
-.loadingSpinner {
-  width: 1.5rem;
-  height: 1.5rem;
-  color: var(--color-brand);
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
+/* Touch: see the note in ui/desk.module.css. */
+@media (pointer: coarse), (max-width: 767px) {
+  .viewButton,
+  .slot,
+  .rejectedToggle,
+  .focusFoot > a,
+  .focusFoot > button {
+    min-height: 44px;
   }
 }
 
-:global(html[data-density="compact"]) .td,
-:global(html[data-density="compact"]) .tdRight {
-  padding-block: 0.5rem;
+/* No room for seven columns (phone, tablet, open sidebar): each row becomes a
+   card, so the action is never off-screen. */
+@container worklist-table (max-width: 859px) {
+  .table {
+    display: block;
+    min-width: 0;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody {
+    display: block;
+  }
+
+  .table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 0.75rem;
+    padding: 1rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table td {
+    padding: 0;
+    border: 0;
+  }
+
+  /* Order: who and how long, codes and state, tests, then the action. */
+  .table td:nth-child(1) {
+    grid-area: 1 / 1;
+  }
+
+  .table td:nth-child(5) {
+    grid-area: 1 / 2;
+  }
+
+  .table td:nth-child(2) {
+    grid-area: 2 / 1;
+  }
+
+  .table td:nth-child(6) {
+    grid-area: 2 / 2;
+  }
+
+  .table td:nth-child(3) {
+    grid-area: 3 / 1 / auto / span 2;
+  }
+
+  .table td:nth-child(4) {
+    display: none;
+  }
+
+  .table td:nth-child(7) {
+    grid-area: 4 / 1 / auto / span 2;
+  }
+
+  .actionCell > * {
+    width: 100%;
+  }
 }

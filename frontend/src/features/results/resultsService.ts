@@ -19,6 +19,7 @@ import { apiRequest } from "../../lib/apiClient";
 import { sampleService } from "../samples/sampleService";
 import type { SampleSummary } from "../samples/types";
 import type {
+  PreviousResult,
   ApprovalQueueItem,
   BatchResultEntryResponse,
   CriticalNotificationInput,
@@ -45,6 +46,7 @@ interface BackendAuditEntry {
 }
 
 interface BackendResultRow {
+  previous_result?: PreviousResult | null;
   id: string;
   sample_id: string;
   sample_status: string;
@@ -148,6 +150,8 @@ function toApprovalQueueItem(row: BackendResultRow): ApprovalQueueItem {
     entered_by_name: row.entered_by_name ?? "",
     entered_at: row.entered_at,
     waiting_time: calculateWaitingDisplay(row.entered_at),
+    matched_range: row.matched_range,
+    is_amendment: Boolean(row.supersedes),
   };
 }
 
@@ -178,6 +182,7 @@ function toResultDetail(row: BackendResultRow): ResultDetailRecord {
     approved_at: row.approved_at ?? undefined,
     amend_reason: row.amend_reason ?? undefined,
     supersedes: row.supersedes ?? undefined,
+    previous_result: row.previous_result ?? null,
     audit_history: (row.audit_history ?? []).map((entry, index) => ({
       version: `v${index + 1}`,
       action: entry.action,
@@ -224,6 +229,17 @@ export const resultsService = {
       `/samples/${sampleId}/results`,
     );
     return (data.results ?? []).map(toResultDetail);
+  },
+
+  /**
+   * The patient's last approved value for each test on this sample
+   * (GET /api/v1/samples/<sample_id>/previous-results).
+   */
+  async getPreviousResults(sampleId: string): Promise<PreviousResult[]> {
+    const data = await apiRequest<{ results?: PreviousResult[] }>(
+      `/samples/${sampleId}/previous-results`,
+    );
+    return data.results ?? [];
   },
 
   /**
@@ -361,6 +377,8 @@ export const resultsService = {
         branch_id: s.branch_id,
         branch_name: s.branch_name,
         tests: s.tests || [],
+        tests_entered: s.tests_entered,
+        tests_rejected: s.tests_rejected,
         collected_at: s.collected_at,
         waiting_time: calculateWaitingDisplay(s.collected_at),
         status: uiStatus,

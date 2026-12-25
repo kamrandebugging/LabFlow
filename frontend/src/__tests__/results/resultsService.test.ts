@@ -354,8 +354,8 @@ describe("resultsService unit tests", () => {
     expect(queue[0]!.test_name).toBe("Routine Glucose");
     expect(queue[0]!.value).toBe("5.2");
     expect(queue[0]!.is_critical).toBe(false);
-    expect(queue[0]!.delta_alert).toBeUndefined();
-    expect(queue[0]!.previous_value).toBeUndefined();
+    expect(queue[0]).not.toHaveProperty("delta_alert");
+    expect(queue[0]).not.toHaveProperty("previous_value");
     expect(queue[1]!.result_id).toBe("res-002");
     expect(queue[1]!.test_name).toBe("Potassium (K+)");
     expect(queue[1]!.value).toBe("4.1");
@@ -456,6 +456,31 @@ describe("resultsService unit tests", () => {
     expect(detail?.flag).toBe("high");
     expect(detail?.approved_by_name).toBe("path@labflow.pk");
     expect(detail?.audit_history).toHaveLength(1);
+  });
+
+  it("carries the previous approved result through to the screen", async () => {
+    const previous = {
+      result_id: "res-0",
+      test_id: "k",
+      value: "4.2",
+      unit: "mmol/L",
+      flag: "normal",
+      collected_at: "2026-09-14T09:00:00Z",
+      delta_absolute: "2.6",
+      delta_percent: "61.9",
+    };
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: "res-1",
+        status: "entered",
+        value: "6.8",
+        previous_result: previous,
+      }),
+    });
+
+    const detail = await resultsService.getResultDetail("res-1");
+    expect(detail?.previous_result).toEqual(previous);
   });
 
   it("returns null when the result is not found in getResultDetail", async () => {

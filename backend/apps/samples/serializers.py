@@ -10,6 +10,7 @@ from typing import Any
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.results.models import Result
 from apps.samples.models import Sample, SampleTest
 
 
@@ -75,6 +76,8 @@ class SampleListSerializer(serializers.Serializer):
     branch_name = serializers.CharField(source="branch.name", read_only=True)
     status = serializers.CharField(read_only=True)
     tests = serializers.SerializerMethodField()
+    tests_entered = serializers.SerializerMethodField()
+    tests_rejected = serializers.SerializerMethodField()
     collected_at = serializers.DateTimeField(read_only=True)
     age_display = serializers.SerializerMethodField()
     rejection_reason_code = serializers.CharField(
@@ -83,6 +86,31 @@ class SampleListSerializer(serializers.Serializer):
     rejection_note = serializers.CharField(
         allow_null=True, required=False, read_only=True
     )
+
+    def get_tests_entered(self, obj: Sample) -> int | None:
+        """Tests with an entered or approved value; None outside the list query.
+
+        Counted per test: a pending amendment sits beside the approved row it
+        replaces, and that is still one test.
+        """
+        rows = getattr(obj, "result_states", None)
+        return None if rows is None else len(self._live_tests(rows))
+
+    def get_tests_rejected(self, obj: Sample) -> list[str]:
+        """Names of tests whose last value was rejected and not entered again."""
+        rows = getattr(obj, "result_states", None) or []
+        live = self._live_tests(rows)
+        last = {row.test_id: row.status for row in rows}  # rows are oldest first
+        return [
+            st.test.name
+            for st in obj.sample_tests.all()
+            if st.test_id not in live and last.get(st.test_id) == Result.Status.REJECTED
+        ]
+
+    @staticmethod
+    def _live_tests(rows: list[Result]) -> set[Any]:
+        live = (Result.Status.ENTERED, Result.Status.APPROVED)
+        return {row.test_id for row in rows if row.status in live}
 
     def get_patient_age_years(self, obj: Sample) -> int | None:
         patient = getattr(getattr(obj, "invoice", None), "patient", None)

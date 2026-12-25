@@ -131,6 +131,29 @@ class ResultEntryView(APIView):
         return Response(payload, status=status.HTTP_201_CREATED)
 
 
+class PreviousResultsView(APIView):
+    """GET /api/v1/samples/{id}/previous-results — last approved values (§8.6)."""
+
+    permission_classes = [permissions.IsAuthenticated, IsInBranchScope]
+    scope_branch_source = None
+
+    def get(self, request: Request, sample_id: Any) -> Response:
+        user = cast(StaffUser, request.user)
+        if user.role not in RESULT_READ_ROLES:
+            return Response(
+                _format_error("forbidden", "Role not permitted to view results."),
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            rows = ResultService.list_previous_results(sample_id=sample_id, actor=user)
+        except ResultError as exc:
+            return Response(
+                _format_error(exc.error_code, str(exc) or exc.error_code),
+                status=exc.status_code,
+            )
+        return Response({"results": rows}, status=status.HTTP_200_OK)
+
+
 class ResultListView(APIView):
     """GET /api/v1/results?status=entered — approvals queue (real Result rows)."""
 

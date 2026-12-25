@@ -88,6 +88,10 @@ export interface SampleSummary {
   branch_name: string;
   status: SampleStatus;
   tests: string[];
+  /** How many of them already have an entered or approved result. */
+  tests_entered?: number | null;
+  /** Which of them were rejected and still have to be repeated. */
+  tests_rejected?: string[];
   collected_at: string;
   age_display?: string;
   rejection_reason_code?: RejectionReasonCode | null;
