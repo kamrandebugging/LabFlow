@@ -1,8 +1,9 @@
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, ShieldCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
+import { qrPath } from "../../lib/qrPath";
 import { platformAuthService } from "./platformAuthService";
 import { usePlatformAuthStore } from "./platformAuthStore";
 
@@ -28,10 +29,22 @@ export function PlatformEnrollScreen(): ReactElement {
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedCodes, setCopiedCodes] = useState(false);
 
+  // Each request replaces the pending secret on the server, so StrictMode's
+  // second effect must reuse the first request instead of racing it.
+  const enrolment = useRef<ReturnType<
+    typeof platformAuthService.enrollTotp
+  > | null>(null);
+  const qr = useMemo(
+    () => (otpauthUri ? qrPath(otpauthUri) : null),
+    [otpauthUri],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    platformAuthService
-      .enrollTotp()
+    enrolment.current ??= platformAuthService.enrollTotp(
+      usePlatformAuthStore.getState().accessToken,
+    );
+    enrolment.current
       .then((result) => {
         if (cancelled) return;
         setSecret(result.secret);
@@ -67,16 +80,11 @@ export function PlatformEnrollScreen(): ReactElement {
     setBusy(true);
     setError(null);
     try {
-      const codes = await platformAuthService.confirmEnrollment(code.trim());
+      const codes = await platformAuthService.confirmEnrollment(
+        code.trim(),
+        accessToken,
+      );
       setBackupCodes(codes);
-      // Reflect the new state locally without needing another login.
-      if (accessToken && platformUser) {
-        applySession({
-          access: accessToken,
-          expires_in: 900,
-          user: { ...platformUser, totp_enabled: true },
-        });
-      }
     } catch {
       setError(
         "That code did not match. Check the device clock and try again.",
@@ -84,6 +92,20 @@ export function PlatformEnrollScreen(): ReactElement {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleContinue = () => {
+    // Reflect the new state locally without needing another login. Not before
+    // this click: PlatformGuard leaves this screen as soon as the account is
+    // enrolled, and the backup codes are shown only here.
+    if (accessToken && platformUser) {
+      applySession({
+        access: accessToken,
+        expires_in: 900,
+        user: { ...platformUser, totp_enabled: true },
+      });
+    }
+    navigate("/platform/overview", { replace: true });
   };
 
   return (
@@ -148,7 +170,7 @@ export function PlatformEnrollScreen(): ReactElement {
             </div>
             <button
               type="button"
-              onClick={() => navigate("/platform/overview", { replace: true })}
+              onClick={handleContinue}
               className="w-full rounded-lg bg-[#0E6B3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A522C]"
             >
               I have saved my codes — continue
@@ -160,10 +182,17 @@ export function PlatformEnrollScreen(): ReactElement {
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                 Add this account to your authenticator
               </p>
-              {otpauthUri ? (
-                <p className="mt-2 break-all font-mono text-[11px] text-slate-700">
-                  {otpauthUri}
-                </p>
+              {qr ? (
+                <svg
+                  className="mx-auto mt-3 h-48 w-48 rounded"
+                  viewBox={`0 0 ${qr.size} ${qr.size}`}
+                  role="img"
+                  aria-label="QR code for your authenticator app"
+                  shapeRendering="crispEdges"
+                >
+                  <rect width={qr.size} height={qr.size} fill="#ffffff" />
+                  <path d={qr.path} fill="#151112" />
+                </svg>
               ) : (
                 <p className="mt-2 text-xs text-slate-500">Preparing…</p>
               )}
