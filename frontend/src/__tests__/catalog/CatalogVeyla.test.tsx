@@ -5,6 +5,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18n from "../../i18n";
 import { TestCatalogScreen } from "../../features/catalog/TestCatalogScreen";
+import { TestPanelsScreen } from "../../features/catalog/TestPanelsScreen";
 import { makeRange, makeService } from "./catalogFixtures";
 
 const CATALOG = path.resolve(process.cwd(), "src/features/catalog");
@@ -66,5 +67,12 @@ describe("Catalog design rules", () => {
     // Numbers, units and dates keep their own order inside Urdu.
     expect(range.querySelector('bdi[dir="ltr"]')).toHaveTextContent("3 pg/mL");
     expect(range.textContent).toMatch(/\u2066\d{2} \w{3} \d{4}\u2069/);
+  });
+
+  it("shows the panels screen in Urdu", async () => {
+    render(<TestPanelsScreen service={makeService()} />);
+    await screen.findByTestId("panel-row-LFT");
+    expect(document.body).not.toHaveTextContent("Test panels");
+    expect(document.body).not.toHaveTextContent(/(catalog|ranges|panels)\.\w/);
   });
 });

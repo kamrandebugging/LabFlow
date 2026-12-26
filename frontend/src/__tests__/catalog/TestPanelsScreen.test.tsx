@@ -1,292 +1,254 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { TestPanelsScreen } from "@/features/catalog/TestPanelsScreen";
-import { catalogService } from "@/features/catalog/catalogService";
-import type { DiagnosticPanel, DiagnosticTest } from "@/features/catalog/types";
+import i18n from "../../i18n";
+import { TestPanelsScreen } from "../../features/catalog/TestPanelsScreen";
+import type { catalogService } from "../../features/catalog/catalogService";
+import {
+  codedError,
+  makePanel,
+  makeService,
+  makeTest,
+} from "./catalogFixtures";
 
-describe("Screen 32: Diagnostic Panels (TestPanelsScreen)", () => {
-  const mockTests: DiagnosticTest[] = [
-    {
-      id: "t-1",
-      code: "ALT",
-      name: "Alanine Transaminase",
-      category: "Biochemistry",
-      unit: "U/L",
-      is_active: true,
-      created_at: "2026-10-20T10:00:00Z",
-      updated_at: "2026-10-20T10:00:00Z",
-    },
-    {
-      id: "t-2",
-      code: "AST",
-      name: "Aspartate Aminotransferase",
-      category: "Biochemistry",
-      unit: "U/L",
-      is_active: true,
-      created_at: "2026-10-20T10:00:00Z",
-      updated_at: "2026-10-20T10:00:00Z",
-    },
-    {
-      id: "t-3",
-      code: "ALP",
-      name: "Alkaline Phosphatase",
-      category: "Biochemistry",
-      unit: "U/L",
-      is_active: true,
-      created_at: "2026-10-20T10:00:00Z",
-      updated_at: "2026-10-20T10:00:00Z",
-    },
-    {
-      id: "t-4",
-      code: "BIL-T",
-      name: "Bilirubin Total",
-      category: "Biochemistry",
-      unit: "mg/dL",
-      is_active: true,
-      created_at: "2026-10-20T10:00:00Z",
-      updated_at: "2026-10-20T10:00:00Z",
-    },
-  ];
+const LFT = makePanel();
+const LIPID = makePanel({
+  id: "panel-lipid",
+  code: "LIPID",
+  name: "Lipid Profile",
+  is_active: false,
+  price: null,
+});
+const PICKABLE = (LFT.tests ?? []).map((test) => makeTest(test));
 
-  const mockPanels: DiagnosticPanel[] = [
-    {
-      id: "panel-001",
-      code: "LFT",
-      name: "Liver Function Tests",
-      is_active: true,
-      test_ids: ["t-1", "t-2", "t-3", "t-4"],
-      tests: [
-        {
-          id: "t-1",
-          code: "ALT",
-          name: "Alanine Transaminase",
-          category: "Biochemistry",
-          unit: "U/L",
-          is_active: true,
-        },
-        {
-          id: "t-2",
-          code: "AST",
-          name: "Aspartate Aminotransferase",
-          category: "Biochemistry",
-          unit: "U/L",
-          is_active: true,
-        },
-        {
-          id: "t-3",
-          code: "ALP",
-          name: "Alkaline Phosphatase",
-          category: "Biochemistry",
-          unit: "U/L",
-          is_active: true,
-        },
-        {
-          id: "t-4",
-          code: "BIL-T",
-          name: "Bilirubin Total",
-          category: "Biochemistry",
-          unit: "mg/dL",
-          is_active: true,
-        },
-      ],
-      price: "2200.00",
-      created_at: "2026-10-20T10:00:00Z",
-      updated_at: "2026-10-20T10:00:00Z",
-    },
-    {
-      id: "panel-002",
-      code: "LIPID",
-      name: "Lipid Profile",
-      is_active: false,
-      test_ids: ["t-1"],
-      tests: [
-        {
-          id: "t-1",
-          code: "ALT",
-          name: "Alanine Transaminase",
-          category: "Biochemistry",
-          unit: "U/L",
-          is_active: true,
-        },
-      ],
-      price: "1800.00",
-      created_at: "2026-10-21T10:00:00Z",
-      updated_at: "2026-10-21T10:00:00Z",
-    },
-  ];
+function panelService(
+  overrides: Partial<typeof catalogService> = {},
+): typeof catalogService {
+  return makeService({
+    listPanels: vi.fn().mockResolvedValue([LFT, LIPID]),
+    listTests: vi.fn().mockResolvedValue(PICKABLE),
+    ...overrides,
+  });
+}
 
-  let mockService: typeof catalogService;
-  const mockOnSwitchToTests = vi.fn();
+const row = (code: string) => screen.findByTestId(`panel-row-${code}`);
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockService = {
-      ...catalogService,
-      listPanels: vi.fn().mockResolvedValue(mockPanels),
-      getPanel: vi.fn(),
-      createPanel: vi.fn(),
-      updatePanel: vi.fn(),
-      listTests: vi.fn().mockResolvedValue(mockTests),
-      getTest: vi.fn(),
-      createTest: vi.fn(),
-      updateTest: vi.fn(),
-      getTestPrices: vi.fn(),
-      setTestPrice: vi.fn(),
-      getPanelPrices: vi.fn(),
-      setPanelPrice: vi.fn(),
-    };
+async function openCreate(user: ReturnType<typeof userEvent.setup>) {
+  await row("LFT");
+  await user.click(screen.getByRole("button", { name: "Create a panel" }));
+  return screen.getByRole("dialog", { name: "Create a panel" });
+}
+
+describe("Test panels screen", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
   });
 
-  it("renders panel header, KPI metrics, and panels table", async () => {
-    render(
-      <TestPanelsScreen
-        service={mockService}
-        onSwitchToTests={mockOnSwitchToTests}
-      />,
+  it("lists panels with what is inside and their price", async () => {
+    const service = panelService();
+    const { container } = render(<TestPanelsScreen service={service} />);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Test panels" }),
+    ).toBeInTheDocument();
+    expect(await row("LFT")).toHaveTextContent(
+      "4 tests: Alanine Transaminase, Aspartate Aminotransferase, Alkaline Phosphatase and 1 more",
     );
-
+    expect(await row("LFT")).toHaveTextContent(/PKR\s2,200\.00/);
+    expect(await row("LIPID")).toHaveTextContent("Inactive");
+    expect(await row("LIPID")).toHaveTextContent("No price");
     expect(
-      screen.getByRole("heading", { name: "Test panels" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Create Panel/i }),
+      screen.getByText("8 tests in all, about 4 per panel"),
     ).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(mockService.listPanels).toHaveBeenCalled();
-      expect(mockService.listTests).toHaveBeenCalledWith({ isActive: true });
-    });
-
-    expect(screen.getByText("Liver Function Tests")).toBeInTheDocument();
-    expect(screen.getByText("LFT")).toBeInTheDocument();
-    expect(screen.getByText("Lipid Profile")).toBeInTheDocument();
-    expect(screen.getByText("PKR 2,200.00")).toBeInTheDocument();
+    expect(service.listPanels).toHaveBeenCalledWith({ q: undefined });
+    expect(service.listTests).toHaveBeenCalledWith({ isActive: true });
+    // Internal ids are never shown.
+    expect(container).not.toHaveTextContent(/abcdef12/i);
   });
 
-  it("expands panel details to show all component tests", async () => {
+  it("opens a panel in place and closes it again", async () => {
     const user = userEvent.setup();
-    render(
-      <TestPanelsScreen
-        service={mockService}
-        onSwitchToTests={mockOnSwitchToTests}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText("Liver Function Tests")).toBeInTheDocument();
-    });
-
-    const expandBtn = screen.getByRole("button", { name: /\+1 more/i });
-    await user.click(expandBtn);
-
+    render(<TestPanelsScreen service={panelService()} />);
+    const lft = await row("LFT");
+    const toggle = within(lft).getByRole("button", { expanded: false });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(
-      screen.getByText(/All Bundled Tests in Liver Function Tests \(4\)/i),
+      within(lft).getByRole("heading", { name: "Tests in this panel" }),
     ).toBeInTheDocument();
+    expect(within(lft).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(lft).getByText("BIL-T")).toBeInTheDocument();
+    await user.click(toggle);
+    expect(within(lft).queryAllByRole("listitem")).toHaveLength(0);
   });
 
-  it("validates empty selection and successfully creates panel when tests are chosen", async () => {
+  it("filters by status without asking the server again", async () => {
     const user = userEvent.setup();
-    const createdPanel: DiagnosticPanel = {
-      id: "panel-003",
+    const service = panelService();
+    render(<TestPanelsScreen service={service} />);
+    await row("LFT");
+    await user.click(screen.getByTestId("catalog-filter-inactive"));
+    expect(screen.queryByTestId("panel-row-LFT")).not.toBeInTheDocument();
+    expect(await row("LIPID")).toBeInTheDocument();
+    expect(service.listPanels).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for at least one test, then creates the panel and shows it open", async () => {
+    const user = userEvent.setup();
+    const created = makePanel({
+      id: "panel-new",
       code: "RFT",
       name: "Renal Function Tests",
+    });
+    const service = panelService({
+      createPanel: vi.fn().mockResolvedValue(created),
+      listPanels: vi
+        .fn()
+        .mockResolvedValueOnce([LFT, LIPID])
+        .mockResolvedValue([LFT, LIPID, created]),
+    });
+    render(<TestPanelsScreen service={service} />);
+    const dialog = await openCreate(user);
+    await user.type(
+      within(dialog).getByLabelText("Panel name"),
+      "Renal Function Tests",
+    );
+    await user.type(within(dialog).getByLabelText("Short code"), "rft");
+    await user.type(within(dialog).getByLabelText(/^Panel price/), "1900.00");
+    const save = within(dialog).getByRole("button", { name: "Create panel" });
+    await user.click(save);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Tick at least one test.",
+    );
+    expect(service.createPanel).not.toHaveBeenCalled();
+
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: /Alanine Transaminase/ }),
+    );
+    await user.click(save);
+    expect(service.createPanel).toHaveBeenCalledWith({
+      code: "RFT",
+      name: "Renal Function Tests",
+      test_ids: ["t-1"],
+      initial_price: "1900.00",
       is_active: true,
-      test_ids: ["t-1", "t-2"],
-      tests: [
-        {
-          id: "t-1",
-          code: "ALT",
-          name: "Alanine Transaminase",
-          category: "Biochemistry",
-          unit: "U/L",
-          is_active: true,
-        },
-        {
-          id: "t-2",
-          code: "AST",
-          name: "Aspartate Aminotransferase",
-          category: "Biochemistry",
-          unit: "U/L",
-          is_active: true,
-        },
-      ],
-      price: "1900.00",
-      created_at: "2026-11-02T12:00:00Z",
-      updated_at: "2026-11-02T12:00:00Z",
-    };
-    vi.mocked(mockService.createPanel).mockResolvedValue(createdPanel);
-
-    render(
-      <TestPanelsScreen
-        service={mockService}
-        onSwitchToTests={mockOnSwitchToTests}
-      />,
-    );
-
-    const openModalBtn = screen.getByRole("button", { name: /Create Panel/i });
-    await user.click(openModalBtn);
-
+    });
+    expect(await screen.findByText("Panel created.")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Create Diagnostic Panel" }),
+      within(await row("RFT")).getByRole("button", { expanded: true }),
     ).toBeInTheDocument();
-
-    const codeInput = screen.getByPlaceholderText(/e\.g\. CBC, LFT, CMP/i);
-    const nameInput = screen.getByPlaceholderText(
-      /e\.g\. Complete Blood Count/i,
-    );
-    const priceInput = screen.getByPlaceholderText(/e\.g\. 1500\.00/i);
-
-    await user.type(codeInput, "RFT");
-    await user.type(nameInput, "Renal Function Tests");
-    await user.type(priceInput, "1900.00");
-
-    // Click submit without selecting component tests -> should display validation message
-    const submitBtn = screen.getByRole("button", {
-      name: /Create Diagnostic Panel/i,
-    });
-    await user.click(submitBtn);
-
-    expect(
-      screen.getByText(
-        /Please select at least one component test for this panel\./i,
-      ),
-    ).toBeInTheDocument();
-
-    // Now select a component test from modal
-    const modalHeading = screen.getByRole("heading", {
-      name: "Create Diagnostic Panel",
-    });
-    const modal = modalHeading.closest('[role="dialog"]') as HTMLElement;
-    const testOption = within(modal).getByText("Alanine Transaminase");
-    await user.click(testOption);
-
-    // Click submit again
-    await user.click(submitBtn);
-
-    await waitFor(() => {
-      expect(mockService.createPanel).toHaveBeenCalledWith({
-        code: "RFT",
-        name: "Renal Function Tests",
-        test_ids: ["t-1"],
-        initial_price: "1900.00",
-        is_active: true,
-      });
-    });
   });
 
-  it("navigates to tests screen when switcher tab is clicked", async () => {
+  it("keeps the ticked tests when one of them turns out to be inactive", async () => {
     const user = userEvent.setup();
+    const service = panelService({
+      createPanel: vi.fn().mockRejectedValue(codedError("inactive_component")),
+    });
+    render(<TestPanelsScreen service={service} />);
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText("Panel name"), "Endocrine");
+    await user.type(within(dialog).getByLabelText("Short code"), "ENDO");
+    await user.type(within(dialog).getByRole("searchbox"), "phosph");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Tick the 1 test shown" }),
+    );
+    await user.clear(within(dialog).getByRole("searchbox"));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Tick all 4 tests shown" }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "Remove Bilirubin Total",
+      }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create panel" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      /now inactive/,
+    );
+    expect(
+      within(dialog).getByText("3 tests in this panel"),
+    ).toBeInTheDocument();
+  });
+
+  it("deactivates only after a clear yes, and never from a stray click", async () => {
+    const user = userEvent.setup();
+    const service = panelService({
+      updatePanel: vi.fn().mockResolvedValue({ ...LFT, is_active: false }),
+    });
+    render(<TestPanelsScreen service={service} />);
+    const lft = await row("LFT");
+    await user.click(within(lft).getByRole("button", { expanded: false }));
+    const deactivate = within(lft).getByRole("button", { name: /^Deactivate/ });
+    await user.click(deactivate);
+
+    expect(
+      screen.getByRole("alertdialog", { name: "Deactivate this panel?" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Keep it active" }),
+    ).toHaveFocus();
+    const backdrop = screen.getByTestId("catalog-dialog-backdrop");
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(deactivate).toHaveFocus();
+    expect(service.updatePanel).not.toHaveBeenCalled();
+
+    await user.click(deactivate);
+    await user.click(screen.getByRole("button", { name: "Yes, deactivate" }));
+    await waitFor(() =>
+      expect(service.updatePanel).toHaveBeenCalledWith(LFT.id, {
+        is_active: false,
+      }),
+    );
+    expect(await screen.findByText("Panel deactivated.")).toBeInTheDocument();
+    expect(await row("LFT")).toHaveTextContent("Inactive");
+  });
+
+  it("changes a panel price in the open row", async () => {
+    const user = userEvent.setup();
+    const service = panelService({
+      setPanelPrice: vi.fn().mockResolvedValue({}),
+    });
+    render(<TestPanelsScreen service={service} />);
+    const lft = await row("LFT");
+    await user.click(within(lft).getByRole("button", { expanded: false }));
+    await user.click(within(lft).getByRole("button", { name: "Change price" }));
+    const price = within(lft).getByLabelText("Panel price (PKR)");
+    await user.clear(price);
+    await user.type(price, "abc");
+    await user.click(within(lft).getByRole("button", { name: "Save price" }));
+    expect(service.setPanelPrice).not.toHaveBeenCalled();
+    await user.clear(price);
+    await user.type(price, "2,500");
+    await user.click(within(lft).getByRole("button", { name: "Save price" }));
+    expect(service.setPanelPrice).toHaveBeenCalledWith(LFT.id, {
+      amount: "2500",
+    });
+    expect(await screen.findByText("Panel price saved.")).toBeInTheDocument();
+  });
+
+  it("switches to the tests", async () => {
+    const user = userEvent.setup();
+    const onSwitchToTests = vi.fn();
     render(
       <TestPanelsScreen
-        service={mockService}
-        onSwitchToTests={mockOnSwitchToTests}
+        service={panelService()}
+        onSwitchToTests={onSwitchToTests}
       />,
     );
-
-    const testsTab = screen.getByRole("button", { name: /Individual Tests/i });
-    await user.click(testsTab);
-
-    expect(mockOnSwitchToTests).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Tests" }));
+    expect(onSwitchToTests).toHaveBeenCalled();
   });
 });
