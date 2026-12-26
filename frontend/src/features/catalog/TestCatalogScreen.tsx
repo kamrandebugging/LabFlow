@@ -1,60 +1,65 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { Trans, useTranslation } from "react-i18next";
-import {
-  AlertCircle,
-  AlertTriangle,
-  Check,
-  Plus,
-  RefreshCw,
-  Search,
-  Tag,
-  X,
-} from "lucide-react";
-import { messageForError } from "../../lib/errors";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ResultsToastHost } from "../results/ResultsToastHost";
 import { pushSuccessToast } from "../results/resultsNotifications";
 import { catalogService } from "./catalogService";
 import { ReferenceRangesManager } from "./ReferenceRangesManager";
-import type { DiagnosticTest, TestCreateInput } from "./types";
+import { CatalogDialog } from "./ui/CatalogDialog";
+import {
+  CatalogFilters,
+  CatalogHeader,
+  CatalogSearch,
+  CatalogState,
+  Notice,
+  RefreshButton,
+} from "./ui/CatalogFrame";
+import { describeError } from "./ui/catalogErrors";
+import {
+  departmentChoices,
+  departmentLabel,
+  groupByDepartment,
+  isSameDepartment,
+} from "./ui/departments";
+import { EMPTY_TEST_DRAFT, draftFromTest, type TestDraft } from "./ui/drafts";
+import { focusPageTitle } from "./ui/focusPageTitle";
+import { TestFormDialog } from "./ui/TestFormDialog";
+import { TestTable } from "./ui/TestTable";
+import { useCatalogSearch } from "./ui/useCatalogSearch";
+import type { DiagnosticTest } from "./types";
+import ui from "./ui/catalog.module.css";
 import styles from "./TestCatalogScreen.module.css";
-
-const CATEGORIES = [
-  { value: "All", slug: "all" },
-  { value: "Hematology", slug: "hematology" },
-  { value: "Biochemistry", slug: "biochemistry" },
-  { value: "Immunology", slug: "immunology" },
-  { value: "Microbiology", slug: "microbiology" },
-  { value: "Histopathology", slug: "histopathology" },
-  { value: "Molecular", slug: "molecular" },
-] as const;
 
 type HealthFilter = "all" | "missing_range" | "missing_critical" | "inactive";
 
-const HEALTH_FILTERS: readonly { value: HealthFilter; labelKey: string }[] = [
-  { value: "all", labelKey: "settings:catalog.filter_all" },
-  { value: "missing_range", labelKey: "settings:catalog.filter_missing_range" },
-  {
-    value: "missing_critical",
-    labelKey: "settings:catalog.filter_missing_critical",
-  },
-  { value: "inactive", labelKey: "settings:catalog.filter_inactive" },
-] as const;
+const HEALTH_FILTERS: readonly HealthFilter[] = [
+  "all",
+  "missing_range",
+  "missing_critical",
+  "inactive",
+];
 
-const TABLE_COL_COUNT = 7;
-const SEARCH_DEBOUNCE_MS = 300;
+const matchesHealth: Record<HealthFilter, (test: DiagnosticTest) => boolean> = {
+  all: () => true,
+  missing_range: (test) => !test.has_ranges,
+  missing_critical: (test) =>
+    Boolean(test.has_ranges) && !test.range_summary?.has_critical,
+  inactive: (test) => !test.is_active,
+};
 
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ),
-  ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+type Popup =
+  | { kind: "add" }
+  | { kind: "added"; test: DiagnosticTest }
+  | { kind: "edit"; test: DiagnosticTest }
+  | { kind: "ranges"; test: DiagnosticTest };
+
+/** Newer copies win; tests not seen before are added at the end. */
+function mergeTests(
+  known: DiagnosticTest[],
+  fresh: DiagnosticTest[],
+): DiagnosticTest[] {
+  const byId = new Map(known.map((test) => [test.id, test]));
+  for (const test of fresh) byId.set(test.id, test);
+  return [...byId.values()];
 }
 
 interface TestCatalogScreenProps {
@@ -62,699 +67,400 @@ interface TestCatalogScreenProps {
   service?: typeof catalogService;
 }
 
+/**
+ * The lab's test list, laid out like the printed rate list it replaces: one
+ * section per department, each test with its normal range and its price.
+ */
 export function TestCatalogScreen({
   onSwitchToPanels,
   service = catalogService,
 }: TestCatalogScreenProps): JSX.Element {
   const { t } = useTranslation(["settings", "common"]);
+  const { text, setText, query, inputRef } = useCatalogSearch();
+
   const [tests, setTests] = useState<DiagnosticTest[]>([]);
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const [healthFilter, setHealthFilter] = useState<HealthFilter>("all");
+  // Every test, from the last unfiltered read. It gives the department list
+  // its counts and fills the page while a narrower read is on its way.
+  const [allTests, setAllTests] = useState<DiagnosticTest[] | null>(null);
+  const [department, setDepartment] = useState<string | null>(null);
+  const [health, setHealth] = useState<HealthFilter>("all");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [popup, setPopup] = useState<Popup | null>(null);
+  // Outlives the popup: closing it by mistake does not lose a half-typed test.
+  const [newTest, setNewTest] = useState<TestDraft>(EMPTY_TEST_DRAFT);
+  const [editDraft, setEditDraft] = useState<TestDraft>(EMPTY_TEST_DRAFT);
+  const latestRequest = useRef(0);
 
-  // Add Test Modal State
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [rangesTest, setRangesTest] = useState<DiagnosticTest | null>(null);
-  const [newCode, setNewCode] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newCategory, setNewCategory] = useState("Hematology");
-  const [newUnit, setNewUnit] = useState("");
-  const [newPrice, setNewPrice] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [modalError, setModalError] = useState<string | null>(null);
-
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const addModalRef = useRef<HTMLDivElement>(null);
-  const rangesModalRef = useRef<HTMLDivElement>(null);
-  const lastTriggerRef = useRef<HTMLElement | null>(null);
-
-  // Debounce search query (300 ms)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
-  // '/' focuses search
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-      e.preventDefault();
-      searchInputRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const fetchTests = useCallback(async () => {
+  const fetchTests = useCallback(async (): Promise<void> => {
+    const request = ++latestRequest.current;
     setIsLoading(true);
     setError(null);
     try {
       const data = await service.listTests({
-        q: debouncedSearch || undefined,
-        category: selectedCategory === "All" ? undefined : selectedCategory,
+        q: query || undefined,
+        category: department ?? undefined,
       });
+      // A slower, older answer must not replace a newer one.
+      if (request !== latestRequest.current) return;
       setTests(data);
-    } catch (err: unknown) {
-      setError(
-        err && typeof err === "object" && "code" in err
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
-          : t("settings:catalog.load_failed"),
+      setAllTests((known) =>
+        query || department ? known && mergeTests(known, data) : data,
       );
-    } finally {
-      setIsLoading(false);
+    } catch (failure) {
+      if (request !== latestRequest.current) return;
+      setError(describeError(failure, t, "settings:catalog.load_failed"));
     }
-  }, [debouncedSearch, selectedCategory, service, t]);
+    setIsLoading(false);
+  }, [department, query, service, t]);
 
   useEffect(() => {
     void fetchTests();
   }, [fetchTests]);
 
-  // Shared modal behavior: body scroll lock, Escape, focus trap, focus return
-  const activeModal = isModalOpen ? "add" : rangesTest ? "ranges" : null;
+  const inScope = useMemo(() => {
+    const words = text.trim().toLowerCase();
+    const has = (value: string | null): boolean =>
+      (value ?? "").toLowerCase().includes(words);
+    const settled = !isLoading && !error;
+    // The server searches names and codes; a department name typed here is
+    // answered from the tests already read.
+    const source =
+      settled || !allTests
+        ? words && allTests
+          ? mergeTests(
+              tests,
+              allTests.filter((test) => has(test.category)),
+            )
+          : tests
+        : allTests;
+    return source.filter(
+      (test) =>
+        (department === null || isSameDepartment(test.category, department)) &&
+        (!words || has(test.code) || has(test.name) || has(test.category)),
+    );
+  }, [allTests, department, error, isLoading, tests, text]);
 
-  const closeActiveModal = useCallback(() => {
-    if (isModalOpen) {
-      setIsModalOpen(false);
-    } else if (rangesTest) {
-      setRangesTest(null);
-    }
-  }, [isModalOpen, rangesTest]);
+  const visible = useMemo(
+    () => inScope.filter(matchesHealth[health]),
+    [health, inScope],
+  );
+  const groups = useMemo(() => groupByDepartment(visible), [visible]);
+  const departments = useMemo(
+    () => groupByDepartment(allTests ?? []),
+    [allTests],
+  );
+  const choices = useMemo(() => departmentChoices(allTests ?? []), [allTests]);
 
-  useEffect(() => {
-    if (!activeModal) return;
+  const hasLoaded = allTests !== null || !isLoading;
+  const isNarrowed =
+    text.trim() !== "" || department !== null || health !== "all";
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+  function clearFilters(): void {
+    setText("");
+    setDepartment(null);
+    setHealth("all");
+    inputRef.current?.focus();
+  }
 
-    const container =
-      activeModal === "add" ? addModalRef.current : rangesModalRef.current;
-    if (container) {
-      const focusables = getFocusableElements(container);
-      focusables[0]?.focus();
-    }
+  const closePopup = (): void => setPopup(null);
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeActiveModal();
-        return;
-      }
-      if (e.key === "Tab" && container) {
-        const focusables = getFocusableElements(container);
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (!first || !last) return;
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-      lastTriggerRef.current?.focus();
-    };
-  }, [activeModal, closeActiveModal]);
-
-  const filteredTests = useMemo(() => {
-    const q = searchInput.trim().toLowerCase();
-    return tests.filter((test) => {
-      if (q) {
-        const matches =
-          test.code.toLowerCase().includes(q) ||
-          test.name.toLowerCase().includes(q) ||
-          (test.category ?? "").toLowerCase().includes(q);
-        if (!matches) return false;
-      }
-      if (healthFilter === "missing_range") {
-        return !test.has_ranges;
-      }
-      if (healthFilter === "missing_critical") {
-        return Boolean(test.has_ranges) && !test.range_summary?.has_critical;
-      }
-      if (healthFilter === "inactive") {
-        return !test.is_active;
-      }
-      return true;
-    });
-  }, [healthFilter, searchInput, tests]);
-
-  const openAddModal = (trigger: HTMLElement) => {
-    lastTriggerRef.current = trigger;
-    setModalError(null);
-    setIsModalOpen(true);
-  };
-
-  const openRangesModal = (test: DiagnosticTest, trigger: HTMLElement) => {
-    lastTriggerRef.current = trigger;
-    setRangesTest(test);
-  };
-
-  const handleCreateTest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setModalError(null);
-
-    if (!newCode.trim()) {
-      setModalError(t("settings:catalog.error_code"));
-      return;
-    }
-    if (!newName.trim()) {
-      setModalError(t("settings:catalog.error_name"));
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      const payload: TestCreateInput = {
-        code: newCode.trim().toUpperCase(),
-        name: newName.trim(),
-        category: newCategory,
-        unit: newUnit.trim() || null,
-        initial_price: newPrice.trim() || undefined,
-      };
-
-      await service.createTest(payload);
-      setIsModalOpen(false);
-      setNewCode("");
-      setNewName("");
-      setNewUnit("");
-      setNewPrice("");
-      pushSuccessToast(t("settings:catalog.toast_created"));
-      void fetchTests();
-    } catch (err: unknown) {
-      setModalError(
-        err && typeof err === "object" && "code" in err
-          ? messageForError(err, (key, options) => t(`common:${key}`, options))
-          : t("settings:catalog.error_create"),
+  function emptyState(): JSX.Element {
+    const allSet = !text.trim() && health !== "all" && inScope.length > 0;
+    if (!isNarrowed) {
+      return (
+        <CatalogState
+          title={t("settings:catalog.empty_title")}
+          body={t("settings:catalog.empty_hint")}
+          action={
+            <button
+              type="button"
+              onClick={() => setPopup({ kind: "add" })}
+              className={ui.primary}
+            >
+              {t("settings:catalog.add")}
+            </button>
+          }
+        />
       );
-    } finally {
-      setIsSaving(false);
     }
-  };
+    return (
+      <CatalogState
+        title={t(
+          allSet
+            ? `settings:catalog.none_${health}_title`
+            : "settings:catalog.no_match_title",
+        )}
+        body={t(
+          allSet
+            ? `settings:catalog.none_${health}_body`
+            : "settings:catalog.no_match_body",
+        )}
+        action={
+          <button type="button" onClick={clearFilters} className={ui.secondary}>
+            {t("settings:catalog.show_all")}
+          </button>
+        }
+      />
+    );
+  }
 
   return (
-    <div className={styles.page}>
+    <div className={ui.page}>
       <ResultsToastHost />
+      <CatalogHeader
+        section="tests"
+        title={t("settings:catalog.title")}
+        subtitle={t("settings:catalog.subtitle")}
+        actionLabel={t("settings:catalog.add")}
+        onAction={() => setPopup({ kind: "add" })}
+        onSwitch={onSwitchToPanels}
+      />
 
-      {/* 1. Header & Section Switcher */}
-      <header className={styles.header}>
-        <div>
-          <h1 className={styles.title}>{t("settings:catalog.title")}</h1>
-          <p className={styles.subtitle}>{t("settings:catalog.subtitle")}</p>
-        </div>
-
-        <div className={styles.switcher}>
-          <button
-            type="button"
-            className={`${styles.switcherTab} ${styles.switcherTabActive}`}
-          >
-            {t("settings:catalog.tab_individual")}
-          </button>
-          <button
-            type="button"
-            onClick={onSwitchToPanels}
-            className={styles.switcherTab}
-          >
-            {t("settings:catalog.tab_panels")}
-          </button>
-        </div>
-      </header>
-
-      {/* 2. Department Category Pills + Range/Status Health Filters */}
-      <div className={styles.filtersRow}>
-        <div
-          className={styles.pillsBar}
-          aria-label={t("settings:catalog.dept_filter_aria")}
-        >
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat.value}
-              type="button"
-              onClick={() => setSelectedCategory(cat.value)}
-              className={[
-                styles.pillBtn,
-                selectedCategory === cat.value ? styles.pillBtnActive : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              {t(`settings:catalog.categories.${cat.slug}`)}
-            </button>
-          ))}
-
-          <span className={styles.filterDivider} aria-hidden="true" />
-
-          {HEALTH_FILTERS.map((hf) => (
-            <button
-              key={hf.value}
-              type="button"
-              aria-pressed={healthFilter === hf.value}
-              data-testid={`catalog-filter-${hf.value}`}
-              onClick={() => setHealthFilter(hf.value)}
-              className={[
-                styles.pillBtn,
-                healthFilter === hf.value ? styles.healthFilterBtnActive : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              {t(hf.labelKey)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 3. Search Bar & Action Buttons */}
-      <div className={styles.toolbar}>
-        <div className={styles.searchWrap}>
-          <Search className={styles.searchIcon} aria-hidden="true" />
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder={t("settings:catalog.search_placeholder")}
-            aria-label={t("settings:catalog.search_placeholder")}
-            className={styles.searchInput}
-          />
-        </div>
-
-        <div className={styles.toolbarActions}>
-          <button
-            type="button"
-            onClick={() => void fetchTests()}
-            className={styles.iconBtn}
-            title={t("settings:catalog.refresh_title")}
-            aria-label={t("settings:catalog.refresh_title")}
-          >
-            <RefreshCw
-              className={`w-4 h-4 ${isLoading ? styles.spinIcon : ""}`}
-              aria-hidden="true"
-            />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => openAddModal(e.currentTarget)}
-            className={styles.primaryBtn}
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>{t("settings:catalog.add")}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Error Notice */}
-      {error && (
-        <div role="alert" className={styles.errorCard}>
-          <div className={styles.errorCardLeft}>
-            <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void fetchTests()}
-            className={styles.retryLink}
-          >
-            {t("settings:catalog.retry")}
-          </button>
-        </div>
-      )}
-
-      {/* 4. Tests Data Table */}
-      <div className={styles.tableCard}>
-        <div className={styles.tableScroll}>
-          <table className={styles.table} data-testid="test-catalog-table">
-            <thead className={styles.thead}>
-              <tr>
-                <th scope="col" className={styles.th}>
-                  {t("settings:catalog.col_code")}
-                </th>
-                <th scope="col" className={styles.th}>
-                  {t("settings:catalog.col_name")}
-                </th>
-                <th scope="col" className={styles.th}>
-                  {t("settings:catalog.col_department")}
-                </th>
-                <th scope="col" className={styles.th}>
-                  {t("settings:catalog.col_unit")}
-                </th>
-                <th scope="col" className={styles.th}>
-                  {t("settings:catalog.col_range_summary")}
-                </th>
-                <th scope="col" className={styles.th}>
-                  {t("settings:catalog.col_status")}
-                </th>
-                <th scope="col" className={`${styles.th} ${styles.thEnd}`}>
-                  {t("settings:catalog.col_ranges")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan={TABLE_COL_COUNT} className={styles.emptyTd}>
-                    <div className="inline-flex items-center gap-2">
-                      <RefreshCw
-                        className={`w-4 h-4 ${styles.spinIcon}`}
-                        aria-hidden="true"
-                      />
-                      <span>{t("settings:catalog.loading")}</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : filteredTests.length === 0 ? (
-                <tr>
-                  <td colSpan={TABLE_COL_COUNT} className={styles.emptyTd}>
-                    <Tag className="w-8 h-8 mx-auto mb-2" aria-hidden="true" />
-                    <p className={styles.emptyTitle}>
-                      {t("settings:catalog.empty_title")}
-                    </p>
-                    <p className={styles.emptyHint}>
-                      {searchInput || healthFilter !== "all"
-                        ? t("settings:catalog.empty_search")
-                        : t("settings:catalog.empty_hint")}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                filteredTests.map((test) => {
-                  const summary = test.range_summary;
-                  const hasRanges = Boolean(test.has_ranges);
-                  return (
-                    <tr key={test.id} className={styles.tbodyRow}>
-                      <td className={styles.td}>
-                        <span className={styles.codeChip}>
-                          <bdi dir="ltr">{test.code}</bdi>
-                        </span>
-                      </td>
-                      <td className={styles.td}>
-                        <strong>
-                          <bdi dir="ltr">{test.name}</bdi>
-                        </strong>
-                      </td>
-                      <td className={styles.td}>
-                        <span className={styles.deptChip}>
-                          {test.category || t("settings:catalog.general")}
-                        </span>
-                      </td>
-                      <td className={`${styles.td} ${styles.unitMono}`}>
-                        {test.unit ? <bdi dir="ltr">{test.unit}</bdi> : "—"}
-                      </td>
-                      <td className={styles.td}>
-                        <div className={styles.rangeCell}>
-                          {!hasRanges || !summary ? (
-                            <span className={styles.warningPill}>
-                              <AlertTriangle
-                                className="w-3 h-3"
-                                aria-hidden="true"
-                              />
-                              <span>{t("settings:catalog.no_range_pill")}</span>
-                            </span>
-                          ) : (
-                            <>
-                              <span className={styles.rangeSummaryText}>
-                                <bdi dir="ltr">
-                                  {summary.low ?? "–"} – {summary.high ?? "–"}{" "}
-                                  {summary.unit}
-                                </bdi>
-                              </span>
-                              {!summary.has_critical && (
-                                <span className={styles.warningPill}>
-                                  <AlertTriangle
-                                    className="w-3 h-3"
-                                    aria-hidden="true"
-                                  />
-                                  <span>
-                                    {t("settings:catalog.no_critical_pill")}
-                                  </span>
-                                </span>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </td>
-                      <td className={styles.td}>
-                        <span
-                          className={[
-                            styles.statusPill,
-                            test.is_active
-                              ? styles.statusActive
-                              : styles.statusInactive,
-                          ].join(" ")}
-                        >
-                          <span
-                            className={styles.statusDot}
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {test.is_active
-                              ? t("common:status.active")
-                              : t("common:status.inactive")}
-                          </span>
-                        </span>
-                      </td>
-                      <td className={`${styles.td} ${styles.tdEnd}`}>
-                        <button
-                          type="button"
-                          onClick={(e) =>
-                            openRangesModal(test, e.currentTarget)
-                          }
-                          className={styles.rangesBtn}
-                        >
-                          {t("settings:catalog.ranges_button")}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* 5. Add New Test Modal */}
-      {isModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-test-modal-title"
-          className={styles.modalBackdrop}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) closeActiveModal();
+      {notice ? (
+        <Notice
+          onDismiss={() => {
+            setNotice(null);
+            focusPageTitle();
           }}
         >
-          <div ref={addModalRef} className={styles.modalPanel}>
-            <div className={styles.modalHeader}>
-              <h2 id="add-test-modal-title" className={styles.modalTitle}>
-                {t("settings:catalog.modal_title")}
-              </h2>
-              <button
-                type="button"
-                onClick={closeActiveModal}
-                aria-label={t("common:actions.close")}
-                className={styles.modalCloseBtn}
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
+          {notice}
+        </Notice>
+      ) : null}
 
-            <form onSubmit={handleCreateTest} className={styles.modalForm}>
-              {modalError && (
-                <div role="alert" className={styles.modalError}>
-                  <AlertCircle
-                    className="w-4 h-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>{modalError}</span>
-                </div>
-              )}
-
-              <div className={styles.formGrid2}>
-                <div>
-                  <label htmlFor="testCodeInput" className={styles.fieldLabel}>
-                    {t("settings:catalog.code_label")}{" "}
-                    <span className={styles.requiredMark}>*</span>
-                  </label>
-                  <input
-                    id="testCodeInput"
-                    type="text"
-                    required
-                    dir="ltr"
-                    placeholder={t("settings:catalog.code_placeholder")}
-                    value={newCode}
-                    onChange={(e) => setNewCode(e.target.value)}
-                    className={`${styles.formInput} ${styles.formInputMono} ${styles.formInputUpper}`}
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="testCategorySelect"
-                    className={styles.fieldLabel}
-                  >
-                    {t("settings:catalog.dept_label")}
-                  </label>
-                  <select
-                    id="testCategorySelect"
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    className={styles.formInput}
-                  >
-                    {CATEGORIES.filter((c) => c.value !== "All").map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {t(`settings:catalog.categories.${c.slug}`)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="testNameInput" className={styles.fieldLabel}>
-                  {t("settings:catalog.name_label")}{" "}
-                  <span className={styles.requiredMark}>*</span>
-                </label>
-                <input
-                  id="testNameInput"
-                  type="text"
-                  required
-                  placeholder={t("settings:catalog.name_placeholder")}
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className={styles.formInput}
-                />
-              </div>
-
-              <div className={styles.formGrid2}>
-                <div>
-                  <label htmlFor="testUnitInput" className={styles.fieldLabel}>
-                    {t("settings:catalog.unit_label")}
-                  </label>
-                  <input
-                    id="testUnitInput"
-                    type="text"
-                    dir="ltr"
-                    placeholder={t("settings:catalog.unit_placeholder")}
-                    value={newUnit}
-                    onChange={(e) => setNewUnit(e.target.value)}
-                    className={`${styles.formInput} ${styles.formInputMono}`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="testPriceInput" className={styles.fieldLabel}>
-                    {t("settings:catalog.price_label")}
-                  </label>
-                  <input
-                    id="testPriceInput"
-                    type="text"
-                    dir="ltr"
-                    placeholder={t("settings:catalog.price_placeholder")}
-                    value={newPrice}
-                    onChange={(e) => setNewPrice(e.target.value)}
-                    className={`${styles.formInput} ${styles.formInputMono}`}
-                  />
-                </div>
-              </div>
-
-              <div className={styles.modalFooter}>
+      <div className={styles.columns}>
+        <nav
+          className={styles.index}
+          aria-label={t("settings:catalog.departments")}
+        >
+          <h2 className={styles.indexTitle}>
+            {t("settings:catalog.departments")}
+          </h2>
+          <ul className={styles.indexList}>
+            {[
+              {
+                name: null,
+                label: t("settings:catalog.all_departments"),
+                count: allTests?.length,
+              },
+              ...departments
+                .filter((group) => group.category !== null)
+                .map((group) => ({
+                  name: group.category,
+                  label: departmentLabel(group.category, t),
+                  count: group.tests.length,
+                })),
+            ].map((item) => (
+              <li key={item.name ?? ""}>
                 <button
                   type="button"
-                  onClick={closeActiveModal}
-                  className={styles.neutralBtn}
+                  aria-pressed={department === item.name}
+                  onClick={() => setDepartment(item.name)}
+                  className={styles.indexItem}
                 >
-                  {t("common:actions.cancel")}
+                  <span>{item.label}</span>{" "}
+                  <span className={styles.indexCount}>{item.count ?? ""}</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className={styles.primaryBtn}
-                >
-                  {isSaving ? (
-                    <RefreshCw
-                      className={`w-4 h-4 ${styles.spinIcon}`}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Check className="w-4 h-4" aria-hidden="true" />
-                  )}
-                  <span>{t("settings:catalog.save")}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-      {/* 6. Reference Ranges Modal (KAN-119) */}
-      {rangesTest && (
-        <div
-          className={styles.modalBackdrop}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="ranges-modal-title"
-          aria-label={t("settings:catalog.ranges_modal_aria", {
-            code: rangesTest.code,
-          })}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) closeActiveModal();
-          }}
+        <section
+          className={[ui.card, styles.listCard].join(" ")}
+          aria-label={t("settings:catalog.list_aria")}
         >
-          <div
-            ref={rangesModalRef}
-            className={`${styles.modalPanel} ${styles.modalPanelWide}`}
-          >
-            <div className={styles.modalHeader}>
-              <h2 id="ranges-modal-title" className={styles.modalTitle}>
-                <Trans
-                  i18nKey="settings:catalog.ranges_modal_title"
-                  values={{ code: rangesTest.code }}
-                  components={{ bdi: <bdi dir="ltr" /> }}
-                />
-              </h2>
-              <button
-                type="button"
-                onClick={closeActiveModal}
-                className={styles.modalCloseBtn}
-                aria-label={t("settings:catalog.ranges_close_aria")}
+          <div className={styles.toolbar}>
+            <div className={styles.searchRow}>
+              <CatalogSearch
+                inputRef={inputRef}
+                value={text}
+                onChange={setText}
+                label={t("settings:catalog.search_placeholder")}
+              />
+              {/* The department list, where there is no room beside the table. */}
+              <select
+                aria-label={t("settings:catalog.dept_label")}
+                value={department ?? ""}
+                onChange={(event) => setDepartment(event.target.value || null)}
+                className={[ui.input, styles.indexSelect].join(" ")}
               >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-            <div className={styles.modalBody}>
-              <ReferenceRangesManager
-                testId={rangesTest.id}
-                testCode={rangesTest.code}
-                testUnit={rangesTest.unit}
-                onRangesChanged={() => void fetchTests()}
-                service={service}
+                <option value="">
+                  {t("settings:catalog.all_departments")}
+                </option>
+                {choices.own.map((name) => (
+                  <option key={name} value={name}>
+                    {departmentLabel(name, t)}
+                  </option>
+                ))}
+              </select>
+              <RefreshButton
+                label={t("settings:catalog.refresh_title")}
+                busy={isLoading}
+                onClick={() => void fetchTests()}
               />
             </div>
+            <CatalogFilters
+              label={t("settings:catalog.filter_aria")}
+              selected={health}
+              onSelect={setHealth}
+              options={HEALTH_FILTERS.map((id) => ({
+                id,
+                label: t(`settings:catalog.filter_${id}`),
+                count: hasLoaded
+                  ? inScope.filter(matchesHealth[id]).length
+                  : null,
+              }))}
+            />
           </div>
-        </div>
-      )}
+
+          <p className={ui.srOnly} role="status">
+            {isLoading
+              ? t("settings:catalog.loading")
+              : t("settings:catalog.shown", { count: visible.length })}
+          </p>
+
+          {error && visible.length > 0 ? (
+            <div className={styles.inset}>
+              <Notice onRetry={() => void fetchTests()}>{error}</Notice>
+            </div>
+          ) : null}
+
+          {visible.length > 0 ? (
+            <TestTable
+              groups={groups}
+              onRanges={(test) => setPopup({ kind: "ranges", test })}
+              onEdit={(test) => {
+                setEditDraft(draftFromTest(test));
+                setPopup({ kind: "edit", test });
+              }}
+            />
+          ) : error ? (
+            <CatalogState
+              error
+              title={t("settings:catalog.load_failed")}
+              body={error}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void fetchTests()}
+                  className={ui.primary}
+                >
+                  {t("common:actions.retry")}
+                </button>
+              }
+            />
+          ) : isLoading ? (
+            <div className={styles.ghosts} aria-hidden="true">
+              {Array.from({ length: 7 }, (_, row) => (
+                <div key={row} className={styles.ghostRow}>
+                  <span className={ui.ghost} />
+                  <span className={ui.ghost} />
+                  <span className={ui.ghost} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            emptyState()
+          )}
+        </section>
+      </div>
+
+      {popup?.kind === "add" || popup?.kind === "edit" ? (
+        <TestFormDialog
+          key={popup.kind}
+          test={popup.kind === "edit" ? popup.test : undefined}
+          draft={popup.kind === "edit" ? editDraft : newTest}
+          onDraft={popup.kind === "edit" ? setEditDraft : setNewTest}
+          suggestedDepartment={department}
+          departments={choices}
+          service={service}
+          onClose={closePopup}
+          onAdded={(test) => {
+            setNewTest(EMPTY_TEST_DRAFT);
+            setAllTests((known) => known && mergeTests(known, [test]));
+            setPopup({ kind: "added", test });
+            void fetchTests();
+          }}
+          onAddedWithoutPrice={(name) => {
+            setNewTest(EMPTY_TEST_DRAFT);
+            closePopup();
+            setNotice(t("settings:catalog.added_without_price", { name }));
+            void fetchTests();
+          }}
+          onUpdated={(test, message) => {
+            setAllTests((known) => known && mergeTests(known, [test]));
+            setTests((known) =>
+              known.map((row) => (row.id === test.id ? test : row)),
+            );
+            closePopup();
+            pushSuccessToast(message);
+            void fetchTests();
+          }}
+          onPartlySaved={() => void fetchTests()}
+        />
+      ) : null}
+
+      {popup?.kind === "added" ? (
+        <CatalogDialog
+          size="small"
+          title={t("settings:catalog.added_title")}
+          subtitle={
+            <bdi dir="ltr">
+              {popup.test.name} ({popup.test.code})
+            </bdi>
+          }
+          onClose={closePopup}
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={closePopup}
+                className={ui.secondary}
+              >
+                {t("settings:catalog.added_later")}
+              </button>
+              <button
+                type="button"
+                data-autofocus
+                onClick={() => setPopup({ kind: "ranges", test: popup.test })}
+                className={ui.primary}
+              >
+                {t("settings:catalog.added_set_range")}
+              </button>
+            </>
+          }
+        >
+          <p className={styles.addedBody} role="status">
+            {t("settings:catalog.added_body")}
+          </p>
+        </CatalogDialog>
+      ) : null}
+
+      {popup?.kind === "ranges" ? (
+        <CatalogDialog
+          size="large"
+          title={t("settings:ranges.title")}
+          subtitle={
+            <bdi dir="ltr">
+              {popup.test.name} ({popup.test.code})
+            </bdi>
+          }
+          onClose={closePopup}
+          closeLabel={t("settings:catalog.ranges_close_aria")}
+        >
+          <ReferenceRangesManager
+            testId={popup.test.id}
+            testCode={popup.test.code}
+            testUnit={popup.test.unit}
+            onRangesChanged={() => void fetchTests()}
+            service={service}
+          />
+        </CatalogDialog>
+      ) : null}
     </div>
   );
 }
+
 export default TestCatalogScreen;

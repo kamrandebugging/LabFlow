@@ -1,15 +1,10 @@
-/* ============================================================
-   ReferenceRangesManager — Veyla Design System
-   Uses only design tokens from theme/tokens.css and logical
-   CSS properties for RTL/LTR mirroring.
-   ============================================================ */
+/* ReferenceRangesManager.module.css — the ranges popup and its history.
+   Veyla tokens only; the bands themselves are ui/ZoneStrip. */
 
 .root {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  font-family: var(--font-body);
-  color: var(--color-text);
+  gap: 14px;
 }
 
 .toolbar {
@@ -17,542 +12,156 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 12px 20px;
 }
 
-.summaryMeta {
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
-}
-
-.toolbarActions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.iconBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.5rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--veyla-well);
-  color: var(--color-text-muted);
-  border: 1px solid var(--color-border);
-  cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.iconBtn:hover {
-  background-color: var(--color-border);
-  color: var(--color-text);
-}
-
-.iconBtn:focus-visible {
-  outline: 2px solid var(--ring-color);
-  outline-offset: 2px;
-}
-
-.primaryBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  background-color: var(--color-accent);
-  color: var(--color-accent-text);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-veyla-pill);
-  cursor: pointer;
-  transition: opacity var(--motion-fast) var(--ease-out);
-}
-
-.primaryBtn:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.primaryBtn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.primaryBtn:focus-visible {
-  outline: 2px solid var(--ring-color);
-  outline-offset: 2px;
-}
-
-.neutralBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 0.9rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  background-color: var(--veyla-well);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  cursor: pointer;
-}
-
-.neutralBtn:hover {
-  background-color: var(--color-border);
-}
-
-.neutralBtn:focus-visible {
-  outline: 2px solid var(--ring-color);
-  outline-offset: 2px;
-}
-
-.errorAlert {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-panel);
-  background-color: var(--color-danger-tint);
-  border: 1px solid var(--color-danger-border);
-  color: var(--color-danger);
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-
-/* Inline Add Range Form */
-.formCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-  padding: 1rem;
-  border-radius: var(--radius-panel);
-  background-color: var(--veyla-well);
-  border: 1px solid var(--color-border);
-}
-
-.formGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-@media (min-width: 768px) {
-  .formGrid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.fieldGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
-
-.fieldGroupSpan2 {
-  grid-column: span 2;
-}
-
-.segmented {
-  display: inline-flex;
-  padding: 0.2rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--veyla-card);
-  border: 1px solid var(--color-border);
-  gap: 0.2rem;
-}
-
-.segmentBtn {
-  flex: 1;
-  padding: 0.35rem 0.65rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--color-text-muted);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
-}
-
-.segmentBtnActive {
-  background-color: var(--color-accent);
-  color: var(--color-accent-text);
-  box-shadow: var(--shadow-veyla-pill);
-}
-
-.input {
-  width: 100%;
-  padding: 0.45rem 0.65rem;
-  border-radius: var(--radius-sm);
-  background-color: var(--veyla-card);
-  border: 1px solid var(--color-border-strong);
-  color: var(--color-text);
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-
-.inputMono {
-  font-family: var(--font-mono);
-}
-
-.input:focus {
-  outline: none;
-  border-color: var(--ring-color);
-  box-shadow: var(--shadow-focus);
-}
-
-.helpText {
+.summary {
+  flex: 1 1 260px;
   margin: 0;
-  font-size: 0.75rem;
-  color: var(--color-text-subtle);
-}
-
-.formFooter {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.625rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--color-border);
-}
-
-/* Range Rows List */
-.skeleton {
-  height: 6rem;
-  border-radius: var(--radius-panel);
-  background-color: var(--veyla-well);
-  border: 1px solid var(--color-border);
-}
-
-.emptyState {
-  padding: 2rem 1rem;
-  text-align: center;
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-panel);
-}
-
-.rangesList {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.rangeCard {
-  background-color: var(--veyla-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  padding: 0.875rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-}
-
-.rangeCardTop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.rangeBadges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.sexBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.2rem 0.6rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
+  font-size: 15px;
   font-weight: 700;
-  background-color: var(--color-accent);
-  color: var(--color-accent-text);
-}
-
-.ageBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.2rem 0.6rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  background-color: var(--veyla-well);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-}
-
-.effectiveLabel {
-  font-size: 0.75rem;
-  color: var(--color-text-subtle);
-}
-
-.rangeBodyGrid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.75rem;
-  align-items: center;
-}
-
-@media (min-width: 640px) {
-  .rangeBodyGrid {
-    grid-template-columns: 1.35fr 1fr;
-  }
-}
-
-.intervalBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.intervalValues {
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  font-weight: 700;
+  line-height: 1.5;
   color: var(--color-text);
 }
 
-.rangeBar {
-  position: relative;
-  height: 0.5rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--veyla-well);
-  border: 1px solid var(--color-border);
-  overflow: hidden;
-}
-
-.rangeBand {
-  position: absolute;
-  inset-block: 0;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-leaf);
-  opacity: 0.75;
-}
-
-.criticalCell {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.criticalSetBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: var(--font-mono);
-  background-color: var(--color-danger-tint);
-  color: var(--color-danger);
-  border: 1px solid var(--color-danger-border);
-}
-
-.criticalMissingBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  background-color: var(--color-warning-tint);
-  color: var(--color-warning);
-  border: 1px solid var(--color-warning-border);
-}
-
-.criticalEditRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.criticalInput {
-  width: 5.25rem;
-  padding: 0.3rem 0.5rem;
-  border-radius: var(--radius-sm);
-  background-color: var(--veyla-card);
-  border: 1px solid var(--color-border-strong);
-  color: var(--color-text);
-  font-size: 0.75rem;
-  font-family: var(--font-mono);
-}
-
-.actionRow {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.editCriticalBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.3rem 0.65rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  background-color: var(--veyla-well);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  cursor: pointer;
-}
-
-.editCriticalBtn:hover {
-  background-color: var(--color-accent);
-  color: var(--color-accent-text);
-}
-
-.retireBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.3rem 0.65rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  background-color: var(--veyla-well);
+.summary > span {
+  font-weight: 500;
   color: var(--color-text-muted);
-  border: 1px solid var(--color-border);
-  cursor: pointer;
 }
 
-.retireBtn:hover:not(:disabled) {
-  background-color: var(--color-danger-tint);
-  color: var(--color-danger);
-  border-color: var(--color-danger-border);
+:global(html[lang="ur"]) :is(.summary, .note, .when) {
+  line-height: 1.9;
 }
 
-.retireBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* History trigger button (toolbar, next to Add Range) */
-.historyBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 0.9rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  background-color: var(--veyla-well);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.historyBtn:hover {
-  background-color: var(--color-border);
-}
-
-.historyBtn:focus-visible {
-  outline: 2px solid var(--ring-color);
-  outline-offset: 2px;
-}
-
-/* History popup — sits on top of the ranges modal (parent backdrop is
-   z-index 150; this must clear it) */
-.historyOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
+.toolbarActions,
+.actions {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background-color: var(--color-overlay);
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.historyPanel {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 36rem;
-  max-height: 85vh;
-  background-color: var(--veyla-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-veyla-dropdown);
-  overflow: hidden;
-}
-
-.historyHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.875rem 1.125rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.historyTitle {
+.list {
   margin: 0;
-  font-size: 0.9375rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* Rows on a line, not cards in a card: the popup is already the card. */
+.range {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-block: 20px;
+  border-block-start: 1px solid var(--color-border-strong);
+}
+
+.list > .range:first-child {
+  border-block-start-color: var(--color-border);
+}
+
+.list > .range:last-child {
+  padding-block-end: 4px;
+}
+
+.rangeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+
+.who {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.when {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.when[data-later] {
   font-weight: 700;
   color: var(--color-text);
 }
 
-.historyList {
+.note {
+  max-width: 68ch;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.rangeHead + .note {
+  margin-block-start: -8px;
+}
+
+/* Apart from the two edit buttons, at the far end of the row. */
+.stop {
+  margin-inline-start: auto;
+  color: var(--color-danger);
+}
+
+.inline {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
-  padding: 1rem 1.125rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  gap: 12px;
 }
 
-/* Closed rows: muted, dashed-edge, clearly inert */
-.historyCard {
-  background-color: var(--veyla-well);
-  border-style: dashed;
-  opacity: 0.75;
+.criticalFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  max-width: 480px;
 }
 
-.historyCard:hover {
-  opacity: 1;
+.stopTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
 }
 
-.historyCriticalBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: var(--font-mono);
-  background-color: var(--veyla-card);
-  color: var(--color-text-muted);
-  border: 1px solid var(--color-border-strong);
+.stopTitle + .note {
+  margin-block-start: -8px;
 }
 
-.historyNoCriticalBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.75rem;
-  font-weight: 600;
-  background-color: var(--veyla-card);
-  color: var(--color-text-subtle);
-  border: 1px solid var(--color-border);
+.ghostWho {
+  width: 38%;
+}
+
+.ghostStrip {
+  height: 62px;
+  border-radius: var(--radius-panel);
+}
+
+@media (max-width: 639px) {
+  .toolbarActions {
+    width: 100%;
+  }
+
+  .toolbarActions > :not([aria-busy]) {
+    flex: 1 1 0;
+  }
+
+  /* With past ranges there are three buttons: the main one takes its own line,
+     so the refresh button is never left alone on one. */
+  .toolbarActions:has([aria-haspopup]) > [data-action="add"] {
+    flex-basis: 100%;
+  }
+
+  .actions > button {
+    flex: 1 1 auto;
+  }
+
+  .stop {
+    margin-inline-start: 0;
+  }
 }
