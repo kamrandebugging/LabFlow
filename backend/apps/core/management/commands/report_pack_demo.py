@@ -210,7 +210,7 @@ class Command(BaseCommand):
         from apps.reports.pdf.builder import build_report_context
         from apps.reports.pdf.rendering import render_report_pdf
         from apps.reports.services import ReportAccessService  # noqa: F401  (validity default)
-        from apps.reports.storage import ReportStorage
+        from apps.reports.storage import ReportStorage, report_pdf_key
         from apps.results.models import CriticalNotification, Result, ResultApproval
         from apps.samples.models import Sample, SampleTest
 
@@ -285,7 +285,7 @@ class Command(BaseCommand):
         ) -> None:
             ctx = build_report_context(report, version, finalised_at=finalised_at)
             pdf_bytes = render_report_pdf(ctx)
-            pdf_key = f"reports/{report.id}/{version}.pdf"
+            pdf_key = report_pdf_key(report.id, version)
             storage.save_pdf(pdf_key, pdf_bytes)
             from django.db import connection as _conn
 

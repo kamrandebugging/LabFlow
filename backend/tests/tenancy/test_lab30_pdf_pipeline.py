@@ -4,7 +4,7 @@
 Covers:
 - RP-1: report row created when sample first becomes ready (draft, v0);
   reports.generate_pdf enqueued (Celery, never synchronous).
-- Task happy: version row + pdf_key=reports/{id}/{v}.pdf + status final +
+- Task happy: version row + pdf_key in the lab's own folder + status final +
   finalised_at; PDF bytes in storage (upload-then-insert).
 - Idempotent: repeat run finds the version row -> exits success, no dup.
 - T-34: forced render error -> no report_version row, report stays draft,
@@ -32,6 +32,7 @@ from django_tenants.utils import tenant_context
 from apps.accounts.auth_service import AuthService
 from apps.accounts.models import AuditLog, Role, StaffUser
 from apps.reports.models import Report, ReportAccessToken, ReportVersion
+from apps.reports.storage import report_pdf_key
 from apps.results.models import Result
 from apps.samples.models import Sample
 from tests.factories.branch import BranchFactory
@@ -198,7 +199,7 @@ def test_t32_last_approval_creates_report_and_enqueues_once(
         assert report.finalised_at is not None
         versions = list(ReportVersion.objects.filter(report=report))
         assert len(versions) == 1
-        assert versions[0].pdf_key == f"reports/{report.id}/1.pdf"
+        assert versions[0].pdf_key == report_pdf_key(report.id, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -225,7 +226,8 @@ def test_task_happy_path(tenant_a: Any, lab30_setup: dict[str, Any]) -> None:
         assert report.finalised_at is not None
         assert report.generation_status == Report.GenerationStatus.IDLE
         version = ReportVersion.objects.get(report=report, version=1)
-        assert version.pdf_key == f"reports/{report.id}/1.pdf"
+        slug = tenant_a.schema_name.removeprefix("tenant_")
+        assert version.pdf_key == f"tenants/{slug}/reports/{report.id}/1.pdf"
         # Upload-then-insert: the PDF bytes exist in storage.
         from apps.reports.storage import ReportStorage
 

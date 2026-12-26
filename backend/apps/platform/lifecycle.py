@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import uuid
+from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -33,6 +34,7 @@ from apps.core.models import (
     Tenant,
     WhatsAppNumber,
 )
+from apps.core.tenant_files import lab_folder, stored_files
 from apps.platform import backups
 from apps.platform.access import invalidate_access_mode_cache
 
@@ -383,7 +385,7 @@ def _drop_schema(schema: str) -> None:
         raise RuntimeError(f"Schema {schema} is still there after the drop")
 
 
-def _delete_files(keys: list[str]) -> int:
+def _delete_files(keys: Iterable[str]) -> int:
     """Delete stored files and confirm each is gone. Missing ones are fine."""
     deleted = 0
     for key in keys:
@@ -446,11 +448,12 @@ def complete_offboarding(
             if _require_offboarding(tenant).id != started.id:
                 raise _wrong_state("Offboarding was restarted. Check the lab again.")
             with schema_context(tenant.schema_name):
-                keys = [
-                    key
-                    for key in tenant_file_keys(include_exports=True)
-                    if key != export.bundle_key
-                ]
+                # Its folder, plus older files recorded outside it. An unfinished
+                # PDF nobody was ever given is only in the folder.
+                keys = {
+                    *stored_files(lab_folder()),
+                    *tenant_file_keys(include_exports=True),
+                } - {export.bundle_key}
             _drop_schema(tenant.schema_name)
             domains, _ = Domain.objects.filter(tenant=tenant).delete()
             WhatsAppNumber.objects.filter(tenant=tenant).delete()

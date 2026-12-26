@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { qrPath } from "../../lib/qrPath";
 import { platformAuthService } from "./platformAuthService";
 import { usePlatformAuthStore } from "./platformAuthStore";
+import { ThemeToggle } from "../../components/ui/ThemeToggle";
 
 /**
  * Mandatory TOTP enrolment.
@@ -110,24 +111,25 @@ export function PlatformEnrollScreen(): ReactElement {
 
   return (
     <div
-      className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-10"
+      className="relative flex min-h-screen items-center justify-center bg-surface px-4 py-10"
       style={{
         fontFamily: "'Urbanist', 'Plus Jakarta Sans', system-ui, sans-serif",
       }}
     >
-      <div className="w-full max-w-lg rounded-2xl bg-white p-8 shadow-xl">
+      <ThemeToggle className="absolute right-4 top-4" />
+      <div className="w-full max-w-lg rounded-2xl bg-surface-container-lowest p-8 shadow-xl border border-outline-variant/40">
         <div className="mb-5 flex items-center gap-2">
-          <ShieldCheck className="h-6 w-6 text-[#0E6B3A]" aria-hidden="true" />
+          <ShieldCheck className="h-6 w-6 text-primary" aria-hidden="true" />
           <div>
             <p
-              className="text-lg font-bold leading-tight text-slate-900"
+              className="text-lg font-bold leading-tight text-on-surface"
               style={{
                 fontFamily: "'Plus Jakarta Sans', 'Urbanist', sans-serif",
               }}
             >
               Enable two-factor authentication
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-on-surface-variant">
               Required before any platform action can be performed.
             </p>
           </div>
@@ -135,34 +137,34 @@ export function PlatformEnrollScreen(): ReactElement {
 
         {backupCodes ? (
           <div className="space-y-4">
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+            <div className="rounded-lg border border-secondary/40 bg-secondary/10 p-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-amber-900">
+                <p className="text-sm font-semibold text-on-surface">
                   Save these backup codes now
                 </p>
                 <button
                   type="button"
                   onClick={handleCopyCodes}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100/70 transition-colors shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors shadow-xs"
                   title="Copy all backup codes"
                 >
                   {copiedCodes ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      <span className="text-emerald-700 font-bold">Copied</span>
+                      <Check className="h-3.5 w-3.5 text-primary" />
+                      <span className="text-primary font-bold">Copied</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3.5 w-3.5 text-amber-800" />
+                      <Copy className="h-3.5 w-3.5 text-on-surface-variant" />
                       <span>Copy codes</span>
                     </>
                   )}
                 </button>
               </div>
-              <p className="mt-1 text-xs text-amber-800">
+              <p className="mt-1 text-xs text-on-surface-variant">
                 Each code works once. They are shown only on this screen.
               </p>
-              <div className="mt-3 grid grid-cols-2 gap-1 font-mono text-xs text-amber-950">
+              <div className="mt-3 grid grid-cols-2 gap-1 font-mono text-xs text-on-surface">
                 {backupCodes.map((backupCode) => (
                   <span key={backupCode}>{backupCode}</span>
                 ))}
@@ -171,15 +173,15 @@ export function PlatformEnrollScreen(): ReactElement {
             <button
               type="button"
               onClick={handleContinue}
-              className="w-full rounded-lg bg-[#0E6B3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A522C]"
+              className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary/90"
             >
               I have saved my codes — continue
             </button>
           </div>
         ) : (
           <form onSubmit={handleConfirm} className="space-y-4" noValidate>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                 Add this account to your authenticator
               </p>
               {qr ? (
@@ -194,32 +196,34 @@ export function PlatformEnrollScreen(): ReactElement {
                   <path d={qr.path} fill="#151112" />
                 </svg>
               ) : (
-                <p className="mt-2 text-xs text-slate-500">Preparing…</p>
+                <p className="mt-2 text-xs text-on-surface-variant">
+                  Preparing…
+                </p>
               )}
               {secret ? (
                 <div className="mt-2 flex items-center justify-between gap-2">
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-on-surface-variant">
                     Manual key:{" "}
-                    <span className="font-mono text-slate-800 font-medium select-all">
+                    <span className="font-mono text-on-surface font-medium select-all">
                       {secret}
                     </span>
                   </p>
                   <button
                     type="button"
                     onClick={handleCopyKey}
-                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors shadow-xs"
+                    className="inline-flex items-center gap-1 rounded border border-outline-variant bg-surface-container-lowest px-2 py-0.5 text-xs font-medium text-on-surface hover:bg-surface-container hover:text-on-surface transition-colors shadow-xs"
                     title="Copy manual key"
                   >
                     {copiedKey ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
-                        <span className="text-emerald-700 font-semibold">
+                        <Check className="h-3.5 w-3.5 text-primary" />
+                        <span className="text-primary font-semibold">
                           Copied
                         </span>
                       </>
                     ) : (
                       <>
-                        <Copy className="h-3.5 w-3.5 text-slate-500" />
+                        <Copy className="h-3.5 w-3.5 text-on-surface-variant" />
                         <span>Copy key</span>
                       </>
                     )}
@@ -231,7 +235,7 @@ export function PlatformEnrollScreen(): ReactElement {
             <div>
               <label
                 htmlFor="enroll-code"
-                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-on-surface-variant"
               >
                 Code from the app
               </label>
@@ -241,7 +245,7 @@ export function PlatformEnrollScreen(): ReactElement {
                 required
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-center font-mono text-lg tracking-[0.4em] focus:border-[#0E6B3A] focus:outline-none focus:ring-1 focus:ring-[#0E6B3A]"
+                className="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 text-center font-mono text-lg tracking-[0.4em] text-on-surface focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                 placeholder="000000"
               />
             </div>
@@ -249,7 +253,7 @@ export function PlatformEnrollScreen(): ReactElement {
             {error ? (
               <p
                 role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                className="rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-xs text-error"
               >
                 {error}
               </p>
@@ -258,7 +262,7 @@ export function PlatformEnrollScreen(): ReactElement {
             <button
               type="submit"
               disabled={busy || !secret}
-              className="w-full rounded-lg bg-[#0E6B3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0A522C] disabled:opacity-60"
+              className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary/90 disabled:opacity-60"
             >
               {busy ? "Activating…" : "Activate two-factor"}
             </button>

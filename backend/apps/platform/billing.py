@@ -2,7 +2,8 @@
 
 A plan row carries one price. For Starter, Growth and Scale it is the monthly
 price; an annual contract costs ten months. For a lifetime plan it is paid once
-and never counts as monthly income.
+and never counts as monthly income; from the second year a lifetime licence owes
+a yearly maintenance fee, which is tracked here and never collected by itself.
 """
 
 from __future__ import annotations
@@ -10,13 +11,20 @@ from __future__ import annotations
 import calendar
 from collections.abc import Iterable
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.utils import timezone
 
-from apps.core.models import Plan, PlatformAudit, Subscription, Tenant
+from apps.core.models import (
+    Plan,
+    PlatformAudit,
+    Subscription,
+    SubscriptionPayment,
+    Tenant,
+)
 from apps.platform.access import invalidate_access_mode_cache
+from apps.platform.platform_settings import annual_maintenance_pct
 
 Cycle = Subscription.BillingCycle
 
@@ -60,6 +68,12 @@ def price_for(plan: Plan, cycle: str) -> Decimal:
     return plan.price
 
 
+def maintenance_fee(plan: Plan) -> Decimal:
+    """What a lifetime licence owes per year after its first year."""
+    fee = plan.price * annual_maintenance_pct() / 100
+    return fee.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 def monthly_income(subscriptions: Iterable[Subscription]) -> Decimal:
     """MRR: running monthly and annual contracts, annual as a twelfth."""
     total = Decimal("0")
@@ -80,6 +94,21 @@ def next_due_after_payment(sub: Subscription, paid_date: date) -> date | None:
     """One more period from the current due date; none after a one-time payment."""
     months = _CYCLE_MONTHS.get(sub.billing_cycle)
     return _add_months(sub.next_due or paid_date, months) if months else None
+
+
+def maintenance_due_after_payment(
+    sub: Subscription, kind: str, paid: date
+) -> date | None:
+    """When the next yearly fee is due once this payment is in.
+
+    A year after the licence was first paid, then a year on from each due date.
+    Paying the licence in parts, or a bigger licence later, never moves it.
+    """
+    if sub.billing_cycle != Cycle.LIFETIME:
+        return None
+    if kind == SubscriptionPayment.Kind.MAINTENANCE:
+        return _add_months(sub.maintenance_due or paid, 12)
+    return sub.maintenance_due or _add_months(paid, 12)
 
 
 def first_due() -> date:

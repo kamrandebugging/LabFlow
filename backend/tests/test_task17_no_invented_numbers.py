@@ -7,10 +7,15 @@ from typing import cast
 
 import pytest
 from django.core.cache import cache
-from django.test import override_settings
 from rest_framework.test import APIClient
 
-from apps.core.models import Plan, PlatformUser, Subscription, SubscriptionPayment
+from apps.core.models import (
+    Plan,
+    PlatformSetting,
+    PlatformUser,
+    Subscription,
+    SubscriptionPayment,
+)
 from tests.factories.core import (
     PlatformUserFactory,
     SubscriptionFactory,
@@ -43,7 +48,6 @@ def test_health_retry_does_not_pretend_to_queue() -> None:
 
 
 @pytest.mark.django_db
-@override_settings(PLATFORM_FOUNDING_SLOTS_TOTAL=7)
 def test_overview_and_subscriptions_agree_on_revenue_and_slots() -> None:
     cache.clear()
     plan, _ = Plan.objects.get_or_create(
@@ -55,6 +59,9 @@ def test_overview_and_subscriptions_agree_on_revenue_and_slots() -> None:
     )
     SubscriptionPayment.objects.create(
         tenant=tenant, subscription=sub, amount=Decimal("1500.00"), method="cash"
+    )
+    PlatformSetting.objects.update_or_create(
+        key="founding_offer", defaults={"value": {"slots_total": 7}}
     )
     client = _client()
     overview = client.get(

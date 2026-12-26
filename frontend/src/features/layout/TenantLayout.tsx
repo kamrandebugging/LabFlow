@@ -18,7 +18,7 @@ import {
   isNoticeDismissed,
   type PostLoginNoticeKind,
 } from "../auth/postLoginNotice";
-import { fetchTenantContext, getSubdomainTenant } from "../auth/tenantContext";
+import { fetchTenantContext } from "../auth/tenantContext";
 import { ForcedPasswordChangeScreen } from "../auth/ForcedPasswordChangeScreen";
 import { StepUpDialog } from "../auth/StepUpDialog";
 import { PostLoginNotice } from "../../components/ui/PostLoginNotice";
@@ -166,7 +166,7 @@ export function TenantLayout(): ReactElement {
 
     void fetchTenantContext().then((info) => {
       if (!active) return;
-      setTenantName(info?.name || getSubdomainTenant()?.name || "LabFlow");
+      setTenantName(info?.name || "LabFlow");
       setTenantCity(info?.city || "");
     });
 

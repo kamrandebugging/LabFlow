@@ -92,7 +92,7 @@ export function DemoRequestDetailScreen() {
         </p>
         <Link
           to="/platform/demo-requests"
-          className="px-4 py-2 bg-primary text-on-primary font-label-sm text-label-sm rounded hover:bg-primary-container"
+          className="px-4 py-2 bg-primary text-on-primary font-label-sm text-label-sm rounded hover:bg-primary/90"
         >
           Return to Demo Requests
         </Link>
@@ -137,7 +137,7 @@ export function DemoRequestDetailScreen() {
             <button
               type="button"
               onClick={handleConvertToLab}
-              className="h-8 px-space-md bg-primary hover:bg-primary-container text-on-primary rounded font-label-sm text-label-sm font-bold flex items-center gap-1.5 transition-colors shadow-sm"
+              className="h-8 px-space-md bg-primary hover:bg-primary/90 text-on-primary rounded font-label-sm text-label-sm font-bold flex items-center gap-1.5 transition-colors shadow-sm"
             >
               <span className="material-symbols-outlined text-[16px]">
                 domain_add
@@ -221,7 +221,7 @@ export function DemoRequestDetailScreen() {
                   href={`https://wa.me/${cleanPhone}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="h-8 px-3 bg-primary-container text-on-primary font-label-sm text-label-sm font-bold rounded flex items-center gap-1.5 hover:bg-primary transition-colors shadow-xs"
+                  className="h-8 px-3 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded flex items-center gap-1.5 hover:bg-primary/90 transition-colors shadow-xs"
                 >
                   <span className="material-symbols-outlined text-[16px]">
                     chat
@@ -290,7 +290,7 @@ export function DemoRequestDetailScreen() {
                 type="button"
                 disabled={saving}
                 onClick={handleUpdate}
-                className="px-space-md h-8 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors shadow-sm flex items-center gap-1.5"
+                className="px-space-md h-8 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1.5"
               >
                 {saving && (
                   <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -363,7 +363,7 @@ export function DemoRequestDetailScreen() {
             <button
               type="button"
               onClick={handleConvertToLab}
-              className="w-full h-10 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors shadow-sm flex items-center justify-center gap-1.5"
+              className="w-full h-10 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors shadow-sm flex items-center justify-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[18px]">
                 domain_add

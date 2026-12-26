@@ -392,11 +392,13 @@ Only the Lab Owner (§15). The Super Admin cannot edit tenant settings — they 
 
 ### 11.1 The plan and subscription rows
 
-Doc 02 §4.1: a `plan` has `name` (unique), `price` (`numeric(12,2)` PKR/month), `max_branches` (int, NULL = unlimited) and `is_active`. A tenant's plan is its one active `subscription` — the partial unique index `uq_subscription_one_active_per_tenant` makes "two active subscriptions" inexpressible. `subscription.status`: `active | past_due | cancelled | expired`.
+Doc 02 §4.1: a `plan` has `name` (unique), `price` (`numeric(12,2)` PKR/month), `max_branches` (int, NULL = unlimited) and `is_active`. A tenant's plan is its one active `subscription` — the partial unique index `uq_subscription_one_active_per_tenant` makes "two active subscriptions" inexpressible. A tenant without an active one is judged by its newest row. Lists, totals, the overdue count and the access mode all use that one row per lab, so an old overdue row never counts against a lab that has a newer plan. `subscription.status`: `active | past_due | cancelled | expired`.
 
 **Plan rows are effectively immutable.** Once a subscription references a plan, its `price` and `max_branches` are not edited in place — a price change creates a new plan row; tenants move to it at renewal by a new subscription. Editing in place would silently re-price every lab on that plan (Doc 03 P-2 applies to platform money too). Retiring a plan is `is_active = false`: existing subscriptions keep working; no new ones.
 
 **Billing cycle and due date.** `subscription.billing_cycle` is `monthly`, `annual` or `lifetime`; anything else is refused. An annual contract costs exactly ten monthly prices. A lifetime plan is always `lifetime` and other plans never are: it is paid once, has no next payment and is not part of MRR, which counts running monthly contracts plus a twelfth of each annual one. Labs pay at the start of a period, so a new lab's first `next_due` is the day it is created. A payment moves `next_due` one period on from the current due date, not from the day it is recorded. One payment `reference` can be recorded once per lab (`uq_sub_payment_tenant_reference`); a second try is `409 duplicate_reference`.
+
+**Yearly maintenance of a lifetime licence.** Owner decision: from the second year a lifetime licence costs `annual_maintenance_pct` (15%) of its price a year. The first fee is due one year after the licence is paid (`subscription.maintenance_due`), and recording a payment of kind `maintenance` moves that date one year on from the date it was due. It is never charged automatically, is not part of MRR and never changes the licence's cycle, status or access; an unpaid fee is listed under Needs attention.
 
 ### 11.2 What subscription states do to a tenant
 
@@ -421,7 +423,7 @@ Doc 02 §4.1: a `plan` has `name` (unique), `price` (`numeric(12,2)` PKR/month),
 
 ### 11.3 max\_branches enforcement
 
-Enforcement point: the branch-create service (§15), inside the create transaction. The count is `branch` rows with `deleted_at IS NULL` — **collection centres count**: a site holds staff, samples and scope. At the limit: `409 plan_limit_reached` with count and limit in the body. Concurrent creates racing the last slot are serialised by a transaction advisory lock keyed on the tenant (`pg_advisory_xact_lock` — transaction-scoped, so PgBouncer-safe, F-5). Plan changes bite on the next create: raising unblocks at once; lowering below the count blocks new branches, closes nothing.
+Enforcement point: the branch-create service (§15), inside the create transaction. The count is `branch` rows with `deleted_at IS NULL` — **collection centres count**: a site holds staff, samples and scope. At the limit: `409 plan_limit_reached` with count and limit in the body. Concurrent creates racing the last slot are serialised by a transaction advisory lock keyed on the tenant (`pg_advisory_xact_lock` — transaction-scoped, so PgBouncer-safe, F-5). Raising the limit unblocks at once. A lab cannot be moved to a plan that is smaller than what it uses: both plan-change endpoints answer `409 plan_below_current_use` and name the use and the limit, for open branches and for staff accounts (deactivated ones hold a seat). Provisioning refuses branches or staff seats above the plan with 422 `branch_limit_exceeded` / `staff_limit_exceeded`. Moving to a smaller plan that fits also lowers the lab's own seat limit to the plan's.
 
 ## 12. Platform admin
 
@@ -438,7 +440,7 @@ The Super Admin works on the apex host, in the public URLconf (§6.1), as a `pla
 | Create, suspend, reactivate tenants; retry provisioning; start/complete offboarding; trigger an export *delivered to the Lab Owner* | Receive a tenant's export; reset a tenant staff password (owner uses the tenant-side reset flow, Doc 02 §5.11); edit anything inside a tenant schema via the API |
 | Plans and subscriptions (§11); the platform audit trail | Delete a `platform_audit` row — UPDATE/DELETE revoked (Doc 02 §6), from the Super Admin too |
 
-The line is deliberate: schema size and migration state come from PostgreSQL's catalogues — the *platform's* machinery, not the lab's business. Tenant row counts (patients per month) would cross it; not shown in v1 (OQ-41).
+The line is deliberate: schema size and migration state come from PostgreSQL's catalogues — the *platform's* machinery, not the lab's business. Tenant row counts (patients per month) would cross it; not shown in v1 (OQ-41). Two totals and one time are the exception, because plans are sold by them: open branches, staff accounts, and when the Owner last signed in. They are counted live in the lab's schema; no row leaves it.
 
 ### 12.3 Impersonation is NOT allowed
 
@@ -468,7 +470,7 @@ Redis is shared (broker and cache, Doc 01 §15), so cache isolation is a naming 
 
 ### 13.4 Storage prefixes
 
-Every object a tenant owns lives under `tenants/<slug>/` in the bucket. Doc 02 §9's keys are relative to that root: a report PDF's stored `pdf_key` is `reports/{report_id}/{version}.pdf`, its effective path `tenants/<slug>/reports/{report_id}/{version}.pdf`; statements and exports follow the same pattern (`settlements/…`, `exports/…`). Pre-signed URLs are minted only after Doc 03 RP-8's tenant-context and token checks. Deleting a tenant deletes exactly its prefix (§4.3).
+Every object a tenant owns lives under `tenants/<slug>/` in the bucket. Each row stores the full path of its file: a report PDF's `pdf_key` is `tenants/<slug>/reports/{report_id}/{version}.pdf`, a statement's is `tenants/<slug>/settlements/…`. Rows written before December 2026 hold a path outside the prefix (`reports/…`, `settlements/…`); those files stay where they are and keep opening, and offboarding deletes them by their recorded path. Export bundles are the one exception: they stay under `exports/`, because the final one must outlive the lab (§4.3 step 4). Pre-signed URLs are minted only after Doc 03 RP-8's tenant-context and token checks. Deleting a tenant deletes exactly its prefix (§4.3).
 
 ### 13.5 Rate limits and fairness per tenant
 
@@ -531,7 +533,7 @@ Conventions: Doc 03 §6.1 unchanged — problem+json errors, `code` machine-stab
 | `POST /api/v1/platform/tenants/{id}/resend-activation` | SA | Re-issues owner activation token and email (§5, P-8) → `202` | 409 once owner is active. Audit: `tenant.activation_resent` |
 | `GET /api/v1/platform/plans` · `POST /api/v1/platform/plans` · `POST /api/v1/platform/plans/{id}/retire` | SA | Create: `name`, `price` (Decimal string, PKR), `max_branches` (nullable). Retire sets `is_active = false` (§11.1) | 422 on negative price or duplicate name; referenced plans uneditable (§11.1) — 409 `plan_in_use`. Audit: `plan.created` / `plan.retired` |
 | `POST /api/v1/platform/tenants/{id}/subscription` | SA | Body: `plan_id`, `status`, optional `billing_cycle` and `ends_at`. Creates the new subscription row; the previous active row is closed in the same transaction (one-active partial unique index is the backstop) | Invalidates the cached access mode at once (§11.2). Audit: `subscription.changed` with before/after plan IDs |
-| `GET /api/v1/platform/audit` | SA | `platform_audit` list; filters: `action`, `entity_type`, dates | Read-only; the audit is never writable via the API |
+| `GET /api/v1/platform/audit` | SA | `platform_audit` list, 100 a page (`cursor` → `next_cursor`); filters: `action`, `entity_type`, `entity_id`, dates. A plain date is that whole day in Pakistan. `auth.session_refreshed` is left out unless asked for by name | Read-only; the audit is never writable via the API |
 
 ### 15.2 Tenant-side tenancy endpoints (tenant host)
 

@@ -45,7 +45,11 @@ export function NeedsAttentionPanel({
                   <p className={styles.detail}>{item.detail}</p>
                   {item.tenant_id ? (
                     <Link
-                      to={`/platform/tenants/${item.tenant_id}`}
+                      to={
+                        item.subscription_id
+                          ? `/platform/subscriptions/${item.subscription_id}`
+                          : `/platform/tenants/${item.tenant_id}`
+                      }
                       className={styles.action}
                     >
                       {item.action}

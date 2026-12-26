@@ -1,6 +1,8 @@
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.core.serializers import StrictSerializer
@@ -176,13 +178,34 @@ class TenantOffboardCompleteSerializer(StrictSerializer):
         return attrs
 
 
+class _DayField(serializers.DateTimeField):
+    """A moment, or a bare date: that whole day in PKT, first or last instant."""
+
+    def __init__(self, *, last_instant: bool = False, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.last_instant = last_instant
+
+    def to_internal_value(self, value: Any) -> datetime:
+        try:
+            day = date.fromisoformat(value) if len(str(value)) == 10 else None
+        except ValueError:
+            day = None
+        if day is None:
+            return super().to_internal_value(value)
+        return timezone.make_aware(
+            datetime.combine(day, time.max if self.last_instant else time.min)
+        )
+
+
 class PlatformAuditFilterSerializer(StrictSerializer):
     """GET /platform/audit — filter params (Doc 04 §15.1)."""
 
     action = serializers.CharField(required=False, allow_blank=True)
     entity_type = serializers.CharField(required=False, allow_blank=True)
     tenant_id = serializers.UUIDField(required=False)
-    date_from = serializers.DateTimeField(required=False)
-    date_to = serializers.DateTimeField(required=False)
-    start_date = serializers.DateTimeField(required=False)
-    end_date = serializers.DateTimeField(required=False)
+    entity_id = serializers.UUIDField(required=False)
+    date_from = _DayField(required=False)
+    date_to = _DayField(required=False, last_instant=True)
+    start_date = _DayField(required=False)
+    end_date = _DayField(required=False, last_instant=True)
+    cursor = serializers.CharField(required=False)

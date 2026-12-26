@@ -4,9 +4,11 @@ from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
+from django_tenants.utils import tenant_context
 from rest_framework.test import APIClient
 
 from apps.core.models import Subscription, Tenant
+from tests.factories.branch import BranchFactory
 from tests.factories.core import (
     PlanFactory,
     PlatformUserFactory,
@@ -110,7 +112,8 @@ def test_detail_reports_plan_branches_and_provisioning_state() -> None:
     tenant = TenantFactory()
     plan = PlanFactory(name="Growth", price="9000.00", max_branches=3)
     SubscriptionFactory(tenant=tenant, plan=plan, status=Subscription.Status.ACTIVE)
-    Tenant.objects.filter(id=tenant.id).update(branch_count=2)
+    with tenant_context(tenant):
+        BranchFactory.create_batch(2)
 
     resp = _client().get(f"{URL}/{tenant.id}", HTTP_HOST=HOST)
 

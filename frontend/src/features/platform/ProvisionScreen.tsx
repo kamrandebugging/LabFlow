@@ -1,10 +1,32 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { cycleSuffix, isLifetimePlan } from "./billing";
+import { cycleSuffix, isLifetimePlan, pkr } from "./billing";
+import { Money } from "./Money";
 import { platformService } from "./platformService";
 import type { ProvisionTenantPayload } from "./types";
 import { slugProblem } from "./types";
+
+/** Fields that show their own message. Any other refusal goes to the top. */
+const FORM_FIELDS: readonly string[] = [
+  "name",
+  "slug",
+  "owner_name",
+  "owner_email",
+  "plan_id",
+  "branches",
+  "staff_seats",
+];
+/** The form's own ceiling; the plan's is usually lower. */
+const MAX_SEATS = 100;
+
+function FieldError({ message }: { message?: string }): JSX.Element | null {
+  return message ? (
+    <span role="alert" data-field-error className="text-xs text-error block">
+      {message}
+    </span>
+  ) : null;
+}
 
 export function ProvisionScreen(): JSX.Element {
   const navigate = useNavigate();
@@ -161,6 +183,23 @@ export function ProvisionScreen(): JSX.Element {
     setExtraBranches((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const planSeatLimit =
+    plans.find((p) => p.id === selectedPlanId)?.max_staff ?? null;
+  const seatLimit = Math.min(planSeatLimit ?? MAX_SEATS, MAX_SEATS);
+  // A smaller plan lowers the number shown; a bigger one brings it back.
+  const seats = Math.min(staffSeats, seatLimit);
+
+  // Take the operator to the first message: the Create button is far below it.
+  const formRef = useRef<HTMLFormElement | null>(null);
+  useEffect(() => {
+    const message = formRef.current?.querySelector("[data-field-error]");
+    if (!message) return;
+    message.scrollIntoView({ behavior: "smooth", block: "center" });
+    message.parentElement
+      ?.querySelector<HTMLElement>("input, select")
+      ?.focus({ preventScroll: true });
+  }, [fieldErrors]);
+
   // Provision Mutation
   const provisionMutation = useMutation({
     mutationFn: (payload: ProvisionTenantPayload) =>
@@ -181,6 +220,12 @@ export function ProvisionScreen(): JSX.Element {
           errors[k] = Array.isArray(v) ? String(v[0]) : String(v);
         }
         setFieldErrors(errors);
+        const elsewhere = Object.keys(errors).filter(
+          (field) => !FORM_FIELDS.includes(field),
+        );
+        if (elsewhere.length > 0) {
+          setGeneralError(elsewhere.map((field) => errors[field]).join(" "));
+        }
       } else {
         setGeneralError(
           (err as Error).message || "Failed to provision tenant.",
@@ -238,7 +283,7 @@ export function ProvisionScreen(): JSX.Element {
       province: province.trim(),
       phone: ownerPhone.trim() || undefined,
       whatsapp: ownerPhone.trim() || undefined,
-      staff_seats: staffSeats,
+      staff_seats: seats,
       branch_count: 1 + extraBranches.length,
       branches: extraBranches.map((branch) => ({
         name: branch.name.trim(),
@@ -288,17 +333,9 @@ export function ProvisionScreen(): JSX.Element {
               Provision a new lab — grant access
             </h1>
             <p className="font-body-md text-body-md text-on-surface-variant mt-space-2xs max-w-3xl">
-              Initialize an isolated tenant database, configure staff quotas,
-              and email the Owner a set-up link.
+              Creates the lab with its own database schema and emails the Owner
+              a set-up link.
             </p>
-          </div>
-          <div className="flex items-center gap-space-sm bg-surface-container-low px-space-md py-space-xs rounded border border-outline-variant/30">
-            <span className="material-symbols-outlined text-primary text-[18px]">
-              verified_user
-            </span>
-            <span className="font-label-sm text-label-sm text-on-surface font-medium">
-              Auto-sandboxed Multi-Tenant Cluster
-            </span>
           </div>
         </div>
       </div>
@@ -324,16 +361,18 @@ export function ProvisionScreen(): JSX.Element {
 
       {/* Form Grid: 2 Columns (8 Cols left, 4 Cols right) */}
       <form
+        ref={formRef}
         onSubmit={handleSubmit}
+        noValidate
         className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg"
       >
         {/* Left Column: Form Sections (8 Cols) */}
         <div className="lg:col-span-8 flex flex-col gap-space-lg">
           {/* Section 1: Lab Information */}
-          <section className="bg-surface-container-lowest p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
+          <section className="bg-surface-container-lowest p-space-md sm:p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
             <div className="flex items-center justify-between pb-space-xs border-b border-surface-container">
               <div className="flex items-center gap-space-sm">
-                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary-container text-on-primary font-headline-sm text-headline-sm">
+                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary font-headline-sm text-headline-sm">
                   1
                 </span>
                 <div>
@@ -364,13 +403,9 @@ export function ProvisionScreen(): JSX.Element {
                   value={labName}
                   onChange={(e) => handleLabNameChange(e.target.value)}
                 />
-                {fieldErrors.name && (
-                  <span className="text-xs text-error block">
-                    {fieldErrors.name}
-                  </span>
-                )}
+                <FieldError message={fieldErrors.name} />
                 <span className="font-body-xs text-body-xs text-outline">
-                  Registered name as recognized by healthcare regulatory bodies
+                  Shown on the lab&apos;s reports and invoices
                 </span>
               </div>
 
@@ -433,13 +468,9 @@ export function ProvisionScreen(): JSX.Element {
                     </span>
                   ) : null}
                 </div>
-                {fieldErrors.slug && (
-                  <span className="text-xs text-error block">
-                    {fieldErrors.slug}
-                  </span>
-                )}
+                <FieldError message={fieldErrors.slug} />
                 <span className="font-body-xs text-body-xs text-outline">
-                  Isolated database schema suffix:{" "}
+                  Database schema:{" "}
                   <strong className="text-on-surface font-normal">
                     tenant_{slug || "..."}
                   </strong>
@@ -449,10 +480,10 @@ export function ProvisionScreen(): JSX.Element {
           </section>
 
           {/* Section 2: Owner Contact & Superadmin Access */}
-          <section className="bg-surface-container-lowest p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
+          <section className="bg-surface-container-lowest p-space-md sm:p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
             <div className="flex items-center justify-between pb-space-xs border-b border-surface-container">
               <div className="flex items-center gap-space-sm">
-                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary-container text-on-primary font-headline-sm text-headline-sm">
+                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary font-headline-sm text-headline-sm">
                   2
                 </span>
                 <div>
@@ -482,11 +513,7 @@ export function ProvisionScreen(): JSX.Element {
                   value={ownerName}
                   onChange={(e) => setOwnerName(e.target.value)}
                 />
-                {fieldErrors.owner_name && (
-                  <span className="text-xs text-error block">
-                    {fieldErrors.owner_name}
-                  </span>
-                )}
+                <FieldError message={fieldErrors.owner_name} />
               </div>
 
               <div className="space-y-space-2xs md:col-span-1">
@@ -523,11 +550,7 @@ export function ProvisionScreen(): JSX.Element {
                     onChange={(e) => setOwnerEmail(e.target.value)}
                   />
                 </div>
-                {fieldErrors.owner_email && (
-                  <span className="text-xs text-error block">
-                    {fieldErrors.owner_email}
-                  </span>
-                )}
+                <FieldError message={fieldErrors.owner_email} />
               </div>
             </div>
 
@@ -572,20 +595,20 @@ export function ProvisionScreen(): JSX.Element {
             </div>
           </section>
 
-          {/* Section 3: Subscription Tier & SLA */}
-          <section className="bg-surface-container-lowest p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
+          {/* Section 3: Subscription Plan */}
+          <section className="bg-surface-container-lowest p-space-md sm:p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
             <div className="flex items-center justify-between pb-space-xs border-b border-surface-container">
               <div className="flex items-center gap-space-sm">
-                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary-container text-on-primary font-headline-sm text-headline-sm">
+                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary font-headline-sm text-headline-sm">
                   3
                 </span>
                 <div>
                   <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                    Subscription Tier &amp; SLA
+                    Subscription Plan
                   </h2>
                   <p className="font-body-xs text-body-xs text-outline">
-                    Select the commercial license tier and synchronization
-                    pipeline
+                    What the lab pays, and how many branches and staff it may
+                    have
                   </p>
                 </div>
               </div>
@@ -646,11 +669,12 @@ export function ProvisionScreen(): JSX.Element {
                       </div>
 
                       <div className="flex items-baseline gap-space-2xs mb-space-xs">
-                        <span className="font-headline-md text-headline-md font-extrabold text-primary">
-                          PKR {Number(p.price).toLocaleString()}
-                        </span>
+                        <Money
+                          value={p.price}
+                          className="text-xl font-extrabold text-primary"
+                        />
                         <span className="font-body-xs text-body-xs text-outline">
-                          {isLifetime ? "one-time" : "/ monthly"}
+                          {cycleSuffix(isLifetime ? "lifetime" : "monthly")}
                         </span>
                       </div>
 
@@ -672,26 +696,22 @@ export function ProvisionScreen(): JSX.Element {
                 })
               )}
             </div>
-            {fieldErrors.plan_id && (
-              <span className="text-xs text-error block">
-                {fieldErrors.plan_id}
-              </span>
-            )}
+            <FieldError message={fieldErrors.plan_id} />
           </section>
 
           {/* Section 4: Resource Allocations & Quotas */}
-          <section className="bg-surface-container-lowest p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
+          <section className="bg-surface-container-lowest p-space-md sm:p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
             <div className="flex items-center justify-between pb-space-xs border-b border-surface-container">
               <div className="flex items-center gap-space-sm">
-                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary-container text-on-primary font-headline-sm text-headline-sm">
+                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary font-headline-sm text-headline-sm">
                   4
                 </span>
                 <div>
                   <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                    Resource Allocations &amp; Quotas
+                    Branches &amp; Staff
                   </h2>
                   <p className="font-body-xs text-body-xs text-outline">
-                    Hardware node concurrency, branches limit, and SMS quotas
+                    How many of each this lab starts with
                   </p>
                 </div>
               </div>
@@ -761,11 +781,7 @@ export function ProvisionScreen(): JSX.Element {
                   ))}
                 </div>
 
-                {fieldErrors.branches && (
-                  <span className="text-xs text-error block">
-                    {fieldErrors.branches}
-                  </span>
-                )}
+                <FieldError message={fieldErrors.branches} />
 
                 <div className="flex items-center justify-between gap-space-sm pt-1">
                   <button
@@ -796,9 +812,8 @@ export function ProvisionScreen(): JSX.Element {
                 <div className="flex items-center h-9 border border-outline-variant rounded overflow-hidden bg-surface-container-lowest">
                   <button
                     type="button"
-                    onClick={() =>
-                      setStaffSeats((prev) => Math.max(1, prev - 1))
-                    }
+                    aria-label="One seat fewer"
+                    onClick={() => setStaffSeats(Math.max(1, seats - 1))}
                     className="w-9 h-full flex items-center justify-center bg-surface-container-low hover:bg-surface-container text-on-surface transition-colors select-none"
                   >
                     <span className="material-symbols-outlined text-[18px]">
@@ -808,16 +823,24 @@ export function ProvisionScreen(): JSX.Element {
                   <input
                     type="number"
                     min={1}
-                    max={100}
-                    value={staffSeats}
-                    onChange={(e) => setStaffSeats(Number(e.target.value) || 1)}
+                    max={seatLimit}
+                    aria-label="Staff seats"
+                    value={seats}
+                    onChange={(e) =>
+                      setStaffSeats(
+                        Math.min(
+                          seatLimit,
+                          Math.max(1, Math.trunc(Number(e.target.value)) || 1),
+                        ),
+                      )
+                    }
                     className="flex-1 h-full text-center font-code-sm text-code-sm font-bold bg-transparent text-on-surface outline-none"
                   />
                   <button
                     type="button"
-                    onClick={() =>
-                      setStaffSeats((prev) => Math.min(100, prev + 1))
-                    }
+                    aria-label="One seat more"
+                    disabled={seats >= seatLimit}
+                    onClick={() => setStaffSeats(seats + 1)}
                     className="w-9 h-full flex items-center justify-center bg-surface-container-low hover:bg-surface-container text-on-surface transition-colors select-none"
                   >
                     <span className="material-symbols-outlined text-[18px]">
@@ -826,37 +849,20 @@ export function ProvisionScreen(): JSX.Element {
                   </button>
                 </div>
                 <span className="font-body-xs text-body-xs text-outline block">
-                  Simultaneous operator accounts (1–100)
+                  {planSeatLimit === null
+                    ? `Staff accounts, up to ${MAX_SEATS}.`
+                    : `Staff accounts, up to ${seatLimit} on this plan.`}
                 </span>
-              </div>
-
-              {/* SMS Credit Quota Display (Doc 1) */}
-              <div className="md:col-span-2 flex flex-col gap-space-2xs bg-surface-container-low/50 p-space-sm rounded border border-outline-variant/40 mt-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-label-sm text-label-sm text-on-surface-variant font-bold uppercase tracking-wider">
-                    Initial Patient SMS Quota
-                  </span>
-                  <span className="font-body-xs text-body-xs text-outline">
-                    Branded sender ID: LABFLW
-                  </span>
-                </div>
-                <div className="h-9 px-space-sm bg-surface-container-lowest rounded flex items-center justify-between border border-outline-variant/60">
-                  <span className="font-code-sm text-code-sm font-bold text-primary">
-                    1,000 Free SMS
-                  </span>
-                  <span className="material-symbols-outlined text-primary text-[18px]">
-                    sms
-                  </span>
-                </div>
+                <FieldError message={fieldErrors.staff_seats} />
               </div>
             </div>
           </section>
 
           {/* Section 5: Role Permissions Enabled */}
-          <section className="bg-surface-container-lowest p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
+          <section className="bg-surface-container-lowest p-space-md sm:p-space-xl rounded-lg shadow-sm border border-outline-variant/30 space-y-space-md">
             <div className="flex items-center justify-between pb-space-xs border-b border-surface-container">
               <div className="flex items-center gap-space-sm">
-                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary-container text-on-primary font-headline-sm text-headline-sm">
+                <span className="flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary font-headline-sm text-headline-sm">
                   5
                 </span>
                 <div>
@@ -864,7 +870,7 @@ export function ProvisionScreen(): JSX.Element {
                     Role Permissions Enabled
                   </h2>
                   <p className="font-body-xs text-body-xs text-outline">
-                    Initial security roles activated inside the tenant cluster
+                    The staff roles this lab can use
                   </p>
                 </div>
               </div>
@@ -885,7 +891,7 @@ export function ProvisionScreen(): JSX.Element {
                   <span className="font-title-sm text-title-sm text-on-surface flex items-center gap-1 font-semibold">
                     Owner / Managing Director
                     <span className="font-code-sm text-xs text-primary font-bold">
-                      (IMMUTABLE)
+                      (ALWAYS ON)
                     </span>
                   </span>
                   <span className="font-body-xs text-body-xs text-outline">
@@ -986,7 +992,7 @@ export function ProvisionScreen(): JSX.Element {
 
             {/* Visual Token Preview */}
             <div className="bg-surface-container-low p-space-md rounded flex items-center gap-space-md">
-              <div className="w-12 h-12 rounded bg-primary-container text-on-primary flex items-center justify-center font-headline-md text-headline-md font-bold shadow-sm">
+              <div className="w-12 h-12 rounded bg-primary text-on-primary flex items-center justify-center font-headline-md text-headline-md font-bold shadow-sm">
                 LF
               </div>
               <div className="flex flex-col min-w-0">
@@ -1033,7 +1039,7 @@ export function ProvisionScreen(): JSX.Element {
                 </span>
                 <span className="text-primary font-bold">
                   {selectedPlan
-                    ? `${selectedPlan.name} (PKR ${selectedPlan.price} ${cycleSuffix(isLifetimePlan(selectedPlan) ? "lifetime" : "monthly")})`
+                    ? `${selectedPlan.name} (${pkr(selectedPlan.price)} ${cycleSuffix(isLifetimePlan(selectedPlan) ? "lifetime" : "monthly")})`
                     : "Select a plan"}
                 </span>
               </div>
@@ -1051,7 +1057,7 @@ export function ProvisionScreen(): JSX.Element {
                   Staff Quota
                 </span>
                 <span className="text-on-surface font-semibold">
-                  {staffSeats} Logins
+                  {seats} {seats === 1 ? "account" : "accounts"}
                 </span>
               </div>
               <div className="flex items-center justify-between py-space-2xs">
@@ -1070,22 +1076,19 @@ export function ProvisionScreen(): JSX.Element {
                 <span className="material-symbols-outlined text-[16px]">
                   info
                 </span>
-                <span>Automated Onboarding Sequence</span>
+                <span>What happens next</span>
               </div>
               <p className="font-body-xs text-body-xs text-on-surface-variant leading-relaxed">
                 Clicking <strong className="text-on-surface">Create Lab</strong>{" "}
-                provisions an isolated database tenant, emails the Owner a
-                set-up link, and configures laboratory barcode numbering
-                templates.
+                creates its database schema and emails the Owner a set-up link.
               </p>
             </div>
           </div>
         </div>
 
         {/* Sticky Bottom Action Execution Bar (Doc 6) */}
-        <div className="fixed bottom-0 left-64 right-0 z-30 bg-surface-container-lowest/95 backdrop-blur border-t border-outline-variant/60 shadow-lg p-space-md flex flex-col sm:flex-row items-center justify-between gap-space-md px-space-xl">
-          <div className="flex items-center gap-space-sm text-body-sm font-body-sm text-on-surface-variant">
-            <span className="w-2.5 h-2.5 rounded-full bg-primary animate-ping"></span>
+        <div className="fixed bottom-0 left-0 lg:left-64 right-0 z-30 bg-surface-container-lowest/95 backdrop-blur border-t border-outline-variant/60 shadow-lg p-space-md flex flex-col sm:flex-row items-center justify-between gap-space-md lg:px-space-xl">
+          <div className="hidden sm:flex items-center gap-space-sm text-body-sm font-body-sm text-on-surface-variant">
             <span className="font-medium text-on-surface">
               TENANT SCHEMA:{" "}
               <strong className="text-primary font-code-sm font-bold">
@@ -1117,14 +1120,14 @@ export function ProvisionScreen(): JSX.Element {
             <button
               type="submit"
               disabled={provisionMutation.isPending || newLabsOff}
-              className="h-9 px-space-xl bg-primary hover:bg-primary-container text-on-primary rounded font-label-sm text-label-sm flex items-center gap-space-sm shadow transition-all active:scale-[0.98] disabled:opacity-50 font-bold"
+              className="h-9 px-space-xl bg-primary hover:bg-primary/90 text-on-primary rounded font-label-sm text-label-sm flex items-center gap-space-sm shadow transition-all active:scale-[0.98] disabled:opacity-50 font-bold"
             >
               <span className="material-symbols-outlined text-[18px]">
                 verified
               </span>
               <span>
                 {provisionMutation.isPending
-                  ? "Provisioning Tenant..."
+                  ? "Creating the lab…"
                   : "Create Lab & Grant Access"}
               </span>
             </button>

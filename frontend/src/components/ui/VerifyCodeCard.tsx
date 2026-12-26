@@ -240,8 +240,8 @@ export function VerifyCodeCard({
 
   const subline =
     mode === "totp"
-      ? "· open your authenticator app"
-      : `· code sent to ${maskedContact ?? ""}`.trimEnd();
+      ? "Open your authenticator app"
+      : `Code sent to ${maskedContact ?? ""}`.trimEnd();
 
   const statusText = success
     ? "Session secured"

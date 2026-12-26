@@ -6,12 +6,13 @@ Doc 04 §12 (platform admin surface), §15.1 (endpoint spec).
 import re
 import uuid
 from decimal import Decimal
-from typing import Any
+from typing import Any, Final
 
 from django.apps import apps as django_apps
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django_tenants.utils import schema_context
 from rest_framework.request import Request
@@ -22,8 +23,10 @@ from apps.accounts.auth_service import AuthService
 from apps.accounts.enrollment_service import EnrollmentService
 from apps.accounts.models import EnrollmentCredential, StaffUser
 from apps.core.ip import client_ip_or_blank
-from apps.core.models import Domain, PlatformAudit, PlatformUser, Subscription, Tenant
+from apps.core.models import Domain, PlatformAudit, PlatformUser, Tenant
 from apps.platform import lifecycle
+from apps.platform.access import current_subscription
+from apps.platform.audit_rows import audit_rows, visible_audits
 from apps.platform.provisioning import (
     get_provisioning_state,
     send_owner_activation_email,
@@ -34,11 +37,16 @@ from apps.platform.serializers import (
     TenantSuspendSerializer,
 )
 from apps.platform.step_up import require_step_up
+from apps.platform.usage import lab_usage
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
+    _decode_cursor,
+    _encode_cursor,
     problem_response,
 )
+
+AUDIT_PAGE_SIZE: Final[int] = 100
 
 
 def _require_totp(platform_user: PlatformUser) -> Response | None:
@@ -164,13 +172,14 @@ def _migration_state(tenant: Tenant) -> dict[str, Any]:
 
     Reads the tenant schema's own ``django_migrations`` bookkeeping table —
     platform machinery, never tenant business rows — and compares it with the
-    migrations that exist on disk for the tenant apps.
+    migrations that exist on disk for the tenant apps. What could not be read
+    stays None.
     """
     state: dict[str, Any] = {
         "schema_exists": False,
-        "applied_migrations": 0,
-        "pending_migrations": 0,
-        "in_sync": True,
+        "applied_migrations": None,
+        "pending_migrations": None,
+        "in_sync": None,
         "latest_applied": None,
     }
     schema = tenant.schema_name
@@ -229,26 +238,13 @@ def _tenant_detail(tenant: Tenant) -> dict[str, Any]:
 
     Per Doc 04 §12.2: schema size and migration state come from PostgreSQL
     catalogues and the tenant's migration bookkeeping only. NO tenant row
-    content, NO per-tenant business counts. ``branches_used`` is read from the
-    denormalized public-schema counter (TP-4), never from the tenant schema.
+    content, NO per-tenant business counts: only the two totals its plan limits,
+    open branches and active staff, are counted in the lab itself.
     """
     domains = list(Domain.objects.filter(tenant=tenant).values("domain", "is_primary"))
 
-    subscription = (
-        Subscription.objects.filter(
-            tenant_id=tenant.id, status=Subscription.Status.ACTIVE
-        )
-        .select_related("plan")
-        .order_by("-created_at")
-        .first()
-    )
-    if subscription is None:
-        subscription = (
-            Subscription.objects.filter(tenant_id=tenant.id)
-            .select_related("plan")
-            .order_by("-created_at")
-            .first()
-        )
+    subscription = current_subscription(tenant)
+    usage = lab_usage([tenant])[tenant.id]
 
     sub_data: dict[str, Any] | None = None
     plan_data: dict[str, Any] | None = None
@@ -272,6 +268,7 @@ def _tenant_detail(tenant: Tenant) -> dict[str, Any]:
             "name": plan.name,
             "price": str(Decimal(plan.price).quantize(Decimal("0.01"))),
             "max_branches": plan.max_branches,
+            "max_staff": plan.max_staff,
             "is_active": plan.is_active,
         }
 
@@ -320,21 +317,11 @@ def _tenant_detail(tenant: Tenant) -> dict[str, Any]:
         else None,
     }
 
-    # Fetch recent audit timeline for this tenant
-    recent_audits = PlatformAudit.objects.filter(
-        entity_type="tenant", entity_id=tenant.id
-    ).order_by("-at")[:20]
-    audit_timeline = [
-        {
-            "id": str(a.id),
-            "action": a.action,
-            "actor_id": str(a.actor_id) if a.actor_id else None,
-            "at": a.at.isoformat() if a.at else None,
-            "before": a.before_jsonb,
-            "after": a.after_jsonb,
-        }
-        for a in recent_audits
-    ]
+    audit_timeline = audit_rows(
+        PlatformAudit.objects.filter(
+            entity_type="tenant", entity_id=tenant.id
+        ).order_by("-at")[:20]
+    )
 
     billing_summary = {
         "plan_name": plan_data["name"] if plan_data else "",
@@ -367,13 +354,13 @@ def _tenant_detail(tenant: Tenant) -> dict[str, Any]:
         "owner": owner_data,
         "subscription": sub_data,
         "plan": plan_data,
-        "branches_used": tenant.branch_count,
+        "branches_used": usage.branches,
         "branches_limit": branches_limit,
         "staff_seats_limit": (
             tenant.staff_seats_limit
             or (plan.max_staff if subscription and plan else None)
         ),
-        "staff_count": tenant.staff_count,
+        "staff_count": usage.active_staff,
         "schema_size_bytes": schema_size_bytes,
         "migration_state": _migration_state(tenant),
         "provisioning": provisioning,
@@ -739,7 +726,8 @@ class PlatformTenantResendActivationView(APIView):
 class PlatformAuditListView(APIView):
     """GET /api/v1/platform/audit — platform_audit list (Doc 04 §15.1).
 
-    Filters: action, entity_type, dates. Read-only; the audit is never
+    Filters: action, entity_type, dates (a bare date is that whole day in PKT),
+    and the ``cursor`` of the previous page. Read-only; the audit is never
     writable via the API.
     """
 
@@ -760,48 +748,50 @@ class PlatformAuditListView(APIView):
                 status_code=422,
             )
 
-        qs = PlatformAudit.objects.all().order_by("-at")
         f = serializer.validated_data
-        if f.get("action"):
-            qs = qs.filter(action=f["action"])
+        # A routine row is only listed when its action is asked for by name.
+        qs = (
+            PlatformAudit.objects.filter(action=f["action"]).order_by("-at", "-id")
+            if f.get("action")
+            else visible_audits()
+        )
         if f.get("entity_type"):
             qs = qs.filter(entity_type=f["entity_type"])
         # Detail screens read one entity's trail, e.g. a tenant's history.
-        raw_entity_id = request.query_params.get(
-            "entity_id"
-        ) or request.query_params.get("tenant_id")
-        if raw_entity_id:
-            try:
-                qs = qs.filter(entity_id=uuid.UUID(str(raw_entity_id)))
-            except ValueError:
-                return problem_response(
-                    code="validation_error",
-                    title="Validation error",
-                    detail="entity_id must be a UUID.",
-                    status_code=422,
-                )
+        entity_id = f.get("entity_id") or f.get("tenant_id")
+        if entity_id:
+            qs = qs.filter(entity_id=entity_id)
         d_from = f.get("date_from") or f.get("start_date")
         if d_from:
             qs = qs.filter(at__gte=d_from)
         d_to = f.get("date_to") or f.get("end_date")
         if d_to:
             qs = qs.filter(at__lte=d_to)
+        if f.get("cursor"):
+            after = _decode_cursor(f["cursor"])
+            if after is None:
+                return problem_response(
+                    code="validation_error",
+                    title="Invalid cursor",
+                    detail="The page marker is not valid. Load the list again.",
+                    status_code=422,
+                )
+            qs = qs.filter(Q(at__lt=after[0]) | Q(at=after[0], id__lt=after[1]))
 
-        rows = [
+        page = list(qs[: AUDIT_PAGE_SIZE + 1])
+        more = len(page) > AUDIT_PAGE_SIZE
+        page = page[:AUDIT_PAGE_SIZE]
+        rows = audit_rows(page)
+        return Response(
             {
-                "id": str(a.id),
-                "actor_id": str(a.actor_id) if a.actor_id else None,
-                "action": a.action,
-                "entity_type": a.entity_type,
-                "entity_id": str(a.entity_id),
-                "before": a.before_jsonb,
-                "after": a.after_jsonb,
-                "ip": str(a.ip) if a.ip else None,
-                "at": a.at.isoformat() if a.at else None,
-            }
-            for a in qs[:200]
-        ]
-        return Response({"audit": rows, "audits": rows}, status=200)
+                "audit": rows,
+                "audits": rows,
+                "next_cursor": (
+                    _encode_cursor(page[-1].at, page[-1].id) if more else None
+                ),
+            },
+            status=200,
+        )
 
 
 # ---------------------------------------------------------------------------

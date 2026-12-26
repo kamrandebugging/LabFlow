@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import Any
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
@@ -32,15 +33,19 @@ from apps.platform.access import invalidate_access_mode_cache
 from apps.platform.billing import (
     CycleError,
     first_due,
+    maintenance_due_after_payment,
+    maintenance_fee,
     monthly_income,
     next_due_after_payment,
     price_for,
     resolve_cycle,
 )
 from apps.platform.step_up import require_step_up
+from apps.platform.usage import lower_seat_cap, plan_too_small
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
+    plan_too_small_response,
     problem_response,
 )
 from apps.platform.views_admin import (
@@ -69,6 +74,19 @@ def _money(val: Decimal | str | None) -> str:
         return f"{Decimal(str(val)):.2f}"
     except Exception:
         return "0.00"
+
+
+def _maintenance(sub: Subscription) -> dict[str, Any] | None:
+    """The yearly fee of a lifetime licence; None on every other contract."""
+    if sub.billing_cycle != Subscription.BillingCycle.LIFETIME:
+        return None
+    due = sub.maintenance_due
+    return {
+        "amount": _money(maintenance_fee(sub.plan)),
+        # None until the licence itself is paid: the first year runs from then.
+        "next_due": due.isoformat() if due else None,
+        "overdue": bool(due and due < timezone.localdate()),
+    }
 
 
 def _lock_subscription(sub: Subscription) -> Subscription:
@@ -120,9 +138,24 @@ class PlatformSubscriptionListView(APIView):
 
         status_param = request.query_params.get("status", "").strip().lower()
         plan_param = request.query_params.get("plan", "").strip()
+        cycle_param = request.query_params.get("cycle", "").strip().lower()
         search_query = request.query_params.get("q", "").strip().lower()
 
-        qs = lab_subscriptions().select_related("tenant", "plan")
+        qs = lab_subscriptions()
+
+        for name, value, known in (
+            ("status", status_param, ("founding", *Subscription.Status.values)),
+            ("cycle", cycle_param, tuple(Subscription.BillingCycle.values)),
+        ):
+            if value and value not in ("all", *known):
+                return problem_response(
+                    code="validation_error",
+                    title="Validation error",
+                    detail=f"{name} must be one of: all, {', '.join(known)}.",
+                    status_code=422,
+                )
+        if cycle_param and cycle_param != "all":
+            qs = qs.filter(billing_cycle=cycle_param)
 
         if status_param and status_param != "all":
             if status_param == "founding":
@@ -138,8 +171,9 @@ class PlatformSubscriptionListView(APIView):
             )
 
         if search_query:
-            qs = qs.filter(tenant__name__icontains=search_query) | qs.filter(
-                tenant__slug__icontains=search_query
+            qs = qs.filter(
+                Q(tenant__name__icontains=search_query)
+                | Q(tenant__slug__icontains=search_query)
             )
 
         qs = qs.order_by("-created_at")
@@ -171,6 +205,7 @@ class PlatformSubscriptionListView(APIView):
                     "starts_at": s.starts_at.isoformat() if s.starts_at else None,
                     "ends_at": s.ends_at.isoformat() if s.ends_at else None,
                     "next_due": s.next_due.isoformat() if s.next_due else None,
+                    "maintenance": _maintenance(s),
                     "last_payment": {
                         "paid_date": last_pay.paid_date.isoformat(),
                         "amount": _money(last_pay.amount),
@@ -183,7 +218,7 @@ class PlatformSubscriptionListView(APIView):
             )
 
         # Compute summary cards
-        running = list(lab_subscriptions().select_related("plan"))
+        running = list(lab_subscriptions())
         overdue = [s for s in running if s.status == Subscription.Status.PAST_DUE]
         overdue_amount = sum(
             (price_for(s.plan, s.billing_cycle) for s in overdue), Decimal("0.00")
@@ -242,6 +277,7 @@ class PlatformSubscriptionDetailView(APIView):
         payment_list = [
             {
                 "id": str(p.id),
+                "kind": p.kind,
                 "amount": _money(p.amount),
                 "method": p.method,
                 "reference": p.reference,
@@ -280,6 +316,7 @@ class PlatformSubscriptionDetailView(APIView):
                 "starts_at": sub.starts_at.isoformat() if sub.starts_at else None,
                 "ends_at": sub.ends_at.isoformat() if sub.ends_at else None,
                 "next_due": sub.next_due.isoformat() if sub.next_due else None,
+                "maintenance": _maintenance(sub),
                 "payments": payment_list,
             },
             status=status.HTTP_200_OK,
@@ -320,6 +357,23 @@ class PlatformSubscriptionMarkPaidView(APIView):
         reference = str(data.get("reference", "")).strip()
         amount_raw = data.get("amount")
         notes = str(data.get("notes", "")).strip()
+        kind = str(data.get("kind") or SubscriptionPayment.Kind.PLAN)
+
+        if kind not in SubscriptionPayment.Kind.values:
+            return problem_response(
+                code="validation_error",
+                title="Validation error",
+                detail="kind must be plan or maintenance.",
+                status_code=422,
+            )
+        yearly_fee = kind == SubscriptionPayment.Kind.MAINTENANCE
+        if yearly_fee and sub.billing_cycle != Subscription.BillingCycle.LIFETIME:
+            return problem_response(
+                code="no_maintenance_fee",
+                title="No yearly maintenance",
+                detail="Only a lifetime licence has a yearly maintenance fee.",
+                status_code=422,
+            )
 
         if not method:
             return problem_response(
@@ -334,6 +388,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
                 title="Validation error",
                 detail="Transaction reference is required.",
                 status_code=422,
+                errors={"reference": ["Enter the transaction reference."]},
             )
         if len(reference) > _REFERENCE_MAX:
             return problem_response(
@@ -343,7 +398,11 @@ class PlatformSubscriptionMarkPaidView(APIView):
                 status_code=422,
             )
 
-        price = price_for(sub.plan, sub.billing_cycle)
+        price = (
+            maintenance_fee(sub.plan)
+            if yearly_fee
+            else price_for(sub.plan, sub.billing_cycle)
+        )
         try:
             amount = Decimal(str(amount_raw if amount_raw is not None else price))
             if not amount.is_finite() or amount <= Decimal("0.00"):
@@ -356,14 +415,14 @@ class PlatformSubscriptionMarkPaidView(APIView):
                 status_code=422,
             )
 
-        # If the amount differs from the price of one period, say why.
+        # If the amount differs from what one payment costs, say why.
         if amount != price and not notes:
             return problem_response(
                 code="validation_error",
                 title="Validation error",
                 detail=(
                     "A reason note is required when recording an amount "
-                    "different from the plan price."
+                    f"different from {_money(price)}."
                 ),
                 status_code=422,
             )
@@ -383,12 +442,36 @@ class PlatformSubscriptionMarkPaidView(APIView):
                     or sub.status not in _PAYABLE
                 ):
                     return _not_payable(sub)
+                if yearly_fee and sub.maintenance_due is None:
+                    return problem_response(
+                        code="licence_not_paid",
+                        title="Licence not paid yet",
+                        detail=(
+                            "The first yearly fee is due one year after the "
+                            "licence is paid. Record the licence payment first. "
+                            "Nothing was saved."
+                        ),
+                        status_code=409,
+                    )
                 if SubscriptionPayment.objects.filter(
                     tenant=sub.tenant, reference__iexact=reference
                 ).exists():
                     return _duplicate_reference(reference)
                 payment = self._record(
-                    request, user, sub, amount, method, reference, notes, paid_date
+                    request,
+                    user,
+                    sub,
+                    SubscriptionPayment(
+                        tenant=sub.tenant,
+                        subscription=sub,
+                        kind=kind,
+                        amount=amount,
+                        method=method,
+                        reference=reference,
+                        notes=notes,
+                        paid_date=paid_date,
+                        recorded_by=user,
+                    ),
                 )
         except IntegrityError as exc:
             if "uq_sub_payment_tenant_reference" in str(exc):
@@ -412,6 +495,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
                 "payment_id": str(payment.id),
                 "subscription_status": sub.status,
                 "next_due": sub.next_due.isoformat() if sub.next_due else None,
+                "maintenance": _maintenance(sub),
             },
             status=status.HTTP_200_OK,
         )
@@ -421,45 +505,46 @@ class PlatformSubscriptionMarkPaidView(APIView):
         request: Request,
         user: PlatformUser,
         sub: Subscription,
-        amount: Decimal,
-        method: str,
-        reference: str,
-        notes: str,
-        paid_date: date,
+        payment: SubscriptionPayment,
     ) -> SubscriptionPayment:
         """The three writes of one payment. Call inside a transaction."""
-        payment = SubscriptionPayment.objects.create(
-            tenant=sub.tenant,
-            subscription=sub,
-            amount=amount,
-            method=method,
-            reference=reference,
-            notes=notes,
-            paid_date=paid_date,
-            recorded_by=user,
-        )
-        before_state = {
-            "status": sub.status,
-            "next_due": sub.next_due.isoformat() if sub.next_due else None,
-        }
 
-        sub.status = Subscription.Status.ACTIVE
-        sub.next_due = next_due_after_payment(sub, paid_date)
-        sub.save()
+        def state() -> dict[str, Any]:
+            return {
+                "status": sub.status,
+                "next_due": sub.next_due.isoformat() if sub.next_due else None,
+                "maintenance_due": (
+                    sub.maintenance_due.isoformat() if sub.maintenance_due else None
+                ),
+            }
+
+        payment.save(force_insert=True)
+        before = state()
+        sub.maintenance_due = maintenance_due_after_payment(
+            sub, payment.kind, payment.paid_date
+        )
+        if payment.kind == SubscriptionPayment.Kind.PLAN:
+            sub.status = Subscription.Status.ACTIVE
+            sub.next_due = next_due_after_payment(sub, payment.paid_date)
+            sub.save()
+        else:
+            # The yearly fee settles only itself: an unpaid licence stays unpaid,
+            # and updated_at stays because the 14 days' grace runs from it.
+            sub.save(update_fields=["maintenance_due"])
 
         _write_platform_audit(
             actor_id=user.id,
             action="payment.recorded",
             entity_type="subscription",
             entity_id=sub.id,
-            before=before_state,
+            before=before,
             after={
-                "status": sub.status,
-                "next_due": sub.next_due.isoformat() if sub.next_due else None,
+                **state(),
                 "payment_id": str(payment.id),
-                "amount": _money(amount),
-                "method": method,
-                "reference": reference,
+                "kind": payment.kind,
+                "amount": _money(payment.amount),
+                "method": payment.method,
+                "reference": payment.reference,
             },
             ip=client_ip_or_blank(request) or None,
             user_agent=request.META.get("HTTP_USER_AGENT"),
@@ -520,6 +605,11 @@ class PlatformSubscriptionChangePlanView(APIView):
                 sub = _lock_subscription(sub)
                 if sub.tenant.status == Tenant.Status.DELETED:
                     return _not_payable(sub)
+                if plan.id != sub.plan_id:
+                    misfit = plan_too_small(sub.tenant, plan)
+                    if misfit:
+                        return plan_too_small_response(misfit)
+                    lower_seat_cap(sub.tenant, plan)
                 before_state, after_state = self._change(
                     sub, plan, data.get("billing_cycle")
                 )
@@ -592,10 +682,12 @@ class PlatformSubscriptionChangePlanView(APIView):
             and (sub.next_due is None or cycle == Subscription.BillingCycle.LIFETIME)
         ):
             sub.next_due = first_due()
+        if cycle != Subscription.BillingCycle.LIFETIME:
+            sub.maintenance_due = None
         sub.plan = plan
         sub.billing_cycle = cycle
         # updated_at stays: the 14 days' grace of an overdue lab runs from it.
-        fields = ["plan", "billing_cycle", "next_due"]
+        fields = ["plan", "billing_cycle", "next_due", "maintenance_due"]
         if reopened:
             sub.status = Subscription.Status.ACTIVE
             sub.ends_at = None

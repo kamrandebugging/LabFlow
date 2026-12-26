@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { auditActor } from "./audit";
 import { cycleSuffix } from "./billing";
+import { Money } from "./Money";
 import { platformService } from "./platformService";
 import { tenantDomain } from "./domain";
+import { useLabSearch } from "./useLabSearch";
 import type { TenantStatus } from "./types";
-import { formatClock } from "../../lib/format";
+import { formatClock, formatDate } from "../../lib/format";
 
 export function LabsListScreen(): JSX.Element {
-  const [searchTerm, setSearchTerm] = useState("");
+  const [params] = useSearchParams();
+  const searchTerm = params.get("q") ?? "";
+  const search = useLabSearch();
   const [statusFilter, setStatusFilter] = useState<TenantStatus | "">("");
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -27,6 +32,7 @@ export function LabsListScreen(): JSX.Element {
   });
 
   const labs = data?.tenants || [];
+  const thisMonth = metrics?.labs_growth_6months.at(-1);
 
   // Regional calculation based on real lab records
   const regionCounts: {
@@ -78,18 +84,17 @@ export function LabsListScreen(): JSX.Element {
           </div>
           <div>
             <h1 className="font-headline-md text-headline-md text-on-surface tracking-tight">
-              Diagnostic Labs Directory
+              Labs
             </h1>
             <p className="font-body-xs text-body-xs text-outline">
-              Synchronized multi-tenant infrastructure & federated diagnostic
-              nodes
+              Every lab, its plan and what it uses
             </p>
           </div>
         </div>
         <div className="flex items-center gap-space-sm">
           <Link
             to="/platform/tenants/new"
-            className="bg-primary hover:bg-primary-container text-on-primary px-space-md py-space-xs rounded font-label-sm text-label-sm flex items-center gap-space-xs transition-colors shadow-sm"
+            className="bg-primary hover:bg-primary/90 text-on-primary px-space-md py-space-xs rounded font-label-sm text-label-sm flex items-center gap-space-xs transition-colors shadow-sm"
           >
             <span className="material-symbols-outlined text-[16px]">
               add_circle
@@ -106,59 +111,47 @@ export function LabsListScreen(): JSX.Element {
             Total Laboratories
           </span>
           <div className="my-space-xs font-headline-md text-headline-md text-on-surface">
-            {metrics?.total_labs ?? labs.length}
-          </div>
-          <span className="font-body-xs text-body-xs text-primary font-medium">
-            100% Isolated Databases
-          </span>
-        </div>
-
-        <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
-          <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider">
-            Active Fleet
-          </span>
-          <div className="my-space-xs font-headline-md text-headline-md text-on-surface flex items-baseline gap-space-xs">
-            <span>
-              {metrics?.active_labs ??
-                labs.filter((l) => l.status === "active").length}
-            </span>
-            <span className="font-body-xs text-body-xs text-outline font-normal">
-              Nodes Live
-            </span>
-          </div>
-          <div className="flex items-center gap-space-2xs text-outline font-body-xs text-body-xs">
-            <span className="w-2 h-2 rounded-full bg-primary-fixed-dim animate-pulse"></span>
-            <span>Online</span>
-          </div>
-        </div>
-
-        <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
-          <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider">
-            Enterprise Tier
-          </span>
-          <div className="my-space-xs font-headline-md text-headline-md text-on-surface">
-            {
-              labs.filter((l) =>
-                (l.plan_name || "").toLowerCase().includes("scale"),
-              ).length
-            }
+            {metrics?.total_labs ?? "—"}
           </div>
           <span className="font-body-xs text-body-xs text-outline">
-            Scale & Lifetime
+            {metrics ? `${metrics.provisioning_labs} being set up` : null}
           </span>
         </div>
 
         <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
           <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider">
-            Fleet MRR (PKR)
+            Active Labs
+          </span>
+          <div className="my-space-xs font-headline-md text-headline-md text-on-surface flex items-baseline gap-space-xs">
+            {metrics?.active_labs ?? "—"}
+          </div>
+          <span className="font-body-xs text-body-xs text-outline">
+            {metrics ? `${metrics.suspended_labs} suspended` : null}
+          </span>
+        </div>
+
+        <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
+          <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider">
+            Top Plans
           </span>
           <div className="my-space-xs font-headline-md text-headline-md text-on-surface">
-            {metrics?.mrr_pkr
-              ? Number(metrics.mrr_pkr).toLocaleString()
-              : "41,997"}
+            {thisMonth ? thisMonth.scale + thisMonth.lifetime : "—"}
           </div>
-          <span className="font-body-xs text-body-xs text-secondary font-medium">
-            Active MRR Aggregate
+          <span className="font-body-xs text-body-xs text-outline">
+            Labs on Scale or Lifetime
+          </span>
+        </div>
+
+        <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
+          <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider">
+            MRR
+          </span>
+          <Money
+            value={metrics?.mrr_pkr}
+            className="my-space-xs text-lg font-bold text-on-surface"
+          />
+          <span className="font-body-xs text-body-xs text-outline">
+            Monthly and annual plans
           </span>
         </div>
       </div>
@@ -171,15 +164,17 @@ export function LabsListScreen(): JSX.Element {
           </span>
           <input
             className="w-full h-8 pl-8 pr-space-md bg-surface-container-low text-on-surface placeholder:text-outline border border-outline-variant/60 rounded font-body-sm text-body-sm focus:outline-none focus:border-primary"
-            placeholder="Search by name, slug, or city..."
+            placeholder="Search by name, short name or city"
+            aria-label="Search by name, short name or city"
             type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            value={search.text}
+            onChange={(e) => search.setText(e.target.value)}
           />
         </div>
 
         <div className="flex items-center gap-space-sm w-full sm:w-auto justify-end">
           <select
+            aria-label="Filter by state"
             className="h-8 px-space-sm bg-surface-container-low text-on-surface border border-outline-variant/60 rounded font-body-sm text-body-sm focus:outline-none focus:border-primary"
             value={statusFilter}
             onChange={(e) =>
@@ -192,10 +187,10 @@ export function LabsListScreen(): JSX.Element {
             <option value="suspended">Suspended</option>
           </select>
 
-          {(searchTerm || statusFilter) && (
+          {(search.text || statusFilter) && (
             <button
               onClick={() => {
-                setSearchTerm("");
+                search.setText("");
                 setStatusFilter("");
               }}
               className="px-space-sm py-1 text-xs text-outline hover:text-on-surface font-semibold"
@@ -207,7 +202,8 @@ export function LabsListScreen(): JSX.Element {
           <button
             onClick={() => refetch()}
             className="h-8 w-8 flex items-center justify-center bg-surface-container-low hover:bg-surface-container rounded text-outline hover:text-on-surface transition-colors"
-            title="Refresh Directory"
+            title="Refresh"
+            aria-label="Refresh the list"
           >
             <span className="material-symbols-outlined text-[18px]">
               refresh
@@ -222,30 +218,26 @@ export function LabsListScreen(): JSX.Element {
           <table className="w-full text-left border-collapse" id="labsTable">
             <thead>
               <tr className="bg-surface-container-low text-on-surface-variant h-9 select-none font-label-sm text-label-sm uppercase tracking-wider">
-                <th className="py-space-xs px-space-md min-w-[240px]">
-                  Lab Entity & Schema
+                <th className="py-space-xs px-space-sm w-full">Lab</th>
+                <th className="py-space-xs px-space-sm hidden lg:table-cell">
+                  City
                 </th>
-                <th className="py-space-xs px-space-md min-w-[170px]">
-                  Location
+                <th className="py-space-xs px-space-sm ">Plan</th>
+                <th className="py-space-xs px-space-sm ">State</th>
+                <th className="py-space-xs px-space-sm hidden md:table-cell text-right">
+                  Branches
                 </th>
-                <th className="py-space-xs px-space-md min-w-[150px]">
-                  Plan Tier
-                </th>
-                <th className="py-space-xs px-space-md min-w-[130px]">State</th>
-                <th className="py-space-xs px-space-md min-w-[100px] text-right">
-                  Nodes
-                </th>
-                <th className="py-space-xs px-space-md min-w-[90px] text-right">
+                <th className="py-space-xs px-space-sm hidden md:table-cell text-right">
                   Staff
                 </th>
-                <th className="py-space-xs px-space-md min-w-[130px] text-right">
-                  MRR (PKR)
+                <th className="py-space-xs px-space-sm hidden md:table-cell text-right">
+                  MRR
                 </th>
-                <th className="py-space-xs px-space-md min-w-[110px]">
-                  Onboarded
+                <th className="py-space-xs px-space-sm hidden xl:table-cell">
+                  Added
                 </th>
-                <th className="py-space-xs px-space-md min-w-[120px] text-right pr-space-lg">
-                  Actions
+                <th className="py-space-xs px-space-sm hidden md:table-cell">
+                  <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -259,7 +251,7 @@ export function LabsListScreen(): JSX.Element {
                     <span className="material-symbols-outlined text-[28px] animate-spin text-primary block mb-2 mx-auto">
                       progress_activity
                     </span>
-                    Loading laboratories directory...
+                    Loading labs…
                   </td>
                 </tr>
               ) : error ? (
@@ -268,7 +260,7 @@ export function LabsListScreen(): JSX.Element {
                     colSpan={9}
                     className="text-center py-space-lg text-error"
                   >
-                    Failed to fetch tenant records. Please retry.
+                    The labs could not be loaded. Please try again.
                   </td>
                 </tr>
               ) : labs.length === 0 ? (
@@ -277,12 +269,15 @@ export function LabsListScreen(): JSX.Element {
                     colSpan={9}
                     className="text-center py-space-lg text-outline"
                   >
-                    No laboratories match the selected filter.
+                    No lab matches.
                   </td>
                 </tr>
               ) : (
                 labs.map((lab) => {
-                  const cityCode = (lab.city || "—").slice(0, 3).toUpperCase();
+                  const domain = tenantDomain(lab.slug, lab.domain);
+                  const place = [lab.city, lab.province]
+                    .filter(Boolean)
+                    .join(", ");
                   const isSuspended = lab.status === "suspended";
                   const isProvisioning = lab.status === "provisioning";
 
@@ -293,68 +288,52 @@ export function LabsListScreen(): JSX.Element {
                         isSuspended ? "bg-error-container/10" : ""
                       }`}
                     >
-                      <td className="px-space-md py-space-xs">
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-space-xs">
-                            <Link
-                              to={`/platform/tenants/${lab.id}`}
-                              className="font-title-sm text-title-sm text-on-surface group-hover:text-primary transition-colors"
-                            >
-                              {lab.name}
-                            </Link>
-                            <span className="px-space-xs py-space-2xs rounded bg-surface-container-highest text-on-surface font-label-sm text-[10px]">
-                              {cityCode}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-space-xs font-code-sm text-code-sm text-outline">
-                            <span>
-                              schema:{" "}
-                              <strong className="text-on-surface-variant font-normal">
-                                {lab.schema_name ||
-                                  `tenant_${lab.slug.replace(/-/g, "_")}`}
-                              </strong>
-                            </span>
-                            <span>•</span>
-                            <span>
-                              {tenantDomain(lab.slug, lab.domain) ??
-                                "Domain not configured"}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-space-md py-space-xs text-on-surface-variant">
-                        <div className="flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[14px] text-outline">
-                            place
-                          </span>
-                          <span>
-                            {lab.city || lab.province
-                              ? [lab.city, lab.province]
-                                  .filter(Boolean)
-                                  .join(", ")
-                              : "Not configured"}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-space-md py-space-xs">
-                        <div className="flex flex-col">
-                          <span className="font-label-md text-label-md text-on-surface">
-                            {lab.plan_name || "No plan"}
-                          </span>
-                          <span className="font-code-sm text-code-sm text-outline">
-                            {lab.plan_price
-                              ? `PKR ${lab.plan_price} ${cycleSuffix(lab.billing_cycle)}`
-                              : "No price configured"}
-                            {lab.is_demo ? " · demo" : ""}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-space-md py-space-xs">
+                      {/* Takes what the other columns leave; only the address
+                          is cut short. */}
+                      <td className="w-full max-w-0 px-space-sm py-space-xs">
+                        <Link
+                          to={`/platform/tenants/${lab.id}`}
+                          className="font-title-sm text-title-sm text-on-surface group-hover:text-primary transition-colors break-words"
+                        >
+                          {lab.name}
+                        </Link>
                         <span
-                          className={`inline-flex items-center gap-space-xs px-space-xs py-space-2xs rounded font-label-sm text-label-sm uppercase tracking-wide ${
+                          title={domain ?? undefined}
+                          className="block truncate font-code-sm text-code-sm text-outline"
+                        >
+                          {domain ?? "No address yet"}
+                        </span>
+                      </td>
+
+                      <td
+                        title={place || undefined}
+                        className="hidden lg:table-cell max-w-[9rem] truncate px-space-sm py-space-xs text-on-surface-variant"
+                      >
+                        {place || "—"}
+                      </td>
+
+                      <td className="px-space-sm py-space-xs">
+                        <span className="block font-label-md text-label-md text-on-surface">
+                          {lab.plan_name || "No plan"}
+                        </span>
+                        {lab.plan_price ? (
+                          <span className="block text-xs text-outline md:whitespace-nowrap">
+                            <Money value={lab.plan_price} />{" "}
+                            <span className="whitespace-nowrap">
+                              {cycleSuffix(lab.billing_cycle)}
+                            </span>
+                          </span>
+                        ) : null}
+                        {lab.plan_status && lab.plan_status !== "active" ? (
+                          <span className="block text-xs font-semibold text-error">
+                            {lab.plan_status.replace("_", " ")}
+                          </span>
+                        ) : null}
+                      </td>
+
+                      <td className="px-space-sm py-space-xs">
+                        <span
+                          className={`inline-flex items-center gap-space-xs px-space-xs py-space-2xs rounded font-label-sm text-label-sm uppercase tracking-wide md:whitespace-nowrap ${
                             lab.status === "active"
                               ? "bg-surface-container text-primary font-semibold"
                               : isSuspended
@@ -365,52 +344,44 @@ export function LabsListScreen(): JSX.Element {
                           }`}
                         >
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
+                            className={`w-1.5 h-1.5 shrink-0 rounded-full ${
                               lab.status === "active"
-                                ? "bg-primary animate-pulse"
+                                ? "bg-primary"
                                 : isSuspended
                                   ? "bg-error"
                                   : "bg-secondary"
                             }`}
                           ></span>
-                          {lab.status}
+                          {lab.status.replace("_", " ")}
                         </span>
                       </td>
 
-                      <td className="px-space-md py-space-xs text-right">
-                        <span className="font-label-md text-label-md px-space-xs py-space-2xs rounded bg-surface-container-low text-on-surface-variant tabular-nums">
-                          {lab.branch_count ?? 1} branch
-                          {(lab.branch_count ?? 1) > 1 ? "es" : ""}
-                        </span>
+                      <td className="hidden md:table-cell px-space-sm py-space-xs text-right font-mono text-on-surface">
+                        {lab.branch_count ?? "—"}
                       </td>
 
-                      <td className="px-space-md py-space-xs text-right tabular-nums text-on-surface">
-                        {lab.staff_count ?? 5} active
+                      <td className="hidden md:table-cell px-space-sm py-space-xs text-right font-mono text-on-surface">
+                        {lab.staff_count ?? "—"}
                       </td>
 
-                      <td className="px-space-md py-space-xs text-right">
-                        <span className="font-title-sm text-title-sm tabular-nums text-on-surface">
-                          {lab.mrr_contribution ?? lab.plan_price}
-                        </span>
+                      <td className="hidden md:table-cell px-space-sm py-space-xs text-right">
+                        <Money
+                          value={lab.mrr_contribution}
+                          className="font-semibold text-on-surface"
+                        />
                       </td>
 
-                      <td className="px-space-md py-space-xs font-body-xs text-body-xs text-outline">
-                        {new Date(lab.created_at).toLocaleDateString("en-GB", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
+                      <td className="hidden xl:table-cell whitespace-nowrap px-space-sm py-space-xs font-body-xs text-body-xs text-outline">
+                        {formatDate(lab.created_at)}
                       </td>
 
-                      <td className="px-space-md py-space-xs text-right pr-space-lg">
-                        <div className="flex items-center justify-end gap-space-xs">
-                          <Link
-                            to={`/platform/tenants/${lab.id}`}
-                            className="px-space-xs py-space-2xs rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm uppercase transition-colors"
-                          >
-                            Manage
-                          </Link>
-                        </div>
+                      <td className="hidden md:table-cell px-space-sm py-space-xs text-right">
+                        <Link
+                          to={`/platform/tenants/${lab.id}`}
+                          className="px-space-xs py-space-2xs rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm uppercase transition-colors"
+                        >
+                          Manage
+                        </Link>
                       </td>
                     </tr>
                   );
@@ -435,8 +406,7 @@ export function LabsListScreen(): JSX.Element {
               </span>
             </div>
             <p className="font-body-xs text-body-xs text-outline mt-space-2xs">
-              Federated specimen collection footprint across key healthcare
-              clusters.
+              Where the labs in this list are.
             </p>
             <div className="mt-space-md flex flex-col gap-space-sm">
               <div>
@@ -444,7 +414,7 @@ export function LabsListScreen(): JSX.Element {
                   <span className="text-on-surface">Punjab Province</span>
                   <span className="font-code-sm text-code-sm font-bold text-primary">
                     {Math.round((regionCounts.Punjab / totalRegional) * 100)}% (
-                    {regionCounts.Punjab} Nodes)
+                    {regionCounts.Punjab} labs)
                   </span>
                 </div>
                 <div className="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
@@ -462,7 +432,7 @@ export function LabsListScreen(): JSX.Element {
                   <span className="text-on-surface">Sindh Province</span>
                   <span className="font-code-sm text-code-sm font-bold text-secondary">
                     {Math.round((regionCounts.Sindh / totalRegional) * 100)}% (
-                    {regionCounts.Sindh} Nodes)
+                    {regionCounts.Sindh} labs)
                   </span>
                 </div>
                 <div className="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
@@ -482,7 +452,7 @@ export function LabsListScreen(): JSX.Element {
                   </span>
                   <span className="font-code-sm text-code-sm font-bold text-tertiary">
                     {Math.round((regionCounts.ICT / totalRegional) * 100)}% (
-                    {regionCounts.ICT} Nodes)
+                    {regionCounts.ICT} labs)
                   </span>
                 </div>
                 <div className="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
@@ -502,7 +472,7 @@ export function LabsListScreen(): JSX.Element {
                   </span>
                   <span className="font-code-sm text-code-sm font-bold text-outline">
                     {Math.round((regionCounts.KPK / totalRegional) * 100)}% (
-                    {regionCounts.KPK} Nodes)
+                    {regionCounts.KPK} labs)
                   </span>
                 </div>
                 <div className="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
@@ -523,15 +493,11 @@ export function LabsListScreen(): JSX.Element {
           <div>
             <div className="flex items-center justify-between">
               <h2 className="font-title-md text-title-md text-on-surface">
-                Audit & Governance
+                Latest activity
               </h2>
-              <span className="font-code-sm text-code-sm text-outline">
-                P-1 — P-9 ENGINE
-              </span>
             </div>
             <p className="font-body-xs text-body-xs text-outline mt-space-2xs">
-              Recent infrastructure lifecycle actions and operator
-              modifications.
+              The last things done on the platform.
             </p>
 
             <div className="mt-space-md flex flex-col divide-y divide-outline-variant/20 font-body-sm text-body-sm">
@@ -545,11 +511,8 @@ export function LabsListScreen(): JSX.Element {
                     <span className="font-semibold text-on-surface font-code-sm text-code-sm">
                       {audit.action}
                     </span>
-                    <span className="text-outline text-xs">
-                      {audit.entity_type}{" "}
-                      {audit.entity_id
-                        ? `(#${audit.entity_id.slice(0, 6)})`
-                        : ""}
+                    <span className="text-outline text-xs break-all">
+                      {auditActor(audit)}
                     </span>
                   </div>
                   <span className="font-code-sm text-code-sm text-outline">
@@ -560,17 +523,17 @@ export function LabsListScreen(): JSX.Element {
               {(!metrics?.recent_audits ||
                 metrics.recent_audits.length === 0) && (
                 <div className="py-space-md text-center text-outline">
-                  No governance logs recorded in current cycle
+                  Nothing recorded yet
                 </div>
               )}
             </div>
           </div>
           <div className="pt-space-sm border-t border-outline-variant/20 flex justify-end">
             <Link
-              to="/platform/overview"
-              className="text-primary hover:text-primary-container font-label-sm text-label-sm flex items-center gap-1"
+              to="/platform/audit"
+              className="text-primary hover:underline font-label-sm text-label-sm flex items-center gap-1"
             >
-              <span>View System Stream</span>
+              <span>Open the audit log</span>
               <span className="material-symbols-outlined text-[16px]">
                 chevron_right
               </span>

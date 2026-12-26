@@ -46,9 +46,7 @@ describe("VerifyCodeCard", () => {
     renderCard();
 
     expect(screen.getByText("Verify it's you")).toBeInTheDocument();
-    expect(
-      screen.getByText("· open your authenticator app"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Open your authenticator app")).toBeInTheDocument();
     expect(screen.getByText("Security check")).toBeInTheDocument();
     expect(screen.getByText(/Code expires in 0:\d\d/)).toBeInTheDocument();
     for (let index = 1; index <= 6; index += 1) {
@@ -61,7 +59,7 @@ describe("VerifyCodeCard", () => {
 
   it("shows the masked contact in email mode", () => {
     renderCard({ mode: "email", maskedContact: "a•••@lab.pk" });
-    expect(screen.getByText("· code sent to a•••@lab.pk")).toBeInTheDocument();
+    expect(screen.getByText("Code sent to a•••@lab.pk")).toBeInTheDocument();
   });
 
   it("auto-advances and accepts digits only", async () => {

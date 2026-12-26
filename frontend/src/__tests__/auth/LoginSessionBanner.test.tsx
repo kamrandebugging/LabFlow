@@ -18,7 +18,7 @@ vi.mock("../../features/auth/authService", () => ({
 }));
 
 vi.mock("../../features/auth/tenantContext", () => ({
-  getSubdomainTenant: () => null,
+  knownTenant: () => null,
   fetchTenantContext: () => Promise.resolve(null),
 }));
 

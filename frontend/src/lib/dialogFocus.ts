@@ -63,7 +63,15 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(
       const lastItem = items[items.length - 1] as HTMLElement;
       const current = document.activeElement;
 
-      if (event.shiftKey && (current === firstItem || current === panel)) {
+      // A click on plain text, or a button that was just disabled, leaves the
+      // focus on the page behind.
+      if (!panelRef.current?.contains(current)) {
+        event.preventDefault();
+        firstItem.focus();
+      } else if (
+        event.shiftKey &&
+        (current === firstItem || current === panel)
+      ) {
         event.preventDefault();
         lastItem.focus();
       } else if (!event.shiftKey && current === lastItem) {

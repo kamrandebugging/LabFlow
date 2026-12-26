@@ -18,7 +18,12 @@ from rest_framework.views import APIView
 
 from apps.core.ip import client_ip_or_blank
 from apps.core.models import Plan, PlatformSetting
-from apps.platform.platform_settings import platform_toggles, section_value
+from apps.platform.platform_settings import (
+    annual_maintenance_pct,
+    founding_offer,
+    platform_toggles,
+    section_value,
+)
 from apps.platform.step_up import require_step_up
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
@@ -30,7 +35,7 @@ from apps.platform.views_admin import (
     _unauthorized,
     _write_platform_audit,
 )
-from apps.platform.views_metrics import forget_overview, lab_subscriptions
+from apps.platform.views_metrics import forget_overview
 
 
 class _InvalidSettingError(ValueError):
@@ -90,7 +95,7 @@ _SECTIONS: Final[dict[str, dict[str, Callable[[object], Any]]]] = {
 
 def _settings_data() -> dict[str, Any]:
     """The whole Settings page: what both reading and saving answer with."""
-    # 1. Commercial Tiers: Read live prices from Plan table
+    # Live prices, from the Plan table
     plans_by_name = {p.name.lower(): p for p in Plan.objects.filter(is_active=True)}
 
     starter_price = (
@@ -131,32 +136,18 @@ def _settings_data() -> dict[str, Any]:
         f"{lifetime_multi_plan.price:.2f}" if lifetime_multi_plan else "143999.00"
     )
 
-    annual_maintenance_pct = section_value("commercial_tiers").get(
-        "annual_maintenance_pct", 15
-    )
-
     commercial_tiers = {
         "starter_price": starter_price,
         "growth_price": growth_price,
         "scale_price": scale_price,
         "lifetime_single_price": lifetime_single_price,
         "lifetime_multi_price": lifetime_multi_price,
-        "annual_maintenance_pct": annual_maintenance_pct,
-    }
-
-    # 2. Founding Offer
-    founding_val = section_value("founding_offer")
-    slots_used = lab_subscriptions().filter(plan__name__icontains="founding").count()
-
-    founding_offer = {
-        "slots_total": founding_val.get("slots_total", 10),
-        "slots_used": slots_used,
-        "enabled": founding_val.get("enabled", True),
+        "annual_maintenance_pct": annual_maintenance_pct(),
     }
 
     return {
         "commercial_tiers": commercial_tiers,
-        "founding_offer": founding_offer,
+        "founding_offer": founding_offer(),
         "platform_toggles": platform_toggles(),
     }
 

@@ -301,6 +301,191 @@ def test_growth_counts_each_lab_on_its_real_plan() -> None:
     assert added(0)["total"] == 0
 
 
+# ------------------------------------------------------ yearly maintenance
+
+
+def _licence(slug: str = "lifelab") -> Subscription:
+    plan = PlanFactory(name="Lifetime (Single Branch)", price=Decimal("71999.00"))
+    return _sub(
+        _lab(slug), plan=plan, billing_cycle="lifetime", next_due=timezone.localdate()
+    )
+
+
+def _pay_yearly(client: Any, sub: Subscription, reference: str, **body: Any) -> Any:
+    return _post(
+        client,
+        f"subscriptions/{sub.id}/mark-paid",
+        {
+            "method": "Bank Transfer",
+            "reference": reference,
+            "kind": "maintenance",
+            **body,
+        },
+    )
+
+
+def _detail(client: Any, sub: Subscription) -> Any:
+    return client.get(f"{API}/subscriptions/{sub.id}", HTTP_HOST="localhost").json()
+
+
+@pytest.mark.parametrize(
+    ("bought", "first", "second"),
+    [
+        ("2026-12-26", "2027-12-26", "2028-12-26"),
+        ("2028-02-29", "2029-02-28", "2030-02-28"),
+    ],
+)
+def test_yearly_maintenance_is_due_a_year_after_purchase_then_yearly(
+    client: Any, bought: str, first: str, second: str
+) -> None:
+    sub = _licence()
+    fee = {"amount": "10799.85", "next_due": None, "overdue": False}
+    assert _detail(client, sub)["maintenance"] == fee
+
+    early = _pay_yearly(client, sub, "AMC-0")
+    assert (early.status_code, early.json()["code"]) == (409, "licence_not_paid")
+    body = {"method": "Bank Transfer", "reference": "LIC-1", "paid_date": bought}
+    assert _post(client, f"subscriptions/{sub.id}/mark-paid", body).status_code == 200
+    assert _detail(client, sub)["maintenance"]["next_due"] == first
+    income = compute_overview()["mrr_pkr"]
+
+    # Paid late or early, the next fee is a year from the date it was due.
+    paid = _pay_yearly(client, sub, "AMC-1", paid_date=bought)
+
+    assert paid.status_code == 200, paid.content
+    assert paid.json()["maintenance"]["next_due"] == second
+    sub.refresh_from_db()
+    assert (sub.billing_cycle, sub.status, sub.next_due) == ("lifetime", "active", None)
+    assert compute_overview()["mrr_pkr"] == income == "0.00"
+    kinds = [(row["kind"], row["amount"]) for row in _detail(client, sub)["payments"]]
+    assert sorted(kinds) == [("maintenance", "10799.85"), ("plan", "71999.00")]
+    again = _pay_yearly(client, sub, "amc-1")
+    assert again.json()["code"] == "duplicate_reference"
+
+
+def test_overdue_maintenance_asks_for_attention_and_never_closes_the_lab(
+    client: Any,
+) -> None:
+    sub = _licence()
+    _pay(client, sub, "LIC-1", "71999.00")
+    today = timezone.localdate()
+
+    def asked() -> list[dict[str, Any]]:
+        cache.clear()
+        return [
+            item
+            for item in compute_overview()["needs_attention"]
+            if item["type"] == "maintenance_overdue"
+        ]
+
+    Subscription.objects.filter(pk=sub.pk).update(maintenance_due=today)
+    assert asked() == []
+    Subscription.objects.filter(pk=sub.pk).update(
+        maintenance_due=today - timedelta(days=1)
+    )
+    [item] = asked()
+    assert item["detail"].startswith("PKR 10,799.85. Due ")
+    assert (item["subscription_id"], item["action"]) == (str(sub.id), "View Billing")
+    assert mark_overdue() == 0
+    assert tenant_access_mode(sub.tenant) == "full"
+
+    _pay_yearly(client, sub, "AMC-1")
+    assert asked() == []
+
+
+def test_a_yearly_fee_leaves_an_unpaid_licence_unpaid(client: Any) -> None:
+    sub = _licence()
+    since = timezone.now() - timedelta(days=3)
+    Subscription.objects.filter(pk=sub.pk).update(
+        status="past_due", maintenance_due=timezone.localdate(), updated_at=since
+    )
+
+    assert _pay_yearly(client, sub, "AMC-1").status_code == 200
+
+    sub.refresh_from_db()
+    assert (sub.status, sub.updated_at) == ("past_due", since)
+
+
+def test_only_a_lifetime_licence_has_yearly_maintenance(client: Any) -> None:
+    sub = _sub(_lab())
+    assert _detail(client, sub)["maintenance"] is None
+    assert _pay_yearly(client, sub, "AMC-1").json()["code"] == "no_maintenance_fee"
+    assert _pay_yearly(client, sub, "AMC-1", kind="gift").status_code == 422
+    assert not SubscriptionPayment.objects.exists()
+
+    lifetime = _licence("leaver")
+    _pay(client, lifetime, "LIC-1", "71999.00")
+    _post(
+        client,
+        f"subscriptions/{lifetime.id}/change-plan",
+        {"plan_id": str(sub.plan_id)},
+    )
+    lifetime.refresh_from_db()
+    assert lifetime.maintenance_due is None
+
+
+# ------------------------------------------------- one contract per lab
+
+
+def test_an_old_unpaid_contract_says_nothing_about_a_lab(client: Any) -> None:
+    lab = _lab()
+    old = _sub(lab, status="past_due", next_due=date(2026, 1, 1))
+    now = _sub(lab, plan=PlanFactory(name="Growth", price=Decimal("5999.00")))
+    # Whichever row is newer, the active one is the lab's contract.
+    for older, newer in ((old, now), (now, old)):
+        Subscription.objects.filter(pk=older.pk).update(created_at="2026-01-01T00:00Z")
+        Subscription.objects.filter(pk=newer.pk).update(created_at="2026-02-01T00:00Z")
+        cache.clear()
+
+        listed = client.get(f"{API}/subscriptions", HTTP_HOST="localhost").json()
+        rows = [r for r in listed["subscriptions"] if r["tenant"]["id"] == str(lab.id)]
+        assert [row["id"] for row in rows] == [str(now.id)]
+        assert listed["summary"]["overdue_count"] == 0
+        assert listed["summary"]["overdue_amount"] == "0.00"
+        overview = compute_overview()
+        assert overview["overdue_count"] == overview["access_mode_census"]["grace"] == 0
+        assert not [t for t in _titles() if "overdue" in t]
+        assert tenant_access_mode(lab) == "full"
+
+
+def test_subscription_filters(client: Any) -> None:
+    licence, monthly = _licence(), _sub(_lab())
+
+    def found(query: str) -> Any:
+        answer = client.get(f"{API}/subscriptions?{query}", HTTP_HOST="localhost")
+        if answer.status_code != 200:
+            return answer.status_code
+        return {row["id"] for row in answer.json()["subscriptions"]}
+
+    assert found("cycle=lifetime") == {str(licence.id)}
+    assert found("cycle=monthly") == {str(monthly.id)}
+    assert found("cycle=annual") == found("status=founding") == set()
+    assert found("status=trial") == found("cycle=weekly") == 422
+
+
+def test_founding_places_agree_everywhere(client: Any) -> None:
+    _save(client, "founding_offer", {"slots_total": 7})
+    _sub(_lab(), plan=PlanFactory(name="Founding", price=Decimal("1999.00")))
+    # A deleted lab gave its place back.
+    gone = _lab("goneone", Tenant.Status.DELETED)
+    _sub(gone, plan=PlanFactory(name="Founding Plus", price=Decimal("2500.00")))
+
+    offer = _settings(client)["founding_offer"]
+    listed = client.get(f"{API}/subscriptions", HTTP_HOST="localhost").json()
+    for total, used in (
+        (offer["slots_total"], offer["slots_used"]),
+        (
+            listed["summary"]["founding_slots_total"],
+            listed["summary"]["founding_slots_used"],
+        ),
+        (
+            compute_overview()["founding_slots_total"],
+            compute_overview()["founding_slots_used"],
+        ),
+    ):
+        assert (total, used) == (7, 1)
+
+
 # ---------------------------------------------------------------- settings
 
 

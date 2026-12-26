@@ -366,7 +366,7 @@ export function HealthScreen() {
                               type="button"
                               disabled={retryingId === f.id}
                               onClick={() => handleRetry(f.id)}
-                              className="h-7 px-3 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors disabled:opacity-50 flex items-center gap-1 ml-auto shadow-xs"
+                              className="h-7 px-3 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center gap-1 ml-auto shadow-xs"
                             >
                               {retryingId === f.id ? (
                                 <span className="inline-block w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />

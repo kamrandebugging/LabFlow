@@ -41,7 +41,7 @@ from apps.platform.provisioning import (
 from apps.reports.models import Report, ReportVersion
 from apps.reports.pdf.builder import build_report_context
 from apps.reports.pdf.rendering import render_report_pdf
-from apps.reports.storage import ReportStorage
+from apps.reports.storage import ReportStorage, report_pdf_key
 from apps.results.models import Result, ResultApproval
 from apps.samples.models import Sample, SampleTest
 
@@ -522,7 +522,7 @@ class Command(BaseCommand):
                             finalised_at=fin_dt,
                         )
                         Report.objects.filter(pk=rep.pk).update(created_at=ent_dt)
-                        pdf_key = f"reports/{rep.id}/1.pdf"
+                        pdf_key = report_pdf_key(rep.id, 1)
                         ctx = build_report_context(rep, version=1)
                         storage.save_pdf(pdf_key, render_report_pdf(ctx))
                         ReportVersion.objects.create(
@@ -577,7 +577,7 @@ class Command(BaseCommand):
                         )
                         Report.objects.filter(pk=rep.pk).update(created_at=ent_dt)
                         for v_num in (1, 2):
-                            pdf_key = f"reports/{rep.id}/{v_num}.pdf"
+                            pdf_key = report_pdf_key(rep.id, v_num)
                             ctx = build_report_context(rep, version=v_num)
                             storage.save_pdf(pdf_key, render_report_pdf(ctx))
                             ReportVersion.objects.create(

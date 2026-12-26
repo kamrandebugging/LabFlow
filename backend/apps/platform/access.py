@@ -1,4 +1,7 @@
-"""Subscription access mode computation with Redis caching (Doc 04 §11.2).
+"""A lab's current contract, and what it allows (Doc 04 §11.1, §11.2).
+
+`current_subscription` is the one rule for which contract a lab is on: the
+active one, else the newest. Old rows never decide anything about a lab.
 
 `tenant_access_mode(tenant)` returns "full" or "read_only":
 - active → full
@@ -15,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import Final, Literal
 
 from django.core.cache import cache
+from django.db.models import Case, QuerySet, Value, When
 from django.utils import timezone
 
 from apps.core.models import Subscription, Tenant
@@ -33,6 +37,22 @@ def access_mode_cache_key(slug: str) -> str:
 def invalidate_access_mode_cache(slug: str) -> None:
     """Drop the cached access mode so the next read recomputes it."""
     cache.delete(access_mode_cache_key(slug))
+
+
+def current_subscriptions() -> QuerySet[Subscription]:
+    """The current contract of every lab that has one: one row per lab."""
+    newest_first = Subscription.objects.order_by(
+        "tenant_id",
+        Case(When(status=Subscription.Status.ACTIVE, then=Value(0)), default=Value(1)),
+        "-created_at",
+    ).distinct("tenant_id")
+    return Subscription.objects.filter(pk__in=newest_first.values("pk")).select_related(
+        "tenant", "plan"
+    )
+
+
+def current_subscription(tenant: Tenant) -> Subscription | None:
+    return current_subscriptions().filter(tenant=tenant).first()
 
 
 def grace_ends_at(sub: Subscription) -> datetime:
@@ -64,8 +84,8 @@ def tenant_access_mode(tenant: Tenant) -> AccessMode:
 
 
 def _compute_access_mode(tenant: Tenant) -> AccessMode:
-    """Read the latest subscription and derive the access mode."""
-    sub = Subscription.objects.filter(tenant=tenant).order_by("-created_at").first()
+    """Derive the access mode from the lab's current subscription."""
+    sub = current_subscription(tenant)
     if sub is None:
         return "read_only"
 
@@ -85,13 +105,11 @@ def is_in_grace_period(tenant: Tenant) -> bool:
     Used for the grace banner: full access with a payment banner to the Owner.
     """
     try:
-        sub = (
-            Subscription.objects.filter(
-                tenant=tenant, status=Subscription.Status.PAST_DUE
-            )
-            .order_by("-created_at")
-            .first()
+        sub = current_subscription(tenant)
+        return (
+            sub is not None
+            and sub.status == Subscription.Status.PAST_DUE
+            and timezone.now() <= grace_ends_at(sub)
         )
-        return sub is not None and timezone.now() <= grace_ends_at(sub)
     except Exception:
         return False

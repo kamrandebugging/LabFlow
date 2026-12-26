@@ -514,5 +514,18 @@
     "body": "This page does not exist or has moved.",
     "home": "Go to your dashboard",
     "login": "Go to sign in"
+  },
+  "address": {
+    "home": "Go to the LabFlow home page",
+    "no-lab": {
+      "title": "Lab not found",
+      "body": "No lab uses this address:",
+      "help": "Check the address for a typing mistake, or ask your lab for the right one."
+    },
+    "use-lab": {
+      "title": "Sign in at your lab's address",
+      "body": "Every lab on LabFlow has its own sign-in page, for example:",
+      "help": "If you do not know your lab's address, ask your lab owner."
+    }
   }
 }

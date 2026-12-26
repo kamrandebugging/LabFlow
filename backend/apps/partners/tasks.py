@@ -24,6 +24,8 @@ from django.db import transaction
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
+from apps.core.tenant_files import lab_folder
+
 logger = logging.getLogger(__name__)
 
 PARENT_TASK_NAME = "referral_partners.generate_monthly_settlements"
@@ -32,11 +34,13 @@ DRAFT_TASK_NAME = "referral_partners.generate_partner_draft"
 FINALIZE_TASK_NAME = "referral_partners.finalize_settlement"
 
 # Object-storage key pattern (Doc 05 §7.4 ST-11).
-STATEMENT_KEY_TEMPLATE = "settlements/{partner_id}/{period}.pdf"
+STATEMENT_KEY_TEMPLATE = "{folder}settlements/{partner_id}/{period}.pdf"
 
 
 def _statement_key(partner_id: uuid.UUID, period: str) -> str:
-    return STATEMENT_KEY_TEMPLATE.format(partner_id=partner_id, period=period)
+    return STATEMENT_KEY_TEMPLATE.format(
+        folder=lab_folder(), partner_id=partner_id, period=period
+    )
 
 
 @shared_task(name=PARENT_TASK_NAME, bind=True, max_retries=0)

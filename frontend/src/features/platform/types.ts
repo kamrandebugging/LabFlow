@@ -86,9 +86,10 @@ export interface TenantSubscription {
 
 export interface MigrationState {
   schema_exists: boolean;
-  applied_migrations: number;
-  pending_migrations: number;
-  in_sync: boolean;
+  /** Null when they could not be counted. */
+  applied_migrations: number | null;
+  pending_migrations: number | null;
+  in_sync: boolean | null;
   latest_applied: {
     app: string;
     name: string;
@@ -159,6 +160,7 @@ export interface AccessModeCensus {
 }
 
 export interface OverdueSubscriptionItem {
+  subscription_id: string;
   tenant_id: string;
   tenant_name: string;
   tenant_slug: string;
@@ -185,6 +187,8 @@ export interface NeedsAttentionItem {
   title: string;
   detail: string;
   tenant_id?: string;
+  /** Set when the problem is the lab's bill, not the lab. */
+  subscription_id?: string | null;
   action: string;
 }
 
@@ -213,6 +217,8 @@ export interface OverviewMetrics {
 export interface AuditEntry {
   id: string;
   actor_id: string | null;
+  /** Null for LabFlow itself, a visitor, or an operator since removed. */
+  actor_email: string | null;
   action: string;
   entity_type?: string;
   entity_id?: string;
@@ -224,6 +230,8 @@ export interface AuditEntry {
 
 export interface AuditListResponse {
   audit: AuditEntry[];
+  /** Asks for the next, older page. */
+  next_cursor: string | null;
 }
 
 export interface ProvisionTenantPayload {
@@ -348,6 +356,17 @@ export interface SubscriptionLastPayment {
   reference: string;
 }
 
+/** The yearly fee of a lifetime licence. */
+export interface LifetimeMaintenance {
+  amount: string;
+  /** Null until the licence itself is paid. */
+  next_due: string | null;
+  overdue: boolean;
+}
+
+/** What a payment is for. */
+export type PaymentKind = "plan" | "maintenance";
+
 export interface SubscriptionListItem {
   id: string;
   tenant: SubscriptionTenantRef;
@@ -358,6 +377,7 @@ export interface SubscriptionListItem {
   starts_at: string | null;
   ends_at: string | null;
   next_due: string | null;
+  maintenance: LifetimeMaintenance | null;
   last_payment: SubscriptionLastPayment | null;
 }
 
@@ -378,6 +398,7 @@ export interface SubscriptionListResponse {
 
 export interface SubscriptionPaymentRecord {
   id: string;
+  kind: PaymentKind;
   amount: string;
   method: string;
   reference: string;
@@ -398,6 +419,7 @@ export interface SubscriptionDetailData {
   starts_at: string | null;
   ends_at: string | null;
   next_due: string | null;
+  maintenance: LifetimeMaintenance | null;
   payments: SubscriptionPaymentRecord[];
 }
 
@@ -406,6 +428,7 @@ export interface SubscriptionDetailResponse extends SubscriptionDetailData {
 }
 
 export interface MarkPaidPayload {
+  kind: PaymentKind;
   method: string;
   reference: string;
   amount: string;
@@ -427,10 +450,12 @@ export interface AccessControlData {
   tenant_id: string;
   tenant_name: string;
   tenant_slug: string;
-  plan_name: string;
+  /** Null: the lab has no plan. A null limit on a plan is "no limit". */
+  plan_name: string | null;
   max_branches: number | null;
   max_staff: number | null;
-  branch_limit: number;
+  branches_used: number;
+  staff_accounts: number;
   staff_limit: number | null;
   enabled_roles: string[];
   roles: PlatformRoleRow[];
@@ -438,7 +463,6 @@ export interface AccessControlData {
 }
 
 export interface AccessControlPayload {
-  branch_limit?: number;
   staff_limit?: number | null;
   enabled_roles?: string[];
   feature_flags?: Record<string, boolean>;
@@ -454,7 +478,9 @@ export interface LabOwnerUserItem {
   city: string;
   status: string;
   created_at: string;
-  last_active: string | null;
+  last_login: string | null;
+  /** False: the lab has no sign-in records, so "never" would be a guess. */
+  last_login_known: boolean;
 }
 
 export interface PlatformTeamMember {
@@ -464,6 +490,7 @@ export interface PlatformTeamMember {
   totp_enabled: boolean;
   is_active: boolean;
   created_at: string;
+  last_login: string | null;
 }
 
 export interface PlatformUserInviteItem {
@@ -472,6 +499,7 @@ export interface PlatformUserInviteItem {
   role: string;
   status: string;
   created_at: string;
+  expires_at: string;
 }
 
 export interface UsersListResponse {

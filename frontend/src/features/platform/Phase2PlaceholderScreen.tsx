@@ -23,7 +23,7 @@ export function Phase2PlaceholderScreen({
         <div className="flex items-center gap-space-sm">
           <Link
             to="/platform/overview"
-            className="px-space-md py-space-xs bg-primary hover:bg-primary-container text-on-primary font-label-sm text-label-sm rounded transition-colors"
+            className="px-space-md py-space-xs bg-primary hover:bg-primary/90 text-on-primary font-label-sm text-label-sm rounded transition-colors"
           >
             Return to Overview
           </Link>

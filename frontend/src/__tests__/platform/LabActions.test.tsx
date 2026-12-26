@@ -43,6 +43,15 @@ const lab = {
   branches_used: 1,
   branches_limit: 3,
   schema_size_bytes: 1024,
+  owner_name: "Dr. Asma",
+  owner_email: "owner@citylab.pk",
+  migration_state: {
+    schema_exists: true,
+    applied_migrations: null,
+    pending_migrations: null,
+    in_sync: null,
+    latest_applied: null,
+  },
   offboarding: null,
 } as unknown as TenantDetail;
 
@@ -136,6 +145,54 @@ describe("Lab actions", () => {
       "123456",
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("invents nothing the server did not send", async () => {
+    await openLab(lab);
+    expect(screen.getByText("Could not be checked")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(
+      /1,000|10 GB|P-9|In Sync|req|SMS|Unlimited|Isolat/i,
+    );
+  });
+
+  it("names the lab and the Owner before 2FA is reset, and is honest after", async () => {
+    vi.mocked(platformService.resetOwnerTotp).mockResolvedValue({
+      totp_enabled: false,
+    });
+    const user = userEvent.setup();
+    await openLab(lab);
+    await user.click(button("Reset 2FA"));
+    const dialog = screen.getByRole("dialog", { name: "Reset Owner 2FA" });
+    expect(dialog).toHaveTextContent(
+      /Dr\. Asma \(owner@citylab\.pk\), the Owner of City Lab/,
+    );
+    expect(platformService.resetOwnerTotp).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Security code"), "123456");
+    await user.click(screen.getAllByRole("button", { name: "Reset 2FA" })[1]!);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /must set it up again at their next sign-in before they can work/,
+    );
+    expect(document.body.textContent).not.toMatch(/optional/i);
+  });
+
+  it("is usable with the keyboard alone and gives the focus back", async () => {
+    const user = userEvent.setup();
+    await openLab(lab);
+    button("pause_circle Suspend Node").focus();
+    await user.keyboard("{Enter}");
+
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByLabelText(/Reason for Suspension/)).toHaveFocus();
+    for (let press = 0; press < 5; press += 1) {
+      await user.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    await user.tab({ shift: true });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button("pause_circle Suspend Node")).toHaveFocus();
   });
 
   it("keeps the dialog open on a refused code and never offers it again", async () => {

@@ -22,7 +22,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
@@ -39,6 +39,7 @@ from django_tenants.utils import schema_exists
 from psycopg import sql
 
 from apps.core.models import PlatformAudit, Tenant
+from apps.core.tenant_files import stored_files
 
 logger = logging.getLogger(__name__)
 
@@ -188,19 +189,6 @@ def _dump_schema(schema: str, target: Path) -> dict[str, int]:
     return counts
 
 
-def _stored_files(prefix: str = "") -> Iterator[str]:
-    try:
-        folders, files = default_storage.listdir(prefix or ".")
-    except FileNotFoundError:  # nothing has been stored yet
-        return
-    for name in files:
-        yield f"{prefix}{name}"
-    for folder in folders:
-        path = f"{prefix}{folder}/"
-        if not path.startswith(SKIPPED_FILE_PREFIXES):
-            yield from _stored_files(path)
-
-
 def _archive_report_files(target: Path) -> int:
     """Pack every stored report file; return how many went in."""
     count = 0
@@ -208,7 +196,7 @@ def _archive_report_files(target: Path) -> int:
     def produce(stream: IO[bytes]) -> None:
         nonlocal count
         with tarfile.open(fileobj=stream, mode="w|") as archive:
-            for name in _stored_files():
+            for name in stored_files(skip=SKIPPED_FILE_PREFIXES):
                 info = tarfile.TarInfo(name)
                 info.size = default_storage.size(name)
                 with default_storage.open(name, "rb") as source:

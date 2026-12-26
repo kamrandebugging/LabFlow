@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AddressNotice } from "./components/AddressNotice";
 import { NotFoundScreen } from "./components/NotFoundScreen";
 import {
   BrowserRouter,
@@ -100,19 +101,14 @@ import {
   SubscriptionsScreen,
   UsersScreen,
 } from "./features/platform";
-import Hero from "./marketing/Hero";
-import TrustStrip from "./marketing/TrustStrip";
-import Problem from "./marketing/Problem";
-import HowItWorks from "./marketing/HowItWorks";
-import Features from "./marketing/Features";
-import Security from "./marketing/Security";
-import FoundingOffer from "./marketing/FoundingOffer";
-import Pricing from "./marketing/Pricing";
-import Faq from "./marketing/Faq";
-import FinalCta from "./marketing/FinalCta";
-import Footer from "./marketing/Footer";
+import { MarketingPage } from "./marketing/MarketingPage";
 
 import { useTenantInfo } from "./features/auth/useTenantInfo";
+import {
+  fetchAddressOwner,
+  type AddressOwner,
+} from "./features/auth/tenantContext";
+import { themeScopeOf, useTheme } from "./theme/themeContext";
 import { defaultAuthService } from "./features/auth/authService";
 import {
   answerTabPings,
@@ -675,25 +671,28 @@ function PlatformShell({ children }: { children: JSX.Element }): JSX.Element {
 }
 
 /**
- * Keeps <html lang/dir> correct as the user moves between the tenant SPA and
- * the apex Platform console. The platform console is English-only forever and
- * must never inherit a tenant's RTL preference.
+ * Keeps <html lang/dir> and the theme correct as the user moves between the
+ * tenant SPA and the apex Platform console. The platform console is
+ * English-only forever and must never inherit a tenant's RTL preference.
  */
-function DirectionSync(): null {
+function DocumentSync(): null {
   const location = useLocation();
+  const { setScope } = useTheme();
   useEffect(() => {
     applyDocumentLanguage(
       isPlatformRoute(location.pathname) ? "en" : i18n.language,
     );
-  }, [location.pathname]);
+    setScope(themeScopeOf(location.pathname));
+  }, [location.pathname, setScope]);
   return null;
 }
 
 function App(): JSX.Element {
   // Boot gate: the access token is memory-only, so a reload must silently
   // rebuild the session from the httpOnly refresh cookie *before* any
-  // protected route (and its first API call) renders.
-  const [bootstrapped, setBootstrapped] = useState(false);
+  // protected route (and its first API call) renders. Whose address this is
+  // decides which screens exist here: a lab's, the platform's, or none.
+  const [address, setAddress] = useState<AddressOwner | null>(null);
 
   useEffect(() => answerTabPings(), []);
   useEffect(
@@ -709,65 +708,66 @@ function App(): JSX.Element {
 
   useEffect(() => {
     let active = true;
-    const finish = () => {
-      if (active) setBootstrapped(true);
-    };
-
+    const path = window.location.pathname;
     // The apex platform console has its own refresh cookie and session family;
     // restoring the staff session there only produces a spurious 401.
-    const isPlatformRoute = window.location.pathname.startsWith("/platform");
-
+    const onConsole = isPlatformRoute(path);
     // Account setup and password reset never touch a session, not even a
     // restore: the person doing it is often not the one signed in on this PC.
-    const isAccountRoute = /^\/(enroll|reset-password)\/?$/.test(
-      window.location.pathname,
-    );
+    const isAccountRoute = /^\/(enroll|reset-password)\/?$/.test(path);
 
-    if (useAuthStore.getState().accessToken || isAccountRoute) {
-      finish();
-      return () => {
-        active = false;
-      };
-    }
-
-    const restore = async (): Promise<string | null> => {
-      if (isPlatformRoute) {
-        return refreshSession("platform", { silent: true });
+    const restore = async (owner: AddressOwner): Promise<boolean> => {
+      if (onConsole) {
+        return Boolean(await refreshSession("platform", { silent: true }));
       }
+      // No lab here, so there is no staff session to look for.
+      if (owner.kind === "platform") return false;
       if (!(await tabMayResume())) {
         // The last signed-in tab was closed: end that session for good.
         await defaultAuthService.logout().catch(() => undefined);
-        return null;
+        return false;
       }
-      return refreshSession("staff", { silent: true });
+      return Boolean(await refreshSession("staff", { silent: true }));
     };
 
-    restore()
-      .then((token) => {
+    const boot = async (): Promise<void> => {
+      const owner = await fetchAddressOwner();
+      if (!active) return;
+      // The console is on the platform's own address only. A lab's address
+      // shows that lab's sign-in.
+      if (owner.kind === "lab" && onConsole) {
+        window.location.replace("/login");
+        return;
+      }
+      if (
+        owner.kind !== "nobody" &&
+        !useAuthStore.getState().accessToken &&
+        !isAccountRoute
+      ) {
+        const restored = await restore(owner).catch(() => false);
         if (!active) return;
-        if (token) return;
-        const path = window.location.pathname;
         const isPublicRoute =
+          owner.kind === "platform" ||
+          onConsole ||
           path.startsWith("/login") ||
-          path.startsWith("/platform") ||
           path.startsWith("/report-access") ||
           path.startsWith("/link-expired");
-        if (!isPublicRoute) {
+        if (!restored && !isPublicRoute) {
           // No restored session on a first visit is not an expiry.
           window.location.replace("/login");
           return;
         }
-        finish();
-      })
-      .catch(() => finish())
-      .finally(finish);
+      }
+      setAddress(owner);
+    };
+    void boot();
 
     return () => {
       active = false;
     };
   }, []);
 
-  if (!bootstrapped) {
+  if (!address) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--color-well)] text-sm text-[color:var(--color-text-muted)]">
         Restoring session…
@@ -775,281 +775,289 @@ function App(): JSX.Element {
     );
   }
 
+  if (address.kind === "nobody") return <AddressNotice kind="no-lab" />;
+
+  // An unknown owner (the server could not be asked) keeps every screen.
+  const labRoutes = address.kind !== "platform" && (
+    <>
+      {/* Unauthenticated Auth & Public Access Routes */}
+      <Route path="/login" element={<StaffLoginWrapper />} />
+      <Route path="/enroll" element={<EnrollScreen />} />
+      <Route path="/reset-password" element={<ResetPasswordScreen />} />
+      <Route path="/login/2fa" element={<TwoFactorAuthWrapper />} />
+      <Route path="/login/enroll" element={<TenantEnrollScreen />} />
+      <Route
+        path="/report-access/:token"
+        element={<PatientReportAccessWrapper />}
+      />
+      <Route path="/link-expired" element={<LinkExpiredWrapper />} />
+
+      {/* Authenticated Tenant Shell */}
+      <Route element={<TenantLayout />}>
+        <Route path="/" element={<HomeScreen />} />
+        <Route
+          path="/approvals"
+          element={<Navigate to="/results/approvals" replace />}
+        />
+        <Route
+          path="/catalog"
+          element={<Navigate to="/catalog/tests" replace />}
+        />
+        <Route
+          path="/settings"
+          element={<Navigate to="/settings/tenant" replace />}
+        />
+        <Route path="/patients" element={<PatientListWrapper />} />
+        <Route path="/inbox" element={<InboxScreen />} />
+        {/* The register form, the edit form and history are drawers/tabs on
+              the list now; the old page addresses open that drawer. */}
+        <Route
+          path="/patients/new"
+          element={<PatientListWrapper registerOnLoad />}
+        />
+        <Route path="/patients/:id" element={<PatientDetailRouteWrapper />} />
+        <Route
+          path="/patients/:id/edit"
+          element={<PatientDetailRouteWrapper />}
+        />
+        <Route
+          path="/patients/:id/history"
+          element={<PatientDetailRouteWrapper tab="history" />}
+        />
+        <Route path="/catalog/tests" element={<TestCatalogWrapper />} />
+        <Route path="/catalog/panels" element={<TestPanelsWrapper />} />
+        <Route path="/settings/tests" element={<TestCatalogWrapper />} />
+        <Route path="/settings/panels" element={<TestPanelsWrapper />} />
+        <Route path="/invoices" element={<InvoicesListWrapper />} />
+        {/* New invoice is a drawer; the old page route opens it. */}
+        <Route
+          path="/invoices/new"
+          element={
+            <Navigate to="/invoices" replace state={{ openNewInvoice: true }} />
+          }
+        />
+        <Route path="/invoices/:id" element={<InvoiceDetailRouteWrapper />} />
+        <Route path="/billing/day-close" element={<DayCloseRouteWrapper />} />
+
+        {/* Samples Management Suite (Screens 16–20) */}
+        <Route path="/samples" element={<SamplesListWrapper />} />
+        <Route
+          path="/samples/collect/step1"
+          element={<CollectSampleStep1Wrapper />}
+        />
+        <Route
+          path="/samples/collect/step2"
+          element={<CollectSampleStep2Wrapper />}
+        />
+        <Route
+          path="/samples/new"
+          element={<Navigate to="/samples/collect/step1" replace />}
+        />
+        <Route path="/samples/labels" element={<SampleLabelsBulkWrapper />} />
+        <Route path="/samples/:id" element={<SampleDetailWrapper />} />
+        <Route path="/samples/:id/label" element={<SampleLabelWrapper />} />
+
+        {/* Results Management Suite (Screens 21–25) */}
+        <Route path="/worklist" element={<WorklistWrapper />} />
+        <Route path="/results" element={<Navigate to="/worklist" replace />} />
+        <Route
+          path="/results/entry/:sampleId"
+          element={<ResultEntryWrapper />}
+        />
+        <Route path="/results/approvals" element={<ApprovalsQueueWrapper />} />
+        <Route path="/results/:id/amend" element={<AmendResultWrapper />} />
+        <Route path="/results/:id" element={<ResultDetailWrapper />} />
+
+        {/* Reports & Exceptions Suite (Screens 26–30) */}
+        <Route path="/reports" element={<ReportsListWrapper />} />
+        <Route path="/reports/:id" element={<ReportDetailWrapper />} />
+        <Route path="/exceptions" element={<ExceptionsWrapper />} />
+
+        {/* Settings & Referral Partners Suite (Screens 33–37) */}
+        <Route path="/settings/branches" element={<BranchesWrapper />} />
+        <Route path="/settings/tenant" element={<TenantSettingsWrapper />} />
+        {/* Account & Security merged into Settings > Security (locked
+              2026-12-01): the old deep link keeps working via redirect. */}
+        <Route
+          path="/settings/account"
+          element={<Navigate to="/settings/tenant?tab=security" replace />}
+        />
+        {/* Data Export became the Settings > Data tab. */}
+        <Route
+          path="/settings/exports"
+          element={<Navigate to="/settings/tenant?tab=data" replace />}
+        />
+        <Route
+          path="/settings/integrations"
+          element={<ConnectedServicesWrapper />}
+        />
+        <Route path="/settings/staff" element={<StaffScreen />} />
+        <Route path="/help" element={<HelpWrapper />} />
+        <Route path="/partners" element={<PartnersListWrapper />} />
+        <Route path="/partners/ledger" element={<LedgerWrapper />} />
+        <Route path="/partners/:id/rules" element={<RulesWrapper />} />
+        <Route
+          path="/partners/:id/dashboard"
+          element={<PartnerDashboardWrapper />}
+        />
+        <Route path="/partners/:id" element={<PartnerDetailWrapper />} />
+
+        {/* Settlements Suite (Screens 41–42) */}
+        <Route path="/settlements" element={<SettlementsWrapper />} />
+        <Route path="/settlements/:id" element={<SettlementDetailWrapper />} />
+      </Route>
+
+      {/* Standalone invoice print window — intentionally outside the
+            tenant shell so no app chrome is ever printed. */}
+      <Route path="/invoices/:id/print" element={<InvoicePrintWrapper />} />
+    </>
+  );
+
+  const platformRoutes = address.kind !== "lab" && (
+    <>
+      {/* Platform Master Dashboard — Phase 1 (Command & Tenants) */}
+      <Route
+        path="/platform"
+        element={<Navigate to="/platform/overview" replace />}
+      />
+      <Route path="/platform/login" element={<PlatformLoginScreen />} />
+      <Route path="/platform/login/2fa" element={<PlatformTotpScreen />} />
+      <Route
+        path="/platform/enroll"
+        element={
+          <PlatformGuard>
+            <PlatformEnrollScreen />
+          </PlatformGuard>
+        }
+      />
+      <Route
+        path="/platform/overview"
+        element={
+          <PlatformShell>
+            <OverviewScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/tenants"
+        element={
+          <PlatformShell>
+            <LabsListScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/tenants/new"
+        element={
+          <PlatformShell>
+            <ProvisionScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/tenants/:id"
+        element={
+          <PlatformShell>
+            <LabDetailScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/subscriptions"
+        element={
+          <PlatformShell>
+            <SubscriptionsScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/subscriptions/:id"
+        element={
+          <PlatformShell>
+            <SubscriptionDetailScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/access"
+        element={
+          <PlatformShell>
+            <AccessControlScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/access/:tenantId"
+        element={
+          <PlatformShell>
+            <AccessControlScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/users"
+        element={
+          <PlatformShell>
+            <UsersScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/demo-requests"
+        element={
+          <PlatformShell>
+            <DemoRequestsScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/demo-requests/:id"
+        element={
+          <PlatformShell>
+            <DemoRequestDetailScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/health"
+        element={
+          <PlatformShell>
+            <HealthScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/audit"
+        element={
+          <PlatformShell>
+            <AuditLogScreen />
+          </PlatformShell>
+        }
+      />
+      <Route
+        path="/platform/settings"
+        element={
+          <PlatformShell>
+            <SettingsScreen />
+          </PlatformShell>
+        }
+      />
+    </>
+  );
+
   return (
     <BrowserRouter>
-      <DirectionSync />
+      <DocumentSync />
       <Routes>
-        {/* Unauthenticated Auth & Public Access Routes */}
-        <Route path="/login" element={<StaffLoginWrapper />} />
-        <Route path="/enroll" element={<EnrollScreen />} />
-        <Route path="/reset-password" element={<ResetPasswordScreen />} />
-        <Route path="/login/2fa" element={<TwoFactorAuthWrapper />} />
-        <Route path="/login/enroll" element={<TenantEnrollScreen />} />
-        <Route
-          path="/report-access/:token"
-          element={<PatientReportAccessWrapper />}
-        />
-        <Route path="/link-expired" element={<LinkExpiredWrapper />} />
-
-        {/* Authenticated Tenant Shell */}
-        <Route element={<TenantLayout />}>
-          <Route path="/" element={<HomeScreen />} />
-          <Route
-            path="/approvals"
-            element={<Navigate to="/results/approvals" replace />}
-          />
-          <Route
-            path="/catalog"
-            element={<Navigate to="/catalog/tests" replace />}
-          />
-          <Route
-            path="/settings"
-            element={<Navigate to="/settings/tenant" replace />}
-          />
-          <Route path="/patients" element={<PatientListWrapper />} />
-          <Route path="/inbox" element={<InboxScreen />} />
-          {/* The register form, the edit form and history are drawers/tabs on
-              the list now; the old page addresses open that drawer. */}
-          <Route
-            path="/patients/new"
-            element={<PatientListWrapper registerOnLoad />}
-          />
-          <Route path="/patients/:id" element={<PatientDetailRouteWrapper />} />
-          <Route
-            path="/patients/:id/edit"
-            element={<PatientDetailRouteWrapper />}
-          />
-          <Route
-            path="/patients/:id/history"
-            element={<PatientDetailRouteWrapper tab="history" />}
-          />
-          <Route path="/catalog/tests" element={<TestCatalogWrapper />} />
-          <Route path="/catalog/panels" element={<TestPanelsWrapper />} />
-          <Route path="/settings/tests" element={<TestCatalogWrapper />} />
-          <Route path="/settings/panels" element={<TestPanelsWrapper />} />
-          <Route path="/invoices" element={<InvoicesListWrapper />} />
-          {/* New invoice is a drawer; the old page route opens it. */}
-          <Route
-            path="/invoices/new"
-            element={
-              <Navigate
-                to="/invoices"
-                replace
-                state={{ openNewInvoice: true }}
-              />
-            }
-          />
-          <Route path="/invoices/:id" element={<InvoiceDetailRouteWrapper />} />
-          <Route path="/billing/day-close" element={<DayCloseRouteWrapper />} />
-
-          {/* Samples Management Suite (Screens 16–20) */}
-          <Route path="/samples" element={<SamplesListWrapper />} />
-          <Route
-            path="/samples/collect/step1"
-            element={<CollectSampleStep1Wrapper />}
-          />
-          <Route
-            path="/samples/collect/step2"
-            element={<CollectSampleStep2Wrapper />}
-          />
-          <Route
-            path="/samples/new"
-            element={<Navigate to="/samples/collect/step1" replace />}
-          />
-          <Route path="/samples/labels" element={<SampleLabelsBulkWrapper />} />
-          <Route path="/samples/:id" element={<SampleDetailWrapper />} />
-          <Route path="/samples/:id/label" element={<SampleLabelWrapper />} />
-
-          {/* Results Management Suite (Screens 21–25) */}
-          <Route path="/worklist" element={<WorklistWrapper />} />
-          <Route
-            path="/results"
-            element={<Navigate to="/worklist" replace />}
-          />
-          <Route
-            path="/results/entry/:sampleId"
-            element={<ResultEntryWrapper />}
-          />
-          <Route
-            path="/results/approvals"
-            element={<ApprovalsQueueWrapper />}
-          />
-          <Route path="/results/:id/amend" element={<AmendResultWrapper />} />
-          <Route path="/results/:id" element={<ResultDetailWrapper />} />
-
-          {/* Reports & Exceptions Suite (Screens 26–30) */}
-          <Route path="/reports" element={<ReportsListWrapper />} />
-          <Route path="/reports/:id" element={<ReportDetailWrapper />} />
-          <Route path="/exceptions" element={<ExceptionsWrapper />} />
-
-          {/* Settings & Referral Partners Suite (Screens 33–37) */}
-          <Route path="/settings/branches" element={<BranchesWrapper />} />
-          <Route path="/settings/tenant" element={<TenantSettingsWrapper />} />
-          {/* Account & Security merged into Settings > Security (locked
-              2026-12-01): the old deep link keeps working via redirect. */}
-          <Route
-            path="/settings/account"
-            element={<Navigate to="/settings/tenant?tab=security" replace />}
-          />
-          {/* Data Export became the Settings > Data tab. */}
-          <Route
-            path="/settings/exports"
-            element={<Navigate to="/settings/tenant?tab=data" replace />}
-          />
-          <Route
-            path="/settings/integrations"
-            element={<ConnectedServicesWrapper />}
-          />
-          <Route path="/settings/staff" element={<StaffScreen />} />
-          <Route path="/help" element={<HelpWrapper />} />
-          <Route path="/partners" element={<PartnersListWrapper />} />
-          <Route path="/partners/ledger" element={<LedgerWrapper />} />
-          <Route path="/partners/:id/rules" element={<RulesWrapper />} />
-          <Route
-            path="/partners/:id/dashboard"
-            element={<PartnerDashboardWrapper />}
-          />
-          <Route path="/partners/:id" element={<PartnerDetailWrapper />} />
-
-          {/* Settlements Suite (Screens 41–42) */}
-          <Route path="/settlements" element={<SettlementsWrapper />} />
-          <Route
-            path="/settlements/:id"
-            element={<SettlementDetailWrapper />}
-          />
-        </Route>
-
-        {/* Standalone invoice print window — intentionally outside the
-            tenant shell so no app chrome is ever printed. */}
-        <Route path="/invoices/:id/print" element={<InvoicePrintWrapper />} />
-
-        {/* Platform Master Dashboard — Phase 1 (Command & Tenants) */}
-        <Route
-          path="/platform"
-          element={<Navigate to="/platform/overview" replace />}
-        />
-        <Route path="/platform/login" element={<PlatformLoginScreen />} />
-        <Route path="/platform/login/2fa" element={<PlatformTotpScreen />} />
-        <Route
-          path="/platform/enroll"
-          element={
-            <PlatformGuard>
-              <PlatformEnrollScreen />
-            </PlatformGuard>
-          }
-        />
-        <Route
-          path="/platform/overview"
-          element={
-            <PlatformShell>
-              <OverviewScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/tenants"
-          element={
-            <PlatformShell>
-              <LabsListScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/tenants/new"
-          element={
-            <PlatformShell>
-              <ProvisionScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/tenants/:id"
-          element={
-            <PlatformShell>
-              <LabDetailScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/subscriptions"
-          element={
-            <PlatformShell>
-              <SubscriptionsScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/subscriptions/:id"
-          element={
-            <PlatformShell>
-              <SubscriptionDetailScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/access"
-          element={
-            <PlatformShell>
-              <AccessControlScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/access/:tenantId"
-          element={
-            <PlatformShell>
-              <AccessControlScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/users"
-          element={
-            <PlatformShell>
-              <UsersScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/demo-requests"
-          element={
-            <PlatformShell>
-              <DemoRequestsScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/demo-requests/:id"
-          element={
-            <PlatformShell>
-              <DemoRequestDetailScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/health"
-          element={
-            <PlatformShell>
-              <HealthScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/audit"
-          element={
-            <PlatformShell>
-              <AuditLogScreen />
-            </PlatformShell>
-          }
-        />
-        <Route
-          path="/platform/settings"
-          element={
-            <PlatformShell>
-              <SettingsScreen />
-            </PlatformShell>
-          }
-        />
+        {labRoutes}
+        {address.kind === "platform" && (
+          <>
+            <Route path="/" element={<MarketingPage />} />
+            {/* Staff sign in at their own lab's address. */}
+            <Route path="/login" element={<AddressNotice kind="use-lab" />} />
+          </>
+        )}
+        {platformRoutes}
 
         {/* Task 14 (10 Dec 2026 audit): these are dev-only preview routes —
             import.meta.env.DEV is false in a production build, so they
@@ -1061,28 +1069,12 @@ function App(): JSX.Element {
               path="/screens/:screenId"
               element={<ScreenCatalogViewer />}
             />
-            {/* TEMPORARY: Hero + TrustStrip + Problem + HowItWorks + Features + Security + FoundingOffer + Pricing + Faq + FinalCta + Footer preview route — will be removed when full marketing page is built */}
-            <Route
-              path="/hero-preview"
-              element={
-                <>
-                  <Hero />
-                  <TrustStrip />
-                  <Problem />
-                  <HowItWorks />
-                  <Features />
-                  <Security />
-                  <FoundingOffer />
-                  <Pricing />
-                  <Faq />
-                  <FinalCta />
-                  <Footer />
-                </>
-              }
-            />
           </>
         )}
-        <Route path="*" element={<NotFoundScreen />} />
+        <Route
+          path="*"
+          element={<NotFoundScreen onLab={address.kind !== "platform"} />}
+        />
       </Routes>
     </BrowserRouter>
   );

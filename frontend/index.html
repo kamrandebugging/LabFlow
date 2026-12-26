@@ -7,15 +7,19 @@
     <meta name="color-scheme" content="light dark" />
     <title>LabFlow LIS</title>
     <script>
-      // Resolve the theme before first paint. LabFlow defaults to Light on
-      // every screen; an explicit stored Dark or System preference wins.
+      // Resolve the theme before first paint, as theme/themeContext.ts does:
+      // the labs' app defaults to Light, the platform console to the computer's
+      // setting; an explicit stored choice wins.
       (function () {
         var resolved = "light";
         try {
-          var stored = localStorage.getItem("labflow.theme");
+          var onConsole = /^\/platform(\/|$)/.test(location.pathname);
+          var stored = localStorage.getItem(
+            onConsole ? "labflow.console-theme" : "labflow.theme",
+          );
           if (stored === "dark") resolved = "dark";
           else if (
-            stored === "system" &&
+            (stored === "system" || (onConsole && stored !== "light")) &&
             window.matchMedia &&
             window.matchMedia("(prefers-color-scheme: dark)").matches
           )
