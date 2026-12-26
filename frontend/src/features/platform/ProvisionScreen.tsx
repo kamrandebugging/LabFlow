@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { cycleSuffix, isLifetimePlan } from "./billing";
 import { platformService } from "./platformService";
 import type { ProvisionTenantPayload } from "./types";
 import { slugProblem } from "./types";
@@ -67,6 +68,14 @@ export function ProvisionScreen(): JSX.Element {
   });
 
   const plans = useMemo(() => plansData?.plans || [], [plansData]);
+
+  // Settings > Allow New Tenant Provisioning. The server refuses as well.
+  const { data: settings } = useQuery({
+    queryKey: ["platform", "settings"],
+    queryFn: () => platformService.getSettings(),
+    staleTime: 0,
+  });
+  const newLabsOff = settings?.platform_toggles.new_signups_enabled === false;
 
   // Pre-select "Growth" plan by default
   useEffect(() => {
@@ -293,6 +302,19 @@ export function ProvisionScreen(): JSX.Element {
           </div>
         </div>
       </div>
+
+      {newLabsOff && (
+        <div
+          role="alert"
+          className="p-space-md bg-error-container/20 border border-error/30 rounded text-error text-sm"
+        >
+          New labs are switched off. Turn on Allow New Tenant Provisioning in{" "}
+          <Link to="/platform/settings" className="underline font-semibold">
+            Settings
+          </Link>{" "}
+          to create one.
+        </div>
+      )}
 
       {generalError && (
         <div className="p-space-md bg-error-container/20 border border-error/30 rounded text-error text-sm">
@@ -1011,7 +1033,7 @@ export function ProvisionScreen(): JSX.Element {
                 </span>
                 <span className="text-primary font-bold">
                   {selectedPlan
-                    ? `${selectedPlan.name} (PKR ${selectedPlan.price}/mo)`
+                    ? `${selectedPlan.name} (PKR ${selectedPlan.price} ${cycleSuffix(isLifetimePlan(selectedPlan) ? "lifetime" : "monthly")})`
                     : "Select a plan"}
                 </span>
               </div>
@@ -1094,7 +1116,7 @@ export function ProvisionScreen(): JSX.Element {
             </button>
             <button
               type="submit"
-              disabled={provisionMutation.isPending}
+              disabled={provisionMutation.isPending || newLabsOff}
               className="h-9 px-space-xl bg-primary hover:bg-primary-container text-on-primary rounded font-label-sm text-label-sm flex items-center gap-space-sm shadow transition-all active:scale-[0.98] disabled:opacity-50 font-bold"
             >
               <span className="material-symbols-outlined text-[18px]">

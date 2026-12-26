@@ -6,6 +6,7 @@ import type {
   FoundingOfferConfig,
   PlatformSettingsResponse,
   PlatformTogglesConfig,
+  SettingsUpdate,
 } from "./types";
 
 export function SettingsScreen() {
@@ -14,25 +15,12 @@ export function SettingsScreen() {
   const [success, setSuccess] = useState<string | null>(null);
 
   // Form states
-  const [commercial, setCommercial] = useState<CommercialTiersConfig>({
-    starter_price_pkr: "2999.00",
-    growth_price_pkr: "5999.00",
-    scale_price_pkr: "9999.00",
-    lifetime_single_pkr: "71999.00",
-    lifetime_multi_pkr: "143999.00",
-    annual_maintenance_pct: 15,
-  });
-
-  const [founding, setFounding] = useState<FoundingOfferConfig>({
-    active: true,
-    slots_used: 3,
-    slots_total: 10,
-  });
-
-  const [toggles, setToggles] = useState<PlatformTogglesConfig>({
-    allow_new_signups: true,
-    maintenance_mode: false,
-  });
+  // Null until the server has answered: only saved values are ever shown.
+  const [commercial, setCommercial] = useState<CommercialTiersConfig | null>(
+    null,
+  );
+  const [founding, setFounding] = useState<FoundingOfferConfig | null>(null);
+  const [toggles, setToggles] = useState<PlatformTogglesConfig | null>(null);
 
   // TOTP save modals
   const [totpSection, setTotpSection] = useState<
@@ -41,43 +29,44 @@ export function SettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [totpError, setTotpError] = useState<string | null>(null);
 
-  const loadSettings = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await platformService.getSettings();
-      setCommercial(res.commercial_tiers);
-      setFounding(res.founding_offer);
-      setToggles(res.platform_toggles);
-    } catch (e: unknown) {
-      setError(
-        e instanceof Error ? e.message : "Failed to load platform settings.",
-      );
-    } finally {
-      setLoading(false);
-    }
+  const show = (saved: PlatformSettingsResponse) => {
+    setCommercial(saved.commercial_tiers);
+    setFounding(saved.founding_offer);
+    setToggles(saved.platform_toggles);
   };
 
   useEffect(() => {
-    loadSettings();
+    platformService
+      .getSettings()
+      .then(show)
+      .catch((e: unknown) =>
+        setError(
+          e instanceof Error ? e.message : "Failed to load platform settings.",
+        ),
+      )
+      .finally(() => setLoading(false));
   }, []);
 
   const handleSave = async (totpCode: string) => {
-    if (!totpSection) return;
+    if (!totpSection || !commercial || !founding || !toggles) return;
     try {
       setSaving(true);
       setTotpError(null);
 
-      let payload: Partial<PlatformSettingsResponse> = {};
-      if (totpSection === "commercial")
-        payload = { commercial_tiers: commercial };
-      if (totpSection === "founding") payload = { founding_offer: founding };
-      if (totpSection === "toggles") payload = { platform_toggles: toggles };
-
-      const res = await platformService.updateSettings(payload, totpCode);
-      setCommercial(res.commercial_tiers);
-      setFounding(res.founding_offer);
-      setToggles(res.platform_toggles);
+      const updates: Record<typeof totpSection, SettingsUpdate> = {
+        commercial: { section: "commercial_tiers", data: commercial },
+        founding: {
+          section: "founding_offer",
+          data: {
+            enabled: founding.enabled,
+            slots_total: founding.slots_total,
+          },
+        },
+        toggles: { section: "platform_toggles", data: toggles },
+      };
+      show(
+        await platformService.updateSettings(updates[totpSection], totpCode),
+      );
       setTotpSection(null);
       setSuccess("Settings updated and synchronized with platform plans.");
     } catch (e: unknown) {
@@ -158,7 +147,7 @@ export function SettingsScreen() {
             Loading platform settings...
           </p>
         </div>
-      ) : (
+      ) : commercial && founding && toggles ? (
         <div className="flex flex-col gap-space-xl">
           {/* Section 1: Commercial Subscription Tiers & Pricing */}
           <div className="bg-surface-container-lowest p-space-lg rounded shadow-sm flex flex-col gap-space-md">
@@ -208,11 +197,11 @@ export function SettingsScreen() {
                   <input
                     type="number"
                     step="1"
-                    value={commercial.starter_price_pkr}
+                    value={commercial.starter_price}
                     onChange={(e) =>
                       setCommercial({
                         ...commercial,
-                        starter_price_pkr: e.target.value,
+                        starter_price: e.target.value,
                       })
                     }
                     className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
@@ -234,11 +223,11 @@ export function SettingsScreen() {
                   <input
                     type="number"
                     step="1"
-                    value={commercial.growth_price_pkr}
+                    value={commercial.growth_price}
                     onChange={(e) =>
                       setCommercial({
                         ...commercial,
-                        growth_price_pkr: e.target.value,
+                        growth_price: e.target.value,
                       })
                     }
                     className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
@@ -260,11 +249,11 @@ export function SettingsScreen() {
                   <input
                     type="number"
                     step="1"
-                    value={commercial.scale_price_pkr}
+                    value={commercial.scale_price}
                     onChange={(e) =>
                       setCommercial({
                         ...commercial,
-                        scale_price_pkr: e.target.value,
+                        scale_price: e.target.value,
                       })
                     }
                     className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
@@ -286,11 +275,11 @@ export function SettingsScreen() {
                   <input
                     type="number"
                     step="1"
-                    value={commercial.lifetime_single_pkr}
+                    value={commercial.lifetime_single_price}
                     onChange={(e) =>
                       setCommercial({
                         ...commercial,
-                        lifetime_single_pkr: e.target.value,
+                        lifetime_single_price: e.target.value,
                       })
                     }
                     className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
@@ -312,11 +301,11 @@ export function SettingsScreen() {
                   <input
                     type="number"
                     step="1"
-                    value={commercial.lifetime_multi_pkr}
+                    value={commercial.lifetime_multi_price}
                     onChange={(e) =>
                       setCommercial({
                         ...commercial,
-                        lifetime_multi_pkr: e.target.value,
+                        lifetime_multi_price: e.target.value,
                       })
                     }
                     className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
@@ -401,15 +390,17 @@ export function SettingsScreen() {
                 <button
                   type="button"
                   onClick={() =>
-                    setFounding({ ...founding, active: !founding.active })
+                    setFounding({ ...founding, enabled: !founding.enabled })
                   }
                   className={`w-11 h-6 rounded-full relative transition-colors cursor-pointer ${
-                    founding.active ? "bg-primary" : "bg-surface-container-high"
+                    founding.enabled
+                      ? "bg-primary"
+                      : "bg-surface-container-high"
                   }`}
                 >
                   <span
                     className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all shadow-xs ${
-                      founding.active ? "right-1" : "left-1"
+                      founding.enabled ? "right-1" : "left-1"
                     }`}
                   />
                 </button>
@@ -429,7 +420,7 @@ export function SettingsScreen() {
                   <div
                     className="bg-primary h-full rounded-full transition-all duration-300"
                     style={{
-                      width: `${Math.min(100, (founding.slots_used / founding.slots_total) * 100)}%`,
+                      width: `${Math.min(100, (founding.slots_used / Math.max(1, founding.slots_total)) * 100)}%`,
                     }}
                   />
                 </div>
@@ -480,8 +471,8 @@ export function SettingsScreen() {
                     Allow New Tenant Provisioning
                   </span>
                   <span className="font-body-xs text-body-xs text-outline">
-                    When disabled, the `/platform/tenants/new` flow is locked
-                    for non-super users.
+                    When off, nobody can create a new lab, from this console or
+                    through the API.
                   </span>
                 </div>
                 <button
@@ -489,18 +480,18 @@ export function SettingsScreen() {
                   onClick={() =>
                     setToggles({
                       ...toggles,
-                      allow_new_signups: !toggles.allow_new_signups,
+                      new_signups_enabled: !toggles.new_signups_enabled,
                     })
                   }
                   className={`w-11 h-6 rounded-full relative transition-colors cursor-pointer ${
-                    toggles.allow_new_signups
+                    toggles.new_signups_enabled
                       ? "bg-primary"
                       : "bg-surface-container-high"
                   }`}
                 >
                   <span
                     className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all shadow-xs ${
-                      toggles.allow_new_signups ? "right-1" : "left-1"
+                      toggles.new_signups_enabled ? "right-1" : "left-1"
                     }`}
                   />
                 </button>
@@ -512,8 +503,8 @@ export function SettingsScreen() {
                     Platform Maintenance Mode
                   </span>
                   <span className="font-body-xs text-body-xs text-error font-semibold">
-                    Warning: Places all tenant nodes into temporary read-only
-                    state.
+                    Warning: every lab can read but not save until this is off.
+                    Patient report links keep working.
                   </span>
                 </div>
                 <button
@@ -540,7 +531,7 @@ export function SettingsScreen() {
             </div>
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* TOTP Confirmation Modal */}
       <TotpConfirmModal

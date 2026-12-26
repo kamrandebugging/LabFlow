@@ -77,6 +77,41 @@ async function openLab(tenant: TenantDetail): Promise<void> {
 const button = (name: string): HTMLElement =>
   screen.getByRole("button", { name });
 
+describe("Lab billing card", () => {
+  const billed = (
+    billing_cycle: "monthly" | "lifetime",
+    next_due: string | null,
+  ): TenantDetail =>
+    ({
+      ...lab,
+      plan: { id: "p", name: "Plan", price: "143999.00" },
+      billing_summary: {
+        plan_name: "Plan",
+        price: "143999.00",
+        status: "active",
+        billing_cycle,
+        next_due,
+        started_at: null,
+        ends_at: null,
+      },
+    }) as unknown as TenantDetail;
+
+  it("shows a lifetime licence as paid once", async () => {
+    await openLab(billed("lifetime", null));
+    expect(screen.getByText("one time")).toBeInTheDocument();
+    expect(screen.getByText("None (paid once)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(
+      /month|Good Standing|Recurring/i,
+    );
+  });
+
+  it("shows the real due date of a monthly lab", async () => {
+    await openLab(billed("monthly", "2027-01-10"));
+    expect(screen.getByText("/ month")).toBeInTheDocument();
+    expect(screen.getByText("10 Jan 2027")).toBeInTheDocument();
+  });
+});
+
 describe("Lab actions", () => {
   beforeEach(() => vi.resetAllMocks());
 
@@ -186,6 +221,7 @@ describe("Overview", () => {
       lifetime_sold: 0,
       founding_slots_used: 0,
       founding_slots_total: 0,
+      labs_growth_6months: [],
       access_mode_census: { full: 1, read_only: 0, grace: 0 },
       generated_at: "2026-12-26T08:00:00Z",
     } as OverviewMetrics);

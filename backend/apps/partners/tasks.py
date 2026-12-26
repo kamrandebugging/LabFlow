@@ -47,14 +47,14 @@ def generate_monthly_settlements(self: Any) -> dict[str, Any]:
     each child task runs inside its own tenant's schema.
     """
     # Import here to avoid app-loading issues at module import time.
-    from django.apps import apps as django_apps
+    from apps.core.models import Tenant
+    from apps.platform.features import SETTLEMENTS, feature_enabled
 
-    tenant_model = django_apps.get_model("core", "Tenant")
-    tenants = list(
-        tenant_model.objects.exclude(schema_name="public").values_list(
-            "schema_name", flat=True
-        )
-    )
+    # What a lab earns while settlements are off stays pending, and is in its
+    # first settlement after they are switched on again.
+    tenants = [
+        lab.schema_name for lab in Tenant.labs() if feature_enabled(lab, SETTLEMENTS)
+    ]
     enqueued = 0
     for schema_name in tenants:
         generate_tenant_settlements.delay(schema_name)

@@ -2,6 +2,7 @@ import logging
 from typing import Any
 
 from celery import shared_task
+from django.core.cache import cache
 
 logger = logging.getLogger(__name__)
 
@@ -420,6 +421,23 @@ def nightly_backup_task() -> dict[str, Any]:
         capture_security_alert("nightly backup failed", reason=str(exc))
         raise
     return {**summary, "exports_purged": purged}
+
+
+@shared_task(name="platform.mark_overdue_subscriptions", max_retries=0)
+def mark_overdue_subscriptions_task() -> dict[str, int]:
+    """Doc 04 §11.2: unpaid past the due date → overdue, and grace starts.
+
+    Nothing else is needed for the read-only step: the access mode is derived
+    from how long the subscription has been overdue. A subscription without a
+    due date is never touched; the Overview asks the operator about it.
+    """
+    from apps.platform.billing import mark_overdue
+    from apps.platform.views_metrics import METRICS_CACHE_KEY
+
+    marked = mark_overdue()
+    if marked:
+        cache.delete(METRICS_CACHE_KEY)
+    return {"marked": marked}
 
 
 @shared_task(name="platform.send_password_reset_email")

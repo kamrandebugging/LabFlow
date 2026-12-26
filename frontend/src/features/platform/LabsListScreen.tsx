@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { cycleSuffix } from "./billing";
 import { platformService } from "./platformService";
 import { tenantDomain } from "./domain";
 import type { TenantStatus } from "./types";
@@ -344,7 +345,7 @@ export function LabsListScreen(): JSX.Element {
                           </span>
                           <span className="font-code-sm text-code-sm text-outline">
                             {lab.plan_price
-                              ? `PKR ${lab.plan_price}/mo`
+                              ? `PKR ${lab.plan_price} ${cycleSuffix(lab.billing_cycle)}`
                               : "No price configured"}
                             {lab.is_demo ? " · demo" : ""}
                           </span>

@@ -113,6 +113,7 @@ describe("D1 — Subscription detail reads nested tenant/plan", () => {
       },
       plan: { id: "p1", name: "Growth", price: "5999.00" },
       billing_cycle: "monthly",
+      amount: "5999.00",
       status: "active",
       starts_at: "2026-01-01T00:00:00Z",
       ends_at: null,

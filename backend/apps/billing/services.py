@@ -89,6 +89,11 @@ from apps.catalog.models import Panel, Test
 from apps.catalog.services import CatalogService
 from apps.partners.models import ReferralPartner
 from apps.patients.models import Patient
+from apps.platform.features import (
+    REFERRAL_PARTNERS,
+    feature_enabled_here,
+    switched_off_message,
+)
 from apps.results.models import Result
 from apps.samples.models import Sample
 
@@ -229,6 +234,24 @@ class DiscountLockedError(BillingError):
 class InactiveReferralPartnerError(BillingError):
     status_code = 422
     error_code = "inactive_referral_partner"
+
+
+class ReferralPartnersOffError(BillingError):
+    status_code = 403
+    error_code = "feature_disabled"
+
+
+def _referral_partner(partner_id: uuid.UUID) -> ReferralPartner:
+    """The active partner an invoice may be credited to."""
+    if not feature_enabled_here(REFERRAL_PARTNERS):
+        raise ReferralPartnersOffError(switched_off_message(REFERRAL_PARTNERS))
+    try:
+        partner = ReferralPartner.objects.get(pk=partner_id)
+    except ReferralPartner.DoesNotExist:
+        raise BillingNotFoundError("Referral partner not found.") from None
+    if not partner.is_active:
+        raise InactiveReferralPartnerError("Referral partner is inactive.")
+    return partner
 
 
 class ReferralDiscountRequiresPartnerError(BillingError):
@@ -524,12 +547,7 @@ class BillingService:
 
         partner = None
         if referral_partner_id is not None:
-            try:
-                partner = ReferralPartner.objects.get(pk=referral_partner_id)
-            except ReferralPartner.DoesNotExist:
-                raise BillingNotFoundError("Referral partner not found.") from None
-            if not partner.is_active:
-                raise InactiveReferralPartnerError("Referral partner is inactive.")
+            partner = _referral_partner(referral_partner_id)
 
         # BL-3: discount gates (LAB-49 Phase 2.3). A discount above 25% of the
         # subtotal or above PKR 10,000 needs the Owner; a 100% discount is the
@@ -1743,13 +1761,7 @@ class InvoiceQueryService:
                         "Referral partner snapshot is immutable once a discount "
                         "or payment exists."
                     )
-                try:
-                    partner = ReferralPartner.objects.get(pk=referral_partner_id)
-                except ReferralPartner.DoesNotExist:
-                    raise BillingNotFoundError("Referral partner not found.") from None
-                if not partner.is_active:
-                    raise InactiveReferralPartnerError("Referral partner is inactive.")
-                invoice.referral_partner = partner
+                invoice.referral_partner = _referral_partner(referral_partner_id)
 
             if discount_amount is not None:
                 # Phase 6 Rule 1: Discount lock

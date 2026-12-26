@@ -396,6 +396,8 @@ Doc 02 §4.1: a `plan` has `name` (unique), `price` (`numeric(12,2)` PKR/month),
 
 **Plan rows are effectively immutable.** Once a subscription references a plan, its `price` and `max_branches` are not edited in place — a price change creates a new plan row; tenants move to it at renewal by a new subscription. Editing in place would silently re-price every lab on that plan (Doc 03 P-2 applies to platform money too). Retiring a plan is `is_active = false`: existing subscriptions keep working; no new ones.
 
+**Billing cycle and due date.** `subscription.billing_cycle` is `monthly`, `annual` or `lifetime`; anything else is refused. An annual contract costs exactly ten monthly prices. A lifetime plan is always `lifetime` and other plans never are: it is paid once, has no next payment and is not part of MRR, which counts running monthly contracts plus a twelfth of each annual one. Labs pay at the start of a period, so a new lab's first `next_due` is the day it is created. A payment moves `next_due` one period on from the current due date, not from the day it is recorded. One payment `reference` can be recorded once per lab (`uq_sub_payment_tenant_reference`); a second try is `409 duplicate_reference`.
+
 ### 11.2 What subscription states do to a tenant
 
 | Subscription | Tenant access | Notes |
@@ -405,11 +407,17 @@ Doc 02 §4.1: a `plan` has `name` (unique), `price` (`numeric(12,2)` PKR/month),
 | `past_due`, after 14 days | **Read-only mode** (below) | Automatic — a mode, not a punishment someone must remember to apply |
 | `expired` or `cancelled` | **Read-only mode** at once | After 30 days in read-only, the Super Admin *may* suspend (§4) — manually, always: suspension for non-payment is a human decision about a lab holding clinical records, never a timer |
 
-**Read-only mode, defined exactly.** All GET endpoints work for all staff roles — a lab can always read its own records. Every write returns `403 subscription_read_only`, with three exemptions: patient report-access (TP-8); the Owner's data export (§15) — a tenant that cannot pay must still leave with its data; and platform actions, which are not tenant writes. Report *generation* and new deliveries are writes and stop; sent links keep working.
+**How `active` becomes `past_due`.** The daily job `platform.mark_overdue_subscriptions` (03:10) moves every active subscription whose `next_due` has passed, and writes `subscription.past_due` to `platform_audit`. A subscription without a due date is left alone; the Overview lists the lab as having no payment on record. A plan change does not restart the 14 days. The lab's app reads the banner, and everything else LabFlow has switched for it, from `GET /api/v1/lab-status`; what is owed is sent to the Owner only.
+
+**Read-only mode, defined exactly.** All GET endpoints work for all staff roles — a lab can always read its own records. Every write returns `403 subscription_read_only`, with these exemptions: patient report-access (TP-8); the Owner's data export (§15) — a tenant that cannot pay must still leave with its data; platform actions, which are not tenant writes; and delivery receipts for messages already sent, because refusing one would make the retry sweep send a patient the same report twice. Report *generation* and new deliveries are writes and stop; sent links keep working.
 
 **Lock vs read-only — why not a full lock.** A hard lock (no reads) was rejected: these are clinical records patients and regulators may need, the data is the lab's, and reads cost almost nothing. Read-only keeps the pressure — no new work — without the hostage optics.
 
 **Who enforces it, and where.** One service function, `tenant_access_mode(tenant)`, computes `full | read_only` from the subscription. The §6.3 middleware calls it (after authentication); the result is cached per tenant in Redis (`tenant:<slug>:access-mode`, §13.3), 60-second TTL, invalidated immediately by any platform write to that subscription — so fixing a subscription unblocks the lab within seconds. No view re-implements the check.
+
+**Maintenance mode.** While the operator has it on (`platform_toggles.maintenance_mode`), the same middleware refuses every lab's writes with `403 maintenance_mode`, with the same exemptions; reads and patient links keep working. The second switch, `new_signups_enabled`, refuses `POST /api/v1/platform/tenants` with `409 new_labs_disabled` while it is off.
+
+**Feature switches.** The operator can switch `referral_partners`, `settlements`, `advanced_analytics` and `automated_whatsapp` off for one lab. The API of that feature then answers `403 feature_disabled`, and the lab's app hides it. A lab has every feature until one is switched off, so a missing row means on. While settlements are off none are generated; what partners earn stays pending and is in the first settlement afterwards.
 
 ### 11.3 max\_branches enforcement
 
@@ -522,7 +530,7 @@ Conventions: Doc 03 §6.1 unchanged — problem+json errors, `code` machine-stab
 | `POST /api/v1/platform/tenants/{id}/complete-offboarding` | SA | Body: `confirm_schema_drop: true` (required, so this cannot fire from a generic form post). Runs §4.3 step 4 → tenant `deleted` | 409 unless suspended via offboarding and grace elapsed (or `waive_grace` with reason — audited). Audit: `tenant.schema_dropped` |
 | `POST /api/v1/platform/tenants/{id}/resend-activation` | SA | Re-issues owner activation token and email (§5, P-8) → `202` | 409 once owner is active. Audit: `tenant.activation_resent` |
 | `GET /api/v1/platform/plans` · `POST /api/v1/platform/plans` · `POST /api/v1/platform/plans/{id}/retire` | SA | Create: `name`, `price` (Decimal string, PKR), `max_branches` (nullable). Retire sets `is_active = false` (§11.1) | 422 on negative price or duplicate name; referenced plans uneditable (§11.1) — 409 `plan_in_use`. Audit: `plan.created` / `plan.retired` |
-| `POST /api/v1/platform/tenants/{id}/subscription` | SA | Body: `plan_id`, `status`, optional `ends_at`. Creates the new subscription row; the previous active row is closed in the same transaction (one-active partial unique index is the backstop) | Invalidates the cached access mode at once (§11.2). Audit: `subscription.changed` with before/after plan IDs |
+| `POST /api/v1/platform/tenants/{id}/subscription` | SA | Body: `plan_id`, `status`, optional `billing_cycle` and `ends_at`. Creates the new subscription row; the previous active row is closed in the same transaction (one-active partial unique index is the backstop) | Invalidates the cached access mode at once (§11.2). Audit: `subscription.changed` with before/after plan IDs |
 | `GET /api/v1/platform/audit` | SA | `platform_audit` list; filters: `action`, `entity_type`, dates | Read-only; the audit is never writable via the API |
 
 ### 15.2 Tenant-side tenancy endpoints (tenant host)

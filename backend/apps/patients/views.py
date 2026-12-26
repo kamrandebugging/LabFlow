@@ -33,6 +33,7 @@ from apps.patients.services import (
     PatientNotFoundError,
     PatientService,
     PossibleDuplicateError,
+    ReferralPartnersOffError,
     SamplesInFlightError,
     VersionConflictError,
 )
@@ -141,6 +142,11 @@ class PatientListCreateView(BranchScopedAPIView):
                         "message": str(exc),
                     }
                 },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        except ReferralPartnersOffError as exc:
+            return Response(
+                {"error": {"code": "feature_disabled", "message": str(exc)}},
                 status=status.HTTP_403_FORBIDDEN,
             )
         except PossibleDuplicateError as exc:

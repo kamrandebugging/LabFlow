@@ -29,7 +29,7 @@ export function NeedsAttentionPanel({
       {items.length === 0 ? (
         <TriageEmpty
           title="Nothing needs you"
-          body="No subscription is overdue and no lab is suspended."
+          body="Every lab has a payment on record and none is overdue or suspended."
         />
       ) : (
         <ul className={styles.list}>

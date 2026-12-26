@@ -14,6 +14,7 @@ import { patientService } from "../patients/patientService";
 import type { PatientSummary } from "../patients/types";
 import { canSeePartnerNames } from "../auth/access";
 import { useAuthStore } from "../auth/authStore";
+import { useFeature } from "../layout/labStatus";
 import { partnersService } from "../partners/partnersService";
 import type { PartnerName } from "../partners/types";
 import { billingService } from "./billingService";
@@ -91,9 +92,11 @@ export function NewInvoiceScreen({
 
   // Referral: the patient's partner carries onto the invoice. Owner and Manager
   // can change it; Reception never sees partner names (Doc 05 RM-8).
-  const showPartners = useAuthStore((state) =>
+  const partnersOn = useFeature("referral_partners");
+  const mayPickPartner = useAuthStore((state) =>
     canSeePartnerNames(state.user?.role),
   );
+  const showPartners = partnersOn && mayPickPartner;
   const [partners, setPartners] = useState<PartnerName[]>([]);
   const [referralPartnerId, setReferralPartnerId] = useState<string>("");
 
@@ -307,7 +310,7 @@ export function NewInvoiceScreen({
       const created = await billingService.createInvoice({
         patient_id: selectedPatient.id,
         branch_id: selectedPatient.branch_id,
-        referral_partner_id: referralPartnerId || null,
+        referral_partner_id: partnersOn ? referralPartnerId || null : null,
         items: invoiceItems,
         discount_amount: discountVal > 0 ? discountVal.toFixed(2) : "0.00",
         discount_reason: discountVal > 0 ? discountReason.trim() : null,

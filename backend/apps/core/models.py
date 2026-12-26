@@ -12,6 +12,7 @@ from django.contrib.postgres.functions import RandomUUID
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Upper
 from django.utils import timezone
 from django_tenants.models import DomainMixin, TenantMixin
 
@@ -233,6 +234,11 @@ class Subscription(models.Model):
         CANCELLED = "cancelled", "Cancelled"
         EXPIRED = "expired", "Expired"
 
+    class BillingCycle(models.TextChoices):
+        MONTHLY = "monthly", "Monthly"
+        ANNUAL = "annual", "Annual"
+        LIFETIME = "lifetime", "Lifetime"
+
     id = models.UUIDField(
         primary_key=True,
         default=uuid.uuid4,
@@ -261,7 +267,8 @@ class Subscription(models.Model):
     )
     billing_cycle = models.CharField(
         max_length=20,
-        default="monthly",
+        choices=BillingCycle.choices,
+        default=BillingCycle.MONTHLY,
         help_text="Billing cadence: monthly, annual, lifetime",
     )
     next_due = models.DateField(
@@ -536,6 +543,14 @@ class SubscriptionPayment(models.Model):
             models.Index(fields=["tenant"], name="idx_sub_payment_tenant"),
             models.Index(fields=["subscription"], name="idx_sub_payment_sub"),
             models.Index(fields=["paid_date"], name="idx_sub_payment_paid_date"),
+        ]
+        constraints = [
+            # One bank transaction pays once. Letter case never makes it new.
+            models.UniqueConstraint(
+                F("tenant"),
+                Upper("reference"),
+                name="uq_sub_payment_tenant_reference",
+            ),
         ]
 
     def __str__(self) -> str:

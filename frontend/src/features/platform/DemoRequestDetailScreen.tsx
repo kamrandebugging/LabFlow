@@ -61,7 +61,7 @@ export function DemoRequestDetailScreen() {
     const params = new URLSearchParams({
       name: lead.lab_name,
       owner: lead.contact_person,
-      phone: lead.whatsapp,
+      phone: lead.whatsapp ?? "",
       demo_id: lead.id,
     });
     navigate(`/platform/tenants/new?${params.toString()}`);
@@ -100,7 +100,7 @@ export function DemoRequestDetailScreen() {
     );
   }
 
-  const cleanPhone = lead.whatsapp.replace(/\D/g, "");
+  const cleanPhone = (lead.whatsapp ?? "").replace(/\D/g, "");
 
   return (
     <div className="flex flex-col w-full gap-space-lg">
@@ -216,17 +216,19 @@ export function DemoRequestDetailScreen() {
                   Inbound Inquirer Dossier
                 </h2>
               </div>
-              <a
-                href={`https://wa.me/${cleanPhone}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-8 px-3 bg-primary-container text-on-primary font-label-sm text-label-sm font-bold rounded flex items-center gap-1.5 hover:bg-primary transition-colors shadow-xs"
-              >
-                <span className="material-symbols-outlined text-[16px]">
-                  chat
-                </span>
-                <span>Message on WhatsApp</span>
-              </a>
+              {cleanPhone ? (
+                <a
+                  href={`https://wa.me/${cleanPhone}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-8 px-3 bg-primary-container text-on-primary font-label-sm text-label-sm font-bold rounded flex items-center gap-1.5 hover:bg-primary transition-colors shadow-xs"
+                >
+                  <span className="material-symbols-outlined text-[16px]">
+                    chat
+                  </span>
+                  <span>Message on WhatsApp</span>
+                </a>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md font-body-sm text-body-sm">
@@ -243,7 +245,7 @@ export function DemoRequestDetailScreen() {
                   WhatsApp Mobile
                 </span>
                 <span className="font-code-sm text-code-sm font-bold text-on-surface">
-                  {lead.whatsapp}
+                  {lead.whatsapp || "Not given"}
                 </span>
               </div>
             </div>

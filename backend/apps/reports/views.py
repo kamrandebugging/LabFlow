@@ -27,6 +27,11 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import StaffUser
 from apps.core.ip import client_ip_or_blank
+from apps.platform.features import (
+    AUTOMATED_WHATSAPP,
+    feature_enabled_here,
+    switched_off_message,
+)
 from apps.reports.models import Report, ReportVersion
 from apps.reports.serializers import ReportDeliverSerializer, TokenRevokeSerializer
 from apps.reports.services import (
@@ -351,6 +356,15 @@ class ReportDeliverView(APIView):
         if err is not None:
             return err
         assert data is not None
+        if data["channel"] == "whatsapp" and not feature_enabled_here(
+            AUTOMATED_WHATSAPP
+        ):
+            return Response(
+                _format_error(
+                    "feature_disabled", switched_off_message(AUTOMATED_WHATSAPP)
+                ),
+                status=status.HTTP_403_FORBIDDEN,
+            )
         try:
             payload = ReportDeliveryService.deliver_report(
                 report_id=report_id,

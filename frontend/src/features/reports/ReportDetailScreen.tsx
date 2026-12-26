@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuthStore } from "../auth/authStore";
+import { useFeature } from "../layout/labStatus";
 import { reportsService } from "./reportsService";
 import { formatDate, formatDateTime, statusLabel } from "../../lib/format";
 import { messageForError } from "../../lib/errors";
@@ -60,8 +61,10 @@ export function ReportDetailScreen(): JSX.Element | null {
   const [confirmRevoke, setConfirmRevoke] = useState(false);
 
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
-  const [deliveryChannel, setDeliveryChannel] =
+  const whatsappOn = useFeature("automated_whatsapp");
+  const [chosenChannel, setDeliveryChannel] =
     useState<DeliveryChannel>("whatsapp");
+  const deliveryChannel: DeliveryChannel = whatsappOn ? chosenChannel : "email";
   const [isDelivering, setIsDelivering] = useState(false);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
   const [isRegenerating, setIsRegenerating] = useState(false);
@@ -958,6 +961,10 @@ export function ReportDetailScreen(): JSX.Element | null {
                 <div className={styles.channelGrid}>
                   <button
                     type="button"
+                    disabled={!whatsappOn}
+                    title={
+                      whatsappOn ? undefined : t("common:errors.not_available")
+                    }
                     onClick={() => {
                       setDeliveryChannel("whatsapp");
                       setDeliveryError(null);

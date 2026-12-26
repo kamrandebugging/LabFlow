@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { platformService } from "./platformService";
 import { TotpConfirmModal } from "./TotpConfirmModal";
 import type { TenantDetail } from "./types";
+import { BILLING_CYCLES, cycleSuffix } from "./billing";
 import { tenantDomain } from "./domain";
 import { formatDate, formatDateTime } from "../../lib/format";
 
@@ -233,6 +234,8 @@ export function LabDetailScreen(): JSX.Element {
   }
 
   const isDeleted = tenant.status === "deleted";
+  const billingCycle = tenant.billing_summary?.billing_cycle || null;
+  const nextDue = tenant.billing_summary?.next_due;
   const dialog = action ? actionDialog(action, tenant) : null;
   const primaryDomain = isDeleted
     ? null
@@ -744,17 +747,17 @@ export function LabDetailScreen(): JSX.Element {
                   <span className="font-headline-sm text-headline-sm text-on-surface block">
                     {tenant.plan?.name || "—"}
                   </span>
-                  <span className="font-body-xs text-body-xs text-outline">
-                    Enterprise multi-branch license
-                  </span>
                 </div>
                 <div className="text-right">
                   <span className="font-headline-sm text-headline-sm text-primary font-bold block">
-                    PKR {tenant.plan?.price ?? "—"}
+                    PKR{" "}
+                    {tenant.billing_summary?.price || tenant.plan?.price || "—"}
                   </span>
-                  <span className="font-code-sm text-xs text-outline">
-                    / month
-                  </span>
+                  {tenant.plan && (
+                    <span className="font-code-sm text-xs text-outline">
+                      {cycleSuffix(billingCycle)}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -764,13 +767,20 @@ export function LabDetailScreen(): JSX.Element {
                     Billing Interval
                   </span>
                   <span className="font-semibold text-on-surface">
-                    Monthly Recurring
+                    {BILLING_CYCLES.find((c) => c.value === billingCycle)
+                      ?.label ?? "—"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-outline block text-xs">Next Cycle</span>
+                  <span className="text-outline block text-xs">
+                    Next Payment Due
+                  </span>
                   <span className="font-semibold text-on-surface">
-                    1st of Next Month
+                    {nextDue
+                      ? formatDate(nextDue)
+                      : billingCycle === "lifetime"
+                        ? "None (paid once)"
+                        : "No date set"}
                   </span>
                 </div>
                 <div>
@@ -783,8 +793,8 @@ export function LabDetailScreen(): JSX.Element {
                 </div>
                 <div>
                   <span className="text-outline block text-xs">Status</span>
-                  <span className="text-primary font-bold">
-                    In Good Standing
+                  <span className="text-on-surface font-bold">
+                    {tenant.billing_summary?.status || "—"}
                   </span>
                 </div>
               </div>

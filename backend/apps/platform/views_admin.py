@@ -291,7 +291,8 @@ def _tenant_detail(tenant: Tenant) -> dict[str, Any]:
             cursor.execute(
                 "SELECT COALESCE(SUM(pg_total_relation_size(c.oid)), 0) "
                 "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-                "WHERE n.nspname = %s",
+                # Tables only: the size of a table includes its indexes.
+                "WHERE n.nspname = %s AND c.relkind = 'r'",
                 [tenant.schema_name],
             )
             row = cursor.fetchone()
@@ -340,11 +341,10 @@ def _tenant_detail(tenant: Tenant) -> dict[str, Any]:
         "price": plan_data["price"] if plan_data else "",
         "status": sub_data["status"] if sub_data else "",
         "is_demo": bool(snapshot and snapshot.get("is_demo")),
-        "billing_cycle": (
-            ("One-time" if "lifetime" in plan_data["name"].lower() else "Monthly")
-            if plan_data
-            else ""
-        ),
+        "billing_cycle": snapshot["billing_cycle"] if snapshot else "",
+        "next_due": subscription.next_due.isoformat()
+        if subscription and subscription.next_due
+        else None,
         "started_at": sub_data["started_at"] if sub_data else None,
         "ends_at": sub_data["ends_at"] if sub_data else None,
     }

@@ -31,6 +31,8 @@
   "attestation_required": "errors.forbidden",
   "owner_approval_required": "errors.owner_approval",
   "subscription_read_only": "errors.read_only",
+  "maintenance_mode": "errors.maintenance",
+  "feature_disabled": "errors.not_available",
   "tenant_suspended": "errors.tenant_suspended",
   "billing_hold": "errors.billing_hold",
   "rate_limited": "errors.rate_limited",

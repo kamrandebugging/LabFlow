@@ -296,6 +296,7 @@ Every periodic job in the system, with its exact firing time. All times Asia/Kar
 | Notification / report-delivery retry sweep | Every 15 minutes at minutes **11, 26, 41, 56** | Doc 06 (DL-5's sweep), Doc 01 §13 |
 | Share-ledger reconciliation sweep | Hourly at minute **22** | Doc 05 SL-6 |
 | Backup: per-schema pg\_dump and report files → age → R2 — `platform.nightly_backup` | Nightly at **02:30** | Doc 08 §12 (procedure); Doc 04 §14.1 (unit) |
+| Overdue subscriptions — `platform.mark_overdue_subscriptions` | Daily at **03:10** | Doc 04 §11.2 |
 | Retention run (audit archive, login\_event and token cleanup) | Monthly on the **2nd at 03:15** | Doc 08 §13 (periods and mechanism) |
 | Weekly schema-size and growth job | Mondays at **04:00** | Doc 04 §17 (signal); feeds §7.1's log |
 

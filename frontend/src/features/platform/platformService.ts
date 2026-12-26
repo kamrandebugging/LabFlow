@@ -16,6 +16,8 @@ import type {
   PlatformSettingsResponse,
   ProvisionTenantPayload,
   ProvisionTenantResult,
+  SettingsUpdate,
+  SubscriptionBillingCycle,
   SubscriptionDetailData,
   SubscriptionDetailResponse,
   SubscriptionListResponse,
@@ -241,17 +243,19 @@ export const platformService = {
   changeSubscriptionPlan(
     id: string,
     planId: string,
+    billingCycle: SubscriptionBillingCycle,
     totpCode: string,
-  ): Promise<{ detail: string; plan: TenantPlan }> {
-    return apiRequest<{ detail: string; plan: TenantPlan }>(
-      `/platform/subscriptions/${id}/change-plan`,
-      {
-        method: "POST",
-        session: "platform",
-        headers: { "X-Platform-TOTP": totpCode },
-        body: { plan_id: planId },
-      },
-    );
+  ): Promise<{ ok: boolean; plan_name: string; next_due: string | null }> {
+    return apiRequest<{
+      ok: boolean;
+      plan_name: string;
+      next_due: string | null;
+    }>(`/platform/subscriptions/${id}/change-plan`, {
+      method: "POST",
+      session: "platform",
+      headers: { "X-Platform-TOTP": totpCode },
+      body: { plan_id: planId, billing_cycle: billingCycle },
+    });
   },
 
   getAccessControl(tenantId: string): Promise<AccessControlData> {
@@ -397,7 +401,7 @@ export const platformService = {
   },
 
   updateSettings(
-    payload: Partial<PlatformSettingsResponse>,
+    payload: SettingsUpdate,
     totpCode: string,
   ): Promise<PlatformSettingsResponse> {
     return apiRequest<PlatformSettingsResponse>("/platform/settings", {

@@ -19,6 +19,7 @@ import styles from "./PatientForm.module.css";
 import { DuplicatePatientError, patientService } from "./patientService";
 import { canSeePartnerNames } from "../auth/access";
 import { useAuthStore } from "../auth/authStore";
+import { useFeature } from "../layout/labStatus";
 import { partnersService } from "../partners/partnersService";
 import type { PartnerName } from "../partners/types";
 import { VeylaDrawer as PatientRegisterDrawer } from "./VeylaDrawer";
@@ -81,9 +82,11 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
   const [consentReports, setConsentReports] = useState(false);
   // Referral link: walk-in by default, otherwise the existing partner master.
   // Reception never sees partner names, so it has no picker (Doc 05 RM-8).
-  const showPartners = useAuthStore((state) =>
+  const partnersOn = useFeature("referral_partners");
+  const mayPickPartner = useAuthStore((state) =>
     canSeePartnerNames(state.user?.role),
   );
+  const showPartners = partnersOn && mayPickPartner;
   const [partners, setPartners] = useState<PartnerName[]>([]);
   const [referralPartnerId, setReferralPartnerId] = useState<string>("");
 
@@ -228,7 +231,7 @@ export const RegisterPatientScreen: React.FC<RegisterPatientScreenProps> = ({
         sex,
         date_of_birth: dateOfBirth || null,
         branch_id: branchId,
-        referral_partner_id: referralPartnerId || null,
+        referral_partner_id: partnersOn ? referralPartnerId || null : null,
         whatsapp_number: whatsappNumber
           ? normalisePhoneInput(whatsappNumber)
           : undefined,

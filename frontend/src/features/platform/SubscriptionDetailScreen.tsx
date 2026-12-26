@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  BILLING_CYCLES,
+  cycleSuffix,
+  isLifetimePlan,
+  priceFor,
+} from "./billing";
 import { platformService } from "./platformService";
 import { isPayable } from "./subscriptionStatus";
 import { TotpConfirmModal } from "./TotpConfirmModal";
 import type {
+  SubscriptionBillingCycle,
   SubscriptionDetailData,
   SubscriptionPaymentRecord,
   TenantPlan,
@@ -34,6 +41,8 @@ export function SubscriptionDetailScreen() {
 
   // Change Plan state
   const [selectedPlanId, setSelectedPlanId] = useState("");
+  const [selectedCycle, setSelectedCycle] =
+    useState<SubscriptionBillingCycle>("monthly");
   const [changePlanModalOpen, setChangePlanModalOpen] = useState(false);
   const [changePlanLoading, setChangePlanLoading] = useState(false);
   const [changePlanError, setChangePlanError] = useState<string | null>(null);
@@ -48,7 +57,8 @@ export function SubscriptionDetailScreen() {
       setPayments(res.payments);
       setAvailablePlans(res.available_plans);
       setSelectedPlanId(res.plan.id);
-      setAmount(res.plan.price);
+      setSelectedCycle(res.billing_cycle);
+      setAmount(res.amount);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load subscription.");
     } finally {
@@ -108,10 +118,11 @@ export function SubscriptionDetailScreen() {
       const res = await platformService.changeSubscriptionPlan(
         id,
         selectedPlanId,
+        selectedCycle,
         totpCode,
       );
       setChangePlanModalOpen(false);
-      setActionSuccess(res.detail || "Plan changed successfully.");
+      setActionSuccess(`Plan changed to ${res.plan_name}, ${selectedCycle}.`);
       loadDetail();
     } catch (e: unknown) {
       setChangePlanError(
@@ -156,6 +167,21 @@ export function SubscriptionDetailScreen() {
   }
 
   const isOverdue = sub.status === "past_due";
+  const offeredPlans = availablePlans.filter(
+    (plan) => isLifetimePlan(plan) === (selectedCycle === "lifetime"),
+  );
+  const selectedPlan = offeredPlans.find((plan) => plan.id === selectedPlanId);
+
+  const chooseCycle = (cycle: SubscriptionBillingCycle) => {
+    setSelectedCycle(cycle);
+    // Another cycle can offer other plans; never keep one that is not shown.
+    if (
+      selectedPlan &&
+      isLifetimePlan(selectedPlan) !== (cycle === "lifetime")
+    ) {
+      setSelectedPlanId("");
+    }
+  };
 
   return (
     <div className="flex flex-col w-full gap-space-lg">
@@ -272,10 +298,10 @@ export function SubscriptionDetailScreen() {
             </span>
             <div className="flex items-baseline gap-space-xs">
               <span className="font-headline-lg text-headline-lg text-on-surface font-extrabold tracking-tight">
-                PKR {parseFloat(sub.plan.price).toLocaleString()}
+                PKR {parseFloat(sub.amount).toLocaleString()}
               </span>
-              <span className="font-body-sm text-body-sm text-outline capitalize">
-                / {sub.billing_cycle}
+              <span className="font-body-sm text-body-sm text-outline">
+                {cycleSuffix(sub.billing_cycle)}
               </span>
             </div>
             <span className="font-body-xs text-body-xs text-primary font-semibold">
@@ -294,7 +320,9 @@ export function SubscriptionDetailScreen() {
             </div>
             <div className="flex flex-col gap-1 p-space-sm bg-surface-container-low/50 rounded">
               <span className="text-outline font-label-sm text-label-sm">
-                Next Invoice Due
+                {sub.billing_cycle === "lifetime"
+                  ? "One-Time Payment Due"
+                  : "Next Invoice Due"}
               </span>
               <span
                 className={`font-title-sm text-title-sm font-semibold ${isOverdue ? "text-error" : "text-on-surface"}`}
@@ -305,7 +333,7 @@ export function SubscriptionDetailScreen() {
                       month: "long",
                       year: "numeric",
                     })
-                  : sub.plan.name.toLowerCase().includes("lifetime")
+                  : sub.billing_cycle === "lifetime"
                     ? "Perpetual License (No Renewal)"
                     : "N/A"}
               </span>
@@ -406,8 +434,7 @@ export function SubscriptionDetailScreen() {
                 <div className="flex flex-col gap-1">
                   <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
                     <span>Internal Notes</span>
-                    {parseFloat(amount || "0") !==
-                      parseFloat(sub.plan.price) && (
+                    {parseFloat(amount || "0") !== parseFloat(sub.amount) && (
                       <span className="text-error font-body-xs font-semibold">
                         * Required when amount differs from plan price
                       </span>
@@ -469,10 +496,32 @@ export function SubscriptionDetailScreen() {
           </span>
         </div>
 
+        <fieldset className="flex flex-wrap items-center gap-space-md">
+          <legend className="font-label-sm text-label-sm text-outline mb-1">
+            Billing cycle
+          </legend>
+          {BILLING_CYCLES.map(({ value, label }) => (
+            <label
+              key={value}
+              className="flex items-center gap-space-xs font-label-md text-label-md text-on-surface cursor-pointer"
+            >
+              <input
+                type="radio"
+                name="cycleSelect"
+                checked={selectedCycle === value}
+                onChange={() => chooseCycle(value)}
+                className="accent-primary w-4 h-4"
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md">
-          {availablePlans.map((plan) => {
+          {offeredPlans.map((plan) => {
             const isSelected = selectedPlanId === plan.id;
-            const isCurrent = sub.plan.id === plan.id;
+            const isCurrent =
+              sub.plan.id === plan.id && sub.billing_cycle === selectedCycle;
 
             return (
               <label
@@ -498,7 +547,10 @@ export function SubscriptionDetailScreen() {
                   </div>
                   <div className="flex items-baseline gap-1 my-1">
                     <span className="font-headline-md text-headline-md font-extrabold text-inverse-surface">
-                      PKR {parseFloat(plan.price).toLocaleString()}
+                      PKR {priceFor(plan, selectedCycle).toLocaleString()}
+                    </span>
+                    <span className="font-body-xs text-body-xs text-outline">
+                      {cycleSuffix(selectedCycle)}
                     </span>
                   </div>
                   <div className="font-body-xs text-body-xs text-outline space-y-0.5 mt-1">
@@ -520,7 +572,11 @@ export function SubscriptionDetailScreen() {
         <div className="flex justify-end pt-space-xs">
           <button
             type="button"
-            disabled={selectedPlanId === sub.plan.id}
+            disabled={
+              !selectedPlan ||
+              (selectedPlanId === sub.plan.id &&
+                selectedCycle === sub.billing_cycle)
+            }
             onClick={() => {
               setChangePlanError(null);
               setChangePlanModalOpen(true);
@@ -619,7 +675,7 @@ export function SubscriptionDetailScreen() {
       <TotpConfirmModal
         isOpen={changePlanModalOpen}
         title="Authorize Plan Modification"
-        description={`You are changing the subscription tier of ${sub.tenant.name} to "${availablePlans.find((p) => p.id === selectedPlanId)?.name}". Enter your 6-digit TOTP code to authorize.`}
+        description={`You are changing the subscription tier of ${sub.tenant.name} to "${selectedPlan?.name}", ${selectedCycle}. Enter your 6-digit TOTP code to authorize.`}
         confirmLabel="Confirm Plan Change"
         isLoading={changePlanLoading}
         error={changePlanError}

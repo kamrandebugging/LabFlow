@@ -11,7 +11,7 @@ Result cached per tenant in Redis as `tenant:<slug>:access-mode`, 60s TTL.
 Invalidated immediately by any platform write to that subscription.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final, Literal
 
 from django.core.cache import cache
@@ -33,6 +33,11 @@ def access_mode_cache_key(slug: str) -> str:
 def invalidate_access_mode_cache(slug: str) -> None:
     """Drop the cached access mode so the next read recomputes it."""
     cache.delete(access_mode_cache_key(slug))
+
+
+def grace_ends_at(sub: Subscription) -> datetime:
+    """An overdue lab is read-only from here: 14 days after it became overdue."""
+    return sub.updated_at + timedelta(days=GRACE_PERIOD_DAYS)
 
 
 def tenant_access_mode(tenant: Tenant) -> AccessMode:
@@ -68,11 +73,7 @@ def _compute_access_mode(tenant: Tenant) -> AccessMode:
         return "full"
 
     if sub.status == Subscription.Status.PAST_DUE:
-        grace_cutoff = timezone.now() - timedelta(days=GRACE_PERIOD_DAYS)
-        # 14-day grace runs from when the status became past_due
-        if sub.updated_at >= grace_cutoff:
-            return "full"
-        return "read_only"
+        return "full" if timezone.now() <= grace_ends_at(sub) else "read_only"
 
     # cancelled | expired → read-only at once
     return "read_only"
@@ -91,9 +92,6 @@ def is_in_grace_period(tenant: Tenant) -> bool:
             .order_by("-created_at")
             .first()
         )
-        if sub is None:
-            return False
-        grace_cutoff = timezone.now() - timedelta(days=GRACE_PERIOD_DAYS)
-        return sub.updated_at >= grace_cutoff
+        return sub is not None and timezone.now() <= grace_ends_at(sub)
     except Exception:
         return False

@@ -137,6 +137,7 @@ class SubscriptionChangeSerializer(StrictSerializer):
         required=True,
         choices=["active", "past_due", "cancelled", "expired"],
     )
+    billing_cycle = serializers.CharField(required=False)
     ends_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
