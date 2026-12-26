@@ -19,7 +19,7 @@ from apps.platform.auth_service import PlatformAuthService
 from tests.factories.base import PublicModelFactory
 
 #: Authenticator secret of every factory operator with 2FA on. Test value only.
-TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXP"
+TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
 
 class TenantFactory(PublicModelFactory[Tenant]):
