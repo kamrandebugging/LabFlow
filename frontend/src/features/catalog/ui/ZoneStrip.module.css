@@ -62,8 +62,8 @@
 }
 
 .normal {
-  background-color: var(--color-accent);
-  color: var(--color-text);
+  background-color: var(--range-normal);
+  color: var(--range-text);
 }
 
 .normal .number {
@@ -76,13 +76,13 @@
 }
 
 .outside {
-  background-color: var(--color-warning-tint);
-  color: var(--color-warning);
+  background-color: var(--range-outside);
+  color: var(--range-text);
 }
 
 .critical {
-  background-color: var(--color-danger-tint);
-  color: var(--color-danger);
+  background-color: var(--range-critical);
+  color: var(--range-text);
 }
 
 /* A past range is a record, not a rule in force: no signal colours. */
