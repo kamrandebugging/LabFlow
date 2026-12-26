@@ -11,19 +11,17 @@ from django.test import override_settings
 from rest_framework.test import APIClient
 
 from apps.core.models import Plan, PlatformUser, Subscription, SubscriptionPayment
-from apps.platform.platform_jwt import platform_mint_access_token
 from tests.factories.core import (
     PlatformUserFactory,
     SubscriptionFactory,
     TenantFactory,
 )
+from tests.platform_client import OperatorClient
 
 
 def _client() -> APIClient:
     user = cast(PlatformUser, PlatformUserFactory(totp_enabled=True))
-    token, _jti, _exp = platform_mint_access_token(user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(user)
     return client
 
 

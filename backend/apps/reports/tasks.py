@@ -750,7 +750,7 @@ def retry_failed_deliveries_task() -> dict[str, Any]:
     now = timezone.now()
     requeued = 0
     per_tenant: dict[str, int] = {}
-    tenants = Tenant.objects.exclude(schema_name="public").order_by("schema_name")
+    tenants = Tenant.labs().order_by("schema_name")
     for tenant in tenants:
         schema_name = tenant.schema_name
         try:

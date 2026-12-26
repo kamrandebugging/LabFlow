@@ -260,6 +260,27 @@ def _write_table_csv(
     return hasher.hexdigest(), row_count, byte_count
 
 
+def tenant_file_keys(*, include_exports: bool = False) -> list[str]:
+    """Every file the current tenant owns in storage, from its own rows.
+
+    One list for both the Owner's export and the final deletion, so nothing can
+    be deleted that the export did not cover.
+    """
+    from apps.accounts.models import DataExport
+    from apps.partners.models import Settlement
+    from apps.reports.models import ReportVersion
+
+    keys: list[str | None] = [
+        *ReportVersion.objects.order_by("report_id", "version").values_list(
+            "pdf_key", flat=True
+        ),
+        *Settlement.objects.values_list("statement_pdf_key", flat=True),
+    ]
+    if include_exports:
+        keys += DataExport.objects.values_list("bundle_key", flat=True)
+    return list(dict.fromkeys(key for key in keys if key))
+
+
 def _build_export_bundle_to_path(schema_name: str, path: str) -> dict[str, Any]:
     """Build the export ZIP on disk: CSVs + PDFs + manifest.json.
 
@@ -279,6 +300,7 @@ def _build_export_bundle_to_path(schema_name: str, path: str) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     excluded_columns: list[dict[str, str]] = []
     seen_exclusions: set[tuple[str, str]] = set()
+    missing_files: list[str] = []
 
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         # One CSV per tenant table (all models in the tenant schema).
@@ -331,44 +353,37 @@ def _build_export_bundle_to_path(schema_name: str, path: str) -> dict[str, Any]:
                 }
             )
 
-        # Every report PDF at its stored pdf_key, streamed in 1 MB chunks.
-        try:
-            from apps.reports.models import ReportVersion
-
-            for version in ReportVersion.objects.all().order_by("report_id", "version"):
-                pdf_key = version.pdf_key
-                if not pdf_key or not default_storage.exists(pdf_key):
-                    continue
-                arcname = f"reports/{pdf_key}"
-                hasher = hashlib.sha256()
-                byte_count = 0
-                with (
-                    default_storage.open(pdf_key, "rb") as source,
-                    zf.open(arcname, "w") as target,
-                ):
-                    while True:
-                        chunk = source.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        target.write(chunk)
-                        hasher.update(chunk)
-                        byte_count += len(chunk)
-                files.append(
-                    {
-                        "name": arcname,
-                        "sha256": hasher.hexdigest(),
-                        "bytes": byte_count,
-                    }
-                )
-        except Exception:
-            # Reports app may not have versions yet; not fatal.
-            pass
+        # Every stored PDF, streamed in 1 MB chunks. A file that is recorded but
+        # not in storage is listed, never silently left out.
+        for file_key in tenant_file_keys():
+            if not default_storage.exists(file_key):
+                missing_files.append(file_key)
+                continue
+            arcname = f"reports/{file_key}"
+            hasher = hashlib.sha256()
+            byte_count = 0
+            with (
+                default_storage.open(file_key, "rb") as source,
+                zf.open(arcname, "w") as target,
+            ):
+                while chunk := source.read(1024 * 1024):
+                    target.write(chunk)
+                    hasher.update(chunk)
+                    byte_count += len(chunk)
+            files.append(
+                {
+                    "name": arcname,
+                    "sha256": hasher.hexdigest(),
+                    "bytes": byte_count,
+                }
+            )
 
         # Manifest (written last so it can list everything).
         manifest = {
             "exported_at": timezone.now().isoformat(),
             "schema": schema_name,
             "files": files,
+            "missing_files": missing_files,
             "excluded_columns": sorted(
                 excluded_columns, key=lambda e: (e["table"], e["column"])
             ),
@@ -381,6 +396,30 @@ def _build_export_bundle_to_path(schema_name: str, path: str) -> dict[str, Any]:
         zf.writestr("manifest.json", manifest_bytes)
 
     return manifest
+
+
+@shared_task(name="tenants.offboarding_export", queue="maintenance", max_retries=0)
+def offboarding_export_task(tenant_id: str, export_id: str) -> dict[str, Any]:
+    """Doc 04 §4.3 step 2: the Owner's copy of a lab that is being closed."""
+    from apps.platform.lifecycle import finish_owner_export
+
+    return finish_owner_export(tenant_id, export_id)
+
+
+@shared_task(name="platform.nightly_backup", queue="maintenance", max_retries=0)
+def nightly_backup_task() -> dict[str, Any]:
+    """Doc 08 §12.1. A missing or partial backup fails the task and alerts."""
+    from apps.platform.auth_service import capture_security_alert
+    from apps.platform.backups import BackupError, run_backup
+    from apps.platform.lifecycle import purge_expired_exports
+
+    purged = purge_expired_exports()
+    try:
+        summary = run_backup()
+    except BackupError as exc:
+        capture_security_alert("nightly backup failed", reason=str(exc))
+        raise
+    return {**summary, "exports_purged": purged}
 
 
 @shared_task(name="platform.send_password_reset_email")

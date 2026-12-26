@@ -421,15 +421,11 @@ class _PlatformBaseView(APIView):
             )
         return response
 
-    def _require_totp(self, user: PlatformUser) -> Response | None:
-        if not user.totp_enabled:
-            return problem_response(
-                code="totp_required",
-                title="TOTP 2FA enrolment required",
-                detail="Super Admin accounts must enable TOTP before writes.",
-                status_code=403,
-            )
-        return None
+    def _require_step_up(self, request: Request, user: PlatformUser) -> Response | None:
+        # Imported here: step_up builds its refusals with this module.
+        from apps.platform.step_up import require_step_up
+
+        return require_step_up(request, user)
 
 
 def _plan_to_dict(plan: Any) -> dict[str, Any]:
@@ -474,7 +470,7 @@ class PlatformPlanListCreateView(_PlatformBaseView):
 
         user = request.user
         assert isinstance(user, PlatformUser)
-        totp_resp = self._require_totp(user)
+        totp_resp = self._require_step_up(request, user)
         if totp_resp is not None:
             return totp_resp
 
@@ -549,7 +545,7 @@ class PlatformPlanRetireView(_PlatformBaseView):
 
         user = request.user
         assert isinstance(user, PlatformUser)
-        totp_resp = self._require_totp(user)
+        totp_resp = self._require_step_up(request, user)
         if totp_resp is not None:
             return totp_resp
 
@@ -611,7 +607,7 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
 
         user = request.user
         assert isinstance(user, PlatformUser)
-        totp_resp = self._require_totp(user)
+        totp_resp = self._require_step_up(request, user)
         if totp_resp is not None:
             return totp_resp
 
@@ -658,6 +654,14 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
 
         now = dj_timezone.now()
         with transaction.atomic():
+            tenant = TenantModel.objects.select_for_update().get(id=tenant.id)
+            if tenant.status == TenantModel.Status.DELETED:
+                return problem_response(
+                    code="invalid_state_transition",
+                    title="Lab deleted",
+                    detail="This lab has been deleted. It cannot be given a plan.",
+                    status_code=409,
+                )
             previous = (
                 SubscriptionModel.objects.filter(
                     tenant=tenant, status=SubscriptionModel.Status.ACTIVE

@@ -1072,9 +1072,12 @@ Named volumes only — no anonymous volumes, no host bind-mounts for data:
 - **DNS:** register `labflow.pk`, point nameservers to Cloudflare (free
   DNS), set `PLATFORM_BASE_DOMAIN=labflow.pk`, and let Caddy terminate
   TLS per tenant subdomain.
-- **Backups:** Postgres volume + object-storage bucket are the two things
-  to back up. There is no backup automation in the repo yet — that is a
-  pre-pilot gap, not a feature to assume.
+- **Backups:** Celery Beat runs an encrypted backup every night at 02:30
+  (`platform.nightly_backup`): every schema plus the report files, 7 daily
+  and 4 weekly sets. It needs `BACKUP_BUCKET_NAME`, `R2_ENDPOINT_URL` and
+  `AGE_RECIPIENT_BACKUP`; without them it fails with an alert, and a lab
+  cannot be deleted. Setup and the monthly restore test are in
+  [infra/README.md](infra/README.md#backups).
 
 ```mermaid
 flowchart TB

@@ -34,10 +34,10 @@ from apps.accounts.models import (
     StaffUser,
 )
 from apps.core.models import PlatformAudit, Subscription
-from apps.platform.platform_jwt import platform_mint_access_token
 from tests.factories.branch import BranchFactory
 from tests.factories.core import PlatformUserFactory
 from tests.factories.staff_user import StaffUserFactory
+from tests.platform_client import OperatorClient
 
 STAFF_URL = "/api/v1/staff"
 
@@ -796,9 +796,7 @@ def test_platform_cannot_disable_role_with_active_staff(
     tenant_a: Any, owner: StaffUser, reception: StaffUser
 ) -> None:
     platform_user = cast(Any, PlatformUserFactory(totp_enabled=True))
-    token, _jti, _exp = platform_mint_access_token(platform_user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(platform_user)
 
     blocked = client.put(
         f"/api/v1/platform/access/{tenant_a.id}",
@@ -818,9 +816,7 @@ def test_platform_enables_role_then_owner_can_create_it(
     tenant_a: Any, owner: StaffUser
 ) -> None:
     platform_user = cast(Any, PlatformUserFactory(totp_enabled=True))
-    token, _jti, _exp = platform_mint_access_token(platform_user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(platform_user)
 
     enabled = client.put(
         f"/api/v1/platform/access/{tenant_a.id}",
@@ -868,9 +864,7 @@ def test_platform_d_d_resolution_and_audit(
     tenant_a: Any, owner: StaffUser, reception: StaffUser
 ) -> None:
     platform_user = cast(Any, PlatformUserFactory(totp_enabled=True))
-    token, _jti, _exp = platform_mint_access_token(platform_user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(platform_user)
 
     blocked = client.put(
         f"/api/v1/platform/access/{tenant_a.id}",
@@ -962,9 +956,7 @@ def test_platform_role_rows_include_active_counts(
     tenant_a: Any, owner: StaffUser, reception: StaffUser
 ) -> None:
     platform_user = cast(Any, PlatformUserFactory(totp_enabled=True))
-    token, _jti, _exp = platform_mint_access_token(platform_user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(platform_user)
 
     response = client.get(
         f"/api/v1/platform/access/{tenant_a.id}", HTTP_HOST="localhost"

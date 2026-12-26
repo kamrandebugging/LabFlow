@@ -7,6 +7,7 @@ export type AuthFailure =
   | { kind: "rate_limited"; retryAfter: number }
   | { kind: "unavailable" }
   | { kind: "challenge_expired" }
+  | { kind: "suspended" }
   | { kind: "invalid" };
 
 const DEFAULT_WAIT_SECONDS = 60;
@@ -22,5 +23,6 @@ export function authFailureOf(error: unknown): AuthFailure {
     return { kind: "unavailable" };
   }
   if (tag === "CHALLENGE_EXPIRED") return { kind: "challenge_expired" };
+  if (tag === "TENANT_SUSPENDED") return { kind: "suspended" };
   return { kind: "invalid" };
 }

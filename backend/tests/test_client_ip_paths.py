@@ -36,7 +36,6 @@ from apps.platform.auth_service import (
     MAX_LOGIN_ATTEMPTS_PER_IP,
     MAX_RESET_ATTEMPTS_PER_IP,
 )
-from apps.platform.platform_jwt import platform_mint_access_token
 from tests.factories.branch import BranchFactory
 from tests.factories.catalog import ReferenceRangeFactory, TestPriceFactory
 from tests.factories.catalog import TestFactory as CatalogTestFactory
@@ -48,6 +47,7 @@ from tests.factories.core import (
 from tests.factories.partners import ReferralPartnerFactory, SettlementFactory
 from tests.factories.patients import PatientFactory
 from tests.factories.staff_user import StaffUserFactory
+from tests.platform_client import OperatorClient
 
 CADDY = "172.18.0.5"
 VISITOR = "198.51.100.66"
@@ -217,8 +217,7 @@ def test_tenant_audit_rows_record_the_real_visitor(tenant_a: Tenant) -> None:
 
 def _platform_client() -> APIClient:
     user: Any = PlatformUserFactory(totp_enabled=True)
-    token, _jti, _exp = platform_mint_access_token(user.id, "super_admin")
-    return APIClient(HTTP_HOST="localhost", HTTP_AUTHORIZATION=f"Bearer {token}")
+    return OperatorClient(user, HTTP_HOST="localhost")
 
 
 def _provision() -> tuple[str, str, Any]:

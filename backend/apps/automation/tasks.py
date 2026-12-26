@@ -39,7 +39,7 @@ def retry_pending_deliveries_task() -> dict[str, Any]:
     now = timezone.now()
     per_tenant: dict[str, int] = {}
     attempted_total = 0
-    tenants = Tenant.objects.exclude(schema_name="public").order_by("schema_name")
+    tenants = Tenant.labs().order_by("schema_name")
     for tenant in tenants:
         schema_name = tenant.schema_name
         attempted = 0

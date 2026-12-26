@@ -13,6 +13,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
+from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import status
@@ -23,10 +25,13 @@ from rest_framework.views import APIView
 from apps.core.ip import client_ip_or_blank
 from apps.core.models import (
     Plan,
+    PlatformUser,
     Subscription,
     SubscriptionPayment,
+    Tenant,
 )
 from apps.platform.access import invalidate_access_mode_cache
+from apps.platform.step_up import require_step_up
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -34,10 +39,17 @@ from apps.platform.views import (
 )
 from apps.platform.views_admin import (
     _get_platform_user,
-    _require_totp,
     _unauthorized,
     _write_platform_audit,
 )
+from apps.platform.views_metrics import (
+    METRICS_CACHE_KEY,
+    lab_subscriptions,
+    revenue_summary,
+)
+
+#: Only a running subscription can take a payment.
+_PAYABLE = (Subscription.Status.ACTIVE, Subscription.Status.PAST_DUE)
 
 
 def _money(val: Decimal | str | None) -> str:
@@ -49,6 +61,30 @@ def _money(val: Decimal | str | None) -> str:
         return f"{Decimal(str(val)):.2f}"
     except Exception:
         return "0.00"
+
+
+def _lock_subscription(sub: Subscription) -> Subscription:
+    """Lock the lab, then its subscription: the order a deletion uses."""
+    tenant = Tenant.objects.select_for_update().get(id=sub.tenant_id)
+    locked = Subscription.objects.select_for_update().get(id=sub.id)
+    locked.tenant = tenant
+    return locked
+
+
+def _not_payable(sub: Subscription) -> Response:
+    if sub.tenant.status == Tenant.Status.DELETED:
+        detail = "This lab has been deleted. Its subscription is closed."
+    else:
+        detail = (
+            f"This subscription is {sub.status}, so it cannot take a payment. "
+            "Nothing was saved. Give the lab a new plan first."
+        )
+    return problem_response(
+        code="subscription_not_payable",
+        title="Subscription is closed",
+        detail=detail,
+        status_code=409,
+    )
 
 
 class PlatformSubscriptionListView(APIView):
@@ -66,7 +102,7 @@ class PlatformSubscriptionListView(APIView):
         plan_param = request.query_params.get("plan", "").strip()
         search_query = request.query_params.get("q", "").strip().lower()
 
-        qs = Subscription.objects.select_related("tenant", "plan").all()
+        qs = lab_subscriptions().select_related("tenant", "plan")
 
         if status_param and status_param != "all":
             if status_param == "founding":
@@ -128,20 +164,18 @@ class PlatformSubscriptionListView(APIView):
             )
 
         # Compute summary cards
-        active_subs = Subscription.objects.filter(status=Subscription.Status.ACTIVE)
+        active_subs = lab_subscriptions().filter(status=Subscription.Status.ACTIVE)
         mrr = active_subs.aggregate(total=Sum("plan__price"))["total"] or Decimal(
             "0.00"
         )
 
-        overdue_subs = Subscription.objects.filter(status=Subscription.Status.PAST_DUE)
+        overdue_subs = lab_subscriptions().filter(status=Subscription.Status.PAST_DUE)
         overdue_count = overdue_subs.count()
         overdue_amount = overdue_subs.aggregate(total=Sum("plan__price"))[
             "total"
         ] or Decimal("0.00")
 
         # Task 17: same source as the Overview metrics (no literals).
-        from apps.platform.views_metrics import revenue_summary
-
         revenue = revenue_summary()
 
         return Response(
@@ -249,7 +283,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
         if not user:
             return _unauthorized()
 
-        totp_err = _require_totp(user)
+        totp_err = require_step_up(request, user)
         if totp_err:
             return totp_err
 
@@ -291,7 +325,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
             amount = Decimal(
                 str(amount_raw if amount_raw is not None else sub.plan.price)
             )
-            if amount <= Decimal("0.00"):
+            if not amount.is_finite() or amount <= Decimal("0.00"):
                 raise ValueError()
         except Exception:
             return problem_response(
@@ -318,6 +352,56 @@ class PlatformSubscriptionMarkPaidView(APIView):
             with contextlib.suppress(Exception):
                 paid_date = date.fromisoformat(str(data["paid_date"]))
 
+        # Payment, subscription and audit row are one transaction: a failure
+        # anywhere leaves no money recorded.
+        try:
+            with transaction.atomic():
+                sub = _lock_subscription(sub)
+                if (
+                    sub.tenant.status == Tenant.Status.DELETED
+                    or sub.status not in _PAYABLE
+                ):
+                    return _not_payable(sub)
+                payment = self._record(
+                    request, user, sub, amount, method, reference, notes, paid_date
+                )
+        except IntegrityError:
+            return problem_response(
+                code="subscription_conflict",
+                title="Payment not recorded",
+                detail=(
+                    "This lab already has another active subscription. "
+                    "Nothing was saved. Record the payment on that one."
+                ),
+                status_code=409,
+            )
+
+        invalidate_access_mode_cache(sub.tenant.slug)
+        with contextlib.suppress(Exception):
+            cache.delete(METRICS_CACHE_KEY)
+
+        return Response(
+            {
+                "ok": True,
+                "payment_id": str(payment.id),
+                "subscription_status": sub.status,
+                "next_due": sub.next_due.isoformat() if sub.next_due else None,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @staticmethod
+    def _record(
+        request: Request,
+        user: PlatformUser,
+        sub: Subscription,
+        amount: Decimal,
+        method: str,
+        reference: str,
+        notes: str,
+        paid_date: date,
+    ) -> SubscriptionPayment:
+        """The three writes of one payment. Call inside a transaction."""
         payment = SubscriptionPayment.objects.create(
             tenant=sub.tenant,
             subscription=sub,
@@ -328,7 +412,6 @@ class PlatformSubscriptionMarkPaidView(APIView):
             paid_date=paid_date,
             recorded_by=user,
         )
-
         before_state = {
             "status": sub.status,
             "next_due": sub.next_due.isoformat() if sub.next_due else None,
@@ -345,38 +428,24 @@ class PlatformSubscriptionMarkPaidView(APIView):
             sub.next_due = paid_date + timedelta(days=30)
         sub.save()
 
-        # Invalidate access mode cache
-        invalidate_access_mode_cache(sub.tenant.slug)
-
-        after_state = {
-            "status": sub.status,
-            "next_due": sub.next_due.isoformat() if sub.next_due else None,
-            "payment_id": str(payment.id),
-            "amount": _money(amount),
-            "method": method,
-            "reference": reference,
-        }
-
         _write_platform_audit(
             actor_id=user.id,
             action="payment.recorded",
             entity_type="subscription",
             entity_id=sub.id,
             before=before_state,
-            after=after_state,
-            ip=client_ip_or_blank(request),
+            after={
+                "status": sub.status,
+                "next_due": sub.next_due.isoformat() if sub.next_due else None,
+                "payment_id": str(payment.id),
+                "amount": _money(amount),
+                "method": method,
+                "reference": reference,
+            },
+            ip=client_ip_or_blank(request) or None,
             user_agent=request.META.get("HTTP_USER_AGENT"),
         )
-
-        return Response(
-            {
-                "ok": True,
-                "payment_id": str(payment.id),
-                "subscription_status": sub.status,
-                "next_due": sub.next_due.isoformat() if sub.next_due else None,
-            },
-            status=status.HTTP_200_OK,
-        )
+        return payment
 
 
 class PlatformSubscriptionChangePlanView(APIView):
@@ -391,7 +460,7 @@ class PlatformSubscriptionChangePlanView(APIView):
         if not user:
             return _unauthorized()
 
-        totp_err = _require_totp(user)
+        totp_err = require_step_up(request, user)
         if totp_err:
             return totp_err
 
@@ -426,6 +495,9 @@ class PlatformSubscriptionChangePlanView(APIView):
                 detail="Plan not found.",
                 status_code=404,
             )
+
+        if sub.tenant.status == Tenant.Status.DELETED:
+            return _not_payable(sub)
 
         before_state = {
             "plan_id": str(sub.plan.id),

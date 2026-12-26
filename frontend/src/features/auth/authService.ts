@@ -12,11 +12,22 @@ import type {
   LoginSuccessSession,
   TotpVerifyPayload,
 } from "./types";
+import { TENANT_SUSPENDED } from "../../lib/apiClient";
 
 const API_BASE_URL = "/api/v1";
 
-/** Throws the throttle or outage behind a failed response, if it is one. */
-async function throwIfThrottled(response: Response): Promise<void> {
+/** Throws the throttle, outage or lab suspension behind a failed response. */
+async function throwIfBlocked(response: Response): Promise<void> {
+  if (response.status === 403) {
+    let code = "";
+    try {
+      const body = await response.clone().json();
+      code = String(body?.error?.code ?? "");
+    } catch {
+      // Not a refusal this app knows: the caller shows its own message.
+    }
+    if (code === TENANT_SUSPENDED) throw new Error("TENANT_SUSPENDED");
+  }
   if (response.status === 429) {
     const retryAfter = response.headers?.get("Retry-After") ?? "";
     let code = "";
@@ -46,7 +57,7 @@ export const defaultAuthService: AuthService = {
     });
 
     if (!response.ok) {
-      await throwIfThrottled(response);
+      await throwIfBlocked(response);
       throw new Error("401 invalid_credentials");
     }
 
@@ -93,7 +104,7 @@ export const defaultAuthService: AuthService = {
     });
 
     if (!response.ok) {
-      await throwIfThrottled(response);
+      await throwIfBlocked(response);
       let code = "";
       try {
         const errorBody = await response.json();

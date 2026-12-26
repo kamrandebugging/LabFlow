@@ -20,7 +20,14 @@ export function OverviewScreen(): JSX.Element {
   const { data: tenantsData, isLoading: tenantsLoading } =
     useQuery<TenantListResponse>({
       queryKey: ["platform", "tenants", "recent"],
-      queryFn: () => platformService.listTenants({ limit: 6 }),
+      queryFn: () => platformService.listTenants({ limit: 50 }),
+      // Deleted labs stay in the Labs registry only.
+      select: (list) => ({
+        ...list,
+        tenants: list.tenants
+          .filter((lab) => lab.status !== "deleted")
+          .slice(0, 6),
+      }),
     });
 
   if (metricsLoading) {

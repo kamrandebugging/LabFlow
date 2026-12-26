@@ -6,7 +6,6 @@ from __future__ import annotations
 import re
 import uuid
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from django.core import mail
@@ -14,8 +13,8 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from apps.core.models import PlatformUser
-from apps.platform.platform_jwt import platform_mint_access_token
 from tests.factories.core import PlatformUserFactory
+from tests.platform_client import OperatorClient
 
 HOST = "localhost"
 BASE = "/api/v1/platform"
@@ -60,10 +59,7 @@ def _clear_cache() -> Any:
 
 def _as(role: str, claim: str | None = None) -> APIClient:
     operator = PlatformUserFactory(role=role, totp_enabled=True)
-    token, _jti, _exp = platform_mint_access_token(operator.id, claim or role)
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
-    return client
+    return OperatorClient(operator, claim or role)
 
 
 def _send(client: APIClient, method: str, path: str) -> int:
@@ -110,13 +106,12 @@ def test_unknown_role_cannot_even_read() -> None:
 @pytest.mark.parametrize("role", ["support", "admin", "super_admin"])
 def test_invited_operator_gets_exactly_the_invited_role(role: str) -> None:
     email = f"new.{role.replace('_', '')}@labflow.app"
-    with patch("apps.platform.views_users._require_totp", return_value=None):
-        invited = _as("super_admin").post(
-            f"{BASE}/users/invite",
-            {"email": email, "role": role},
-            format="json",
-            HTTP_HOST=HOST,
-        )
+    invited = _as("super_admin").post(
+        f"{BASE}/users/invite",
+        {"email": email, "role": role},
+        format="json",
+        HTTP_HOST=HOST,
+    )
     assert invited.status_code == 200, invited.content
     match = re.search(r"/platform-enroll#(\S+)", str(mail.outbox[-1].body))
     assert match is not None
@@ -141,13 +136,12 @@ def test_invited_operator_gets_exactly_the_invited_role(role: str) -> None:
 
 @pytest.mark.django_db
 def test_an_unknown_invite_role_is_rejected() -> None:
-    with patch("apps.platform.views_users._require_totp", return_value=None):
-        response = _as("super_admin").post(
-            f"{BASE}/users/invite",
-            {"email": "odd@labflow.app", "role": "root"},
-            format="json",
-            HTTP_HOST=HOST,
-        )
+    response = _as("super_admin").post(
+        f"{BASE}/users/invite",
+        {"email": "odd@labflow.app", "role": "root"},
+        format="json",
+        HTTP_HOST=HOST,
+    )
 
     assert response.status_code == 422
 

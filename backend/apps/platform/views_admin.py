@@ -23,6 +23,7 @@ from apps.accounts.enrollment_service import EnrollmentService
 from apps.accounts.models import EnrollmentCredential, StaffUser
 from apps.core.ip import client_ip_or_blank
 from apps.core.models import Domain, PlatformAudit, PlatformUser, Subscription, Tenant
+from apps.platform import lifecycle
 from apps.platform.provisioning import (
     get_provisioning_state,
     send_owner_activation_email,
@@ -32,6 +33,7 @@ from apps.platform.serializers import (
     TenantOffboardCompleteSerializer,
     TenantSuspendSerializer,
 )
+from apps.platform.step_up import require_step_up
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -40,7 +42,11 @@ from apps.platform.views import (
 
 
 def _require_totp(platform_user: PlatformUser) -> Response | None:
-    """Return 403 totp_required response if TOTP not enabled, else None."""
+    """Return 403 totp_required response if TOTP not enabled, else None.
+
+    Enrolment only. Sensitive writes use ``require_step_up`` instead, which
+    also verifies the operator's current code.
+    """
     if not platform_user.totp_enabled:
         return problem_response(
             code="totp_required",
@@ -109,6 +115,35 @@ def _write_platform_audit(
         after_jsonb=after,
         ip=ip,
         user_agent=user_agent,
+    )
+
+
+def _actor(request: Request, platform_user: PlatformUser) -> lifecycle.Actor:
+    return lifecycle.Actor(
+        id=platform_user.id,
+        ip=client_ip_or_blank(request),
+        user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
+    )
+
+
+def _refused(exc: lifecycle.LifecycleError) -> Response:
+    return problem_response(
+        code=exc.code,
+        title=exc.title,
+        detail=exc.detail,
+        status_code=exc.status_code,
+    )
+
+
+def _deleted_lab(tenant: Tenant) -> Response | None:
+    """A deleted lab has no Owner account left to act on."""
+    if tenant.status != Tenant.Status.DELETED:
+        return None
+    return problem_response(
+        code="invalid_state_transition",
+        title="Lab deleted",
+        detail="This lab has been deleted. It has no Owner account any more.",
+        status_code=409,
     )
 
 
@@ -343,6 +378,7 @@ def _tenant_detail(tenant: Tenant) -> dict[str, Any]:
         "migration_state": _migration_state(tenant),
         "provisioning": provisioning,
         "billing_summary": billing_summary,
+        "offboarding": lifecycle.offboarding_state(tenant),
         "audit_timeline": audit_timeline,
     }
 
@@ -384,7 +420,7 @@ class PlatformTenantSuspendView(APIView):
         platform_user = _get_platform_user(request)
         if platform_user is None:
             return _unauthorized()
-        totp_err = _require_totp(platform_user)
+        totp_err = require_step_up(request, platform_user)
         if totp_err is not None:
             return totp_err
 
@@ -407,31 +443,13 @@ class PlatformTenantSuspendView(APIView):
             return err
         assert tenant is not None
 
-        if tenant.status != Tenant.Status.ACTIVE:
-            return problem_response(
-                code="invalid_state_transition",
-                title="Invalid state transition",
-                detail=(
-                    f"Only active tenants can be suspended (current: {tenant.status})."
-                ),
-                status_code=409,
-            )
-
         reason = serializer.validated_data["reason"]
-        before = {"status": tenant.status}
-        with transaction.atomic():
-            tenant.status = Tenant.Status.SUSPENDED
-            tenant.save(update_fields=["status", "updated_at"])
-            _write_platform_audit(
-                actor_id=platform_user.id,
-                action="tenant.suspended",
-                entity_type="tenant",
-                entity_id=tenant.id,
-                before=before,
-                after={"status": tenant.status, "reason": reason},
-                ip=client_ip_or_blank(request),
-                user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
+        try:
+            tenant = lifecycle.suspend(
+                tenant.id, reason, _actor(request, platform_user)
             )
+        except lifecycle.LifecycleError as exc:
+            return _refused(exc)
 
         return Response(
             {"id": str(tenant.id), "status": tenant.status, "reason": reason},
@@ -455,7 +473,7 @@ class PlatformTenantReactivateView(APIView):
         platform_user = _get_platform_user(request)
         if platform_user is None:
             return _unauthorized()
-        totp_err = _require_totp(platform_user)
+        totp_err = require_step_up(request, platform_user)
         if totp_err is not None:
             return totp_err
 
@@ -464,31 +482,10 @@ class PlatformTenantReactivateView(APIView):
             return err
         assert tenant is not None
 
-        if tenant.status != Tenant.Status.SUSPENDED:
-            return problem_response(
-                code="invalid_state_transition",
-                title="Invalid state transition",
-                detail=(
-                    f"Only suspended tenants can be reactivated "
-                    f"(current: {tenant.status})."
-                ),
-                status_code=409,
-            )
-
-        before = {"status": tenant.status}
-        with transaction.atomic():
-            tenant.status = Tenant.Status.ACTIVE
-            tenant.save(update_fields=["status", "updated_at"])
-            _write_platform_audit(
-                actor_id=platform_user.id,
-                action="tenant.reactivated",
-                entity_type="tenant",
-                entity_id=tenant.id,
-                before=before,
-                after={"status": tenant.status},
-                ip=client_ip_or_blank(request),
-                user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
-            )
+        try:
+            tenant = lifecycle.reactivate(tenant.id, _actor(request, platform_user))
+        except lifecycle.LifecycleError as exc:
+            return _refused(exc)
 
         return Response(
             {"id": str(tenant.id), "status": tenant.status},
@@ -499,7 +496,8 @@ class PlatformTenantReactivateView(APIView):
 class PlatformTenantOffboardView(APIView):
     """POST /api/v1/platform/tenants/{id}/offboard (Doc 04 §15.1, §4.3).
 
-    Starts offboarding: suspends tenant, enqueues owner export.
+    Starts offboarding: suspends the lab, signs everyone out and enqueues the
+    Owner's export (``tenant.export_generated`` is written when it completes).
     409 if already deleted or offboarding started. Audit: tenant.offboarding_started.
     """
 
@@ -513,7 +511,7 @@ class PlatformTenantOffboardView(APIView):
         platform_user = _get_platform_user(request)
         if platform_user is None:
             return _unauthorized()
-        totp_err = _require_totp(platform_user)
+        totp_err = require_step_up(request, platform_user)
         if totp_err is not None:
             return totp_err
 
@@ -522,48 +520,13 @@ class PlatformTenantOffboardView(APIView):
             return err
         assert tenant is not None
 
-        if tenant.status == Tenant.Status.DELETED:
-            return problem_response(
-                code="invalid_state_transition",
-                title="Invalid state transition",
-                detail="Tenant is already deleted.",
-                status_code=409,
+        try:
+            tenant = lifecycle.start_offboarding(
+                tenant.id, _actor(request, platform_user)
             )
+        except lifecycle.LifecycleError as exc:
+            return _refused(exc)
 
-        # Offboarding already started?
-        started = PlatformAudit.objects.filter(
-            entity_type="tenant",
-            entity_id=tenant.id,
-            action="tenant.offboarding_started",
-        ).exists()
-        if started:
-            return problem_response(
-                code="invalid_state_transition",
-                title="Invalid state transition",
-                detail="Offboarding has already started for this tenant.",
-                status_code=409,
-            )
-
-        before = {"status": tenant.status}
-        with transaction.atomic():
-            tenant.status = Tenant.Status.SUSPENDED
-            tenant.save(update_fields=["status", "updated_at"])
-            _write_platform_audit(
-                actor_id=platform_user.id,
-                action="tenant.offboarding_started",
-                entity_type="tenant",
-                entity_id=tenant.id,
-                before=before,
-                after={
-                    "status": tenant.status,
-                    "offboarding_started_at": timezone.now().isoformat(),
-                },
-                ip=client_ip_or_blank(request),
-                user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
-            )
-
-        # Owner export is enqueued by the LAB-38 export task; the audit row
-        # tenant.export_generated is written when the export completes.
         return Response(
             {
                 "id": str(tenant.id),
@@ -577,7 +540,8 @@ class PlatformTenantOffboardView(APIView):
 class PlatformTenantCompleteOffboardView(APIView):
     """POST /api/v1/platform/tenants/{id}/complete-offboarding (Doc 04 §15.1).
 
-    Body: confirm_schema_drop=true (required). Runs §4.3 step 4 → deleted.
+    Body: confirm_schema_drop=true (required). Runs §4.3 steps 4 and 5: the
+    schema, domain, subscription and files really go, or nothing changes.
     409 unless suspended via offboarding and grace elapsed (or waive_grace
     with reason — audited). Audit: tenant.schema_dropped.
     """
@@ -592,7 +556,7 @@ class PlatformTenantCompleteOffboardView(APIView):
         platform_user = _get_platform_user(request)
         if platform_user is None:
             return _unauthorized()
-        totp_err = _require_totp(platform_user)
+        totp_err = require_step_up(request, platform_user)
         if totp_err is not None:
             return totp_err
 
@@ -615,81 +579,25 @@ class PlatformTenantCompleteOffboardView(APIView):
             return err
         assert tenant is not None
 
-        if tenant.status == Tenant.Status.DELETED:
-            return problem_response(
-                code="invalid_state_transition",
-                title="Invalid state transition",
-                detail="Tenant schema is already dropped.",
-                status_code=409,
-            )
+        waive_reason: str | None = None
+        if serializer.validated_data.get("waive_grace", False):
+            waive_reason = serializer.validated_data.get("waive_reason", "").strip()
+            if not waive_reason:
+                return problem_response(
+                    code="validation_error",
+                    title="Validation error",
+                    detail="waive_reason is required when waiving the grace period.",
+                    status_code=422,
+                )
 
-        started_audit = (
-            PlatformAudit.objects.filter(
-                entity_type="tenant",
-                entity_id=tenant.id,
-                action="tenant.offboarding_started",
+        try:
+            tenant = lifecycle.complete_offboarding(
+                tenant.id,
+                _actor(request, platform_user),
+                waive_reason=waive_reason,
             )
-            .order_by("-at")
-            .first()
-        )
-        if started_audit is None or tenant.status != Tenant.Status.SUSPENDED:
-            return problem_response(
-                code="invalid_state_transition",
-                title="Invalid state transition",
-                detail=(
-                    "Offboarding must be started (tenant suspended via "
-                    "offboard) before the schema can be dropped."
-                ),
-                status_code=409,
-            )
-
-        waive_grace = serializer.validated_data.get("waive_grace", False)
-        waive_reason = serializer.validated_data.get("waive_reason", "")
-        # 30-day grace from offboarding start unless waived with reason
-        grace_days = 30
-        elapsed_days = 0
-        if started_audit.at is not None:
-            elapsed_days = (timezone.now() - started_audit.at).days
-        if elapsed_days < grace_days and not waive_grace:
-            return problem_response(
-                code="grace_not_elapsed",
-                title="Grace period not elapsed",
-                detail=(
-                    f"Schema drop requires {grace_days} days grace after "
-                    f"offboarding start ({elapsed_days} elapsed). Pass "
-                    f"waive_grace=true with waive_reason to override."
-                ),
-                status_code=409,
-            )
-        if waive_grace and not waive_reason.strip():
-            return problem_response(
-                code="validation_error",
-                title="Validation error",
-                detail="waive_reason is required when waiving the grace period.",
-                status_code=422,
-            )
-
-        before = {"status": tenant.status}
-        with transaction.atomic():
-            tenant.status = Tenant.Status.DELETED
-            tenant.save(update_fields=["status", "updated_at"])
-            after: dict[str, Any] = {
-                "status": tenant.status,
-                "schema_dropped_at": timezone.now().isoformat(),
-            }
-            if waive_grace:
-                after["grace_waived"] = True
-                after["waive_reason"] = waive_reason
-            _write_platform_audit(
-                actor_id=platform_user.id,
-                action="tenant.schema_dropped",
-                entity_type="tenant",
-                entity_id=tenant.id,
-                before=before,
-                after=after,
-                ip=client_ip_or_blank(request),
-                user_agent=str(request.META.get("HTTP_USER_AGENT", "")),
-            )
+        except lifecycle.LifecycleError as exc:
+            return _refused(exc)
 
         return Response(
             {"id": str(tenant.id), "status": tenant.status},
@@ -929,7 +837,7 @@ class PlatformTenantOwnerEnrollmentLinkView(APIView):
         platform_user = _get_platform_user(request)
         if platform_user is None:
             return _unauthorized()
-        totp_err = _require_totp(platform_user)
+        totp_err = require_step_up(request, platform_user)
         if totp_err is not None:
             return totp_err
 
@@ -937,6 +845,9 @@ class PlatformTenantOwnerEnrollmentLinkView(APIView):
         if err is not None:
             return err
         assert tenant is not None
+        gone = _deleted_lab(tenant)
+        if gone is not None:
+            return gone
 
         ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")
@@ -1012,7 +923,8 @@ class PlatformTenantOwnerTotpResetView(APIView):
     """POST /api/v1/platform/tenants/{id}/owner/reset-2fa (Flow 1).
 
     TOTP-gated. Clears the Owner's TOTP secret, backup codes and pending
-    challenges. Re-enrolment stays optional (D2). Never returns a secret.
+    challenges. The Owner must set up 2FA again at the next sign-in. Never
+    returns a secret.
     """
 
     authentication_classes = [PlatformJWTAuthentication]
@@ -1024,7 +936,7 @@ class PlatformTenantOwnerTotpResetView(APIView):
         platform_user = _get_platform_user(request)
         if platform_user is None:
             return _unauthorized()
-        totp_err = _require_totp(platform_user)
+        totp_err = require_step_up(request, platform_user)
         if totp_err is not None:
             return totp_err
 
@@ -1032,6 +944,9 @@ class PlatformTenantOwnerTotpResetView(APIView):
         if err is not None:
             return err
         assert tenant is not None
+        gone = _deleted_lab(tenant)
+        if gone is not None:
+            return gone
 
         ip = client_ip_or_blank(request)
         user_agent = request.META.get("HTTP_USER_AGENT", "")

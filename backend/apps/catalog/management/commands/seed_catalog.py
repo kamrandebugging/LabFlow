@@ -36,7 +36,7 @@ class Command(BaseCommand):
             if not tenants:
                 raise CommandError(f"Tenant not found for identifier: {tenant_ident!r}")
         else:
-            tenants = list(Tenant.objects.exclude(schema_name="public").all())
+            tenants = list(Tenant.labs())
 
         if not tenants:
             self.stdout.write(self.style.WARNING("No tenant schemas found to seed."))

@@ -7,13 +7,13 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from apps.core.models import Subscription, Tenant
-from apps.platform.platform_jwt import platform_mint_access_token
 from tests.factories.core import (
     PlanFactory,
     PlatformUserFactory,
     SubscriptionFactory,
     TenantFactory,
 )
+from tests.platform_client import OperatorClient
 
 URL = "/api/v1/platform/tenants"
 HOST = "localhost"
@@ -28,9 +28,7 @@ def _clear_cache() -> Any:
 
 def _client() -> APIClient:
     user = PlatformUserFactory(totp_enabled=True)
-    token, _jti, _exp = platform_mint_access_token(user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(user)
     return client
 
 

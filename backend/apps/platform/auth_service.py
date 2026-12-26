@@ -15,6 +15,7 @@ Secrets (TOTP secret, backup codes, raw reset tokens) never reach an audit
 row, a log line or an alert payload.
 """
 
+import contextlib
 import json
 import logging
 import secrets
@@ -72,6 +73,8 @@ CHALLENGE_MAX_ATTEMPTS: Final[int] = 5
 ENROLLMENT_TTL_SECONDS: Final[int] = 900
 PASSWORD_RESET_TTL_SECONDS: Final[int] = 3600
 BACKUP_CODE_COUNT: Final[int] = 10
+#: Longer than any window a code is accepted in (three 30s steps at login).
+TOTP_REPLAY_TTL: Final[int] = 120
 
 LOGIN_WINDOW_SECONDS: Final[int] = 15 * 60
 MAX_LOGIN_ATTEMPTS_PER_EMAIL: Final[int] = 5
@@ -472,16 +475,47 @@ class PlatformAuthService:
         return True, payload, None
 
     @classmethod
+    def totp_step(cls, user: PlatformUser, code: str, *, window: int) -> int | None:
+        """The 30s time step ``code`` belongs to, or None when it does not match.
+
+        ``window`` is how many neighbouring steps are tolerated either side.
+        """
+        if not user.totp_secret_encrypted:
+            return None
+        try:
+            secret = cls._fernet().decrypt(user.totp_secret_encrypted.encode())
+            totp = pyotp.TOTP(secret.decode())
+            current = int(time.time()) // totp.interval
+            for step in range(current - window, current + window + 1):
+                if secrets.compare_digest(
+                    totp.generate_otp(step).encode(), code.encode()
+                ):
+                    return step
+        except Exception as exc:
+            logger.error("Platform TOTP secret could not be decrypted: %s", exc)
+        return None
+
+    @staticmethod
+    def totp_used_key(user: PlatformUser, step: int) -> str:
+        return f"platform:totp:used:{user.id}:{step}"
+
+    @classmethod
+    def claim_totp_step(cls, user: PlatformUser, step: int) -> bool:
+        """Spend a time step. False when it was already spent (a replay)."""
+        return bool(
+            cache.add(cls.totp_used_key(user, step), 1, timeout=TOTP_REPLAY_TTL)
+        )
+
+    @classmethod
     def _match_code(cls, user: PlatformUser, code: str) -> tuple[bool, str | None]:
         """Return (matched, consumed_backup_hash) for a submitted code."""
-        if user.totp_secret_encrypted:
-            try:
-                raw_secret = cls._fernet().decrypt(user.totp_secret_encrypted.encode())
-                # Current window ± one 30s step (clock drift tolerance).
-                if pyotp.TOTP(raw_secret.decode()).verify(code, valid_window=1):
-                    return True, None
-            except Exception as exc:
-                logger.error("Platform TOTP secret could not be decrypted: %s", exc)
+        # Current window ± one 30s step (clock drift tolerance).
+        step = cls.totp_step(user, code, window=1)
+        if step is not None:
+            # A code spent on signing in cannot also authorise a write.
+            with contextlib.suppress(Exception):
+                cls.claim_totp_step(user, step)
+            return True, None
 
         for hashed in user.totp_backup_codes_hash or []:
             if check_password(code, hashed):

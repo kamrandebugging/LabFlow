@@ -74,7 +74,7 @@ class PlatformHealthView(APIView):
             celery_pending = None
 
         # Per-lab schema sizes from PostgreSQL
-        tenants = list(Tenant.objects.exclude(schema_name="public").order_by("name"))
+        tenants = list(Tenant.labs().order_by("name"))
         schema_sizes: list[dict[str, Any]] = []
 
         with connection.cursor() as cursor:

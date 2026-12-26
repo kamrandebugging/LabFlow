@@ -48,6 +48,7 @@ from tests.factories import (
     ShareLedgerEntryFactory,
     StaffUserFactory,
 )
+from tests.platform_client import OperatorClient
 
 ALL_LAB6_7_8_TABLES: tuple[str, ...] = (
     # LAB-6 (7 tables)
@@ -156,8 +157,7 @@ class TestLab9DefinitionOfDoneVerification:
         """
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
         plan = PlanFactory(is_active=True)
-        client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION=f"Bearer {_platform_jwt(sa)}")
+        client = OperatorClient(sa)
 
         slug = "e2eg4lab"
         schema_name = f"tenant_{slug}"
@@ -278,8 +278,7 @@ class TestLab9DefinitionOfDoneVerification:
         """
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
         plan = PlanFactory(is_active=True)
-        client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION=f"Bearer {_platform_jwt(sa)}")
+        client = OperatorClient(sa)
 
         slug = "p2rollbacklab"
         with (
@@ -321,8 +320,7 @@ class TestLab9DefinitionOfDoneVerification:
         """
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
         plan = PlanFactory(is_active=True)
-        client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION=f"Bearer {_platform_jwt(sa)}")
+        client = OperatorClient(sa)
 
         slug = "doublesubmitlab"
         payload = {

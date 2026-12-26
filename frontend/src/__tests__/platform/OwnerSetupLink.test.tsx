@@ -55,9 +55,12 @@ const send = async (): Promise<void> => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await userEvent
-    .setup()
-    .click(await screen.findByRole("button", { name: "Email set-up link" }));
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole("button", { name: "Email set-up link" }),
+  );
+  await user.type(screen.getByLabelText("Security code"), "123456");
+  await user.click(screen.getByRole("button", { name: "Send Link" }));
 };
 
 describe("Owner set-up link", () => {
@@ -77,7 +80,10 @@ describe("Owner set-up link", () => {
     expect(
       await screen.findByText(/Set-up link emailed to the Owner/),
     ).toBeInTheDocument();
-    expect(platformService.sendOwnerSetupLink).toHaveBeenCalledWith("tenant-1");
+    expect(platformService.sendOwnerSetupLink).toHaveBeenCalledWith(
+      "tenant-1",
+      "123456",
+    );
     expect(screen.queryByText(/temporary|temp password/i)).toBeNull();
   });
 

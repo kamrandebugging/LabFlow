@@ -27,6 +27,7 @@ from apps.core.models import (
     Subscription,
     TenantFeatureFlag,
 )
+from apps.platform.step_up import require_step_up
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -35,7 +36,6 @@ from apps.platform.views import (
 from apps.platform.views_admin import (
     _get_platform_user,
     _get_tenant_or_404,
-    _require_totp,
     _unauthorized,
     _write_platform_audit,
 )
@@ -173,7 +173,7 @@ class PlatformAccessControlView(APIView):
         if not user:
             return _unauthorized()
 
-        totp_err = _require_totp(user)
+        totp_err = require_step_up(request, user)
         if totp_err:
             return totp_err
 

@@ -41,7 +41,7 @@ class Command(BaseCommand):
         days = max(1, int(options["days"]))
         threshold = float(options["threshold"])
         flagged = 0
-        tenants = Tenant.objects.exclude(schema_name="public").order_by("schema_name")
+        tenants = Tenant.labs().order_by("schema_name")
         for tenant in tenants:
             with schema_context(tenant.schema_name):
                 flagged += self._sweep_tenant(tenant, days, threshold)

@@ -29,6 +29,16 @@ RUN apt-get update \
         fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
+# Encrypted backups (Doc 08 §12). The PostgreSQL client must match the server's
+# major version (16): a dump from a newer pg_dump does not restore into 16.
+# Debian's own script and signed key add the official PostgreSQL repository.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        age ca-certificates postgresql-common \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-16 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY . /app
 
 RUN pip install --upgrade pip \
@@ -42,4 +52,5 @@ USER labflow
 EXPOSE 8000
 
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
+# 120 s: deleting a lab takes its final encrypted backup inside the request.
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "120", "--access-logfile", "-"]

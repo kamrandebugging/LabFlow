@@ -15,7 +15,11 @@ from apps.core.models import (
     Subscription,
     Tenant,
 )
+from apps.platform.auth_service import PlatformAuthService
 from tests.factories.base import PublicModelFactory
+
+#: Authenticator secret of every factory operator with 2FA on. Test value only.
+TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
 
 class TenantFactory(PublicModelFactory[Tenant]):
@@ -81,7 +85,13 @@ class PlatformUserFactory(PublicModelFactory[PlatformUser]):
     password_hash = factory.LazyFunction(
         lambda: make_password("SuperAdminPassword123!")
     )
-    totp_secret_encrypted = None
+    totp_secret_encrypted = factory.LazyAttribute(
+        lambda o: (
+            PlatformAuthService._fernet().encrypt(TEST_TOTP_SECRET.encode()).decode()
+            if o.totp_enabled
+            else None
+        )
+    )
     totp_backup_codes_hash = None
     totp_enabled = False
     is_active = True

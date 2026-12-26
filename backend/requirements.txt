@@ -17,6 +17,7 @@ qrcode>=7.4.2,<9.0
 requests>=2.31.0,<3.0
 gunicorn>=22.0.0,<24.0
 sentry-sdk[django]>=2.0.0,<3.0
+django-storages[s3]>=1.14.6,<2.0
 pytest>=8.0.0
 pytest-django>=4.9.0
 pytest-xdist>=3.0.0

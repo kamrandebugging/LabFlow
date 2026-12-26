@@ -11,7 +11,7 @@ from typing import Any, Final
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Q, Sum
+from django.db.models import Q, QuerySet, Sum
 from django.utils import timezone
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -34,6 +34,11 @@ def _money(value: Decimal | None) -> str:
     return f"{amount.quantize(Decimal('0.01'))}"
 
 
+def lab_subscriptions() -> QuerySet[Subscription]:
+    """Subscriptions of every lab that still exists. Deleted labs do not count."""
+    return Subscription.objects.exclude(tenant__status=Tenant.Status.DELETED)
+
+
 def revenue_summary() -> dict[str, Any]:
     """Single source for revenue cards on Overview and Subscriptions (task 17).
 
@@ -44,16 +49,24 @@ def revenue_summary() -> dict[str, Any]:
       out of the configured total. Nothing hard-coded.
     """
     collected = SubscriptionPayment.objects.aggregate(total=Sum("amount"))["total"]
-    lifetime_sold = Subscription.objects.filter(
-        Q(billing_cycle__iexact="lifetime") | Q(plan__name__icontains="lifetime")
-    ).count()
+    lifetime_sold = (
+        lab_subscriptions()
+        .filter(
+            Q(billing_cycle__iexact="lifetime") | Q(plan__name__icontains="lifetime")
+        )
+        .count()
+    )
     founding_plan_name = str(
         getattr(settings, "PLATFORM_FOUNDING_PLAN_NAME", "Founding")
     )
-    founding_used = Subscription.objects.filter(
-        status=Subscription.Status.ACTIVE,
-        plan__name__iexact=founding_plan_name,
-    ).count()
+    founding_used = (
+        lab_subscriptions()
+        .filter(
+            status=Subscription.Status.ACTIVE,
+            plan__name__iexact=founding_plan_name,
+        )
+        .count()
+    )
     return {
         "lifetime_revenue": _money(
             collected if isinstance(collected, Decimal) else Decimal("0.00")
@@ -77,14 +90,16 @@ def compute_overview() -> dict[str, Any]:
 
     from apps.core.models import PlatformAudit
 
-    tenants = list(Tenant.objects.exclude(schema_name="public"))
+    tenants = list(Tenant.labs())
     status_counts: dict[str, int] = {}
     for tenant in tenants:
         status_counts[tenant.status] = status_counts.get(tenant.status, 0) + 1
 
-    mrr = Subscription.objects.filter(status=Subscription.Status.ACTIVE).aggregate(
-        total=Sum("plan__price")
-    )["total"]
+    mrr = (
+        lab_subscriptions()
+        .filter(status=Subscription.Status.ACTIVE)
+        .aggregate(total=Sum("plan__price"))["total"]
+    )
 
     revenue = revenue_summary()
 
@@ -100,9 +115,11 @@ def compute_overview() -> dict[str, Any]:
             census["read_only"] += 1
 
     # Overdue subscriptions
-    overdue_subs = Subscription.objects.filter(
-        status=Subscription.Status.PAST_DUE
-    ).select_related("tenant", "plan")
+    overdue_subs = (
+        lab_subscriptions()
+        .filter(status=Subscription.Status.PAST_DUE)
+        .select_related("tenant", "plan")
+    )
     overdue_list = [
         {
             "tenant_id": str(s.tenant_id),

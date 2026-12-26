@@ -251,7 +251,7 @@ def retry_pending_deliveries_task() -> dict[str, Any]:
     requeued = 0
     per_tenant: dict[str, int] = {}
     skipped_hard_bounce = 0
-    tenants = Tenant.objects.exclude(schema_name="public").order_by("schema_name")
+    tenants = Tenant.labs().order_by("schema_name")
     for tenant in tenants:
         schema_name = tenant.schema_name
         try:
@@ -322,7 +322,7 @@ def send_morning_digest_task() -> dict[str, Any]:
     yesterday = timezone.localdate() - timedelta(days=1)
     sent_for: list[str] = []
     skipped_gate: list[str] = []
-    for tenant in Tenant.objects.exclude(schema_name="public").order_by("schema_name"):
+    for tenant in Tenant.labs().order_by("schema_name"):
         try:
             with schema_context(tenant.schema_name):
                 if get_setting("alert_morning_digest") is not True:

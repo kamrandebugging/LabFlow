@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 interface TotpConfirmModalProps {
   isOpen: boolean;
   title: string;
-  description: string;
+  description: ReactNode;
+  /** Extra fields shown above the code, such as a reason. */
+  children?: ReactNode;
+  /** True while those fields are not filled in. */
+  confirmDisabled?: boolean;
   confirmLabel?: string;
   confirmVariant?: "primary" | "danger";
   isLoading?: boolean;
@@ -12,10 +16,19 @@ interface TotpConfirmModalProps {
   onCancel: () => void;
 }
 
-export function TotpConfirmModal({
-  isOpen,
+/**
+ * Asks for the operator's current code. Each opening starts empty: a code
+ * works only once, so the last one is never offered again.
+ */
+export function TotpConfirmModal(props: TotpConfirmModalProps) {
+  return props.isOpen ? <TotpDialog {...props} /> : null;
+}
+
+function TotpDialog({
   title,
   description,
+  children,
+  confirmDisabled = false,
   confirmLabel = "Confirm Action",
   confirmVariant = "primary",
   isLoading = false,
@@ -26,8 +39,6 @@ export function TotpConfirmModal({
   const [totpCode, setTotpCode] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
-  if (!isOpen) return null;
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = totpCode.trim();
@@ -36,14 +47,20 @@ export function TotpConfirmModal({
       return;
     }
     setLocalError(null);
-    onConfirm(clean);
+    setTotpCode("");
+    void onConfirm(clean);
   };
 
   const isDanger = confirmVariant === "danger";
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-surface-container-lowest max-w-md w-full p-space-lg rounded-lg shadow-xl border border-outline-variant/40 flex flex-col gap-space-md animate-in fade-in zoom-in-95 duration-150">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="bg-surface-container-lowest max-w-md w-full p-space-lg rounded-lg shadow-xl border border-outline-variant/40 flex flex-col gap-space-md animate-in fade-in zoom-in-95 duration-150"
+      >
         <div className="flex items-center gap-space-xs">
           <span
             className={`material-symbols-outlined text-[24px] ${
@@ -62,6 +79,7 @@ export function TotpConfirmModal({
         </p>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-space-md">
+          {children}
           <div className="flex flex-col gap-1.5">
             <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
               <span>Security Code (TOTP) *</span>
@@ -74,7 +92,8 @@ export function TotpConfirmModal({
               inputMode="numeric"
               pattern="[0-9]*"
               maxLength={6}
-              autoFocus
+              autoFocus={!children}
+              aria-label="Security code"
               placeholder="000000"
               className="w-full text-center tracking-[0.4em] font-mono font-bold text-lg p-2.5 bg-surface-container-low border border-outline-variant/60 rounded text-on-surface focus:outline-none focus:border-primary"
               value={totpCode}
@@ -98,18 +117,16 @@ export function TotpConfirmModal({
             <button
               type="button"
               disabled={isLoading}
-              onClick={() => {
-                setTotpCode("");
-                setLocalError(null);
-                onCancel();
-              }}
+              onClick={onCancel}
               className="px-space-md py-space-xs bg-surface-container hover:bg-surface-container-high rounded text-sm font-semibold text-on-surface transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isLoading || totpCode.trim().length !== 6}
+              disabled={
+                isLoading || confirmDisabled || totpCode.trim().length !== 6
+              }
               className={`px-space-md py-space-xs rounded text-sm font-bold text-white transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
                 isDanger
                   ? "bg-error hover:bg-error/90"
