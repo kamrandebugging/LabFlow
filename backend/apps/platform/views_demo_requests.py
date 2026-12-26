@@ -9,6 +9,7 @@ Covers:
 """
 
 import uuid
+from typing import Any
 
 from rest_framework import permissions, status
 from rest_framework.request import Request
@@ -29,6 +30,25 @@ from apps.platform.views_admin import (
     _unauthorized,
     _write_platform_audit,
 )
+
+
+def _demo_request_data(demo_req: DemoRequest) -> dict[str, Any]:
+    """The full record: every read and every write answers with it."""
+    lab = demo_req.converted_tenant
+    return {
+        "id": str(demo_req.id),
+        "lab_name": demo_req.lab_name,
+        "contact_person": demo_req.contact_person,
+        "whatsapp": demo_req.whatsapp,
+        "message": demo_req.message,
+        "status": demo_req.status,
+        "notes": demo_req.notes,
+        "requested_at": demo_req.requested_at.isoformat(),
+        "converted_tenant_id": str(lab.id) if lab else None,
+        "converted_tenant": {"id": str(lab.id), "name": lab.name, "slug": lab.slug}
+        if lab
+        else None,
+    }
 
 
 class PublicDemoRequestCaptureView(APIView):
@@ -112,37 +132,16 @@ class PlatformDemoRequestListView(APIView):
 
         qs = qs.order_by("-requested_at")
 
-        requests_data = [
-            {
-                "id": str(r.id),
-                "lab_name": r.lab_name,
-                "contact_person": r.contact_person,
-                "whatsapp": r.whatsapp,
-                "message": r.message,
-                "status": r.status,
-                "notes": r.notes,
-                "requested_at": r.requested_at.isoformat(),
-                "converted_tenant_id": str(r.converted_tenant_id)
-                if r.converted_tenant_id
-                else None,
-            }
-            for r in qs
-        ]
-
         all_reqs = DemoRequest.objects.all()
         summary = {
-            "new_count": all_reqs.filter(status=DemoRequest.Status.NEW).count(),
-            "demo_done_count": all_reqs.filter(
-                status=DemoRequest.Status.DEMO_DONE
-            ).count(),
-            "converted_count": all_reqs.filter(
-                status=DemoRequest.Status.CONVERTED
-            ).count(),
-            "total_count": all_reqs.count(),
+            f"{value}_count": all_reqs.filter(status=value).count()
+            for value in DemoRequest.Status.values
         }
+        summary["total_count"] = all_reqs.count()
 
         return Response(
-            {"requests": requests_data, "summary": summary}, status=status.HTTP_200_OK
+            {"requests": [_demo_request_data(r) for r in qs], "summary": summary},
+            status=status.HTTP_200_OK,
         )
 
 
@@ -170,26 +169,7 @@ class PlatformDemoRequestDetailView(APIView):
                 status_code=404,
             )
 
-        return Response(
-            {
-                "id": str(demo_req.id),
-                "lab_name": demo_req.lab_name,
-                "contact_person": demo_req.contact_person,
-                "whatsapp": demo_req.whatsapp,
-                "message": demo_req.message,
-                "status": demo_req.status,
-                "notes": demo_req.notes,
-                "requested_at": demo_req.requested_at.isoformat(),
-                "converted_tenant": {
-                    "id": str(demo_req.converted_tenant.id),
-                    "name": demo_req.converted_tenant.name,
-                    "slug": demo_req.converted_tenant.slug,
-                }
-                if demo_req.converted_tenant
-                else None,
-            },
-            status=status.HTTP_200_OK,
-        )
+        return Response(_demo_request_data(demo_req), status=status.HTTP_200_OK)
 
     def patch(self, request: Request, request_id: uuid.UUID) -> Response:
         user = _get_platform_user(request)
@@ -216,7 +196,15 @@ class PlatformDemoRequestDetailView(APIView):
         }
 
         if "status" in data:
-            demo_req.status = str(data["status"]).strip().lower()
+            new_status = str(data["status"]).strip().lower()
+            if new_status not in DemoRequest.Status.values:
+                return problem_response(
+                    code="validation_error",
+                    title="Validation error",
+                    detail="Unknown demo request status.",
+                    status_code=422,
+                )
+            demo_req.status = new_status
         if "notes" in data:
             demo_req.notes = str(data["notes"])
         demo_req.save()
@@ -238,7 +226,7 @@ class PlatformDemoRequestDetailView(APIView):
         )
 
         return Response(
-            {"ok": True, "id": str(demo_req.id), "status": demo_req.status},
+            {"ok": True, **_demo_request_data(demo_req)},
             status=status.HTTP_200_OK,
         )
 
@@ -301,11 +289,6 @@ class PlatformDemoRequestConvertView(APIView):
         )
 
         return Response(
-            {
-                "ok": True,
-                "id": str(demo_req.id),
-                "converted_tenant_id": str(tenant.id),
-                "status": demo_req.status,
-            },
+            {"ok": True, **_demo_request_data(demo_req)},
             status=status.HTTP_200_OK,
         )

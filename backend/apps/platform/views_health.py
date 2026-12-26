@@ -12,6 +12,7 @@ Signals strictly from platform-level telemetry:
 import contextlib
 from typing import Any
 
+from celery import current_app
 from django.core.cache import cache
 from django.db import connection
 from rest_framework import status
@@ -30,6 +31,31 @@ from apps.platform.views_admin import (
     _unauthorized,
 )
 
+#: Every queue the worker consumes (docker-compose.yml).
+_QUEUES = ("celery", "notifications", "maintenance")
+
+
+def _queued_tasks() -> int | None:
+    """Tasks waiting in every worker queue; None when the broker cannot say."""
+    try:
+        from redis import Redis
+
+        broker = Redis.from_url(
+            current_app.conf.broker_url, socket_connect_timeout=2, socket_timeout=2
+        )
+        lengths = [broker.llen(name) for name in _QUEUES]
+    except Exception:
+        return None
+    return sum(n for n in lengths if isinstance(n, int))
+
+
+def _redis_version() -> str:
+    try:
+        info = cache._cache.get_client().info("server")  # type: ignore[attr-defined]
+        return f"Redis {info['redis_version']}"
+    except Exception:
+        return "Redis"
+
 
 class PlatformHealthView(APIView):
     """GET /api/v1/platform/health — system infrastructure telemetry."""
@@ -44,9 +70,13 @@ class PlatformHealthView(APIView):
 
         # Database health check
         db_status = "operational"
+        db_engine = "PostgreSQL"
         try:
             with connection.cursor() as cursor:
-                cursor.execute("SELECT 1")
+                cursor.execute("SHOW server_version")
+                row = cursor.fetchone()
+                if row:
+                    db_engine = f"PostgreSQL {str(row[0]).split()[0]}"
         except Exception:
             db_status = "degraded"
 
@@ -59,19 +89,7 @@ class PlatformHealthView(APIView):
         except Exception:
             cache_status = "degraded"
 
-        # Celery queue probe
-        celery_pending: int | None = None
-        try:
-            from redis import Redis
-
-            cache_client = getattr(cache, "client", None)
-            if cache_client is not None:
-                kw = cache_client.get_client().connection_pool.connection_kwargs
-                r = Redis.from_url(kw.get("host", "redis://localhost:6379/0"))
-                raw_pending = r.llen("celery")
-                celery_pending = raw_pending if isinstance(raw_pending, int) else None
-        except Exception:
-            celery_pending = None
+        celery_pending = _queued_tasks()
 
         # Per-lab schema sizes from PostgreSQL
         tenants = list(Tenant.labs().order_by("name"))
@@ -83,14 +101,14 @@ class PlatformHealthView(APIView):
                 tbl_count = 0
                 with contextlib.suppress(Exception):
                     cursor.execute(
-                        "SELECT pg_total_relation_size(c.oid) FROM pg_class c "
+                        # Tables only: the size of a table includes its indexes.
+                        "SELECT COALESCE(SUM(pg_total_relation_size(c.oid)), 0), "
+                        "COUNT(*) FROM pg_class c "
                         "JOIN pg_namespace n ON n.oid = c.relnamespace "
-                        "WHERE n.nspname = %s",
+                        "WHERE n.nspname = %s AND c.relkind = 'r'",
                         [t.schema_name],
                     )
-                    rows = cursor.fetchall()
-                    size_bytes = sum(r[0] for r in rows if r[0])
-                    tbl_count = len(rows)
+                    size_bytes, tbl_count = (int(v) for v in cursor.fetchone())
 
                 size_mb = size_bytes / (1024 * 1024)
                 schema_sizes.append(
@@ -139,11 +157,11 @@ class PlatformHealthView(APIView):
                 },
                 "storage_used_pct": None,
                 "database": {
-                    "engine": "PostgreSQL 16.4",
+                    "engine": db_engine,
                     "status": db_status,
                 },
                 "cache": {
-                    "engine": "Redis 7.4",
+                    "engine": _redis_version(),
                     "status": cache_status,
                 },
                 "failures": failures,

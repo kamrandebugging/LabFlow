@@ -51,6 +51,10 @@ class BranchScopeDeniedError(Exception):
     pass
 
 
+class ReferralPartnersOffError(Exception):
+    pass
+
+
 class PatientNotFoundError(Exception):
     pass
 
@@ -170,7 +174,14 @@ class PatientService:
         partner = None
         if referral_partner_id is not None:
             from apps.partners.models import ReferralPartner
+            from apps.platform.features import (
+                REFERRAL_PARTNERS,
+                feature_enabled_here,
+                switched_off_message,
+            )
 
+            if not feature_enabled_here(REFERRAL_PARTNERS):
+                raise ReferralPartnersOffError(switched_off_message(REFERRAL_PARTNERS))
             try:
                 partner = ReferralPartner.objects.get(pk=referral_partner_id)
             except ReferralPartner.DoesNotExist as exc:

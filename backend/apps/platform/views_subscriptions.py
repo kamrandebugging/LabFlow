@@ -9,13 +9,11 @@ Covers:
 
 import contextlib
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
@@ -31,6 +29,14 @@ from apps.core.models import (
     Tenant,
 )
 from apps.platform.access import invalidate_access_mode_cache
+from apps.platform.billing import (
+    CycleError,
+    first_due,
+    monthly_income,
+    next_due_after_payment,
+    price_for,
+    resolve_cycle,
+)
 from apps.platform.step_up import require_step_up
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
@@ -43,10 +49,12 @@ from apps.platform.views_admin import (
     _write_platform_audit,
 )
 from apps.platform.views_metrics import (
-    METRICS_CACHE_KEY,
+    forget_overview,
     lab_subscriptions,
     revenue_summary,
 )
+
+_REFERENCE_MAX = SubscriptionPayment._meta.get_field("reference").max_length or 100
 
 #: Only a running subscription can take a payment.
 _PAYABLE = (Subscription.Status.ACTIVE, Subscription.Status.PAST_DUE)
@@ -83,6 +91,18 @@ def _not_payable(sub: Subscription) -> Response:
         code="subscription_not_payable",
         title="Subscription is closed",
         detail=detail,
+        status_code=409,
+    )
+
+
+def _duplicate_reference(reference: str) -> Response:
+    return problem_response(
+        code="duplicate_reference",
+        title="Payment already recorded",
+        detail=(
+            f"A payment with reference {reference} is already recorded for this "
+            "lab. Nothing was saved."
+        ),
         status_code=409,
     )
 
@@ -145,9 +165,8 @@ class PlatformSubscriptionListView(APIView):
                         "name": s.plan.name,
                         "price": _money(s.plan.price),
                     },
-                    "billing_cycle": getattr(s, "billing_cycle", "monthly")
-                    or "monthly",
-                    "amount": _money(s.plan.price),
+                    "billing_cycle": s.billing_cycle,
+                    "amount": _money(price_for(s.plan, s.billing_cycle)),
                     "status": s.status,
                     "starts_at": s.starts_at.isoformat() if s.starts_at else None,
                     "ends_at": s.ends_at.isoformat() if s.ends_at else None,
@@ -164,16 +183,11 @@ class PlatformSubscriptionListView(APIView):
             )
 
         # Compute summary cards
-        active_subs = lab_subscriptions().filter(status=Subscription.Status.ACTIVE)
-        mrr = active_subs.aggregate(total=Sum("plan__price"))["total"] or Decimal(
-            "0.00"
+        running = list(lab_subscriptions().select_related("plan"))
+        overdue = [s for s in running if s.status == Subscription.Status.PAST_DUE]
+        overdue_amount = sum(
+            (price_for(s.plan, s.billing_cycle) for s in overdue), Decimal("0.00")
         )
-
-        overdue_subs = lab_subscriptions().filter(status=Subscription.Status.PAST_DUE)
-        overdue_count = overdue_subs.count()
-        overdue_amount = overdue_subs.aggregate(total=Sum("plan__price"))[
-            "total"
-        ] or Decimal("0.00")
 
         # Task 17: same source as the Overview metrics (no literals).
         revenue = revenue_summary()
@@ -182,8 +196,8 @@ class PlatformSubscriptionListView(APIView):
             {
                 "subscriptions": subscriptions_data,
                 "summary": {
-                    "mrr": _money(mrr),
-                    "overdue_count": overdue_count,
+                    "mrr": _money(monthly_income(running)),
+                    "overdue_count": len(overdue),
                     "overdue_amount": _money(overdue_amount),
                     "lifetime_sold_count": revenue["lifetime_sold"],
                     "lifetime_revenue": revenue["lifetime_revenue"],
@@ -260,7 +274,8 @@ class PlatformSubscriptionDetailView(APIView):
                     "max_branches": sub.plan.max_branches,
                     "max_staff": sub.plan.max_staff,
                 },
-                "billing_cycle": getattr(sub, "billing_cycle", "monthly") or "monthly",
+                "billing_cycle": sub.billing_cycle,
+                "amount": _money(price_for(sub.plan, sub.billing_cycle)),
                 "status": sub.status,
                 "starts_at": sub.starts_at.isoformat() if sub.starts_at else None,
                 "ends_at": sub.ends_at.isoformat() if sub.ends_at else None,
@@ -320,11 +335,17 @@ class PlatformSubscriptionMarkPaidView(APIView):
                 detail="Transaction reference is required.",
                 status_code=422,
             )
-
-        try:
-            amount = Decimal(
-                str(amount_raw if amount_raw is not None else sub.plan.price)
+        if len(reference) > _REFERENCE_MAX:
+            return problem_response(
+                code="validation_error",
+                title="Validation error",
+                detail=f"The reference can have {_REFERENCE_MAX} characters at most.",
+                status_code=422,
             )
+
+        price = price_for(sub.plan, sub.billing_cycle)
+        try:
+            amount = Decimal(str(amount_raw if amount_raw is not None else price))
             if not amount.is_finite() or amount <= Decimal("0.00"):
                 raise ValueError()
         except Exception:
@@ -335,8 +356,8 @@ class PlatformSubscriptionMarkPaidView(APIView):
                 status_code=422,
             )
 
-        # If amount differs from plan price, a reason is required in notes
-        if amount != sub.plan.price and not notes:
+        # If the amount differs from the price of one period, say why.
+        if amount != price and not notes:
             return problem_response(
                 code="validation_error",
                 title="Validation error",
@@ -347,7 +368,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
                 status_code=422,
             )
 
-        paid_date = timezone.now().date()
+        paid_date = timezone.localdate()
         if data.get("paid_date"):
             with contextlib.suppress(Exception):
                 paid_date = date.fromisoformat(str(data["paid_date"]))
@@ -362,10 +383,16 @@ class PlatformSubscriptionMarkPaidView(APIView):
                     or sub.status not in _PAYABLE
                 ):
                     return _not_payable(sub)
+                if SubscriptionPayment.objects.filter(
+                    tenant=sub.tenant, reference__iexact=reference
+                ).exists():
+                    return _duplicate_reference(reference)
                 payment = self._record(
                     request, user, sub, amount, method, reference, notes, paid_date
                 )
-        except IntegrityError:
+        except IntegrityError as exc:
+            if "uq_sub_payment_tenant_reference" in str(exc):
+                return _duplicate_reference(reference)
             return problem_response(
                 code="subscription_conflict",
                 title="Payment not recorded",
@@ -377,8 +404,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
             )
 
         invalidate_access_mode_cache(sub.tenant.slug)
-        with contextlib.suppress(Exception):
-            cache.delete(METRICS_CACHE_KEY)
+        forget_overview()
 
         return Response(
             {
@@ -417,15 +443,8 @@ class PlatformSubscriptionMarkPaidView(APIView):
             "next_due": sub.next_due.isoformat() if sub.next_due else None,
         }
 
-        # Update subscription status and advance next_due date
         sub.status = Subscription.Status.ACTIVE
-        cycle = getattr(sub, "billing_cycle", "monthly") or "monthly"
-        if cycle == "annual":
-            sub.next_due = paid_date + timedelta(days=365)
-        elif cycle == "lifetime":
-            sub.next_due = None
-        else:
-            sub.next_due = paid_date + timedelta(days=30)
+        sub.next_due = next_due_after_payment(sub, paid_date)
         sub.save()
 
         _write_platform_audit(
@@ -496,39 +515,44 @@ class PlatformSubscriptionChangePlanView(APIView):
                 status_code=404,
             )
 
-        if sub.tenant.status == Tenant.Status.DELETED:
-            return _not_payable(sub)
+        try:
+            with transaction.atomic():
+                sub = _lock_subscription(sub)
+                if sub.tenant.status == Tenant.Status.DELETED:
+                    return _not_payable(sub)
+                before_state, after_state = self._change(
+                    sub, plan, data.get("billing_cycle")
+                )
+                _write_platform_audit(
+                    actor_id=user.id,
+                    action="plan.changed",
+                    entity_type="subscription",
+                    entity_id=sub.id,
+                    before=before_state,
+                    after=after_state,
+                    ip=client_ip_or_blank(request),
+                    user_agent=request.META.get("HTTP_USER_AGENT"),
+                )
+        except CycleError as exc:
+            return problem_response(
+                code="invalid_billing_cycle",
+                title="Billing cycle not accepted",
+                detail=str(exc),
+                status_code=422,
+            )
+        except IntegrityError:
+            return problem_response(
+                code="subscription_conflict",
+                title="Plan not changed",
+                detail=(
+                    "This lab already has another active subscription. "
+                    "Nothing was saved. Change the plan on that one."
+                ),
+                status_code=409,
+            )
 
-        before_state = {
-            "plan_id": str(sub.plan.id),
-            "plan_name": sub.plan.name,
-            "billing_cycle": getattr(sub, "billing_cycle", "monthly"),
-        }
-
-        sub.plan = plan
-        if data.get("billing_cycle"):
-            sub.billing_cycle = str(data["billing_cycle"])
-        sub.save()
-
-        # Invalidate access mode cache
         invalidate_access_mode_cache(sub.tenant.slug)
-
-        after_state = {
-            "plan_id": str(plan.id),
-            "plan_name": plan.name,
-            "billing_cycle": sub.billing_cycle,
-        }
-
-        _write_platform_audit(
-            actor_id=user.id,
-            action="plan.changed",
-            entity_type="subscription",
-            entity_id=sub.id,
-            before=before_state,
-            after=after_state,
-            ip=client_ip_or_blank(request),
-            user_agent=request.META.get("HTTP_USER_AGENT"),
-        )
+        forget_overview()
 
         return Response(
             {
@@ -536,9 +560,48 @@ class PlatformSubscriptionChangePlanView(APIView):
                 "plan_id": str(plan.id),
                 "plan_name": plan.name,
                 "billing_cycle": sub.billing_cycle,
+                "amount": _money(price_for(plan, sub.billing_cycle)),
+                "next_due": sub.next_due.isoformat() if sub.next_due else None,
             },
             status=status.HTTP_200_OK,
         )
+
+    @staticmethod
+    def _change(
+        sub: Subscription, plan: Plan, requested_cycle: object
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Move ``sub`` to ``plan``. Returns (before, after) for the audit row."""
+
+        def state() -> dict[str, Any]:
+            return {
+                "plan_id": str(sub.plan.id),
+                "plan_name": sub.plan.name,
+                "billing_cycle": sub.billing_cycle,
+                "status": sub.status,
+                "next_due": sub.next_due.isoformat() if sub.next_due else None,
+            }
+
+        before = state()
+        cycle = resolve_cycle(plan, requested_cycle, sub.billing_cycle)
+        reopened = sub.status not in _PAYABLE
+        # A paid-up date carries over between monthly and annual. A one-time
+        # price, or a contract that starts again, is due now.
+        changed = cycle != sub.billing_cycle or plan.id != sub.plan_id
+        if reopened or (
+            changed
+            and (sub.next_due is None or cycle == Subscription.BillingCycle.LIFETIME)
+        ):
+            sub.next_due = first_due()
+        sub.plan = plan
+        sub.billing_cycle = cycle
+        # updated_at stays: the 14 days' grace of an overdue lab runs from it.
+        fields = ["plan", "billing_cycle", "next_due"]
+        if reopened:
+            sub.status = Subscription.Status.ACTIVE
+            sub.ends_at = None
+            fields += ["status", "ends_at", "updated_at"]
+        sub.save(update_fields=fields)
+        return before, state()
 
 
 def _is_uuid(val: str) -> bool:

@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from apps.core.models import Subscription
+from apps.platform.billing import monthly_income, price_for
 
 
 def _pick(subscriptions: list[Subscription]) -> Subscription | None:
@@ -26,9 +27,11 @@ def _pick(subscriptions: list[Subscription]) -> Subscription | None:
 def tenant_plan_snapshot(
     tenant_ids: list[uuid.UUID],
 ) -> dict[uuid.UUID, dict[str, Any] | None]:
-    """Return ``{tenant_id: {name, price, status, plan_id, is_active}}``.
+    """Return ``{tenant_id: {name, price, billing_cycle, status, plan_id, …}}``.
 
-    ``price`` is a 2dp PKR string from the Plan row — never a client fallback.
+    ``price`` is what the lab pays on its billing cycle and ``mrr`` what that is
+    worth per month (0.00 for a one-time licence or a contract not running),
+    both as 2dp PKR strings.
     A demo lab with no paid subscription is reported with the real plan price
     of its (trial) subscription plus ``is_demo``/``status`` so the UI can label
     it instead of printing PKR 0.00.
@@ -54,7 +57,11 @@ def tenant_plan_snapshot(
         snapshots[tenant_id] = {
             "plan_id": str(plan.id),
             "name": plan.name,
-            "price": str(Decimal(plan.price).quantize(Decimal("0.01"))),
+            "price": str(
+                price_for(plan, chosen_sub.billing_cycle).quantize(Decimal("0.01"))
+            ),
+            "billing_cycle": chosen_sub.billing_cycle,
+            "mrr": str(monthly_income([chosen_sub])),
             "status": chosen_sub.status,
             "is_active_plan": plan.is_active,
             "is_demo": chosen_sub.status != Subscription.Status.ACTIVE,

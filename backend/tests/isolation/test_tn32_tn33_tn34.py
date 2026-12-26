@@ -231,9 +231,6 @@ RAW_CACHE_ALLOWLIST: dict[str, str] = {
         "Only deletes the single apex-wide overview snapshot key after a lab is "
         "deleted, so the dashboard counts are right at once."
     ),
-    "apps/platform/views_subscriptions.py": (
-        "Only deletes the single apex-wide overview snapshot key after a payment."
-    ),
     "apps/platform/platform_session_registry.py": (
         "Apex-only platform operator sessions keyed by user id; the platform "
         "surface has no tenant schema context to segment on."

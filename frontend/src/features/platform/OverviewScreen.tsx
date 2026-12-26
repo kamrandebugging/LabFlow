@@ -1,10 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { cycleSuffix } from "./billing";
 import { NeedsAttentionPanel } from "./NeedsAttentionPanel";
 import { platformService } from "./platformService";
 import { tenantDomain } from "./domain";
 import type { OverviewMetrics, TenantListResponse } from "./types";
 import { formatClock } from "../../lib/format";
+
+/** The chart's stack, top to bottom. */
+const TIERS = [
+  { key: "lifetime", label: "Lifetime", fill: "bg-secondary" },
+  { key: "scale", label: "Scale", fill: "bg-primary" },
+  { key: "growth", label: "Growth", fill: "bg-primary-container" },
+  { key: "starter", label: "Starter", fill: "bg-surface-variant" },
+  { key: "other", label: "Other", fill: "bg-outline" },
+] as const;
 
 export function OverviewScreen(): JSX.Element {
   const {
@@ -59,16 +69,12 @@ export function OverviewScreen(): JSX.Element {
   const activePercent =
     metrics.total_labs > 0
       ? Math.round((metrics.active_labs / metrics.total_labs) * 100)
-      : 100;
+      : 0;
 
-  const growthBars = metrics.labs_growth_6months || [
-    { month: "Jun", starter: 1, growth: 2, scale: 1, total: 4 },
-    { month: "Jul", starter: 2, growth: 3, scale: 1, total: 6 },
-    { month: "Aug", starter: 2, growth: 4, scale: 2, total: 8 },
-    { month: "Sep", starter: 3, growth: 5, scale: 2, total: 10 },
-    { month: "Oct", starter: 3, growth: 6, scale: 2, total: 11 },
-    { month: "Nov", starter: 3, growth: 7, scale: 2, total: 12 },
-  ];
+  const growthBars = metrics.labs_growth_6months;
+  const tiers = TIERS.filter(
+    (tier) => tier.key !== "other" || growthBars.some((bar) => bar.other > 0),
+  );
 
   const maxGrowth = Math.max(...growthBars.map((b) => b.total), 1);
 
@@ -124,16 +130,8 @@ export function OverviewScreen(): JSX.Element {
               {metrics.total_labs}
             </span>
           </div>
-          <div className="flex items-center gap-space-2xs">
-            <span className="bg-primary-fixed/40 text-primary font-code-sm text-code-sm px-space-2xs rounded flex items-center font-bold">
-              <span className="material-symbols-outlined text-[14px]">
-                arrow_upward
-              </span>
-              +{metrics.provisioning_labs > 0 ? metrics.provisioning_labs : 1}
-            </span>
-            <span className="font-body-xs text-body-xs text-outline">
-              active cycle
-            </span>
+          <div className="font-body-xs text-body-xs text-outline truncate">
+            {metrics.provisioning_labs} being set up
           </div>
         </div>
 
@@ -173,13 +171,8 @@ export function OverviewScreen(): JSX.Element {
               PKR {Number(metrics.mrr_pkr).toLocaleString()}
             </div>
           </div>
-          <div className="flex items-center gap-space-2xs">
-            <span className="bg-secondary-fixed/50 text-on-secondary-fixed-variant font-code-sm text-code-sm px-space-2xs rounded font-bold">
-              +12.4%
-            </span>
-            <span className="font-body-xs text-body-xs text-outline">
-              vs past cycle
-            </span>
+          <div className="font-body-xs text-body-xs text-outline truncate">
+            Monthly and annual plans
           </div>
         </div>
 
@@ -199,7 +192,7 @@ export function OverviewScreen(): JSX.Element {
             </div>
           </div>
           <div className="font-body-xs text-body-xs text-outline truncate">
-            Aggregate contracts
+            Payments received
           </div>
         </div>
 
@@ -215,16 +208,16 @@ export function OverviewScreen(): JSX.Element {
           </div>
           <div className="my-space-xs flex items-baseline gap-space-xs">
             <span className="font-headline-lg text-headline-lg text-on-surface">
-              {metrics.access_mode_census?.full ?? metrics.active_labs}
+              {metrics.access_mode_census.full}
             </span>
             <span className="font-body-xs text-body-xs text-outline">
               full rights
             </span>
           </div>
           <div className="flex items-center gap-space-2xs font-body-xs text-body-xs text-outline">
-            <span>Grace: {metrics.access_mode_census?.grace ?? 0}</span>
+            <span>Grace: {metrics.access_mode_census.grace}</span>
             <span>•</span>
-            <span>R/O: {metrics.access_mode_census?.read_only ?? 0}</span>
+            <span>R/O: {metrics.access_mode_census.read_only}</span>
           </div>
         </div>
 
@@ -253,9 +246,7 @@ export function OverviewScreen(): JSX.Element {
             </span>
           </div>
           <div className="font-body-xs text-body-xs text-outline truncate">
-            {metrics.overdue_count > 0
-              ? "Action required"
-              : "All accounts clear"}
+            {metrics.overdue_count > 0 ? "Action required" : "None past due"}
           </div>
         </div>
       </div>
@@ -274,24 +265,14 @@ export function OverviewScreen(): JSX.Element {
               </span>
             </div>
             <div className="flex items-center gap-space-md">
-              <div className="flex items-center gap-space-xs">
-                <span className="w-2.5 h-2.5 rounded bg-primary"></span>
-                <span className="font-label-sm text-label-sm text-outline">
-                  Scale
-                </span>
-              </div>
-              <div className="flex items-center gap-space-xs">
-                <span className="w-2.5 h-2.5 rounded bg-primary-container"></span>
-                <span className="font-label-sm text-label-sm text-outline">
-                  Growth
-                </span>
-              </div>
-              <div className="flex items-center gap-space-xs">
-                <span className="w-2.5 h-2.5 rounded bg-surface-variant"></span>
-                <span className="font-label-sm text-label-sm text-outline">
-                  Starter
-                </span>
-              </div>
+              {tiers.map(({ key, label, fill }) => (
+                <div key={key} className="flex items-center gap-space-xs">
+                  <span className={`w-2.5 h-2.5 rounded ${fill}`} />
+                  <span className="font-label-sm text-label-sm text-outline">
+                    {label}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -341,44 +322,32 @@ export function OverviewScreen(): JSX.Element {
             {/* Dynamic Responsive Stacked Bars */}
             <div className="relative z-10 grid grid-cols-6 h-44 items-end px-space-md gap-space-md">
               {growthBars.map((bar) => {
-                const totalHeightPct = Math.min(
-                  100,
-                  Math.max(15, (bar.total / maxGrowth) * 100),
-                );
-                const scalePct =
-                  bar.total > 0 ? (bar.scale / bar.total) * 100 : 0;
-                const growthPct =
-                  bar.total > 0 ? (bar.growth / bar.total) * 100 : 0;
-                const starterPct =
-                  bar.total > 0 ? (bar.starter / bar.total) * 100 : 0;
+                const totalHeightPct = (bar.total / maxGrowth) * 100;
 
                 return (
                   <div
                     key={bar.month}
                     className="flex flex-col items-center h-full justify-end group"
                   >
-                    <div className="font-code-sm text-code-sm text-on-surface font-semibold mb-space-2xs opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="font-code-sm text-code-sm text-on-surface font-semibold mb-space-2xs">
                       {bar.total}
                     </div>
                     <div
                       className="w-full max-w-[42px] flex flex-col justify-end rounded overflow-hidden shadow-xs"
                       style={{ height: `${totalHeightPct}%` }}
                     >
-                      <div
-                        className="w-full bg-primary"
-                        style={{ height: `${scalePct}%` }}
-                        title={`Scale: ${bar.scale}`}
-                      ></div>
-                      <div
-                        className="w-full bg-primary-container"
-                        style={{ height: `${growthPct}%` }}
-                        title={`Growth: ${bar.growth}`}
-                      ></div>
-                      <div
-                        className="w-full bg-surface-variant"
-                        style={{ height: `${starterPct}%` }}
-                        title={`Starter: ${bar.starter}`}
-                      ></div>
+                      {tiers.map(({ key, label, fill }) =>
+                        bar[key] > 0 ? (
+                          <div
+                            key={key}
+                            className={`w-full ${fill}`}
+                            style={{
+                              height: `${(bar[key] / bar.total) * 100}%`,
+                            }}
+                            title={`${label}: ${bar[key]}`}
+                          />
+                        ) : null,
+                      )}
                     </div>
                     <span className="font-label-sm text-label-sm text-outline mt-space-xs">
                       {bar.month}
@@ -509,7 +478,9 @@ export function OverviewScreen(): JSX.Element {
                       {(lab.branch_count ?? 1) > 1 ? "es" : ""}
                     </td>
                     <td className="px-space-md py-space-xs text-right font-semibold tabular-nums text-on-surface">
-                      {lab.plan_price ? `PKR ${lab.plan_price}` : "—"}
+                      {lab.plan_price
+                        ? `PKR ${lab.plan_price} ${cycleSuffix(lab.billing_cycle)}`
+                        : "—"}
                     </td>
                     <td className="px-space-md py-space-xs text-right pr-space-lg">
                       <Link

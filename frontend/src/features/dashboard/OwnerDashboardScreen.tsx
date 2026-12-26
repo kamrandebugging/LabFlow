@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAuthStore } from "../auth/authStore";
 import type { InvoiceSummary } from "../billing/types";
+import { useFeature } from "../layout/labStatus";
 import { partnersService } from "../partners/partnersService";
 import { reportsService } from "../reports/reportsService";
 import { resultsService } from "../results/resultsService";
@@ -89,6 +90,8 @@ export function OwnerDashboardScreen(): ReactElement {
   const { t, i18n } = useTranslation("common");
   const lang = i18n.resolvedLanguage === "ur" ? "ur" : "en";
   const user = useAuthStore((state) => state.user);
+  const analyticsOn = useFeature("advanced_analytics");
+  const settlementsOn = useFeature("settlements");
   const { data, loading } = useDashboardData(loadOwner);
 
   const name = user?.display_name || user?.name || t("role.owner");
@@ -151,7 +154,7 @@ export function OwnerDashboardScreen(): ReactElement {
         />
       </div>
 
-      <ChecksPerDayPanel />
+      {analyticsOn ? <ChecksPerDayPanel /> : null}
 
       <div className={`${styles.columnsWide} ${styles.narrowFirst}`}>
         <Panel
@@ -263,31 +266,33 @@ export function OwnerDashboardScreen(): ReactElement {
           </ReadState>
         </Panel>
 
-        <Panel
-          title={t("dashboard.owner.settlements")}
-          subtitle={t("dashboard.owner.draft_settlements")}
-          action={
-            <DashboardLink to="/settlements">
-              {t("dashboard.links.review_settlements")}
-            </DashboardLink>
-          }
-        >
-          <ReadState
-            loading={loading}
-            data={data?.drafts}
-            loadingText={t("dashboard.loading.settlements")}
-            failedText={t("dashboard.unavailable.settlements")}
+        {settlementsOn ? (
+          <Panel
+            title={t("dashboard.owner.settlements")}
+            subtitle={t("dashboard.owner.draft_settlements")}
+            action={
+              <DashboardLink to="/settlements">
+                {t("dashboard.links.review_settlements")}
+              </DashboardLink>
+            }
           >
-            {(drafts) => (
-              <>
-                <p className={styles.bigNumber}>{drafts}</p>
-                <p className={styles.itemMeta}>
-                  {t("dashboard.owner.drafts", { count: drafts })}
-                </p>
-              </>
-            )}
-          </ReadState>
-        </Panel>
+            <ReadState
+              loading={loading}
+              data={data?.drafts}
+              loadingText={t("dashboard.loading.settlements")}
+              failedText={t("dashboard.unavailable.settlements")}
+            >
+              {(drafts) => (
+                <>
+                  <p className={styles.bigNumber}>{drafts}</p>
+                  <p className={styles.itemMeta}>
+                    {t("dashboard.owner.drafts", { count: drafts })}
+                  </p>
+                </>
+              )}
+            </ReadState>
+          </Panel>
+        ) : null}
       </div>
 
       {/* The API has no source for these two, so they say so. */}

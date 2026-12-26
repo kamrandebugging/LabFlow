@@ -19,6 +19,7 @@ from apps.platform.auth_service import (
     token_is_stale_for_user,
 )
 from apps.platform.platform_jwt import platform_decode_jwt
+from apps.platform.platform_settings import platform_toggles
 from apps.platform.provisioning import (
     ProvisioningError,
     ProvisionTenantInput,
@@ -252,7 +253,6 @@ class PlatformTenantCreateView(APIView):
 
         tenant_ids = [t.id for t in page]
         from apps.core.models import Domain as DomainModel
-        from apps.core.models import Subscription as SubModel
 
         from .plan_snapshot import tenant_plan_snapshot
 
@@ -271,11 +271,7 @@ class PlatformTenantCreateView(APIView):
             snapshot = snapshots.get(t.id)
             plan_name = snapshot["name"] if snapshot else ""
             plan_price = snapshot["price"] if snapshot else ""
-            mrr_contribution = (
-                plan_price
-                if snapshot and snapshot["status"] == SubModel.Status.ACTIVE
-                else "0.00"
-            )
+            mrr_contribution = snapshot["mrr"] if snapshot else "0.00"
             tenants_data.append(
                 {
                     "id": str(t.id),
@@ -291,6 +287,7 @@ class PlatformTenantCreateView(APIView):
                     "plan_name": plan_name,
                     "plan_price": plan_price,
                     "plan_status": snapshot["status"] if snapshot else None,
+                    "billing_cycle": snapshot["billing_cycle"] if snapshot else None,
                     "is_demo": bool(snapshot and snapshot.get("is_demo")),
                     "mrr_contribution": mrr_contribution,
                     "created_at": t.created_at.isoformat(),
@@ -323,6 +320,17 @@ class PlatformTenantCreateView(APIView):
                 title="TOTP 2FA enrolment required",
                 detail="Super Admin accounts must enable TOTP before writes.",
                 status_code=403,
+            )
+
+        if not platform_toggles()["new_signups_enabled"]:
+            return problem_response(
+                code="new_labs_disabled",
+                title="New labs are switched off",
+                detail=(
+                    "New labs are switched off. Turn on Allow New Tenant "
+                    "Provisioning in Settings to create one."
+                ),
+                status_code=409,
             )
 
         serializer = TenantProvisionRequestSerializer(data=request.data)
@@ -603,7 +611,9 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
         from apps.core.models import Subscription as SubscriptionModel
         from apps.core.models import Tenant as TenantModel
         from apps.platform.access import invalidate_access_mode_cache
+        from apps.platform.billing import CycleError, first_due, resolve_cycle
         from apps.platform.serializers import SubscriptionChangeSerializer
+        from apps.platform.views_metrics import forget_overview
 
         user = request.user
         assert isinstance(user, PlatformUser)
@@ -651,6 +661,15 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
                 detail="Cannot subscribe a tenant to a retired plan.",
                 status_code=422,
             )
+        try:
+            cycle = resolve_cycle(plan, validated.get("billing_cycle"))
+        except CycleError as exc:
+            return problem_response(
+                code="invalid_billing_cycle",
+                title="Billing cycle not accepted",
+                detail=str(exc),
+                status_code=422,
+            )
 
         now = dj_timezone.now()
         with transaction.atomic():
@@ -662,23 +681,32 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
                     detail="This lab has been deleted. It cannot be given a plan.",
                     status_code=409,
                 )
-            previous = (
-                SubscriptionModel.objects.filter(
-                    tenant=tenant, status=SubscriptionModel.Status.ACTIVE
-                )
-                .order_by("-created_at")
-                .first()
+            # An overdue contract is closed too, or the lab would owe on both.
+            running = SubscriptionModel.objects.filter(
+                tenant=tenant,
+                status__in=(
+                    SubscriptionModel.Status.ACTIVE,
+                    SubscriptionModel.Status.PAST_DUE,
+                ),
             )
+            previous = running.order_by("-created_at").first()
             before_plan_id = str(previous.plan_id) if previous else None
-            if previous is not None:
-                previous.status = SubscriptionModel.Status.CANCELLED
-                previous.ends_at = now
-                previous.save(update_fields=["status", "ends_at", "updated_at"])
+            running.update(
+                status=SubscriptionModel.Status.CANCELLED, ends_at=now, updated_at=now
+            )
 
             new_sub = SubscriptionModel.objects.create(
                 tenant=tenant,
                 plan=plan,
                 status=validated["status"],
+                billing_cycle=cycle,
+                next_due=(
+                    previous.next_due
+                    if previous
+                    and previous.next_due
+                    and cycle != SubscriptionModel.BillingCycle.LIFETIME
+                    else first_due()
+                ),
                 starts_at=now,
                 ends_at=validated.get("ends_at"),
             )
@@ -696,11 +724,13 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
                     "tenant_slug": tenant.slug,
                     "plan_id": str(plan.id),
                     "status": validated["status"],
+                    "billing_cycle": cycle,
                 },
             )
 
         # Invalidate cached access mode at once (Doc 04 §11.2).
         invalidate_access_mode_cache(tenant.slug)
+        forget_overview()
 
         return Response(
             {

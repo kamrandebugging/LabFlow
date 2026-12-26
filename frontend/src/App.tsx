@@ -90,6 +90,7 @@ import {
   OverviewScreen,
   PlatformEnrollScreen,
   PlatformGuard,
+  ConsoleErrorBoundary,
   PlatformLayout,
   PlatformLoginScreen,
   PlatformTotpScreen,
@@ -663,9 +664,12 @@ function SettlementDetailWrapper(): JSX.Element {
  * Host separation is enforced by Caddy; this is the client-side UX guard.
  */
 function PlatformShell({ children }: { children: JSX.Element }): JSX.Element {
+  const { pathname } = useLocation();
   return (
     <PlatformGuard>
-      <PlatformLayout>{children}</PlatformLayout>
+      <PlatformLayout>
+        <ConsoleErrorBoundary key={pathname}>{children}</ConsoleErrorBoundary>
+      </PlatformLayout>
     </PlatformGuard>
   );
 }

@@ -422,6 +422,23 @@ def nightly_backup_task() -> dict[str, Any]:
     return {**summary, "exports_purged": purged}
 
 
+@shared_task(name="platform.mark_overdue_subscriptions", max_retries=0)
+def mark_overdue_subscriptions_task() -> dict[str, int]:
+    """Doc 04 §11.2: unpaid past the due date → overdue, and grace starts.
+
+    Nothing else is needed for the read-only step: the access mode is derived
+    from how long the subscription has been overdue. A subscription without a
+    due date is never touched; the Overview asks the operator about it.
+    """
+    from apps.platform.billing import mark_overdue
+    from apps.platform.views_metrics import forget_overview
+
+    marked = mark_overdue()
+    if marked:
+        forget_overview()
+    return {"marked": marked}
+
+
 @shared_task(name="platform.send_password_reset_email")
 def send_platform_password_reset_email_task(platform_user_id: str) -> dict[str, bool]:
     """Mint a platform operator's reset token and email it.

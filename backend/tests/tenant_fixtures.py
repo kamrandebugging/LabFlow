@@ -26,6 +26,7 @@ from django.db import connection
 from django.utils import timezone
 
 from apps.core.models import Domain, Plan, Subscription, Tenant
+from apps.platform.access import invalidate_access_mode_cache
 
 # Re-export harness helpers per Doc 09 §9.4 (fixtures defined in
 # tests.fixtures.tenants register here; tenant_a/tenant_b are defined
@@ -144,6 +145,8 @@ def tenant_a(db: Any) -> Generator[Tenant, None, None]:
             "starts_at": timezone.now(),
         },
     )
+    # The last test's lab of this name may have left its access mode behind.
+    invalidate_access_mode_cache(tenant.slug)
     yield tenant
     if connection.connection and not connection.connection.closed:
         with contextlib.suppress(Exception):
@@ -193,6 +196,8 @@ def tenant_b(db: Any) -> Generator[Tenant, None, None]:
             "starts_at": timezone.now(),
         },
     )
+    # The last test's lab of this name may have left its access mode behind.
+    invalidate_access_mode_cache(tenant.slug)
     yield tenant
     if connection.connection and not connection.connection.closed:
         with contextlib.suppress(Exception):

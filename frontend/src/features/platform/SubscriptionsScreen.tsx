@@ -86,7 +86,6 @@ export function SubscriptionsScreen() {
           return false;
         if (statusFilter === "OVERDUE" && sub.status !== "past_due")
           return false;
-        if (statusFilter === "TRIAL" && sub.status !== "trialing") return false;
         if (
           statusFilter === "FOUNDING" &&
           !sub.plan.name.toLowerCase().includes("founding")
@@ -344,7 +343,6 @@ export function SubscriptionsScreen() {
               <option value="ALL">Status: All Statuses</option>
               <option value="PAID">Paid / Active</option>
               <option value="OVERDUE">Overdue</option>
-              <option value="TRIAL">Trial</option>
               <option value="FOUNDING">Founding</option>
             </select>
           </div>
@@ -551,10 +549,6 @@ export function SubscriptionsScreen() {
                           <span className="inline-flex items-center px-1.5 py-0.5 bg-error-container text-on-error-container font-label-sm text-label-sm font-bold uppercase rounded">
                             OVERDUE
                           </span>
-                        ) : sub.status === "trialing" ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 bg-blue-100 text-blue-800 font-label-sm text-label-sm font-bold uppercase rounded">
-                            TRIAL
-                          </span>
                         ) : sub.status === "active" && !isUnpaid ? (
                           <span className="inline-flex items-center px-1.5 py-0.5 bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm font-bold uppercase rounded">
                             PAID
@@ -587,7 +581,7 @@ export function SubscriptionsScreen() {
                               },
                             )}
                           </span>
-                        ) : sub.plan.name.toLowerCase().includes("lifetime") ? (
+                        ) : sub.billing_cycle === "lifetime" ? (
                           <span className="text-secondary font-semibold">
                             Perpetual License
                           </span>

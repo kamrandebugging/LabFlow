@@ -5,7 +5,10 @@ This module must never touch a tenant schema: the master dashboard reports on
 the platform's own book of business, not on tenant content.
 """
 
+import calendar
+import uuid
 from contextlib import suppress
+from datetime import date
 from decimal import Decimal
 from typing import Any, Final
 
@@ -18,7 +21,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.models import Subscription, SubscriptionPayment, Tenant
-from apps.platform.access import is_in_grace_period, tenant_access_mode
+from apps.platform.access import (
+    grace_ends_at,
+    is_in_grace_period,
+    tenant_access_mode,
+)
+from apps.platform.billing import is_lifetime_plan, monthly_income, price_for
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -26,6 +34,12 @@ from apps.platform.views import (
 
 METRICS_CACHE_KEY: Final[str] = "platform:metrics:overview"
 METRICS_CACHE_TTL_SECONDS: Final[int] = 60
+
+
+def forget_overview() -> None:
+    """Drop the cached Overview, so a change shows there at once."""
+    with suppress(Exception):
+        cache.delete(METRICS_CACHE_KEY)
 
 
 def _money(value: Decimal | None) -> str:
@@ -79,6 +93,128 @@ def revenue_summary() -> dict[str, Any]:
     }
 
 
+def _day(value: date) -> str:
+    return f"{value.day} {value:%b %Y}"
+
+
+def _latest_subscriptions() -> dict[uuid.UUID, Subscription]:
+    """The contract each lab is on: its newest, as the access mode reads it."""
+    rows = lab_subscriptions().select_related("tenant", "plan").order_by("created_at")
+    return {sub.tenant_id: sub for sub in rows}
+
+
+def _attention(
+    tenants: list[Tenant], latest: dict[uuid.UUID, Subscription]
+) -> list[dict[str, Any]]:
+    """Every lab the operator has to act on, money first."""
+    paid = set(
+        SubscriptionPayment.objects.order_by().values_list("tenant_id", flat=True)
+    )
+    money: list[dict[str, Any]] = []
+    frozen: list[dict[str, Any]] = []
+
+    def item(
+        lab: Tenant, kind: str, severity: str, title: str, detail: str
+    ) -> dict[str, Any]:
+        return {
+            "id": f"{kind}-{lab.id}",
+            "type": kind,
+            "severity": severity,
+            "title": f"{title} — {lab.name}",
+            "detail": detail,
+            "tenant_id": str(lab.id),
+            "action": "Review Lab",
+        }
+
+    for lab in tenants:
+        if lab.status == Tenant.Status.SUSPENDED:
+            frozen.append(
+                item(lab, "suspended", "medium", "Suspended", "Nobody can sign in.")
+            )
+        sub = latest.get(lab.id)
+        if sub is None:
+            money.append(
+                item(lab, "no_plan", "high", "No plan", "The lab is read-only.")
+            )
+            continue
+        amount = f"PKR {_money(price_for(sub.plan, sub.billing_cycle))}"
+        due = f"Due {_day(sub.next_due)}." if sub.next_due else "No due date is set."
+        if sub.status == Subscription.Status.PAST_DUE:
+            ends = grace_ends_at(sub)
+            turns = "Read-only from" if timezone.now() <= ends else "Read-only since"
+            until = _day(timezone.localtime(ends).date())
+            money.append(
+                item(
+                    lab,
+                    "overdue",
+                    "high",
+                    "Payment overdue",
+                    f"{amount}. {due} {turns} {until}.",
+                )
+            )
+        elif sub.status != Subscription.Status.ACTIVE:
+            money.append(
+                item(
+                    lab,
+                    "ended",
+                    "high",
+                    f"Subscription {sub.status}",
+                    "The lab is read-only.",
+                )
+            )
+        elif lab.id not in paid:
+            money.append(
+                item(
+                    lab,
+                    "unpaid",
+                    "medium",
+                    "No payment recorded",
+                    f"{sub.plan.name}, {amount}. {due}",
+                )
+            )
+    return money + frozen
+
+
+_TIERS: Final = ("starter", "growth", "scale", "lifetime")
+
+
+def _tier(sub: Subscription | None) -> str:
+    """The chart's colour for a lab's plan; ``other`` for any further plan."""
+    if sub is None:
+        return "other"
+    if is_lifetime_plan(sub.plan):
+        return "lifetime"
+    name = sub.plan.name.strip().lower()
+    return name if name in _TIERS else "other"
+
+
+def _growth(
+    tenants: list[Tenant], latest: dict[uuid.UUID, Subscription]
+) -> list[dict[str, Any]]:
+    """Labs that existed at the end of each of the last six months.
+
+    Counted on the plan each lab is on today; earlier plans are not kept.
+    """
+    today = timezone.localdate()
+    rows: list[dict[str, Any]] = []
+    for back in range(5, -1, -1):
+        index = today.year * 12 + today.month - 1 - back
+        last_of_month = (index // 12, index % 12 + 1)
+        counts = dict.fromkeys((*_TIERS, "other"), 0)
+        for lab in tenants:
+            created = timezone.localtime(lab.created_at)
+            if (created.year, created.month) <= last_of_month:
+                counts[_tier(latest.get(lab.id))] += 1
+        rows.append(
+            {
+                "month": calendar.month_abbr[last_of_month[1]],
+                **counts,
+                "total": sum(counts.values()),
+            }
+        )
+    return rows
+
+
 def compute_overview() -> dict[str, Any]:
     """Build the overview payload from public-schema data.
 
@@ -86,26 +222,20 @@ def compute_overview() -> dict[str, Any]:
     ``founding_slots_used`` counts active subscriptions on the plan named by
     ``PLATFORM_FOUNDING_PLAN_NAME``; nothing here is hard-coded or invented.
     """
-    from datetime import timedelta
-
     from apps.core.models import PlatformAudit
 
-    tenants = list(Tenant.labs())
+    tenants = list(Tenant.labs().order_by("name"))
     status_counts: dict[str, int] = {}
     for tenant in tenants:
         status_counts[tenant.status] = status_counts.get(tenant.status, 0) + 1
 
-    mrr = (
-        lab_subscriptions()
-        .filter(status=Subscription.Status.ACTIVE)
-        .aggregate(total=Sum("plan__price"))["total"]
-    )
-
+    latest = _latest_subscriptions()
+    subscriptions = list(lab_subscriptions().select_related("tenant", "plan"))
     revenue = revenue_summary()
 
     census = {"full": 0, "read_only": 0, "grace": 0}
     for tenant in tenants:
-        if tenant.status in (Tenant.Status.DELETED, Tenant.Status.PROVISIONING):
+        if tenant.status == Tenant.Status.PROVISIONING:
             continue
         if is_in_grace_period(tenant):
             census["grace"] += 1
@@ -114,104 +244,18 @@ def compute_overview() -> dict[str, Any]:
         else:
             census["read_only"] += 1
 
-    # Overdue subscriptions
-    overdue_subs = (
-        lab_subscriptions()
-        .filter(status=Subscription.Status.PAST_DUE)
-        .select_related("tenant", "plan")
-    )
+    overdue = [s for s in subscriptions if s.status == Subscription.Status.PAST_DUE]
     overdue_list = [
         {
             "tenant_id": str(s.tenant_id),
             "tenant_name": s.tenant.name,
             "tenant_slug": s.tenant.slug,
             "plan_name": s.plan.name,
-            "amount_pkr": _money(s.plan.price),
-            "overdue_since": s.updated_at.isoformat(),
+            "amount_pkr": _money(price_for(s.plan, s.billing_cycle)),
+            "overdue_since": (s.next_due or s.updated_at).isoformat(),
         }
-        for s in overdue_subs[:20]
+        for s in overdue[:20]
     ]
-
-    # Needs Attention list
-    needs_attention: list[dict[str, Any]] = []
-    for s in overdue_list:
-        needs_attention.append(
-            {
-                "id": f"overdue-{s['tenant_id']}",
-                "type": "overdue",
-                "severity": "high",
-                "title": f"Subscription Overdue — {s['tenant_name']}",
-                "detail": f"PKR {s['amount_pkr']} outstanding invoice.",
-                "tenant_id": s["tenant_id"],
-                "action": "View Billing",
-            }
-        )
-    for t in tenants:
-        if t.status == Tenant.Status.SUSPENDED:
-            needs_attention.append(
-                {
-                    "id": f"suspended-{t.id}",
-                    "type": "suspended",
-                    "severity": "medium",
-                    "title": f"Suspended Laboratory — {t.name}",
-                    "detail": "Tenant operations temporarily frozen.",
-                    "tenant_id": str(t.id),
-                    "action": "Review Lab",
-                }
-            )
-
-    # 6-Month Stacked Growth
-    now = timezone.now()
-    labs_growth_6months: list[dict[str, Any]] = []
-    month_names = [
-        "Jan",
-        "Feb",
-        "Mar",
-        "Apr",
-        "May",
-        "Jun",
-        "Jul",
-        "Aug",
-        "Sep",
-        "Oct",
-        "Nov",
-        "Dec",
-    ]
-
-    # Calculate months backwards
-    for i in range(5, -1, -1):
-        # Approximate month intervals
-        target_date = now - timedelta(days=i * 30)
-        m_name = month_names[target_date.month - 1]
-
-        # Cumulative tenants created up to target_date
-        created_by_date = [t for t in tenants if t.created_at <= target_date]
-        count_total = len(created_by_date)
-        # Approximate distribution by plan or status
-        starter_count = max(0, int(count_total * 0.3))
-        growth_count = max(0, int(count_total * 0.5))
-        scale_count = max(0, count_total - starter_count - growth_count)
-
-        labs_growth_6months.append(
-            {
-                "month": m_name,
-                "starter": starter_count,
-                "growth": growth_count,
-                "scale": scale_count,
-                "total": count_total,
-            }
-        )
-
-    # Ensure last month reflects actual current total if tenants exist
-    if labs_growth_6months:
-        labs_growth_6months[-1]["total"] = len(tenants)
-        labs_growth_6months[-1]["growth"] = max(1, int(len(tenants) * 0.6))
-        labs_growth_6months[-1]["starter"] = max(0, int(len(tenants) * 0.3))
-        last_growth = labs_growth_6months[-1]["growth"]
-        last_starter = labs_growth_6months[-1]["starter"]
-        labs_growth_6months[-1]["scale"] = max(
-            0, len(tenants) - last_growth - last_starter
-        )
 
     # Recent Audits
     recent_audits = [
@@ -232,15 +276,15 @@ def compute_overview() -> dict[str, Any]:
         "active_labs": status_counts.get(Tenant.Status.ACTIVE, 0),
         "suspended_labs": status_counts.get(Tenant.Status.SUSPENDED, 0),
         "provisioning_labs": status_counts.get(Tenant.Status.PROVISIONING, 0),
-        "mrr_pkr": _money(mrr if isinstance(mrr, Decimal) else None),
+        "mrr_pkr": _money(monthly_income(subscriptions)),
         "lifetime_revenue_pkr": revenue["lifetime_revenue"],
-        "overdue_count": len(overdue_list),
+        "overdue_count": len(overdue),
         "overdue_subscriptions": {
-            "count": len(overdue_list),
+            "count": len(overdue),
             "list": overdue_list,
         },
-        "labs_growth_6months": labs_growth_6months,
-        "needs_attention": needs_attention,
+        "labs_growth_6months": _growth(tenants, latest),
+        "needs_attention": _attention(tenants, latest),
         "recent_audits": recent_audits,
         "lifetime_sold": revenue["lifetime_sold"],
         "founding_slots_used": revenue["founding_slots_used"],

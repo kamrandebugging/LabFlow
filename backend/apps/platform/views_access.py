@@ -24,9 +24,12 @@ from apps.accounts.role_config import (
 )
 from apps.core.ip import client_ip_or_blank
 from apps.core.models import (
+    Plan,
     Subscription,
+    Tenant,
     TenantFeatureFlag,
 )
+from apps.platform.features import FEATURE_NAMES, feature_flags
 from apps.platform.step_up import require_step_up
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
@@ -107,6 +110,26 @@ def _role_rows(tenant: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def _access_data(tenant: Tenant, plan: Plan | None) -> dict[str, Any]:
+    """The whole Access page: what both reading and saving answer with."""
+    roles = _role_rows(tenant)
+    return {
+        "tenant_id": str(tenant.id),
+        "tenant_name": tenant.name,
+        "tenant_slug": tenant.slug,
+        "plan_name": plan.name if plan else "None",
+        "plan_max_branches": plan.max_branches if plan else None,
+        "plan_max_staff": plan.max_staff if plan else None,
+        "max_branches": plan.max_branches if plan else None,
+        "max_staff": plan.max_staff if plan else None,
+        "branch_limit": tenant.branch_count,
+        "staff_limit": tenant.staff_seats_limit,
+        "enabled_roles": [row["role"] for row in roles if row["enabled"]],
+        "roles": roles,
+        "feature_flags": feature_flags(tenant),
+    }
+
+
 class PlatformAccessControlView(APIView):
     """GET / PUT /api/v1/platform/access/<tenant_id>."""
 
@@ -134,38 +157,7 @@ class PlatformAccessControlView(APIView):
         )
         plan = sub.plan if sub else None
 
-        flags_qs = TenantFeatureFlag.objects.filter(tenant=tenant)
-        flags_dict = {f.flag_key: f.enabled for f in flags_qs}
-        # Standard default flags
-        default_keys = [
-            "referral_partners",
-            "settlements",
-            "advanced_analytics",
-            "automated_whatsapp",
-        ]
-        for k in default_keys:
-            if k not in flags_dict:
-                flags_dict[k] = False
-
-        roles = _role_rows(tenant)
-        return Response(
-            {
-                "tenant_id": str(tenant.id),
-                "tenant_name": tenant.name,
-                "tenant_slug": tenant.slug,
-                "plan_name": plan.name if plan else "None",
-                "plan_max_branches": plan.max_branches if plan else None,
-                "plan_max_staff": plan.max_staff if plan else None,
-                "max_branches": plan.max_branches if plan else None,
-                "max_staff": plan.max_staff if plan else None,
-                "branch_limit": tenant.branch_count,
-                "staff_limit": tenant.staff_seats_limit,
-                "enabled_roles": [row["role"] for row in roles if row["enabled"]],
-                "roles": roles,
-                "feature_flags": flags_dict,
-            },
-            status=status.HTTP_200_OK,
-        )
+        return Response(_access_data(tenant, plan), status=status.HTTP_200_OK)
 
     @transaction.atomic
     def put(self, request: Request, tenant_id: uuid.UUID) -> Response:
@@ -196,7 +188,17 @@ class PlatformAccessControlView(APIView):
         data = request.data if isinstance(request.data, dict) else {}
         staff_limit = data.get("staff_limit")
         branch_limit = data.get("branch_limit")
-        feature_flags = data.get("feature_flags", {})
+        requested_flags = data.get("feature_flags", {})
+        if not isinstance(requested_flags, dict) or not all(
+            key in FEATURE_NAMES and isinstance(value, bool)
+            for key, value in requested_flags.items()
+        ):
+            return problem_response(
+                code="validation_error",
+                title="Validation error",
+                detail="feature_flags must switch known features on or off.",
+                status_code=422,
+            )
 
         current_enabled = normalize_role_list(list(tenant.enabled_roles or []))
         if not tenant.enabled_roles:
@@ -376,6 +378,7 @@ class PlatformAccessControlView(APIView):
             "enabled_roles": current_enabled,
             "staff_seats_limit": tenant.staff_seats_limit,
             "branch_count": tenant.branch_count,
+            "feature_flags": feature_flags(tenant),
         }
 
         update_fields: list[str] = ["updated_at"]
@@ -395,20 +398,16 @@ class PlatformAccessControlView(APIView):
             update_fields.append("branch_count")
         tenant.save(update_fields=update_fields)
 
-        # Update feature flags
-        if isinstance(feature_flags, dict):
-            for flag_key, val in feature_flags.items():
-                TenantFeatureFlag.objects.update_or_create(
-                    tenant=tenant,
-                    flag_key=flag_key,
-                    defaults={"enabled": bool(val)},
-                )
+        for flag_key, enabled in requested_flags.items():
+            TenantFeatureFlag.objects.update_or_create(
+                tenant=tenant, flag_key=flag_key, defaults={"enabled": enabled}
+            )
 
         after_state = {
             "enabled_roles": tenant.enabled_roles,
             "staff_seats_limit": tenant.staff_seats_limit,
             "branch_count": tenant.branch_count,
-            "feature_flags": feature_flags,
+            "feature_flags": feature_flags(tenant),
         }
 
         _write_platform_audit(
@@ -440,15 +439,6 @@ class PlatformAccessControlView(APIView):
                 user_agent=request.META.get("HTTP_USER_AGENT"),
             )
 
-        roles = _role_rows(tenant)
         return Response(
-            {
-                "ok": True,
-                "tenant_id": str(tenant.id),
-                "enabled_roles": [row["role"] for row in roles if row["enabled"]],
-                "roles": roles,
-                "staff_limit": tenant.staff_seats_limit,
-                "branch_limit": tenant.branch_count,
-            },
-            status=status.HTTP_200_OK,
+            {"ok": True, **_access_data(tenant, plan)}, status=status.HTTP_200_OK
         )

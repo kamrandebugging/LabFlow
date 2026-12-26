@@ -129,7 +129,6 @@ export function PlatformLayout({
         <div className="p-space-md border-t border-white/10 bg-inverse-surface">
           <div className="flex items-center justify-between text-outline-variant font-code-sm text-code-sm">
             <span className="uppercase tracking-wider">Platform</span>
-            <span className="flex h-2.5 w-2.5 rounded-full bg-primary-fixed-dim shadow-[0_0_8px_rgba(133,216,156,0.8)]"></span>
           </div>
         </div>
       </aside>
@@ -160,14 +159,6 @@ export function PlatformLayout({
           </div>
 
           <div className="flex items-center gap-space-lg">
-            {/* System Status Pill */}
-            <div className="flex items-center gap-space-xs px-space-sm py-space-2xs bg-surface-container-low border border-outline-variant/40 rounded">
-              <span className="flex h-2 w-2 rounded-full bg-primary animate-pulse"></span>
-              <span className="font-label-sm text-label-sm text-on-surface-variant font-medium">
-                All Systems Live
-              </span>
-            </div>
-
             {/* Operator User Block */}
             <div className="flex items-center gap-space-md border-l border-outline-variant/40 pl-space-lg">
               <div className="flex flex-col text-right">

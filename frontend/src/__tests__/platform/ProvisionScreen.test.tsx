@@ -10,6 +10,7 @@ import { platformService } from "../../features/platform/platformService";
 vi.mock("../../features/platform/platformService", () => ({
   platformService: {
     listPlans: vi.fn(),
+    getSettings: vi.fn().mockRejectedValue(new Error("not needed here")),
     provisionTenant: vi.fn(),
   },
 }));

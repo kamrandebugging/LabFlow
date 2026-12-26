@@ -46,8 +46,12 @@ def process_inbound_task(schema_name: str, message_id: str) -> str:
     """
     from apps.core.models import Tenant
     from apps.platform.access import tenant_access_mode
+    from apps.platform.features import AUTOMATED_WHATSAPP, feature_enabled
 
     tenant = Tenant.objects.get(schema_name=schema_name)
+    if not feature_enabled(tenant, AUTOMATED_WHATSAPP):
+        # Kept, and waiting for staff once WhatsApp is switched on again.
+        return "switched_off"
     read_only = tenant_access_mode(tenant) == "read_only"
     with schema_context(schema_name), transaction.atomic():
         message = Message.objects.get(pk=message_id, direction=Message.Direction.IN)
@@ -73,6 +77,8 @@ def send_message_task(schema_name: str, message_id: str) -> str:
     failed. It is never re-sent automatically: a patient getting the same text
     twice is worse than staff seeing "not sent" and deciding.
     """
+    from apps.platform.features import AUTOMATED_WHATSAPP, feature_enabled_here
+
     with schema_context(schema_name):
         message = Message.objects.select_related(
             "conversation", "template", "report"
@@ -99,7 +105,12 @@ def send_message_task(schema_name: str, message_id: str) -> str:
             return "already_claimed"
 
         setting = get_setting()
-        if setting is None or not setting.is_enabled or not setting.phone_number_id:
+        if (
+            setting is None
+            or not setting.is_enabled
+            or not setting.phone_number_id
+            or not feature_enabled_here(AUTOMATED_WHATSAPP)
+        ):
             record_failure(message, "whatsapp_disabled")
             return "failed"
         conversation = message.conversation

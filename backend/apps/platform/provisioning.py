@@ -20,6 +20,7 @@ from django_tenants.utils import schema_context
 from apps.accounts.enrollment_service import EnrollmentService
 from apps.accounts.models import EnrollmentCredential, Role, StaffUser
 from apps.core.models import Domain, Plan, PlatformAudit, Subscription, Tenant
+from apps.platform.billing import first_due, resolve_cycle
 from apps.platform.seeds import seed_tenant_p6_data, seed_tenant_p7_settings
 from apps.platform.tasks import provision_tenant_task
 
@@ -423,6 +424,8 @@ def create_tenant_provisioning(data: ProvisionTenantInput) -> ProvisionTenantRes
                 tenant=tenant,
                 plan=plan,
                 status="active",
+                billing_cycle=resolve_cycle(plan, None),
+                next_due=first_due(),
                 starts_at=timezone.now(),
                 ends_at=None,
             )

@@ -51,25 +51,25 @@ const FLAGS: FeatureFlagDef[] = [
   {
     key: "referral_partners",
     name: "Doctor & Clinic Referral Partners",
-    desc: "Commission rules, referral tracking, and periodic settlement vouchers for referring physicians.",
+    desc: "Partner list, commission rules, and crediting an invoice to a referring doctor or clinic.",
     icon: "handshake",
   },
   {
     key: "settlements",
-    name: "Manual Financial Settlements",
-    desc: "Enables manual Pakistani bank transfer, Easypaisa, and JazzCash payment logging in tenant app.",
+    name: "Partner Settlements",
+    desc: "Monthly partner statements: review, approve, record the payout, and send.",
     icon: "payments",
   },
   {
     key: "advanced_analytics",
-    name: "Advanced Clinical & Financial Analytics",
-    desc: "Real-time TAT (Turnaround Time) metrics, sample rejection rates, and revenue forecasting.",
+    name: "Report Analytics",
+    desc: "The analytics on the Reports page and its CSV download.",
     icon: "analytics",
   },
   {
     key: "automated_whatsapp",
-    name: "Automated Patient WhatsApp Dispatch",
-    desc: "Direct PDF delivery of verified diagnostic test results to patient WhatsApp numbers.",
+    name: "WhatsApp",
+    desc: "The WhatsApp Inbox, its automatic replies, and sending a report by WhatsApp.",
     icon: "chat",
   },
 ];

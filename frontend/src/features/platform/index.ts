@@ -7,6 +7,7 @@ export * from "./platformAuthService";
 export * from "./platformAuthStore";
 export * from "./platformService";
 export * from "./PlatformGuard";
+export * from "./ConsoleErrorBoundary";
 export * from "./PlatformLayout";
 export * from "./PlatformLoginScreen";
 export * from "./PlatformTotpScreen";

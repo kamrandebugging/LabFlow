@@ -176,6 +176,8 @@ MIDDLEWARE = [
     "apps.platform.middleware.TenantStatusMiddleware",
     # LAB-36 (Doc 04 §11.2): subscription read-only enforcement after auth.
     "apps.platform.middleware.SubscriptionReadOnlyMiddleware",
+    # A feature the platform operator switched off for this lab.
+    "apps.platform.middleware.FeatureSwitchMiddleware",
     "apps.core.middleware.DocsGateMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -637,6 +639,11 @@ CELERY_BEAT_SCHEDULE = {
     "platform-nightly-backup-0230": {
         "task": "platform.nightly_backup",
         "schedule": crontab(minute=30, hour=2),
+    },
+    # Doc 04 §11.2: a payment not made by its due date starts the 14 days' grace.
+    "platform-mark-overdue-subscriptions-0310": {
+        "task": "platform.mark_overdue_subscriptions",
+        "schedule": crontab(minute=10, hour=3),
     },
     # Admin Foundation (Screen 1, Alerts): morning digest at 08:00 PKT.
     # Delivery is double-gated per tenant (alert_morning_digest setting +

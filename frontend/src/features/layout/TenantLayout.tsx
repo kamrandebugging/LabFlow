@@ -41,6 +41,8 @@ import { inboxService } from "../inbox/inboxService";
 import { LIST_POLL_MS } from "../inbox/inboxTime";
 import { PatientsDrawerProvider } from "../patients/PatientDrawerHost";
 import { InvoiceDrawerProvider } from "../billing/InvoiceDrawerHost";
+import { FeatureOff, LabStatusBanner } from "./LabNotice";
+import { switchedOffFeature, useLabStatus } from "./labStatus";
 import { PageTransition } from "./PageTransition";
 import { useOnline } from "./useOnline";
 import styles from "./TenantLayout.module.css";
@@ -116,10 +118,18 @@ export function TenantLayout(): ReactElement {
     return t(`role.${user.role}`);
   }, [user?.role, t]);
 
-  const navigation = useMemo(
-    () => navForRole(user?.role, user?.enabled_roles),
-    [user?.role, user?.enabled_roles],
-  );
+  const labStatus = useLabStatus(true);
+  const settlementsOn = labStatus?.features?.settlements !== false;
+  const offFeature = switchedOffFeature(location.pathname, labStatus);
+
+  const navigation = useMemo(() => {
+    const nav = navForRole(user?.role, user?.enabled_roles);
+    const isOn = (item: NavItem) => !switchedOffFeature(item.to, labStatus);
+    return {
+      operations: nav.operations.filter(isOn),
+      management: nav.management.filter(isOn),
+    };
+  }, [user?.role, user?.enabled_roles, labStatus]);
 
   const canReadInbox = navigation.operations.some(
     (item) => item.to === "/inbox",
@@ -167,7 +177,9 @@ export function TenantLayout(): ReactElement {
       const canReadApprovals =
         roleEnabled && (user?.role === "owner" || user?.role === "pathologist");
       const canReadSettlements =
-        roleEnabled && (user?.role === "owner" || user?.role === "manager");
+        settlementsOn &&
+        roleEnabled &&
+        (user?.role === "owner" || user?.role === "manager");
       // Shared with the bell and the Exceptions page, so all three agree.
       if (roleEnabled) void refreshExceptions();
 
@@ -208,7 +220,13 @@ export function TenantLayout(): ReactElement {
       active = false;
       controller.abort();
     };
-  }, [location.pathname, accessToken, user?.role, user?.enabled_roles]);
+  }, [
+    location.pathname,
+    accessToken,
+    user?.role,
+    user?.enabled_roles,
+    settlementsOn,
+  ]);
 
   // The next person on this computer must not see this person's patients.
   useEffect(
@@ -674,11 +692,17 @@ export function TenantLayout(): ReactElement {
           </div>
         </header>
 
+        <LabStatusBanner status={labStatus} />
+
         {/* Only the content area animates on navigation. */}
         <main data-app-main className={styles.content}>
           <PatientsDrawerProvider>
             <InvoiceDrawerProvider>
-              <PageTransition />
+              {offFeature ? (
+                <FeatureOff feature={offFeature} />
+              ) : (
+                <PageTransition />
+              )}
             </InvoiceDrawerProvider>
           </PatientsDrawerProvider>
         </main>

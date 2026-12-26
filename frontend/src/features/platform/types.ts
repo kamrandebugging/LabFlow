@@ -42,6 +42,7 @@ export interface TenantListItem {
   plan_name?: string | null;
   plan_price?: string | null;
   plan_status?: string | null;
+  billing_cycle?: SubscriptionBillingCycle | null;
   is_demo?: boolean;
   mrr_contribution?: string;
   domain?: string | null;
@@ -116,7 +117,9 @@ export interface BillingSummary {
   plan_name: string;
   price: string;
   status: string;
-  billing_cycle: string;
+  /** Empty for a lab without a plan. */
+  billing_cycle: SubscriptionBillingCycle | "";
+  next_due: string | null;
   started_at: string | null;
   ends_at: string | null;
 }
@@ -169,6 +172,9 @@ export interface MonthGrowthItem {
   starter: number;
   growth: number;
   scale: number;
+  lifetime: number;
+  /** Any further plan, or none. */
+  other: number;
   total: number;
 }
 
@@ -194,7 +200,7 @@ export interface OverviewMetrics {
     count: number;
     list: OverdueSubscriptionItem[];
   };
-  labs_growth_6months?: MonthGrowthItem[];
+  labs_growth_6months: MonthGrowthItem[];
   needs_attention?: NeedsAttentionItem[];
   recent_audits?: AuditEntry[];
   lifetime_sold: number;
@@ -313,7 +319,7 @@ export function slugProblem(slug: string): string | null {
 
 export type SubscriptionBillingCycle = "monthly" | "annual" | "lifetime";
 export type SubscriptionStatus =
-  "active" | "past_due" | "canceled" | "trialing" | "founding";
+  "active" | "past_due" | "cancelled" | "expired";
 
 export interface SubscriptionTenantRef {
   id: string;
@@ -386,6 +392,8 @@ export interface SubscriptionDetailData {
   tenant: SubscriptionTenantRef;
   plan: SubscriptionPlanRef;
   billing_cycle: SubscriptionBillingCycle;
+  /** One payment on this cycle. */
+  amount: string;
   status: SubscriptionStatus;
   starts_at: string | null;
   ends_at: string | null;
@@ -479,7 +487,7 @@ export interface DemoRequestItem {
   id: string;
   lab_name: string;
   contact_person: string;
-  whatsapp: string;
+  whatsapp: string | null;
   message: string;
   status: DemoRequestStatus;
   notes: string;
@@ -501,7 +509,7 @@ export interface DemoRequestSummary {
 }
 
 export interface DemoRequestListResponse {
-  demo_requests: DemoRequestItem[];
+  requests: DemoRequestItem[];
   summary: DemoRequestSummary;
 }
 
@@ -524,8 +532,8 @@ export interface HealthFailureItem {
 
 export interface HealthSchemaSizeItem {
   schema_name: string;
-  tenant_name: string;
-  total_size: string;
+  name: string;
+  size_formatted: string;
   table_count: number;
 }
 
@@ -537,33 +545,33 @@ export interface PlatformHealthResponse {
   storage_used_pct: number | null;
   database: {
     engine: string;
-    status: "operational" | "unreachable";
+    status: "operational" | "degraded";
   };
   cache: {
     engine: string;
-    status: "operational" | "unreachable";
+    status: "operational" | "degraded";
   };
   failures: HealthFailureItem[];
   schema_sizes: HealthSchemaSizeItem[];
 }
 
 export interface CommercialTiersConfig {
-  starter_price_pkr: string;
-  growth_price_pkr: string;
-  scale_price_pkr: string;
-  lifetime_single_pkr: string;
-  lifetime_multi_pkr: string;
+  starter_price: string;
+  growth_price: string;
+  scale_price: string;
+  lifetime_single_price: string;
+  lifetime_multi_price: string;
   annual_maintenance_pct: number;
 }
 
 export interface FoundingOfferConfig {
-  active: boolean;
+  enabled: boolean;
   slots_used: number;
   slots_total: number;
 }
 
 export interface PlatformTogglesConfig {
-  allow_new_signups: boolean;
+  new_signups_enabled: boolean;
   maintenance_mode: boolean;
 }
 
@@ -572,3 +580,12 @@ export interface PlatformSettingsResponse {
   founding_offer: FoundingOfferConfig;
   platform_toggles: PlatformTogglesConfig;
 }
+
+/** One section per save; `slots_used` is counted by the server. */
+export type SettingsUpdate =
+  | { section: "commercial_tiers"; data: CommercialTiersConfig }
+  | {
+      section: "founding_offer";
+      data: Pick<FoundingOfferConfig, "enabled" | "slots_total">;
+    }
+  | { section: "platform_toggles"; data: PlatformTogglesConfig };

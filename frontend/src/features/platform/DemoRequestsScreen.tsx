@@ -23,7 +23,7 @@ export function DemoRequestsScreen() {
       setLoading(true);
       setError(null);
       const res = await platformService.listDemoRequests();
-      setRequests(res.demo_requests);
+      setRequests(res.requests);
       setSummary(res.summary);
     } catch (e: unknown) {
       setError(
@@ -46,7 +46,7 @@ export function DemoRequestsScreen() {
         const matches =
           r.lab_name.toLowerCase().includes(q) ||
           r.contact_person.toLowerCase().includes(q) ||
-          r.whatsapp.toLowerCase().includes(q) ||
+          (r.whatsapp ?? "").toLowerCase().includes(q) ||
           r.message.toLowerCase().includes(q);
         if (!matches) return false;
       }
@@ -328,7 +328,7 @@ export function DemoRequestsScreen() {
               </thead>
               <tbody className="divide-y divide-surface-container-high font-body-sm text-body-sm text-on-surface">
                 {filtered.map((req) => {
-                  const cleanPhone = req.whatsapp.replace(/\D/g, "");
+                  const cleanPhone = (req.whatsapp ?? "").replace(/\D/g, "");
                   const initials = req.lab_name
                     .split(" ")
                     .slice(0, 2)
@@ -372,18 +372,20 @@ export function DemoRequestsScreen() {
                       </td>
                       <td className="px-3 py-2 font-code-sm font-semibold">
                         <div className="flex items-center gap-1">
-                          <a
-                            href={`https://wa.me/${cleanPhone}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-6 h-6 rounded bg-primary-fixed text-primary flex items-center justify-center hover:opacity-80 transition-opacity"
-                            title="Chat on WhatsApp"
-                          >
-                            <span className="material-symbols-outlined text-[14px]">
-                              chat
-                            </span>
-                          </a>
-                          <span>{req.whatsapp}</span>
+                          {cleanPhone ? (
+                            <a
+                              href={`https://wa.me/${cleanPhone}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="w-6 h-6 rounded bg-primary-fixed text-primary flex items-center justify-center hover:opacity-80 transition-opacity"
+                              title="Chat on WhatsApp"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">
+                                chat
+                              </span>
+                            </a>
+                          ) : null}
+                          <span>{req.whatsapp || "Not given"}</span>
                         </div>
                       </td>
                       <td className="px-3 py-2 font-code-sm text-outline">
@@ -415,7 +417,7 @@ export function DemoRequestsScreen() {
                                 const params = new URLSearchParams({
                                   name: req.lab_name,
                                   owner: req.contact_person,
-                                  phone: req.whatsapp,
+                                  phone: req.whatsapp ?? "",
                                   demo_id: req.id,
                                 });
                                 navigate(

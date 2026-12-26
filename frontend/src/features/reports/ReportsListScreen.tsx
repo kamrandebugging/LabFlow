@@ -32,6 +32,7 @@ import {
   ControlsTimeline,
 } from "../controls/ControlsPrimitives";
 import { useModalContract } from "../controls/modalContract";
+import { useFeature } from "../layout/labStatus";
 import { ReportsAnalyticsPanel } from "./ReportsAnalyticsPanel";
 import type {
   DeliveryChannel,
@@ -47,7 +48,10 @@ const SEARCH_DEBOUNCE_MS = 300;
 export function ReportsListScreen(): JSX.Element {
   const { t } = useTranslation(["reports", "common"]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const viewMode = searchParams.get("view") === "list" ? "list" : "analytics";
+  const analyticsOn = useFeature("advanced_analytics");
+  const whatsappOn = useFeature("automated_whatsapp");
+  const viewMode =
+    !analyticsOn || searchParams.get("view") === "list" ? "list" : "analytics";
   const setViewMode = (next: "analytics" | "list"): void => {
     const p = new URLSearchParams(searchParams);
     p.set("view", next);
@@ -106,8 +110,9 @@ export function ReportsListScreen(): JSX.Element {
   // Delivery Modal State
   const [deliveringReport, setDeliveringReport] =
     useState<ReportSummaryItem | null>(null);
-  const [deliveryChannel, setDeliveryChannel] =
+  const [chosenChannel, setDeliveryChannel] =
     useState<DeliveryChannel>("whatsapp");
+  const deliveryChannel: DeliveryChannel = whatsappOn ? chosenChannel : "email";
   const [deliveryContacts, setDeliveryContacts] = useState<
     ReportPatientContact[] | null
   >(null);
@@ -360,16 +365,18 @@ export function ReportsListScreen(): JSX.Element {
             role="group"
             aria-label={t("reports:analytics.view_aria")}
           >
-            <button
-              type="button"
-              aria-pressed={viewMode === "analytics"}
-              className={`${styles.viewBtn} ${
-                viewMode === "analytics" ? styles.viewBtnActive : ""
-              }`}
-              onClick={() => setViewMode("analytics")}
-            >
-              {t("reports:analytics.view_analytics")}
-            </button>
+            {analyticsOn ? (
+              <button
+                type="button"
+                aria-pressed={viewMode === "analytics"}
+                className={`${styles.viewBtn} ${
+                  viewMode === "analytics" ? styles.viewBtnActive : ""
+                }`}
+                onClick={() => setViewMode("analytics")}
+              >
+                {t("reports:analytics.view_analytics")}
+              </button>
+            ) : null}
             <button
               type="button"
               aria-pressed={viewMode === "list"}
@@ -869,6 +876,12 @@ export function ReportsListScreen(): JSX.Element {
                     <div className={styles.channelGrid}>
                       <button
                         type="button"
+                        disabled={!whatsappOn}
+                        title={
+                          whatsappOn
+                            ? undefined
+                            : t("common:errors.not_available")
+                        }
                         onClick={() => {
                           setDeliveryChannel("whatsapp");
                           setDeliveryError(null);

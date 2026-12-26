@@ -201,6 +201,7 @@ ROLE_POLICY: Final[dict[str, dict[str, frozenset[str]]]] = {
     "rule-detail": {"PATCH": OWNER_ONLY},
     # --- Tenant settings -----------------------------------------------------
     "settings": {"GET": ALL_STAFF, "PATCH": ADMIN},
+    "lab-status": {"GET": ALL_STAFF},
     # --- Exports -------------------------------------------------------------
     "export-request": {"POST": OWNER_ONLY},
     "export-detail": {"GET": OWNER_ONLY},

@@ -176,6 +176,18 @@
     "not_yet": "Not yet",
     "loading": "Loading…"
   },
+  "lab_status": {
+    "maintenance": "LabFlow is under maintenance. You can read everything, but nothing can be saved right now.",
+    "payment_due": "Your LabFlow payment of {{amount}} is overdue (due {{due}}). If it is not paid, this lab becomes read-only on {{from}}.",
+    "read_only_owner": "This lab is read-only: the LabFlow payment of {{amount}} (due {{due}}) has not been recorded. Nothing can be saved until it is.",
+    "read_only": "This lab is read-only. Nothing can be saved right now. Please ask the Lab Owner.",
+    "off_title": "{{feature}} is switched off",
+    "off_body": "LabFlow has switched this off for your lab. Please contact LabFlow to turn it on.",
+    "feature_referral_partners": "Partners & Share Ledger",
+    "feature_settlements": "Settlements",
+    "feature_automated_whatsapp": "WhatsApp Inbox",
+    "feature_advanced_analytics": "Report analytics"
+  },
   "errors": {
     "title": "Error",
     "generic": "Something went wrong. Please try again.",
@@ -191,6 +203,7 @@
     "account_locked": "This account is locked. Contact your lab administrator.",
     "owner_approval": "This action needs Lab Owner approval.",
     "read_only": "This lab is in read-only mode. This action is paused until the subscription is active.",
+    "maintenance": "LabFlow is under maintenance. Nothing can be saved right now. Please try again shortly.",
     "tenant_suspended": "This lab is suspended. Nobody can sign in until LabFlow reactivates it. Please contact LabFlow support.",
     "billing_hold": "Billing is temporarily held for this lab.",
     "rate_limited": "Too many requests. Please wait a moment and try again.",
