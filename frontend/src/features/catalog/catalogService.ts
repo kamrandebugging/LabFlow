@@ -17,6 +17,26 @@ import type {
   TestUpdateInput,
 } from "./types";
 
+/**
+ * The item was created and only its price was refused. It carries a code so
+ * the screens can say that, instead of "could not be created", which would
+ * send the user to retry into a duplicate-code error.
+ */
+function priceNotSaved(
+  kind: "Test" | "Panel",
+  name: string,
+  cause: unknown,
+): Error & { code: string } {
+  const reason =
+    cause instanceof Error ? cause.message : "Price validation error";
+  return Object.assign(
+    new Error(
+      `${kind} '${name}' created, but setting initial price failed: ${reason}`,
+    ),
+    { code: "price_not_saved" },
+  );
+}
+
 export const catalogService = {
   // Tests
   async listTests(
@@ -88,13 +108,7 @@ export const catalogService = {
         await this.setTestPrice(test.id, { amount: input.initial_price });
         return { ...test, price: input.initial_price };
       } catch (priceErr) {
-        throw new Error(
-          `Test '${test.name}' created, but setting initial price failed: ${
-            priceErr instanceof Error
-              ? priceErr.message
-              : "Price validation error"
-          }`,
-        );
+        throw priceNotSaved("Test", test.name, priceErr);
       }
     }
 
@@ -324,13 +338,7 @@ export const catalogService = {
         await this.setPanelPrice(panel.id, { amount: input.initial_price });
         return { ...panel, price: input.initial_price };
       } catch (priceErr) {
-        throw new Error(
-          `Panel '${panel.name}' created, but setting initial price failed: ${
-            priceErr instanceof Error
-              ? priceErr.message
-              : "Price validation error"
-          }`,
-        );
+        throw priceNotSaved("Panel", panel.name, priceErr);
       }
     }
 

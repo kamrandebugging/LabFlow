@@ -148,4 +148,30 @@ describe("KAN-119: Reference range service (catalogService)", () => {
 
     expect(err.code).toBe("invalid_effective_window");
   });
+
+  it("says when a test was created but its price was refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ id: "t-1", name: "Zinc" }), {
+            status: 201,
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ error: { code: "invalid", message: "Too big." } }),
+            { status: 422 },
+          ),
+        ),
+    );
+
+    const err = (await catalogService
+      .createTest({ code: "ZN", name: "Zinc", initial_price: "450" })
+      .catch((e: unknown) => e)) as Error & { code?: string };
+
+    expect(err.code).toBe("price_not_saved");
+    expect(err.message).toContain("Zinc");
+  });
 });
