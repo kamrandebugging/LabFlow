@@ -1,0 +1,121 @@
+.frame {
+  container-type: inline-size;
+}
+
+/* Equal widths: the bands are named steps, not a scale drawing. A critical
+   limit a hair past normal would otherwise be too thin to read. */
+.strip {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zone {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.zone:first-child {
+  border-start-start-radius: var(--radius-panel);
+  border-end-start-radius: var(--radius-panel);
+}
+
+.zone:last-child {
+  border-start-end-radius: var(--radius-panel);
+  border-end-end-radius: var(--radius-panel);
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.limit {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+:global(html[lang="ur"]) :is(.name, .limit) {
+  line-height: 1.8;
+}
+
+.number {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.unit {
+  font-family: var(--font-body);
+  font-weight: 500;
+}
+
+.normal {
+  background-color: var(--range-normal);
+  color: var(--range-text);
+}
+
+.normal .number {
+  font-size: 16px;
+}
+
+.words {
+  background-color: var(--color-well);
+  color: var(--color-body);
+}
+
+.outside {
+  background-color: var(--range-outside);
+  color: var(--range-text);
+}
+
+.critical {
+  background-color: var(--range-critical);
+  color: var(--range-text);
+}
+
+/* A past range is a record, not a rule in force: no signal colours. */
+.frame[data-past] .zone {
+  background-color: var(--color-well);
+  color: var(--color-body);
+}
+
+/* Too narrow for bands side by side: a number would part from its unit. Then
+   they stack, name on one side and limit on the other. */
+@container (max-width: 699px) {
+  .strip {
+    grid-auto-flow: row;
+  }
+
+  .zone {
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 12px;
+    padding: 8px 12px;
+    text-align: start;
+  }
+
+  .zone:first-child {
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+
+  .zone:last-child {
+    border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  }
+
+  .zone:only-child {
+    border-radius: var(--radius-panel);
+  }
+}

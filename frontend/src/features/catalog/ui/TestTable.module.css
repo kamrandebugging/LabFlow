@@ -1,0 +1,237 @@
+/* The rate list. A table while there is room, a stack of rows on a phone. */
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+}
+
+.head th {
+  padding: 10px 12px;
+  border-block-end: 1px solid var(--color-border);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: start;
+  color: var(--color-text-muted);
+}
+
+.head th:first-child {
+  width: 32%;
+  padding-inline-start: 20px;
+}
+
+.head th:nth-child(3) {
+  white-space: nowrap;
+}
+
+.head .priceHead,
+.price {
+  text-align: end;
+}
+
+/* Going up with the keyboard, a button stops below both sticky bars. */
+.table button {
+  scroll-margin-block: 136px 16px;
+}
+
+/* Under the app's 64px top bar, so the department stays named while reading. */
+.groupHead {
+  position: sticky;
+  inset-block-start: 64px;
+  z-index: 1;
+  padding: 12px 20px;
+  background-color: var(--color-well);
+  text-align: start;
+}
+
+.groupName {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.groupCount {
+  margin-inline-start: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.row > * {
+  padding: 12px;
+  border-block-end: 1px solid var(--color-border);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: middle;
+  color: var(--color-body);
+}
+
+:global(html[lang="ur"]) .row > * {
+  line-height: 1.75;
+}
+
+.row:last-child > * {
+  border-block-end: 0;
+}
+
+.row > .test {
+  padding-inline-start: 20px;
+  text-align: start;
+}
+
+.name {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+:global([dir="rtl"]) .name {
+  text-align: right;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.row[data-inactive] .name {
+  color: var(--color-text-muted);
+}
+
+.value {
+  display: block;
+  color: var(--color-text);
+}
+
+.aside {
+  display: block;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.none {
+  color: var(--color-text-muted);
+}
+
+.missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--color-warning);
+}
+
+.missingIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.price .none {
+  display: block;
+}
+
+.row > .actions {
+  padding-inline-end: 12px;
+  white-space: nowrap;
+  text-align: end;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover > * {
+    background-color: color-mix(in srgb, var(--color-well) 45%, transparent);
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Narrow: each test is a block of labelled lines                   */
+/* ---------------------------------------------------------------- */
+
+@container catalog (max-width: 719px) {
+  .table,
+  .group,
+  .group > tr {
+    display: block;
+  }
+
+  .head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .groupHead {
+    display: block;
+    padding: 10px 16px;
+  }
+
+  .group > .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 16px;
+    border-block-end: 1px solid var(--color-border-strong);
+  }
+
+  .group > .row:last-child {
+    border-block-end: 0;
+  }
+
+  .row > *,
+  .row > .test,
+  .row > .actions {
+    padding: 0;
+    border: 0;
+  }
+
+  .range,
+  .critical,
+  .price {
+    display: grid;
+    grid-template-columns: minmax(104px, 34%) minmax(0, 1fr);
+    column-gap: 12px;
+    text-align: start;
+  }
+
+  .range::before,
+  .critical::before,
+  .price::before {
+    grid-row: 1 / span 2;
+    content: attr(data-label);
+    color: var(--color-text-muted);
+  }
+
+  .range > *,
+  .critical > *,
+  .price > * {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .row > .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-block-start: 8px;
+    white-space: normal;
+  }
+
+  .actions > button {
+    border-color: var(--color-border-strong);
+  }
+
+  .row:hover > * {
+    background-color: transparent;
+  }
+}

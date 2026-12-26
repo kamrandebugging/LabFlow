@@ -76,6 +76,13 @@
   --chart-review: #7f8385;
   --chart-declined: #151112;
 
+  /* Bands of a normal range. Mid tones: teal is normal, then one warm family
+     that deepens from low/high to critical. Ink text clears 4.5:1 on all. */
+  --range-normal: #86c2b6;
+  --range-outside: #f0c6a2;
+  --range-critical: #e08c7d;
+  --range-text: #151112;
+
   /* Static theme-preview swatches (Settings > Appearance mini previews).
      These are deliberately NOT re-declared under the dark theme: each
      preview is a picture of a specific theme and must look the same no
@@ -231,6 +238,11 @@ html[lang="ur"] {
   --chart-passed: #4f8f85;
   --chart-review: #8f9697;
   --chart-declined: #eef1f0;
+
+  --range-normal: #69a297;
+  --range-outside: #d0a07e;
+  --range-critical: #c56f60;
+  --range-text: #151112;
 
   /* Status Colors */
   --color-error: #fca5a5;
