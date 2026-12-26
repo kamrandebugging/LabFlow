@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { NeedsAttentionPanel } from "./NeedsAttentionPanel";
 import { platformService } from "./platformService";
 import { tenantDomain } from "./domain";
 import type { OverviewMetrics, TenantListResponse } from "./types";
@@ -383,69 +384,7 @@ export function OverviewScreen(): JSX.Element {
         </div>
 
         {/* Right: Needs Attention Panel */}
-        <div className="lg:col-span-4 bg-surface-container-lowest p-space-lg rounded-lg shadow-sm border border-outline-variant/30 flex flex-col">
-          <div className="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
-            <div className="flex items-center gap-space-xs text-error">
-              <span className="material-symbols-outlined text-[20px]">
-                notification_important
-              </span>
-              <h2 className="font-title-md text-title-md text-on-surface">
-                Needs Attention
-              </h2>
-            </div>
-            <span className="bg-error-container/40 text-on-error-container font-code-sm text-code-sm px-space-xs py-space-2xs rounded font-bold">
-              {needsAttention.length} Pending
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-space-sm flex-1 overflow-y-auto max-h-56">
-            {needsAttention.length === 0 ? (
-              <div className="flex flex-col items-center justify-center flex-1 py-space-md text-outline">
-                <span className="material-symbols-outlined text-[32px] text-primary mb-1">
-                  check_circle
-                </span>
-                <span className="font-body-sm text-body-sm">
-                  All operations in good standing
-                </span>
-              </div>
-            ) : (
-              needsAttention.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-space-sm rounded bg-surface-container-low border border-outline-variant/40 flex items-start justify-between gap-space-sm"
-                >
-                  <div className="flex items-start gap-space-xs">
-                    <span
-                      className={`material-symbols-outlined text-[18px] mt-0.5 ${
-                        item.severity === "high"
-                          ? "text-error"
-                          : "text-secondary"
-                      }`}
-                    >
-                      {item.type === "overdue" ? "payments" : "warning"}
-                    </span>
-                    <div>
-                      <div className="font-title-sm text-title-sm text-on-surface">
-                        {item.title}
-                      </div>
-                      <div className="font-body-xs text-body-xs text-outline">
-                        {item.detail}
-                      </div>
-                    </div>
-                  </div>
-                  {item.tenant_id && (
-                    <Link
-                      to={`/platform/tenants/${item.tenant_id}`}
-                      className="px-space-xs py-space-2xs bg-surface-container text-on-surface hover:text-primary rounded text-xs font-semibold uppercase flex-shrink-0"
-                    >
-                      {item.action}
-                    </Link>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        <NeedsAttentionPanel items={needsAttention} />
       </div>
 
       {/* Row 3: Laboratory Tenant Network Table */}

@@ -2,8 +2,9 @@
  * Platform operator auth transport.
  *
  * These calls deliberately use raw fetch rather than the shared api client:
- * they establish the session, so there is no bearer token to attach and no
- * refresh to retry with. Tokens live in memory only.
+ * they establish the session, so there is no refresh to retry with. Only TOTP
+ * enrolment runs inside a session, so the caller passes its access token.
+ * Tokens live in memory only.
  */
 
 const BASE = "/api/v1/platform/auth";
@@ -35,13 +36,18 @@ export interface ProblemPayload {
   code?: string;
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+async function post<T>(
+  path: string,
+  body: unknown,
+  accessToken?: string | null,
+): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
     body: JSON.stringify(body ?? {}),
   });
@@ -87,15 +93,26 @@ export const platformAuthService = {
   },
 
   /** Start enrolment: returns the shared secret and otpauth URI once. */
-  enrollTotp(): Promise<{ secret: string; otpauth_uri: string }> {
-    return post<{ secret: string; otpauth_uri: string }>("/totp/enroll", {});
+  enrollTotp(
+    accessToken: string | null,
+  ): Promise<{ secret: string; otpauth_uri: string }> {
+    return post<{ secret: string; otpauth_uri: string }>(
+      "/totp/enroll",
+      {},
+      accessToken,
+    );
   },
 
   /** Confirm enrolment with a live code; returns single-use backup codes. */
-  confirmEnrollment(code: string): Promise<string[]> {
-    return post<{ backup_codes: string[] }>("/totp/enroll/confirm", {
-      code,
-    }).then((result) => result.backup_codes);
+  confirmEnrollment(
+    code: string,
+    accessToken: string | null,
+  ): Promise<string[]> {
+    return post<{ backup_codes: string[] }>(
+      "/totp/enroll/confirm",
+      { code },
+      accessToken,
+    ).then((result) => result.backup_codes);
   },
 
   /** Cookie-based refresh. Returns a new session, or throws when expired. */

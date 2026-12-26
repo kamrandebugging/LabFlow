@@ -42,6 +42,8 @@ vi.mock("../../features/results/resultsService", () => ({
     getWorklist: vi.fn(),
     getApprovalsQueue: vi.fn(),
     getResultDetail: vi.fn(),
+    getSampleResults: vi.fn().mockResolvedValue([]),
+    getPreviousResults: vi.fn().mockResolvedValue([]),
     submitResults: vi.fn(),
     approveResult: vi.fn(),
     amendResult: vi.fn(),
@@ -83,6 +85,8 @@ const amendCss = read("../../features/results/AmendResultScreen.module.css");
 const amendSource = read("../../features/results/AmendResultScreen.tsx");
 const detailCss = read("../../features/results/ResultDetailScreen.module.css");
 const detailSource = read("../../features/results/ResultDetailScreen.tsx");
+const deskCss = read("../../features/results/ui/desk.module.css");
+const gaugeCss = read("../../features/results/ui/RangeGauge.module.css");
 const approvalsCss = read(
   "../../features/results/ApprovalsQueueScreen.module.css",
 );
@@ -193,6 +197,8 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // These tests read the table; the board is the default view.
+    localStorage.setItem("labflow.worklist.view", "list");
     useAuthStore.setState({
       isAuthenticated: true,
       user: {
@@ -204,6 +210,12 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
       },
     });
   });
+
+  afterEach(() => localStorage.removeItem("labflow.worklist.view"));
+
+  /** The next specimen also shows in the focus card, so read the table. */
+  const findTable = async (): Promise<ReturnType<typeof within>> =>
+    within(await screen.findByRole("table"));
 
   it("renders header, telemetry badge, and populated worklist table", async () => {
     vi.mocked(resultsService.getWorklist).mockResolvedValueOnce([
@@ -242,9 +254,10 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     expect(
       screen.queryByText(/Live Telemetry Synchronized/i),
     ).not.toBeInTheDocument();
-    expect(await screen.findByText("CDL20261020000041")).toBeInTheDocument();
-    expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
-    expect(screen.getByText("2h 5m")).toBeInTheDocument();
+    const list = await findTable();
+    expect(list.getByText("CDL20261020000041")).toBeInTheDocument();
+    expect(list.getByText("Muhammad Imran")).toBeInTheDocument();
+    expect(list.getByText("2h 5m")).toBeInTheDocument();
 
     const table = screen.getByRole("table");
     const rows = within(table).getAllByRole("row");
@@ -257,9 +270,13 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
       within(rows[2] as HTMLElement).getByText("In process"),
     ).toBeInTheDocument();
 
-    expect(
-      screen.getAllByRole("link", { name: /Enter results/i }),
-    ).toHaveLength(2);
+    // A started sample is opened, a received one is entered.
+    expect(list.getAllByRole("link", { name: /Enter results/i })).toHaveLength(
+      1,
+    );
+    expect(list.getAllByRole("link", { name: /Open results/i })).toHaveLength(
+      1,
+    );
   });
 
   it("renders an honest empty state when worklist contains 0 items", async () => {
@@ -294,18 +311,18 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
   it("offers Receive to the technician but not the pathologist the API refuses", async () => {
     vi.mocked(resultsService.getWorklist).mockResolvedValue(mixedWorklist);
     renderWorklist();
-    await screen.findByText("ACC-101");
+    const list = await findTable();
     expect(
-      screen.getByRole("button", { name: "Receive sample" }),
+      list.getByRole("button", { name: /Receive sample/ }),
     ).toBeInTheDocument();
     cleanup();
 
     const user = useAuthStore.getState().user!;
     useAuthStore.setState({ user: { ...user, role: "pathologist" } });
     renderWorklist();
-    await screen.findByText("ACC-101");
+    await findTable();
     expect(
-      screen.queryByRole("button", { name: "Receive sample" }),
+      screen.queryByRole("button", { name: /Receive sample/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -314,7 +331,7 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     vi.mocked(resultsService.getWorklist).mockResolvedValue(mixedWorklist);
 
     renderWorklist();
-    await screen.findByText("ACC-101");
+    await findTable();
 
     const totalCard = screen.getByText("Total Pending").parentElement;
     expect(totalCard).not.toBeNull();
@@ -336,7 +353,7 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     // Only the two pending-entry rows are displayed now.
     const table = screen.getByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
-    expect(screen.queryByText("ACC-101")).not.toBeInTheDocument();
+    expect(within(table).queryByText("ACC-101")).not.toBeInTheDocument();
 
     // ...but the counts still describe the full queue, not the visible slice.
     // Task 21: the rejected sample is not pending work.
@@ -360,10 +377,10 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     vi.mocked(resultsService.getWorklist).mockResolvedValue(mixedWorklist);
 
     renderWorklist();
-    await screen.findByText("ACC-101");
+    await findTable();
 
     // Every status pill renders its dot element.
-    const awaitingRow = screen.getByText("ACC-101").closest("tr");
+    const awaitingRow = (await findTable()).getByText("ACC-101").closest("tr");
     expect(awaitingRow).not.toBeNull();
     const dot = awaitingRow!.querySelector('[class*="statusDot"]');
     expect(dot).not.toBeNull();
@@ -410,7 +427,7 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     vi.mocked(settingsService.getBranches).mockResolvedValueOnce([deadBranch]);
 
     renderWorklist();
-    await screen.findByText("ACC-101");
+    await findTable();
     await waitFor(() =>
       expect(screen.getByLabelText(/Branch filter/i)).toHaveTextContent(
         "Civility Branch",
@@ -430,7 +447,7 @@ describe("Screen 21: Technician Worklist (/worklist)", () => {
     await user.click(clear);
 
     // Rows restored, branch back to all, tab unchanged.
-    expect(screen.getByText("ACC-101")).toBeInTheDocument();
+    expect((await findTable()).getByText("ACC-101")).toBeInTheDocument();
     expect(screen.getByLabelText(/Branch filter/i)).toHaveValue("all");
     expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(
       6,
@@ -964,8 +981,8 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
     expect(
       within(dialog).getByText(/Critical values require verification/i),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("Hemoglobin (Hb)")).toBeInTheDocument();
-    expect(within(dialog).getByText(/22/)).toBeInTheDocument();
+    // Blind double entry: the first value is not there to be copied.
+    expect(within(dialog).queryByText(/22/)).not.toBeInTheDocument();
     expect(resultsService.submitResults).not.toHaveBeenCalled();
 
     const confirmButton = within(dialog).getByRole("button", {
@@ -973,11 +990,16 @@ describe("Screen 22: Result Entry (/results/entry/:sampleId)", () => {
     });
     expect(confirmButton).toBeDisabled();
 
-    await user.click(
-      within(dialog).getByRole("checkbox", {
-        name: /I confirm this critical value has been verified/i,
-      }),
+    const again = within(dialog).getByLabelText(/Type Hemoglobin.*again/i);
+    await user.type(again, "2.2");
+    await user.tab();
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      /not the value you entered first/i,
     );
+    expect(confirmButton).toBeDisabled();
+
+    await user.clear(again);
+    await user.type(again, "22.0");
     expect(confirmButton).toBeEnabled();
     await user.click(confirmButton);
 
@@ -1123,7 +1145,11 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     );
 
     expect(await screen.findByText(/Approvals queue/i)).toBeInTheDocument();
-    expect(screen.getByText("CRITICAL")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("approval-row-res-001")).getByText(
+        /^Critical$/i,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText(/6.8 mmol\/L/i)).toBeInTheDocument();
     expect(screen.getByText(/^High$/i)).toBeInTheDocument();
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
@@ -1302,28 +1328,19 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
 
     await screen.findByText("Muhammad Imran");
 
-    const pendingCard = screen.getByText("Pending Sign-off").parentElement;
-    expect(pendingCard).not.toBeNull();
-    expect(
-      within(pendingCard as HTMLElement).getByText("2"),
-    ).toBeInTheDocument();
-
-    const tatCard = screen.getAllByText("TAT Breach")[0]?.parentElement;
-    expect(tatCard).not.toBeNull();
-    expect(within(tatCard as HTMLElement).getByText("2")).toBeInTheDocument();
-
-    expect(screen.getByRole("tab", { name: /All/i })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(screen.getByRole("tab", { name: /Critical/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Standard/i })).toBeInTheDocument();
+    const triage = (id: string): HTMLElement => screen.getByTestId(id);
+    expect(within(triage("risk-all")).getByText("2")).toBeInTheDocument();
+    expect(within(triage("risk-critical")).getByText("1")).toBeInTheDocument();
+    expect(within(triage("risk-standard")).getByText("1")).toBeInTheDocument();
+    expect(within(triage("risk-tat")).getByText("2")).toBeInTheDocument();
+    expect(triage("risk-all")).toHaveAttribute("aria-pressed", "true");
+    expect(triage("risk-critical")).toHaveAttribute("aria-pressed", "false");
 
     expect(screen.getByText("Potassium (K+)")).toBeInTheDocument();
     expect(screen.getByText("Complete Blood Count (CBC)")).toBeInTheDocument();
   });
 
-  it("filters the queue by tab, priority, specimen, and search", async () => {
+  it("filters the queue by triage, specimen, and search", async () => {
     const user = userEvent.setup();
     vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
       criticalApproval,
@@ -1340,11 +1357,11 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
 
     await screen.findByText("Muhammad Imran");
 
-    await user.click(screen.getByRole("tab", { name: /Critical/i }));
+    await user.click(screen.getByTestId("risk-critical"));
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
     expect(screen.queryByText("Ahmed Raza")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: /All/i }));
+    await user.click(screen.getByTestId("risk-all"));
     expect(screen.getByText("Ahmed Raza")).toBeInTheDocument();
 
     const search = screen.getByRole("searchbox", {
@@ -1357,12 +1374,11 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     await user.clear(search);
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
 
-    const priority = screen.getByLabelText(/Priority filter/i);
-    await user.selectOptions(priority, "standard");
+    await user.click(screen.getByTestId("risk-standard"));
     expect(screen.getByText("Ahmed Raza")).toBeInTheDocument();
     expect(screen.queryByText("Muhammad Imran")).not.toBeInTheDocument();
 
-    await user.selectOptions(priority, "all");
+    await user.click(screen.getByTestId("risk-all"));
     const specimen = screen.getByLabelText(/Specimen type filter/i);
     await user.selectOptions(specimen, "Serum");
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
@@ -1419,7 +1435,7 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     const banner = screen.getByTestId("critical-banner");
     expect(banner).toHaveTextContent("1");
     expect(banner).toHaveTextContent(
-      /critical results need immediate clinical sign-off/i,
+      /1 critical result needs immediate clinical sign-off/i,
     );
 
     unmount();
@@ -1546,7 +1562,7 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
       screen.getByRole("link", { name: /Go to Worklist/i }),
     ).toHaveAttribute("href", "/worklist");
   });
-  it("resets the specimen constraint when the priority tab changes", async () => {
+  it("resets the specimen constraint when the triage choice changes", async () => {
     const user = userEvent.setup();
     vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
       criticalApproval,
@@ -1569,7 +1585,7 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     expect(screen.queryByText("Muhammad Imran")).not.toBeInTheDocument();
 
     // Critical + a stale "Whole Blood" constraint would yield zero rows.
-    await user.click(screen.getByRole("tab", { name: /Critical/i }));
+    await user.click(screen.getByTestId("risk-critical"));
 
     expect(screen.getByLabelText(/Specimen type filter/i)).toHaveValue("all");
     expect(screen.getByText("Muhammad Imran")).toBeInTheDocument();
@@ -1683,15 +1699,17 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
       screen.getByRole("button", { name: /Open notifications/i }),
     );
     const panel = await screen.findByRole("dialog", {
-      name: /Desk notifications/i,
+      name: "Notifications",
     });
-    // One button per item, plus "Mark all read".
-    const buttons = within(panel).getAllByRole("button");
-    expect(buttons).toHaveLength(items.length + 1);
+    // One link per desk alert.
+    const desk = within(panel).getByRole("region", {
+      name: "New on this desk",
+    });
+    expect(within(desk).getAllByRole("link")).toHaveLength(items.length);
 
     // Clicking an item navigates to that result.
     await user.click(
-      within(panel).getByRole("button", { name: /Critical result/i }),
+      within(panel).getByRole("link", { name: /Critical result/i }),
     );
     expect(await screen.findByText("verdict page")).toBeInTheDocument();
   });
@@ -1717,7 +1735,7 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     expect(approvalsSource).not.toMatch(/styles\.errorBanner/);
   });
 
-  it("orders the risk strip critical, standard, then turnaround breach", async () => {
+  it("orders the triage strip all, critical, standard, then turnaround breach", async () => {
     vi.mocked(resultsService.getApprovalsQueue).mockResolvedValueOnce([
       criticalApproval,
       standardApproval,
@@ -1736,7 +1754,12 @@ describe("Screen 23: Approvals Queue (/results/approvals)", () => {
     const order = within(strip)
       .getAllByRole("button")
       .map((button) => button.dataset.testid);
-    expect(order).toEqual(["risk-critical", "risk-standard", "risk-tat"]);
+    expect(order).toEqual([
+      "risk-all",
+      "risk-critical",
+      "risk-standard",
+      "risk-tat",
+    ]);
   });
 
   it("renders the queue in Urdu and keeps dark mode token-clean", async () => {
@@ -1806,10 +1829,16 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
       critical_threshold: "> 6.2 mmol/L",
       entered_by_name: "Usman Tariq",
       entered_at: "2026-10-20T09:38:00Z",
-      previous_value: "4.2 mmol/L",
-      previous_date: "14 Sep 2026",
-      shift_rate: "+61.9% in 36 days",
-      delta_note: "Δ +2.6 — exceeds delta limit",
+      previous_result: {
+        result_id: "res-000",
+        test_id: "test-k",
+        value: "4.2",
+        unit: "mmol/L",
+        flag: "normal",
+        collected_at: "2026-09-14T09:00:00Z",
+        delta_absolute: "2.6",
+        delta_percent: "61.9",
+      },
       critical_notification: {
         notified_name: "Dr. Tariq Niazi",
         notified_at: "2026-10-20T10:15:00Z",
@@ -1833,7 +1862,16 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
     );
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 
-    expect(await screen.findAllByText(/Potassium \(K\+\)/i)).toHaveLength(2);
+    expect(
+      await screen.findByRole("heading", { name: /Potassium \(K\+\)/i }),
+    ).toBeInTheDocument();
+    const history = within(screen.getByTestId("previous-result"));
+    expect(history.getByText(/4\.2 mmol\/L/)).toBeInTheDocument();
+    expect(history.getByText("+2.6 (+61.9%)")).toBeInTheDocument();
+    expect(history.getByRole("link")).toHaveAttribute(
+      "href",
+      "/results/res-000",
+    );
     expect(screen.getByText("6.8")).toBeInTheDocument();
     expect(screen.getByText("mmol/L")).toBeInTheDocument();
     expect(screen.getByText(/3.5 – 5.1 mmol\/L/i)).toBeInTheDocument();
@@ -2034,9 +2072,10 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
     expect(marker).toBeTruthy();
     expect(band).toBeTruthy();
     // Positioning is inline and logical (RTL-safe), never a physical left/right.
-    expect(detailCss).toContain("inset-inline-start");
-    expect(detailCss).not.toMatch(/[^-]\bleft:\s/);
-    expect(detailCss).not.toMatch(/[^-]\bright:\s/);
+    for (const css of [detailCss, gaugeCss]) {
+      expect(css).not.toMatch(/[^-]\bleft:\s/);
+      expect(css).not.toMatch(/[^-]\bright:\s/);
+    }
     // A configured interval stays default ink and mono.
     expect(screen.getByText(/7\.2 – 63\.3 pg\/mL/).tagName).toBe("BDI");
     expect(cssBlock(detailCss, ".refValue {")).toContain(
@@ -2245,7 +2284,7 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
     document.documentElement.setAttribute("dir", "rtl");
 
     renderDetail();
-    await screen.findByText(/نتیجے کی تفصیلات/i);
+    await screen.findByTestId("verdict-value");
 
     // New strings from this redesign resolve in UR, not to their EN text.
     expect(screen.getByText(/درج کردہ قدر/i)).toBeInTheDocument();
@@ -2278,6 +2317,123 @@ describe("Screen 24: Result Detail (/results/:id)", () => {
     expect(detailCss).toContain("--color-veyla-worst-bg");
     expect(detailCss).toContain("prefers-reduced-motion");
   });
+
+  it("stays open after approving a critical result nobody was told about", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...detailFixture,
+      flag: "critical_high",
+      is_critical: true,
+    });
+    vi.mocked(resultsService.approveResult).mockResolvedValueOnce({} as never);
+    renderDetail();
+    await user.click(await screen.findByRole("button", { name: /Dismiss/i }));
+
+    // A half-typed notification must survive the approval.
+    const name = screen.getByLabelText(/Who was notified/i);
+    await user.type(name, "Dr. Sara");
+    await user.click(screen.getByRole("checkbox", { name: /I reviewed/i }));
+    await user.click(screen.getByRole("button", { name: /Submit decision/i }));
+
+    expect(await screen.findByText("Approved")).toBeInTheDocument();
+    expect(name).toBeInTheDocument();
+    expect(name).toHaveValue("Dr. Sara");
+    expect(
+      screen.queryByRole("button", { name: /Submit decision/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a technician why a result was rejected", async () => {
+    const me = useAuthStore.getState().user!;
+    useAuthStore.setState({ user: { ...me, role: "technician" } });
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...detailFixture,
+      status: "rejected",
+      audit_history: [
+        {
+          version: "v1",
+          value: "5",
+          status: "rejected",
+          timestamp: "2026-10-20T10:12:00Z",
+          actor_name: "path@demo.pk",
+          note: "Specimen haemolysed",
+        },
+      ],
+    });
+    renderDetail();
+    const record = within(await screen.findByTestId("decision-record"));
+    expect(record.getByText("Rejected")).toBeInTheDocument();
+    expect(record.getByText("Specimen haemolysed")).toBeInTheDocument();
+  });
+
+  it("says when a result is an amendment, and why", async () => {
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...detailFixture,
+      supersedes: "res-000",
+      amend_reason: "Repeat run after recalibration",
+    });
+    renderDetail();
+    await screen.findByTestId("verdict-value");
+    expect(screen.getByText("Amendment")).toBeInTheDocument();
+    expect(
+      screen.getByText("Repeat run after recalibration"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Open original/i }),
+    ).toHaveAttribute("href", "/results/res-000");
+  });
+
+  it("asks before withdrawing and sends the technician back to the worklist", async () => {
+    const user = userEvent.setup();
+    const me = useAuthStore.getState().user!;
+    useAuthStore.setState({ user: { ...me, role: "technician" } });
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...detailFixture,
+      entered_by_name: me.email ?? "",
+    });
+    vi.mocked(resultsService.withdrawResult).mockResolvedValueOnce(
+      undefined as never,
+    );
+    render(
+      <MemoryRouter initialEntries={["/results/res-001"]}>
+        <Routes>
+          <Route path="/results/:id" element={<ResultDetailScreen />} />
+          <Route path="/worklist" element={<p>worklist page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByTestId("verdict-value");
+
+    await user.click(screen.getByRole("button", { name: /^Withdraw/i }));
+    expect(resultsService.withdrawResult).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: /^Withdraw/i }),
+    );
+    expect(resultsService.withdrawResult).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByText("worklist page", {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["approved", 1],
+    ["entered", 0],
+    ["rejected", 0],
+  ] as const)(
+    "offers Amend on a result that is %s: %i link",
+    async (status, links) => {
+      vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+        ...detailFixture,
+        status,
+      });
+      renderDetail();
+      await screen.findByTestId("verdict-value");
+      expect(screen.queryAllByRole("link", { name: /Amend/i })).toHaveLength(
+        links,
+      );
+    },
+  );
 });
 
 describe("Screen 25: Amend Result (/results/:id/amend)", () => {
@@ -2469,7 +2625,7 @@ describe("Screen 25: Amend Result (/results/:id/amend)", () => {
     );
     expect(within(baseline).queryAllByRole("textbox")).toHaveLength(0);
     expect(
-      within(baseline).getByText(/Immutable Baseline/i),
+      within(baseline).getByText(/The original is never edited/i),
     ).toBeInTheDocument();
     expect(within(baseline).getByText("6.8")).toBeInTheDocument();
     expect(within(baseline).queryByText("mmol/L")).toBeInTheDocument();
@@ -2512,7 +2668,9 @@ describe("Screen 25: Amend Result (/results/:id/amend)", () => {
     expect(block).not.toContain("danger");
 
     // Bare dashes are gone: missing metadata reads "Not recorded".
-    expect(screen.getAllByText(/Not recorded/i)).toHaveLength(3);
+    expect(
+      within(screen.getByTestId("baseline-card")).getAllByText("Not recorded"),
+    ).toHaveLength(3);
   });
 
   it("renders a configured reference range in mono default ink", async () => {
@@ -2529,6 +2687,36 @@ describe("Screen 25: Amend Result (/results/:id/amend)", () => {
     expect(
       screen.queryByText(/No reference range configured/i),
     ).not.toBeInTheDocument();
+  });
+
+  it("flags a critical correction as critical and never prints raw codes", async () => {
+    const user = userEvent.setup();
+    vi.mocked(resultsService.getResultDetail).mockResolvedValueOnce({
+      ...approvedBaseline,
+      critical_threshold: "< 2.5 mmol/L / > 6 mmol/L",
+      audit_history: [
+        "result.entered",
+        "approved",
+        "result.amendment_created",
+      ].map((status, index) => ({
+        version: `v${index + 1}`,
+        value: "",
+        status,
+        timestamp: "2026-10-20T10:12:00Z",
+        actor_name: "x",
+      })),
+    });
+    renderAmend();
+    const form = within(await screen.findByTestId("correction-card"));
+    expect(form.getByText("Critical")).toBeInTheDocument();
+    await user.clear(form.getByLabelText(/Corrected value/i));
+    await user.type(form.getByLabelText(/Corrected value/i), "5.9");
+    expect(form.getByText("High")).toBeInTheDocument();
+
+    for (const label of ["Entered", "Approved", "Amendment created"]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/status[ .]result/i)).not.toBeInTheDocument();
   });
 
   it("keeps the amendment validation rules unchanged", async () => {
@@ -2679,9 +2867,6 @@ describe("Screen 25: Amend Result (/results/:id/amend)", () => {
 
     expect(screen.getByText(/منظور شدہ بنیادی قدر/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/ناقابلِ تبدیل بنیادی ریکارڈ/i),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("button", { name: /ترمیم جمع کریں/i }),
     ).toBeInTheDocument();
     expect(
@@ -2694,32 +2879,9 @@ describe("Screen 25: Amend Result (/results/:id/amend)", () => {
     expect(amendSource).not.toMatch(
       /\b(?:bg|text|border|ring|from|to|accent)-(?:slate|teal|red|emerald|green|amber|sky|gray|zinc)-\d{2,4}\b/,
     );
-    for (const token of [
-      "var(--color-surface)",
-      "var(--color-well)",
-      "var(--color-border)",
-      "var(--color-text)",
-      "var(--color-text-muted)",
-      "var(--color-danger-tint)",
-      "var(--color-warning-tint)",
-      "var(--color-success-tint)",
-      "var(--color-accent)",
-      "var(--color-accent-text)",
-      "var(--radius-card)",
-      "var(--radius-pill)",
-      "var(--radius-panel)",
-      "var(--shadow-veyla-card)",
-      "var(--shadow-veyla-pill)",
-      "var(--font-mono)",
-      "var(--ring-color)",
-      "var(--motion-fast)",
-      "var(--ease-out)",
-    ]) {
-      expect(amendCss, token).toContain(token);
-    }
     expect(amendCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(amendCss).not.toMatch(/\brgba?\(|\bhsla?\(/);
-    expect(amendCss).toContain("max-width: 1280px");
-    expect(amendCss).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(deskCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(deskCss).toContain("@media (prefers-reduced-motion: reduce)");
   });
 });

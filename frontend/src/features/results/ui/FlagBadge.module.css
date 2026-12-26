@@ -1,0 +1,35 @@
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+}
+
+.normal {
+  background-color: var(--color-success-tint);
+  color: var(--color-success);
+}
+
+.high,
+.low,
+.abnormal {
+  background-color: var(--color-warning-tint);
+  color: var(--color-warning);
+}
+
+/* Red is kept for critical, so it never has to compete. */
+.critical {
+  background-color: var(--color-danger-tint);
+  color: var(--color-danger);
+}

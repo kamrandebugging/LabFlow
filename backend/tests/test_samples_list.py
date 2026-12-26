@@ -19,6 +19,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import Role, StaffUser
 from apps.core.models import Tenant
+from apps.results.models import Result
 from apps.samples.models import Sample
 from apps.samples.serializers import SampleListSerializer
 from tests.factories.accounts import StaffUserFactory
@@ -26,6 +27,7 @@ from tests.factories.billing import InvoiceFactory
 from tests.factories.branches import BranchFactory
 from tests.factories.catalog import TestFactory
 from tests.factories.patients import PatientFactory
+from tests.factories.results import ResultFactory
 from tests.factories.samples import SampleFactory, SampleTestFactory
 
 
@@ -319,3 +321,54 @@ def test_age_display_uses_calendar_age(dob: str, shown: str) -> None:
         collected_at=datetime(2026, 12, 24, 13, 0, tzinfo=UTC),
     )
     assert SampleListSerializer().get_age_display(cast(Sample, sample)) == shown
+
+
+@pytest.mark.django_db
+def test_list_counts_tests_that_already_have_a_live_value(
+    tenant_a: Tenant, api_client: APIClient
+) -> None:
+    """Rejected and withdrawn values reopen a test; an amendment is one test."""
+    with tenant_context(tenant_a):
+        branch = BranchFactory()
+        staff = _staff_user(role=Role.OWNER, branch=branch)
+        _authenticate_client(api_client, staff, tenant_a, Role.OWNER)
+        sample = SampleFactory(branch=branch, status=Sample.Status.IN_PROCESS)
+        tests = [TestFactory() for _ in range(4)]
+        for test in tests:
+            SampleTestFactory(sample=sample, test=test)
+        for test, state in [
+            (tests[0], Result.Status.APPROVED),
+            (tests[0], Result.Status.ENTERED),  # its pending amendment
+            (tests[1], Result.Status.ENTERED),
+            (tests[2], Result.Status.WITHDRAWN),
+            (tests[3], Result.Status.REJECTED),
+        ]:
+            ResultFactory(sample=sample, test=test, status=state, entered_by=staff)
+
+    row = api_client.get("/api/v1/samples").json()["results"][0]
+    assert len(row["tests"]) == 4
+    assert row["tests_entered"] == 2
+    assert row["tests_rejected"] == [tests[3].name]
+
+
+@pytest.mark.django_db
+def test_list_drops_the_rejected_mark_once_the_test_is_entered_again(
+    tenant_a: Tenant, api_client: APIClient
+) -> None:
+    with tenant_context(tenant_a):
+        branch = BranchFactory()
+        staff = _staff_user(role=Role.OWNER, branch=branch)
+        _authenticate_client(api_client, staff, tenant_a, Role.OWNER)
+        sample = SampleFactory(branch=branch, status=Sample.Status.IN_PROCESS)
+        repeated, withdrawn = TestFactory(), TestFactory()
+        for test, states in [
+            (repeated, [Result.Status.REJECTED, Result.Status.ENTERED]),
+            (withdrawn, [Result.Status.REJECTED, Result.Status.WITHDRAWN]),
+        ]:
+            SampleTestFactory(sample=sample, test=test)
+            for state in states:
+                ResultFactory(sample=sample, test=test, status=state, entered_by=staff)
+
+    row = api_client.get("/api/v1/samples").json()["results"][0]
+    assert row["tests_entered"] == 1
+    assert row["tests_rejected"] == []

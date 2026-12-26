@@ -24,7 +24,14 @@ import { StepUpDialog } from "../auth/StepUpDialog";
 import { PostLoginNotice } from "../../components/ui/PostLoginNotice";
 import { useTheme } from "../../theme/themeContext";
 import { partnersService } from "../partners/partnersService";
-import { reportsService } from "../reports/reportsService";
+import { TriageBadge } from "../../components/ui/triage";
+import { worstTone } from "../reports/exceptionModel";
+import {
+  refreshExceptions,
+  resetExceptionsFeed,
+  useExceptionsFeed,
+} from "../reports/exceptionsFeed";
+import { clearNotifications } from "../results/resultsNotifications";
 import { resultsService } from "../results/resultsService";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { ResultsNotificationBell } from "../results/ResultsNotificationBell";
@@ -88,8 +95,8 @@ export function TenantLayout(): ReactElement {
   const [badges, setBadges] = useState({
     pendingApprovals: 0,
     draftSettlements: 0,
-    exceptions: 0,
   });
+  const { data: exceptions } = useExceptionsFeed();
 
   const displayName = useMemo(() => {
     return user?.display_name || user?.name || user?.email || t("role.staff");
@@ -161,10 +168,11 @@ export function TenantLayout(): ReactElement {
         roleEnabled && (user?.role === "owner" || user?.role === "pathologist");
       const canReadSettlements =
         roleEnabled && (user?.role === "owner" || user?.role === "manager");
-      const canReadExceptions = roleEnabled;
+      // Shared with the bell and the Exceptions page, so all three agree.
+      if (roleEnabled) void refreshExceptions();
 
       try {
-        const [approvalsRes, stRes, exRes] = await Promise.allSettled([
+        const [approvalsRes, stRes] = await Promise.allSettled([
           canReadApprovals
             ? resultsService.getApprovalsQueue(controller.signal)
             : Promise.resolve(null),
@@ -173,9 +181,6 @@ export function TenantLayout(): ReactElement {
                 status: "draft",
                 signal: controller.signal,
               })
-            : Promise.resolve(null),
-          canReadExceptions
-            ? reportsService.getExceptions(controller.signal)
             : Promise.resolve(null),
         ]);
 
@@ -189,13 +194,8 @@ export function TenantLayout(): ReactElement {
           draftSettlements = stRes.value.results.length;
         }
 
-        let exceptions = 0;
-        if (exRes.status === "fulfilled" && exRes.value?.counts) {
-          exceptions = exRes.value.counts.total || 0;
-        }
-
         if (active) {
-          setBadges({ pendingApprovals, draftSettlements, exceptions });
+          setBadges({ pendingApprovals, draftSettlements });
         }
       } catch {
         // Silent catch for resilience
@@ -209,6 +209,15 @@ export function TenantLayout(): ReactElement {
       controller.abort();
     };
   }, [location.pathname, accessToken, user?.role, user?.enabled_roles]);
+
+  // The next person on this computer must not see this person's patients.
+  useEffect(
+    () => () => {
+      resetExceptionsFeed();
+      clearNotifications();
+    },
+    [user?.id],
+  );
 
   // Escape closes the off-canvas menu and hands focus back to its button.
   useEffect(() => {
@@ -375,13 +384,6 @@ export function TenantLayout(): ReactElement {
         tone: styles.badgeAttention,
       };
     }
-    if (to === "/exceptions" && badges.exceptions > 0) {
-      return {
-        count: badges.exceptions,
-        label: t("topbar.badge_exceptions", { count: badges.exceptions }),
-        tone: styles.badgeDanger,
-      };
-    }
     if (to === "/settlements" && badges.draftSettlements > 0) {
       return {
         count: badges.draftSettlements,
@@ -414,6 +416,16 @@ export function TenantLayout(): ReactElement {
           {item.icon}
         </span>
         {collapsed ? null : <span className={styles.navText}>{label}</span>}
+        {item.to === "/exceptions" && exceptions ? (
+          <TriageBadge
+            count={exceptions.counts.total}
+            tone={worstTone(exceptions.counts)}
+            label={t("topbar.badge_exceptions", {
+              count: exceptions.counts.total,
+            })}
+            className={collapsed ? styles.triageBadgeCollapsed : undefined}
+          />
+        ) : null}
         {badge ? (
           <span title={badge.label} className={cx(styles.badge, badge.tone)}>
             {badge.count}

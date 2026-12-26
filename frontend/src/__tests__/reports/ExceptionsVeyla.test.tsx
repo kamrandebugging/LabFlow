@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import i18n from "../../i18n";
 import { ExceptionsScreen } from "../../features/reports/ExceptionsScreen";
+import { resetExceptionsFeed } from "../../features/reports/exceptionsFeed";
 import { reportsService } from "../../features/reports/reportsService";
 
 vi.mock("../../features/reports/reportsService", () => ({
@@ -70,6 +71,7 @@ const MIXED_EXCEPTIONS = {
 describe("ExceptionsScreen — Veyla Triage Desk", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    resetExceptionsFeed();
     await i18n.changeLanguage("en");
     document.documentElement.removeAttribute("data-theme");
   });
@@ -149,8 +151,8 @@ describe("ExceptionsScreen — Veyla Triage Desk", () => {
     ).not.toBeInTheDocument();
     expect(reportsService.getExceptions).toHaveBeenCalledTimes(1);
 
-    // Clear filter and search by MRN
-    await user.click(critPill);
+    // Back to all, then search by MRN
+    await user.click(screen.getByTestId("triage-filter-all"));
     const search = screen.getByPlaceholderText(/Search patient, MRN/i);
     await user.type(search, "MRN-103");
 
@@ -163,7 +165,7 @@ describe("ExceptionsScreen — Veyla Triage Desk", () => {
     expect(reportsService.getExceptions).toHaveBeenCalledTimes(1);
   });
 
-  it("renders trust-signal empty state with last-checked timestamp and five zero counts", async () => {
+  it("renders an intentional empty state and the last-checked time", async () => {
     vi.mocked(reportsService.getExceptions).mockResolvedValueOnce({
       results: [],
       counts: {
@@ -184,9 +186,9 @@ describe("ExceptionsScreen — Veyla Triage Desk", () => {
 
     const empty = await screen.findByTestId("exceptions-empty-state");
     expect(empty).toHaveTextContent("No active exceptions");
-    expect(empty).toHaveTextContent(/Last checked at/i);
-    expect(empty).toHaveTextContent("Critical unacknowledged");
-    expect(empty).toHaveTextContent("0");
+    expect(screen.getByText(/Last checked at/i)).toBeInTheDocument();
+    // A clear bench shows no filters over nothing.
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 
   it("renders Urdu translations and dark mode without raw colour literals in CSS", async () => {

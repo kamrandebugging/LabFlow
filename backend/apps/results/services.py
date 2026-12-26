@@ -21,7 +21,7 @@ from apps.branches.scoping import effective_branch_ids
 from apps.catalog.models import ReferenceRange
 from apps.catalog.services import CatalogService, _to_range_row
 from apps.reports.models import Report
-from apps.results.engine import evaluate_result, parse_result
+from apps.results.engine import compute_delta, evaluate_result, parse_result
 from apps.results.models import CriticalNotification, Result, ResultApproval
 from apps.samples.models import Sample, SampleEvent, SampleTest, SampleTransfer
 
@@ -467,6 +467,63 @@ def _serialize_result(
     return payload
 
 
+def _previous_approved(
+    *, sample: Sample, test_ids: list[uuid.UUID], actor: StaffUser
+) -> dict[uuid.UUID, Result]:
+    """Latest earlier approved result per test for the sample's patient (§8.6).
+
+    One query however many tests are asked for. Only samples collected before
+    this one count, and a branch-scoped caller sees only results of branches
+    they may already read (S5). Amended rows are superseded, so the approved
+    row is always the version that stands.
+    """
+    rows = Result.objects.filter(
+        sample__invoice__patient_id=sample.invoice.patient_id,
+        sample__collected_at__lt=sample.collected_at,
+        test_id__in=test_ids,
+        status=Result.Status.APPROVED,
+    ).exclude(sample_id=sample.pk)
+    if not actor.is_tenant_wide:
+        rows = rows.filter(sample__branch_id__in=effective_branch_ids(actor))
+    latest = (
+        rows.select_related("sample", "test")
+        .order_by("test_id", "-sample__collected_at", "-created_at")
+        .distinct("test_id")
+    )
+    return {row.test_id: row for row in latest}
+
+
+def _serialize_previous(row: Result) -> dict[str, Any]:
+    return {
+        "result_id": str(row.id),
+        "test_id": str(row.test_id),
+        "value": row.value,
+        "unit": row.unit or row.test.unit,
+        "flag": row.flag,
+        "collected_at": row.sample.collected_at.isoformat(),
+    }
+
+
+def _previous_with_delta(result: Result, previous: Result) -> dict[str, Any]:
+    """The earlier result plus the display-only delta (§8.6).
+
+    Two different units are never subtracted, and a value carrying a
+    comparator (``<0.5``) has no exact size, so neither gets a delta.
+    """
+    payload = _serialize_previous(previous)
+    now, before = parse_result(result.value), parse_result(previous.value)
+    same_unit = (result.unit or result.test.unit) == payload["unit"]
+    exact = now.qualifier is None and before.qualifier is None
+    delta = compute_delta(now.value, before.value) if same_unit and exact else None
+    payload["delta_absolute"] = _fmt_num(delta.absolute) if delta else None
+    payload["delta_percent"] = (
+        str(round(delta.percent, 1))
+        if delta is not None and delta.percent is not None
+        else None
+    )
+    return payload
+
+
 class ResultService:
     """Batch result entry (RS-1/RS-2/RS-3/RS-V2, §8)."""
 
@@ -550,7 +607,31 @@ class ResultService:
             result = results.get(pk=result_id)
         except Result.DoesNotExist:
             raise ResultNotFoundError("Result not found.") from None
-        return _serialize_result(result, include_detail=True)
+        payload = _serialize_result(result, include_detail=True)
+        previous = _previous_approved(
+            sample=result.sample, test_ids=[result.test_id], actor=actor
+        ).get(result.test_id)
+        payload["previous_result"] = (
+            _previous_with_delta(result, previous) if previous is not None else None
+        )
+        return payload
+
+    @staticmethod
+    def list_previous_results(
+        *, sample_id: uuid.UUID, actor: StaffUser
+    ) -> list[dict[str, Any]]:
+        """The patient's last approved result for each test on this sample."""
+        sample = _get_sample(sample_id)
+        # S5 (BOLA): out-of-scope samples are indistinguishable from missing.
+        if not actor.is_tenant_wide and sample.branch_id not in (
+            effective_branch_ids(actor)
+        ):
+            raise ResultNotFoundError("Sample not found.")
+        test_ids = list(
+            SampleTest.objects.filter(sample=sample).values_list("test_id", flat=True)
+        )
+        found = _previous_approved(sample=sample, test_ids=test_ids, actor=actor)
+        return [_serialize_previous(row) for row in found.values()]
 
     @staticmethod
     def enter_results(

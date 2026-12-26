@@ -14,6 +14,7 @@ import i18n from "../../i18n";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useAuthStore } from "../../features/auth/authStore";
+import { resetExceptionsFeed } from "../../features/reports/exceptionsFeed";
 import { reportsService } from "../../features/reports/reportsService";
 import {
   ReportsListScreen,
@@ -573,6 +574,7 @@ describe("Screen 29: Link Expired (/link-expired)", () => {
 
 describe("Screen 30: Exceptions Queue (/exceptions)", () => {
   beforeEach(() => {
+    resetExceptionsFeed();
     vi.clearAllMocks();
   });
 
@@ -621,7 +623,7 @@ describe("Screen 30: Exceptions Queue (/exceptions)", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("2 Actionable")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "All 2" })).toBeInTheDocument();
       expect(screen.getByText("Late Specimen Transfers")).toBeInTheDocument();
       expect(screen.getByText("Failed PDF Generations")).toBeInTheDocument();
       expect(screen.getByText("CDL20261019000012")).toBeInTheDocument();
@@ -649,11 +651,10 @@ describe("Screen 30: Exceptions Queue (/exceptions)", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("0 Actionable")).toBeInTheDocument();
       expect(screen.getByText("No active exceptions")).toBeInTheDocument();
       expect(
         screen.getByText(
-          "All clinical transfers, report generations, deliveries, and critical notifications are operating within target SLAs.",
+          "No critical result is waiting for a call, every report was made and delivered, and no sample is late.",
         ),
       ).toBeInTheDocument();
     });

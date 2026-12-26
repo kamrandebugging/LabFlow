@@ -1,103 +1,84 @@
 /**
  * Screen 25: Amend Result (/results/:id/amend).
- * Spec: Doc 03 §5.5 RS-9, §6.6, §5.6 RP-4, 25-amend-result.html.
- * Roles: Technician, Pathologist.
- * Icons: lucide-react exclusively.
+ * Roles: Technician, Pathologist, Owner.
  *
- * Amendment is a supersede, never an edit. The left card is the sealed baseline
- * and carries no editable control; the right card writes a new version; the
- * chain below is the chronological audit log. Presentation follows the same
- * Veyla token system as Worklist and Approvals.
+ * The old and new value sit side by side above the form, so the size of the
+ * correction is seen while it is typed. The approved record stays read-only
+ * beside it; the amendment is saved as a new record.
  */
 
-import { useEffect, useId, useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
-import { isKnownStatus, statusLabel } from "../../lib/format";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  Check,
-  Info,
+  FileQuestion,
   Lock,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { resultsService } from "./resultsService";
-import type { ResultDetailRecord } from "./types";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
-import { ResultsToastHost, TOAST_REGION_ID } from "./ResultsToastHost";
+import { useAuthStore } from "../auth/authStore";
+import { AuditChain } from "./amend/AuditChain";
+import { ResultsToastHost } from "./ResultsToastHost";
 import {
   pushErrorToast,
   pushSuccessToast,
   syncNotifications,
 } from "./resultsNotifications";
+import { resultsService } from "./resultsService";
+import type { ResultDetailRecord } from "./types";
+import { deskHome } from "./ui/deskHome";
+import { DeskNotice } from "./ui/DeskNotice";
+import desk from "./ui/desk.module.css";
+import { FlagBadge } from "./ui/FlagBadge";
+import { flagTone, type FlagTone } from "./ui/flags";
+import {
+  isWordedRange,
+  parseCriticalLimits,
+  parseNumber,
+  parseRange,
+} from "./ui/gauge";
+import { PatientCard } from "./ui/PatientCard";
+import { RangeGauge } from "./ui/RangeGauge";
+import { formatStamp } from "./worklistFormat";
 import styles from "./AmendResultScreen.module.css";
 
-const BDI = { bdi: <bdi dir="ltr" /> };
-
+const REASON_LIMIT = 250;
 /** The configured range is rendered in mono so digits never reflow. */
 const RANGE_COMPONENTS = {
   bdi: <bdi dir="ltr" className={styles.rangeMono} />,
 };
 
-/** Baseline timestamps: 20 Oct 2026, 10:12 — never a locale-dependent guess. */
-function formatStamp(iso: string): string {
-  return new Date(iso).toLocaleString([], {
-    timeZone: "Asia/Karachi",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
-/**
- * Turn a raw Doc 02 status into a word the desk recognises. A backend value
- * such as `RESULTENTERED` or `status.result.entered` must never reach the
- * screen as a code, so an unknown value is prettified instead of printed raw.
- */
-function humanStatus(raw: string, t: (key: string) => string): string {
-  const cleaned = raw
-    .trim()
-    .replace(/^status\.result\./i, "")
-    .toLowerCase();
-  if (isKnownStatus("result", cleaned)) {
-    return statusLabel("result", cleaned, t);
-  }
-  const unstripped = cleaned.replace(/^result(?=[a-z])/, "");
-  if (isKnownStatus("result", unstripped)) {
-    return statusLabel("result", unstripped, t);
-  }
-  const words = raw
-    .replace(/^status\.result\./i, "")
-    .replace(/[_\-.]+/g, " ")
-    .trim();
-  if (!words) return t("common:labels.unknown");
-  const lowered = words.toLowerCase();
-  return lowered.charAt(0).toUpperCase() + lowered.slice(1);
-}
+type InvalidField = "value" | "reason" | null;
 
 export function AmendResultScreen(): JSX.Element {
   const { t } = useTranslation(["results", "common"]);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-
-  const rangeId = useId();
+  const role = useAuthStore((state) => state.user?.role);
 
   const [detail, setDetail] = useState<ResultDetailRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  /** Kept only to mark the offending field; the message itself is a toast. */
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [invalid, setInvalid] = useState<InvalidField>(null);
 
-  // Form inputs
-  const [correctedValue, setCorrectedValue] = useState("");
-  const [amendmentReason, setAmendmentReason] = useState("");
-  const [confirmedProtocol, setConfirmedProtocol] = useState(true);
+  const [value, setValue] = useState("");
+  const [reason, setReason] = useState("");
+  const [certified, setCertified] = useState(true);
+
+  // A late redirect must never fire after the user has already left.
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    },
+    [],
+  );
 
   /** API errors map through the catalogue; anything else uses screen text. */
   const describeError = (err: unknown, fallbackKey: string): string =>
@@ -105,74 +86,92 @@ export function AmendResultScreen(): JSX.Element {
       ? messageForError(err, (key) => t(key))
       : t(fallbackKey);
 
-  const raiseError = (message: string): void => {
-    setErrorMessage(message);
-    pushErrorToast(message);
-  };
-
   useEffect(() => {
     if (!id) return;
-    async function loadData() {
+    let active = true;
+    void (async () => {
+      setLoading(true);
       try {
-        setLoading(true);
-        setErrorMessage(null);
-        const data = await resultsService.getResultDetail(id!);
+        const data = await resultsService.getResultDetail(id);
+        if (!active) return;
         if (data) {
           setDetail(data);
-          setCorrectedValue(data.value);
+          setValue(data.value);
         } else {
           pushErrorToast(t("results:amend.not_found"));
         }
       } catch (err) {
-        pushErrorToast(describeError(err, "results:amend.load_error"));
+        if (active) {
+          pushErrorToast(describeError(err, "results:amend.load_error"));
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
-    }
-    loadData();
+    })();
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!id) return;
+  const isDirty =
+    !saved &&
+    detail !== null &&
+    (reason.trim() !== "" || value.trim() !== detail.value.trim());
 
-    if (!correctedValue.trim()) {
-      raiseError(t("results:amend.correction_required"));
-      return;
-    }
-    if (!amendmentReason.trim()) {
-      raiseError(t("results:amend.reason_required"));
-      return;
-    }
+  // The browser's own warning covers closing the tab or reloading.
+  useEffect(() => {
+    if (!isDirty) return;
+    const warn = (event: BeforeUnloadEvent): void => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty]);
 
+  const refuse = (field: "value" | "reason"): void => {
+    setInvalid(field);
+    pushErrorToast(
+      t(
+        field === "value"
+          ? "results:amend.correction_required"
+          : "results:amend.reason_required",
+      ),
+    );
+    document
+      .getElementById(
+        field === "value" ? "corrected-value-input" : "amendment-reason-input",
+      )
+      ?.focus();
+  };
+
+  const handleSubmit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault();
+    if (!id || !detail) return;
+    if (!value.trim()) return refuse("value");
+    if (!reason.trim()) return refuse("reason");
+
+    setSubmitting(true);
+    setInvalid(null);
     try {
-      setSubmitting(true);
-      setErrorMessage(null);
       await resultsService.amendResult(id, {
-        value: correctedValue.trim(),
-        unit: detail?.unit,
-        reason: amendmentReason.trim(),
+        value: value.trim(),
+        unit: detail.unit,
+        reason: reason.trim(),
       });
-
+      setSaved(true);
       pushSuccessToast(t("results:amend.success"));
-      if (detail) {
-        syncNotifications([
-          {
-            id: `amendment:${detail.id}`,
-            kind: "amendment",
-            title: detail.test_name,
-            detail: `${detail.patient_name} · ${detail.value} → ${correctedValue.trim()}`,
-            href: `/results/${detail.id}`,
-            at: Date.now(),
-          },
-        ]);
-      }
-      setTimeout(() => {
-        navigate("/results/approvals");
-      }, 1500);
+      syncNotifications([
+        {
+          id: `amendment:${detail.id}`,
+          kind: "amendment",
+          title: detail.test_name,
+          detail: `${detail.patient_name} · ${detail.value} → ${value.trim()}`,
+          href: `/results/${detail.id}`,
+          at: Date.now(),
+        },
+      ]);
+      leaveTimer.current = setTimeout(() => navigate(deskHome(role)), 1500);
     } catch (err) {
-      raiseError(describeError(err, "results:amend.submit_error"));
+      pushErrorToast(describeError(err, "results:amend.submit_error"));
     } finally {
       setSubmitting(false);
     }
@@ -180,528 +179,347 @@ export function AmendResultScreen(): JSX.Element {
 
   if (loading) {
     return (
-      <div className={styles.pageContainer}>
-        <div className={styles.loadingPanel}>
-          <RefreshCw className={styles.loadingSpinner} aria-hidden="true" />
-          <span className={styles.loadingText}>
-            {t("results:amend.loading")}
-          </span>
+      <div className={desk.page} role="status">
+        <span className={desk.srOnly}>{t("results:amend.loading")}</span>
+        <div className={desk.split} aria-hidden="true">
+          <span className={[desk.skeleton, desk.skeletonPanel].join(" ")} />
+          <span className={[desk.skeleton, desk.skeletonPanel].join(" ")} />
         </div>
       </div>
     );
   }
 
-  /** Which rule fired decides which field carries the invalid state. */
-  const valueInvalid = errorMessage === t("results:amend.correction_required");
-  const reasonInvalid = errorMessage === t("results:amend.reason_required");
-  const hasRange = Boolean(detail?.matched_range);
+  if (!detail) {
+    return (
+      <div className={desk.page}>
+        <ResultsToastHost />
+        <DeskNotice
+          icon={<FileQuestion />}
+          title={t("results:detail.not_found_title")}
+          body={t("results:detail.not_found_help")}
+          action={
+            <Link to={deskHome(role)} className={desk.secondary}>
+              {t("common:actions.back")}
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
 
-  /**
-   * Old → new comparison, derived only from the loaded baseline and what the
-   * operator has typed. A non-numeric value (e.g. "Positive") still shows the
-   * textual change, just without a signed delta.
-   */
-  const diff = (() => {
-    const baselineRaw = (detail?.value ?? "").trim();
-    const nextRaw = correctedValue.trim();
-    if (!baselineRaw && !nextRaw) return { change: null as string | null };
-    if (baselineRaw === nextRaw) return { change: null as string | null };
-    const from = Number(baselineRaw.replace(",", "."));
-    const to = Number(nextRaw.replace(",", "."));
-    if (Number.isFinite(from) && Number.isFinite(to)) {
-      const delta = to - from;
-      const rounded = Number(delta.toFixed(6));
-      return {
-        change: `${rounded > 0 ? "+" : ""}${rounded}`,
-      };
-    }
-    return { change: t("results:amend.diff_modified") };
+  const baselineTone = flagTone(detail.flag, detail.is_critical);
+  const range = parseRange(detail.matched_range);
+  const nextNumber = parseNumber(value);
+  const { criticalLow, criticalHigh } = parseCriticalLimits(
+    detail.critical_threshold,
+  );
+  const nextTone = ((): FlagTone | null => {
+    if (nextNumber === null) return null;
+    if (criticalLow !== null && nextNumber < criticalLow) return "critical";
+    if (criticalHigh !== null && nextNumber > criticalHigh) return "critical";
+    if (!range) return null;
+    if (nextNumber > range.high) return "high";
+    return nextNumber < range.low ? "low" : "normal";
   })();
+  const change = describeChange(detail.value, value);
+
+  const record = [
+    {
+      label: t("results:amend.signoff_authority"),
+      value: detail.approved_by_name,
+      missing: t("results:amend.not_approved"),
+    },
+    {
+      label: t("results:amend.approved_at"),
+      value: detail.approved_at ? formatStamp(detail.approved_at) : "",
+    },
+    {
+      label: t("results:amend.specimen_matrix"),
+      value: detail.specimen_type,
+    },
+    { label: t("results:test_code"), value: detail.test_code },
+  ];
 
   return (
-    <div className={styles.pageContainer}>
-      {/* Header: breadcrumb, identity chip, title, ISO + session state */}
-      <header className={styles.headerArea}>
-        <div className={styles.breadcrumbRow}>
-          <nav
-            aria-label={t("results:breadcrumb_aria")}
-            className={styles.breadcrumbNav}
-          >
-            <Link to="/results/approvals" className={styles.breadcrumbLink}>
-              {t("common:nav.approvals")}
-            </Link>
-            <span className={styles.breadcrumbSeparator} aria-hidden="true">
-              /
-            </span>
-            <span>
-              {detail?.test_name ? (
-                <bdi dir="ltr">{detail.test_name}</bdi>
-              ) : (
-                t("results:amend.test_fallback")
-              )}
-            </span>
-            <span className={styles.breadcrumbSeparator} aria-hidden="true">
-              /
-            </span>
-            <span className={styles.breadcrumbCurrent}>
-              {t("results:amend.crumb")}
-            </span>
-          </nav>
-          <div className={styles.accessionChip}>
-            <span>
-              <bdi dir="ltr">{detail?.accession_id}</bdi>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {t("results:columns.patient")}{" "}
-              <bdi dir="ltr">{detail?.patient_name}</bdi>
-            </span>
-          </div>
-        </div>
+    <div className={desk.page}>
+      <ResultsToastHost />
 
-        <div className={styles.titleRow}>
-          <div className={styles.titleGroup}>
-            <h1 className={styles.pageTitle}>{t("results:amend_result")}</h1>
-            <span className={styles.isoBadge}>
-              {t("results:amend.iso_badge")}
-            </span>
-          </div>
+      <header className={desk.header}>
+        <div>
+          <Link to={`/results/${id}`} className={desk.backLink}>
+            <ArrowLeft
+              className={[desk.icon, "rtl:rotate-180"].join(" ")}
+              aria-hidden="true"
+            />
+            <bdi dir="ltr">{detail.test_name}</bdi>
+          </Link>
+          <h1 className={desk.title}>{t("results:amend_result")}</h1>
         </div>
       </header>
 
-      {/* Action feedback — the shared toast stack replaces the old banners */}
-      <ResultsToastHost />
-
-      {/* Diff strip: the operator compares instead of retyping blindly */}
-      <div className={styles.diffStrip} data-testid="amend-diff">
-        <div className={styles.diffCell}>
-          <span className={styles.diffLabel}>
-            {t("results:amend.diff_baseline")}
-          </span>
-          <span className={styles.diffOld}>
-            <bdi dir="ltr">{detail?.value || "—"}</bdi>
-            {detail?.unit ? (
-              <span className={styles.diffUnit}>
-                <bdi dir="ltr">{detail.unit}</bdi>
-              </span>
-            ) : null}
-          </span>
-        </div>
-
-        <ArrowRight className={styles.diffArrow} aria-hidden="true" />
-
-        <div className={styles.diffCell}>
-          <span className={styles.diffLabel}>
-            {t("results:amend.diff_corrected")}
-          </span>
-          <span
-            className={[
-              styles.diffNew,
-              diff.change === null ? "" : styles.diffChanged,
-            ]
-              .filter(Boolean)
-              .join(" ")}
+      <div className={desk.split}>
+        <div className={desk.column}>
+          <section
+            className={[desk.card, desk.panel, styles.correction].join(" ")}
+            aria-label={t("results:amend.correction")}
+            data-testid="correction-card"
           >
-            <bdi dir="ltr">{correctedValue.trim() || "—"}</bdi>
-            {detail?.unit ? (
-              <span className={styles.diffUnit}>
-                <bdi dir="ltr">{detail.unit}</bdi>
-              </span>
-            ) : null}
-          </span>
-        </div>
-
-        <div className={styles.diffCell}>
-          <span className={styles.diffLabel}>
-            {t("results:amend.diff_change")}
-          </span>
-          <span className={styles.diffChange}>
-            <bdi dir="ltr">
-              {diff.change ?? t("results:amend.diff_unchanged")}
-            </bdi>
-          </span>
-        </div>
-      </div>
-
-      <div className={styles.workstationGrid}>
-        {/* Immutable baseline — read-only by construction */}
-        <section
-          className={[styles.panelCard, styles.baselineCard].join(" ")}
-          aria-label={t("results:amend.baseline_title")}
-          data-testid="baseline-card"
-        >
-          <div className={styles.cardHeader}>
-            <div className={styles.cardTitleGroup}>
-              <Lock className={styles.cardIcon} aria-hidden="true" />
-              <h2 className={styles.cardTitle}>
-                {t("results:amend.baseline_title")}
-              </h2>
-            </div>
-            <span className={styles.immutableBadge}>
-              {t("results:amend.immutable_badge")}
-            </span>
-          </div>
-
-          <div className={styles.analyteBlock}>
-            <span className={styles.analyteLabel}>
-              <Trans
-                i18nKey="results:amend.assayed_analyte"
-                values={{
-                  test: detail?.test_name || t("results:amend.test_fallback"),
-                }}
-                components={BDI}
-              />
-            </span>
-            <div className={styles.valueRow}>
-              <span className={styles.baselineValue}>
-                <bdi dir="ltr">{detail?.value || "—"}</bdi>
-              </span>
-              <span className={styles.baselineUnit}>
-                <bdi dir="ltr">{detail?.unit}</bdi>
-              </span>
-              <span
-                className={[
-                  styles.baselineFlag,
-                  detail?.is_critical ? styles.baselineFlagCritical : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              >
-                {detail?.is_critical
-                  ? t("results:critical_badge")
-                  : (detail?.flag
-                      ? t(`common:status.flag.${detail.flag}`)
-                      : t("results:amend.no_flag")
-                    ).toUpperCase()}
-              </span>
-            </div>
-          </div>
-
-          <div className={styles.metaCard}>
-            <div className={styles.metaRow}>
-              <span className={styles.metaLabel}>
-                {t("results:amend.signoff_authority")}
-              </span>
-              <span
-                className={
-                  detail?.approved_by_name
-                    ? styles.metaValue
-                    : styles.metaMissing
-                }
-              >
-                {detail?.approved_by_name ? (
-                  <bdi dir="ltr">{detail.approved_by_name}</bdi>
-                ) : (
-                  t("results:amend.not_approved")
-                )}
-              </span>
-            </div>
-            <div className={styles.metaRow}>
-              <span className={styles.metaLabel}>
-                {t("results:amend.approved_at")}
-              </span>
-              <span
-                className={
-                  detail?.approved_at
-                    ? styles.metaValueMono
-                    : styles.metaMissing
-                }
-              >
-                {detail?.approved_at ? (
-                  <bdi dir="ltr">{formatStamp(detail.approved_at)}</bdi>
-                ) : (
-                  t("common:labels.not_recorded")
-                )}
-              </span>
-            </div>
-            <div className={styles.metaRow}>
-              <span className={styles.metaLabel}>
-                {t("results:amend.specimen_matrix")}
-              </span>
-              <span
-                className={
-                  detail?.specimen_type ? styles.metaValue : styles.metaMissing
-                }
-              >
-                {detail?.specimen_type ? (
-                  <bdi dir="ltr">{detail.specimen_type}</bdi>
-                ) : (
-                  t("common:labels.not_recorded")
-                )}
-              </span>
-            </div>
-            <div className={styles.metaRow}>
-              <span className={styles.metaLabel}>{t("results:test_code")}</span>
-              <span
-                className={
-                  detail?.test_code ? styles.metaValueMono : styles.metaMissing
-                }
-              >
-                {detail?.test_code ? (
-                  <bdi dir="ltr">{detail.test_code}</bdi>
-                ) : (
-                  t("common:labels.not_recorded")
-                )}
-              </span>
-            </div>
-          </div>
-
-          <div className={styles.sealedNote}>
-            <ShieldCheck className={styles.sealedNoteIcon} aria-hidden="true" />
-            <p className={styles.sealedNoteText}>
-              <strong className={styles.sealedNoteStrong}>
-                {t("results:amend.original_never_edited")}
-              </strong>{" "}
-              <Trans i18nKey="results:amend.baseline_sealed" components={BDI} />
-            </p>
-          </div>
-        </section>
-
-        {/* Correction form */}
-        <section
-          className={[styles.panelCard, styles.correctionCard].join(" ")}
-          aria-label={t("results:amend.correction")}
-          data-testid="correction-card"
-        >
-          <form onSubmit={handleSubmit} className={styles.form}>
-            <div className={styles.cardHeaderStack}>
-              <h2 className={styles.cardTitle}>
-                {t("results:amend.correction")}
-              </h2>
-              <p className={styles.cardHelp}>
-                {t("results:amend.correction_help")}
-              </p>
-            </div>
-
-            <div className={styles.field}>
-              <label
-                htmlFor="corrected-value-input"
-                className={styles.fieldLabel}
-              >
-                <span>
-                  {t("results:amend.corrected_value")}{" "}
-                  <span className={styles.requiredMark} aria-hidden="true">
-                    *
-                  </span>
+            <div className={styles.diff} data-testid="amend-diff">
+              <div className={styles.diffCell}>
+                <span className={styles.diffLabel}>
+                  {t("results:amend.diff_baseline")}
                 </span>
-                <span className={styles.fieldHint}>
-                  {t("common:labels.required")}
+                <span className={styles.diffOld}>
+                  <bdi dir="ltr">{detail.value || "—"}</bdi>
                 </span>
-              </label>
-              <div className={styles.inputWrap}>
-                <input
-                  id="corrected-value-input"
-                  type="text"
-                  aria-label={t("results:amend.corrected_value_aria")}
-                  aria-invalid={valueInvalid}
-                  aria-describedby={errorMessage ? TOAST_REGION_ID : undefined}
-                  value={correctedValue}
-                  onChange={(e) => setCorrectedValue(e.target.value)}
-                  placeholder={t("results:amend.corrected_placeholder")}
-                  className={styles.valueInput}
+              </div>
+              <ArrowRight className={styles.diffArrow} aria-hidden="true" />
+              <div className={styles.diffCell}>
+                <span className={styles.diffLabel}>
+                  {t("results:amend.diff_corrected")}
+                </span>
+                <span
+                  className={[
+                    styles.diffNew,
+                    change === "none" ? "" : styles.diffChanged,
+                  ].join(" ")}
+                >
+                  <bdi dir="ltr">{value.trim() || "—"}</bdi>
+                </span>
+              </div>
+              <div className={[styles.diffCell, styles.diffDelta].join(" ")}>
+                <span className={styles.diffLabel}>
+                  {t("results:amend.diff_change")}
+                </span>
+                <span
+                  className={[
+                    styles.diffChange,
+                    change === "none" || change === "text"
+                      ? ""
+                      : styles.diffNumber,
+                  ].join(" ")}
+                >
+                  {change === "none" ? (
+                    t("results:amend.diff_unchanged")
+                  ) : change === "text" ? (
+                    t("results:amend.diff_modified")
+                  ) : (
+                    <bdi dir="ltr">{change}</bdi>
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <form
+              onSubmit={(event) => void handleSubmit(event)}
+              className={styles.form}
+            >
+              <div>
+                <label htmlFor="corrected-value-input" className={desk.label}>
+                  {t("results:amend.corrected_value_field")}
+                </label>
+                <div className={styles.valueRow}>
+                  <input
+                    id="corrected-value-input"
+                    type="text"
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label={t("results:amend.corrected_value_aria")}
+                    aria-invalid={invalid === "value"}
+                    aria-describedby="amend-range-note"
+                    value={value}
+                    onChange={(event) => {
+                      setValue(event.target.value);
+                      setInvalid(null);
+                    }}
+                    className={[desk.input, styles.valueInput].join(" ")}
+                    required
+                  />
+                  {detail.unit ? (
+                    <span className={styles.unit}>
+                      <bdi dir="ltr">{detail.unit}</bdi>
+                    </span>
+                  ) : null}
+                  {nextTone ? <FlagBadge tone={nextTone} /> : null}
+                </div>
+
+                <div id="amend-range-note" className={styles.rangeBlock}>
+                  {range ? (
+                    <RangeGauge
+                      range={{ ...range, criticalLow, criticalHigh }}
+                      value={nextNumber}
+                      tone={nextTone}
+                      label={t("results:detail.range_bar_aria", {
+                        value: value.trim() || "—",
+                        low: range.low,
+                        high: range.high,
+                      })}
+                    />
+                  ) : null}
+                  {isWordedRange(detail.matched_range) ? (
+                    <p className={styles.rangeNote}>
+                      {t("results:worded_range")}
+                    </p>
+                  ) : detail.matched_range ? (
+                    <p className={styles.rangeNote}>
+                      <Trans
+                        i18nKey="results:amend.range_label"
+                        values={{ range: detail.matched_range }}
+                        components={RANGE_COMPONENTS}
+                      />
+                    </p>
+                  ) : (
+                    <div className={styles.rangeMissing}>
+                      <AlertCircle className={desk.icon} aria-hidden="true" />
+                      <p>
+                        <strong>{t("results:amend.range_missing")}</strong>
+                        <span>{t("results:amend.range_missing_help")}</span>
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="amendment-reason-input" className={desk.label}>
+                  {t("results:amend.reason")}
+                </label>
+                <textarea
+                  id="amendment-reason-input"
+                  aria-invalid={invalid === "reason"}
+                  aria-describedby="amend-reason-help"
+                  value={reason}
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                    setInvalid(null);
+                  }}
+                  placeholder={t("results:amend.reason_placeholder")}
+                  rows={3}
+                  maxLength={REASON_LIMIT}
+                  className={desk.input}
                   required
                 />
-                <span className={styles.unitSuffix}>
-                  <bdi dir="ltr">{detail?.unit || "mmol/L"}</bdi>
-                </span>
-              </div>
-
-              {hasRange ? (
-                <p id={rangeId} className={styles.rangeNote}>
-                  <Info className={styles.rangeIcon} aria-hidden="true" />
-                  <Trans
-                    i18nKey="results:amend.range_label"
-                    values={{ range: detail?.matched_range }}
-                    components={RANGE_COMPONENTS}
-                  />
+                <p id="amend-reason-help" className={styles.reasonHelp}>
+                  <span>{t("results:amend.reason_help")}</span>
+                  <bdi dir="ltr" className={styles.charCount}>
+                    {reason.length} / {REASON_LIMIT}
+                  </bdi>
                 </p>
-              ) : (
-                <div id={rangeId} className={styles.rangeMissing}>
-                  <AlertCircle
-                    className={styles.rangeIcon}
-                    aria-hidden="true"
-                  />
-                  <div className={styles.rangeMissingBody}>
-                    <p className={styles.rangeMissingTitle}>
-                      {t("results:amend.range_missing")}
-                    </p>
-                    <p className={styles.rangeMissingHelp}>
-                      {t("results:amend.range_missing_help")}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <div className={styles.fieldLabel}>
-                <label htmlFor="amendment-reason-input">
-                  {t("results:amend.reason")}{" "}
-                  <span className={styles.requiredMark} aria-hidden="true">
-                    *
-                  </span>
-                </label>
-                <span className={styles.charCount}>
-                  <bdi dir="ltr">{amendmentReason.length}</bdi>
-                  {" / "}
-                  <bdi dir="ltr">250</bdi>
-                </span>
               </div>
-              <textarea
-                id="amendment-reason-input"
-                aria-label={t("results:amend.reason_aria")}
-                aria-invalid={reasonInvalid}
-                aria-describedby={errorMessage ? TOAST_REGION_ID : undefined}
-                value={amendmentReason}
-                onChange={(e) => setAmendmentReason(e.target.value)}
-                placeholder={t("results:amend.reason_placeholder")}
-                rows={3}
-                maxLength={250}
-                className={styles.reasonInput}
-                required
-              />
-              <span className={styles.fieldHelp}>
-                {t("results:amend.reason_help")}
-              </span>
-            </div>
 
-            <div className={styles.certifyBox}>
-              <input
-                id="certify-checkbox"
-                type="checkbox"
-                checked={confirmedProtocol}
-                onChange={(e) => setConfirmedProtocol(e.target.checked)}
-                className={styles.certifyInput}
-                required
-              />
-              <label htmlFor="certify-checkbox" className={styles.certifyLabel}>
-                {t("results:amend.certify")}
+              <label className={styles.certify}>
+                <input
+                  type="checkbox"
+                  checked={certified}
+                  onChange={(event) => setCertified(event.target.checked)}
+                  required
+                />
+                <span>{t("results:amend.certify")}</span>
               </label>
-            </div>
 
-            <div className={styles.formActions}>
-              <button
-                type="button"
-                onClick={() => navigate("/results/approvals")}
-                className={styles.outlineButton}
-              >
-                {t("common:actions.cancel")}
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className={styles.primaryButton}
-              >
-                {submitting ? (
-                  <>
+              <div className={styles.actions}>
+                <Link to={`/results/${id}`} className={desk.secondary}>
+                  {t("common:actions.cancel")}
+                </Link>
+                <button
+                  type="submit"
+                  disabled={submitting || saved}
+                  className={desk.primary}
+                >
+                  {submitting ? (
                     <RefreshCw
-                      className={styles.buttonSpinner}
+                      className={[desk.icon, desk.spin].join(" ")}
                       aria-hidden="true"
                     />
-                    <span>{t("results:amend.submitting")}</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck
-                      className={styles.buttonIcon}
-                      aria-hidden="true"
-                    />
-                    <span>{t("results:amend.submit")}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        </section>
-      </div>
+                  ) : (
+                    <ShieldCheck className={desk.icon} aria-hidden="true" />
+                  )}
+                  <span>
+                    {submitting
+                      ? t("results:amend.submitting")
+                      : t("results:amend.submit")}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </section>
 
-      {/* Amendment chain — chronological audit log */}
-      <section
-        className={styles.panelCard}
-        aria-label={t("results:amend.chain_title")}
-      >
-        <div className={styles.chainHeader}>
-          <div className={styles.cardHeaderStack}>
-            <h2 className={styles.cardTitle}>
-              {t("results:amend.chain_title")}
-            </h2>
-            <p className={styles.cardHelp}>{t("results:amend.chain_help")}</p>
-          </div>
-          <span className={styles.chainTime}>
-            <bdi dir="ltr">{detail?.accession_id || "—"}</bdi>
-          </span>
+          <AuditChain entries={detail.audit_history ?? []} />
         </div>
 
-        {detail?.audit_history && detail.audit_history.length > 0 ? (
-          <ol className={styles.chainList}>
-            {detail.audit_history.map((entry) => (
-              <li
-                className={styles.chainItem}
-                key={`${entry.version}-${entry.timestamp}`}
-              >
-                <div className={styles.chainMarker} aria-hidden="true">
-                  <span className={styles.chainDot}>
-                    <Check className={styles.chainDotIcon} />
-                  </span>
+        <div className={[desk.column, desk.sideColumn].join(" ")}>
+          <PatientCard
+            className={desk.patientFirst}
+            name={detail.patient_name}
+            sex={detail.patient_sex}
+            age={detail.patient_age_years}
+            facts={[
+              {
+                label: t("results:columns.accession"),
+                value: detail.accession_id,
+              },
+              {
+                label: t("results:entry.mrn_label"),
+                value: detail.patient_mrn,
+              },
+            ]}
+          />
+
+          {/* Read-only by construction: this card holds no form control. */}
+          <section
+            className={[desk.card, desk.panel, styles.baseline].join(" ")}
+            aria-labelledby="baseline-title"
+            data-testid="baseline-card"
+          >
+            <h2 id="baseline-title" className={desk.panelTitle}>
+              <Lock className={desk.icon} aria-hidden="true" />
+              {t("results:amend.baseline_title")}
+            </h2>
+            <div className={styles.baselineRow}>
+              <span className={styles.baselineValue}>
+                <bdi dir="ltr">{detail.value || "—"}</bdi>
+              </span>
+              {detail.unit ? (
+                <span className={styles.unit}>
+                  <bdi dir="ltr">{detail.unit}</bdi>
+                </span>
+              ) : null}
+              {baselineTone ? <FlagBadge tone={baselineTone} /> : null}
+            </div>
+            <dl className={styles.record}>
+              {record.map((row) => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd className={row.value ? undefined : styles.missing}>
+                    {row.value ? (
+                      <bdi dir="ltr">{row.value}</bdi>
+                    ) : (
+                      (row.missing ?? t("common:labels.not_recorded"))
+                    )}
+                  </dd>
                 </div>
-                <div className={styles.chainEntry}>
-                  <div className={styles.chainEntryTop}>
-                    <div className={styles.chainEntryMeta}>
-                      <span className={styles.chainVersion}>
-                        <bdi dir="ltr">{entry.version}</bdi>
-                      </span>
-                      <span
-                        className={styles.chainDotSeparator}
-                        aria-hidden="true"
-                      >
-                        ·
-                      </span>
-                      <span className={styles.chainValue}>
-                        <bdi dir="ltr">
-                          {entry.value || "—"} {entry.unit || ""}
-                        </bdi>
-                      </span>
-                      <span className={styles.chainStatus}>
-                        {humanStatus(entry.status, t)}
-                      </span>
-                    </div>
-                    <span className={styles.chainTime}>
-                      <bdi dir="ltr">{formatStamp(entry.timestamp)}</bdi>
-                    </span>
-                  </div>
-                  <p className={styles.chainActor}>
-                    {entry.actor_name ? (
-                      <bdi dir="ltr">{entry.actor_name}</bdi>
-                    ) : (
-                      t("results:amend.unknown_actor")
-                    )}
-                    {entry.note ? (
-                      <>
-                        {" · "}
-                        <bdi dir="ltr">{entry.note}</bdi>
-                      </>
-                    ) : (
-                      ""
-                    )}
-                    {entry.reason ? (
-                      <>
-                        {" · "}
-                        <bdi dir="ltr">{entry.reason}</bdi>
-                      </>
-                    ) : (
-                      ""
-                    )}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className={styles.chainEmpty}>{t("results:amend.empty")}</p>
-        )}
-      </section>
+              ))}
+            </dl>
+            <p className={desk.hint}>
+              <strong>{t("results:amend.original_never_edited")}</strong>{" "}
+              {t("results:amend.baseline_sealed")}
+            </p>
+          </section>
+        </div>
+      </div>
     </div>
   );
+}
+
+/** "none", "text" for a change that is not numeric, or a signed difference. */
+function describeChange(before: string, after: string): string {
+  if (before.trim() === after.trim()) return "none";
+  const from = parseNumber(before);
+  const to = parseNumber(after);
+  if (from === null || to === null) return "text";
+  const delta = Number((to - from).toFixed(6));
+  return `${delta > 0 ? "+" : ""}${delta}`;
 }
 
 export default AmendResultScreen;

@@ -1,0 +1,54 @@
+.gauge {
+  position: relative;
+  height: var(--gauge-height, 1rem);
+  margin-inline: 0.375rem;
+}
+
+.track {
+  position: absolute;
+  inset-inline: 0;
+  inset-block: calc(50% - var(--gauge-track, 0.375rem) / 2);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-well);
+  overflow: hidden;
+}
+
+.rangeBand {
+  position: absolute;
+  inset-block: 0;
+  background-color: var(--chart-passed);
+}
+
+.criticalZone {
+  position: absolute;
+  inset-block: 0;
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-danger) 0 2px,
+    var(--color-danger-tint) 2px 5px
+  );
+}
+
+.rangeMarker {
+  position: absolute;
+  inset-block: 0;
+  width: 0.75rem;
+  margin-inline-start: -0.375rem;
+  border: 2px solid var(--color-surface);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-text);
+}
+
+.normal {
+  background-color: var(--color-success);
+}
+
+.high,
+.low,
+.abnormal {
+  background-color: var(--color-warning);
+}
+
+.critical {
+  background-color: var(--color-danger);
+}

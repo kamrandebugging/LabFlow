@@ -5,6 +5,7 @@ from django.urls import path
 
 from apps.results.views import (
     CriticalNotificationView,
+    PreviousResultsView,
     ResultAmendView,
     ResultApproveView,
     ResultDetailView,
@@ -23,6 +24,16 @@ urlpatterns = [
         "samples/<uuid:sample_id>/results/",
         ResultEntryView.as_view(),
         name="result-entry-slash",
+    ),
+    path(
+        "samples/<uuid:sample_id>/previous-results",
+        PreviousResultsView.as_view(),
+        name="previous-results",
+    ),
+    path(
+        "samples/<uuid:sample_id>/previous-results/",
+        PreviousResultsView.as_view(),
+        name="previous-results-slash",
     ),
     path("results", ResultListView.as_view(), name="result-list"),
     path("results/", ResultListView.as_view(), name="result-list-slash"),

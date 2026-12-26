@@ -1,0 +1,62 @@
+/* A parent on an inverted surface (the toast pill) can set --tube-ink,
+   --tube-glass and --tube-cap. */
+.tube {
+  flex-shrink: 0;
+  overflow: visible;
+  --tone-ink: var(--color-text-muted);
+}
+
+.sm {
+  width: 7px;
+  height: 16px;
+}
+
+.md {
+  width: 14px;
+  height: 32px;
+}
+
+.lg {
+  width: 18px;
+  height: 41px;
+}
+
+.critical {
+  --tone-ink: var(--color-danger);
+}
+
+.failure {
+  --tone-ink: var(--color-warning);
+}
+
+.done {
+  --tone-ink: var(--color-success);
+}
+
+.cap {
+  fill: var(--tube-cap, var(--color-text-muted));
+}
+
+.glass {
+  fill: var(--tube-glass, var(--color-surface));
+  stroke: var(--tube-cap, var(--color-text-muted));
+  stroke-width: 1.25;
+}
+
+.fluid {
+  fill: var(--tube-ink, var(--tone-ink));
+}
+
+.delay .fluid {
+  opacity: 0.6;
+}
+
+.band {
+  stroke: var(--tube-glass, var(--color-surface));
+  stroke-width: 1.25;
+}
+
+.surface {
+  stroke: var(--tube-ink, var(--tone-ink));
+  stroke-width: 1.25;
+}

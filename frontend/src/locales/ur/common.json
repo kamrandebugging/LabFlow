@@ -350,7 +350,9 @@
       "failed_generations_one": "{{count}} رپورٹ تیار نہیں ہو سکی",
       "failed_generations_other": "{{count}} رپورٹس تیار نہیں ہو سکیں",
       "stuck_samples_one": "{{count}} نمونہ اٹکا ہوا",
-      "stuck_samples_other": "{{count}} نمونے اٹکے ہوئے"
+      "stuck_samples_other": "{{count}} نمونے اٹکے ہوئے",
+      "services_off_one": "{{count}} منسلک سروس بند ہے",
+      "services_off_other": "{{count}} منسلک سروسز بند ہیں"
     },
     "samples": {
       "all_time": "آپ کی برانچوں کے تمام نمونے، موجودہ حیثیت کے مطابق"

@@ -1,0 +1,7 @@
+/* Sizes in this folder are px because the app's rem is scaled to 80% on
+   desktop, which would push small text to 10px and buttons under 44px.
+   Added to the shared desk buttons and fields for the same reason. */
+.control.control {
+  min-height: 44px;
+  font-size: 15px;
+}

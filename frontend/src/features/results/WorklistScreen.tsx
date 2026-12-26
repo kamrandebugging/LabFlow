@@ -1,76 +1,110 @@
 /**
  * Screen 21: Technician Worklist (/worklist).
- * Polished Samples-style UI: KPI row, status tabs, filter card, table card.
  *
- * The queue is fetched in full and every filter — status tab, branch, test and
- * search — is applied client-side. KPI cards, tab counts and the Test dropdown
- * therefore always describe the whole queue rather than the visible slice, and
- * switching tabs is an instant re-render instead of a refetch.
+ * Built around the bench routine: scan a tube or take the longest-waiting one
+ * (focus card), see how old the queue is (specimen rack), then work the lanes.
+ * The queue is fetched in full and every filter is applied here, so counts
+ * always describe the whole queue and switching views never refetches.
  */
 
-import { formatCollected } from "./worklistFormat";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
-  ArrowRight,
-  RefreshCw,
   AlertCircle,
+  Columns3,
   Layers,
+  List,
+  RefreshCw,
+  ScanBarcode,
   Search,
-  Activity,
-  Clock,
   X,
 } from "lucide-react";
-import { resultsService } from "./resultsService";
-import type { WorklistItem } from "./types";
-import { useAuthStore } from "../auth/authStore";
-import { settingsService } from "../settings/settingsService";
-import type { Branch } from "../settings/types";
-import { sampleService } from "../samples/sampleService";
 import { ApiError } from "../../lib/apiClient";
 import { messageForError } from "../../lib/errors";
-import { SampleKpiRow, SampleQueueTabs } from "../samples/components";
+import { useAuthStore } from "../auth/authStore";
+import { SampleQueueTabs } from "../samples/components";
+import { sampleService } from "../samples/sampleService";
+import { settingsService } from "../settings/settingsService";
+import type { Branch } from "../settings/types";
+import { ResultsToastHost } from "./ResultsToastHost";
+import { pushSuccessToast } from "./resultsNotifications";
+import { resultsService } from "./resultsService";
+import type { WorklistItem } from "./types";
+import { DeskNotice } from "./ui/DeskNotice";
+import desk from "./ui/desk.module.css";
+import { useNow } from "./ui/wait";
+import { FocusCard } from "./worklist/FocusCard";
+import { SpecimenRack } from "./worklist/SpecimenRack";
+import { WorkBoard } from "./worklist/WorkBoard";
+import { WorklistTable } from "./worklist/WorklistTable";
+import {
+  WAIT_BANDS,
+  WORK_STAGES,
+  findByAccession,
+  matchesFilters,
+  pickNextUp,
+  stageOf,
+  type Stage,
+  type WaitBandId,
+} from "./worklist/worklistModel";
+import { formatClock } from "./worklistFormat";
 import styles from "./WorklistScreen.module.css";
 
-const STATUS_TABS = [
-  { id: "all", status: "all", labelKey: "tab_all" },
-  {
-    id: "awaiting_receipt",
-    status: "awaiting_receipt",
-    labelKey: "tab_awaiting_receipt",
-  },
-  {
-    id: "pending_entry",
-    status: "pending_entry",
-    labelKey: "tab_pending_entry",
-  },
-  { id: "in_process", status: "in_process", labelKey: "tab_in_process" },
-  { id: "rejected", status: "rejected", labelKey: "tab_rejected" },
-] as const;
+type QueueView = "board" | "list";
+type StageFilter = Stage | "all";
+
+const VIEW_KEY = "labflow.worklist.view";
+const TABS: readonly StageFilter[] = ["all", ...WORK_STAGES, "rejected"];
+
+function savedView(): QueueView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "board";
+  } catch {
+    return "board";
+  }
+}
 
 export function WorklistScreen(): JSX.Element {
   // Receiving is bench work: the server refuses a Pathologist (sample-receive).
   const canReceive =
     useAuthStore((state) => state.user?.role) !== "pathologist";
   const { t } = useTranslation(["results", "common"]);
-  const branchFilterId = useId();
-  const testFilterId = useId();
-  const searchInputId = useId();
+  const now = useNow();
 
   const [items, setItems] = useState<WorklistItem[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [receivingId, setReceivingId] = useState<string | null>(null);
+  const [receivingIds, setReceivingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [view, setView] = useState<QueueView>(savedView);
 
-  // Filters
-  const [branchFilter, setBranchFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [testFilter, setTestFilter] = useState("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  // Filters live in the address so coming back from Result Entry restores
+  // them. The search text does not: it can hold a patient's name.
+  const [params, setParams] = useSearchParams();
+  const branch = params.get("branch") ?? "all";
+  const test = params.get("test") ?? "all";
+  const stage = TABS.find((id) => id === params.get("stage")) ?? "all";
+  const band =
+    WAIT_BANDS.find((entry) => entry.id === params.get("wait"))?.id ?? "all";
+  const [query, setQuery] = useState("");
+  const [scannedId, setScannedId] = useState<string | null>(null);
+  const [scanMissed, setScanMissed] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const setFilter = (name: string, value: string): void =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "all") next.delete(name);
+        else next.set(name, value);
+        return next;
+      },
+      { replace: true },
+    );
 
   /** API errors map through the catalogue; anything else uses screen text. */
   const describeError = (err: unknown, fallbackKey: string): string =>
@@ -78,17 +112,12 @@ export function WorklistScreen(): JSX.Element {
       ? messageForError(err, (key) => t(key))
       : t(fallbackKey);
 
-  /**
-   * Fetch the entire worklist. No status filter is sent: the status tabs are a
-   * display filter, so the full dataset must always be in hand to keep KPI and
-   * tab counts honest.
-   */
-  const loadData = async () => {
+  const loadData = async (): Promise<void> => {
+    setLoading(true);
+    setErrorMessage(null);
     try {
-      setLoading(true);
-      setErrorMessage(null);
-      const data = await resultsService.getWorklist();
-      setItems(data);
+      setItems(await resultsService.getWorklist());
+      setLoadedAt(Date.now());
     } catch (err) {
       setErrorMessage(describeError(err, "results:worklist.load_error"));
     } finally {
@@ -96,33 +125,18 @@ export function WorklistScreen(): JSX.Element {
     }
   };
 
-  // Load once on mount. Tab switches, filters and search never refetch.
+  // Load once on mount. Filters, search and view changes never refetch.
   useEffect(() => {
     void loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handleReceive = async (sampleId: string) => {
-    try {
-      setReceivingId(sampleId);
-      setErrorMessage(null);
-      await sampleService.receiveSample(sampleId);
-      await loadData();
-    } catch (err) {
-      setErrorMessage(describeError(err, "results:worklist.receive_error"));
-    } finally {
-      setReceivingId(null);
-    }
-  };
 
   useEffect(() => {
     let active = true;
     void settingsService
       .getBranches(false)
       .then((list) => {
-        if (active && Array.isArray(list)) {
-          setBranches(list);
-        }
+        if (active && Array.isArray(list)) setBranches(list);
       })
       .catch(() => {});
     return () => {
@@ -130,488 +144,375 @@ export function WorklistScreen(): JSX.Element {
     };
   }, []);
 
-  // "/" focuses the worklist search field.
+  // "/" jumps to the scan field.
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === "/" &&
-        document.activeElement?.tagName !== "INPUT" &&
-        document.activeElement?.tagName !== "TEXTAREA" &&
-        document.activeElement?.tagName !== "SELECT"
-      ) {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const tag = document.activeElement?.tagName ?? "";
+      if (event.key !== "/" || /^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+      event.preventDefault();
+      searchRef.current?.focus();
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  /**
-   * A sample belongs to a status tab. "Pending Entry" also covers the legacy
-   * `ready` status, mirroring the KPI count below so tab counts and tab rows
-   * can never disagree.
-   */
-  const matchesStatusTab = (item: WorklistItem, tab: string): boolean => {
-    if (tab === "all") return true;
-    if (tab === "pending_entry") {
-      return item.status === "pending_entry" || item.status === "ready";
-    }
-    return item.status === tab;
-  };
-
-  // Test options come from the full queue, never the displayed subset.
-  const testOptions = useMemo(
-    () =>
-      Array.from(
-        new Set(items.flatMap((item) => item.tests).filter(Boolean)),
-      ).sort((a, b) => a.localeCompare(b)),
-    [items],
-  );
-
-  // Client-side filtering: status tab, branch, test, then free-text search.
-  const filteredItems = items.filter((item) => {
-    if (!matchesStatusTab(item, statusFilter)) return false;
-    if (branchFilter !== "all" && item.branch_id !== branchFilter) return false;
-    if (testFilter !== "all") {
-      const match = item.tests.some((testName) =>
-        testName.toLowerCase().includes(testFilter.toLowerCase()),
-      );
-      if (!match) return false;
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const matchAccession = item.accession_id.toLowerCase().includes(q);
-      const matchName = item.patient_name.toLowerCase().includes(q);
-      const matchMrn = item.patient_mrn.toLowerCase().includes(q);
-      const matchTest = item.tests.some((testName) =>
-        testName.toLowerCase().includes(q),
-      );
-      if (!matchAccession && !matchName && !matchMrn && !matchTest)
-        return false;
-    }
-    return true;
-  });
-
-  // KPI counts derived from the full list. Task 21: rejected samples need no
-  // work, so they never count as pending or as a long wait.
-  const pendingItems = items.filter((i) => i.status !== "rejected");
-  const totalCount = pendingItems.length;
-  const awaitingReceiptCount = items.filter(
-    (i) => i.status === "awaiting_receipt",
-  ).length;
-  const pendingEntryCount = items.filter(
-    (i) => i.status === "pending_entry" || i.status === "ready",
-  ).length;
-  const inProcessCount = items.filter((i) => i.status === "in_process").length;
-  const longWaitCount = pendingItems.filter((i) => {
-    const hours = parseInt(i.waiting_time, 10);
-    return i.waiting_time.includes("h") && hours >= 2;
-  }).length;
-
-  const kpiItems = useMemo(
-    () => [
-      {
-        id: "total",
-        label: t("results:worklist.kpi_total"),
-        value: totalCount,
-        subtitle: t("results:worklist.kpi_total_sub"),
-      },
-      {
-        id: "awaiting_receipt",
-        label: t("results:worklist.kpi_awaiting_receipt"),
-        value: awaitingReceiptCount,
-        subtitle: t("results:worklist.kpi_awaiting_receipt_sub"),
-      },
-      {
-        id: "pending_entry",
-        label: t("results:worklist.kpi_pending_entry"),
-        value: pendingEntryCount,
-        subtitle: t("results:worklist.kpi_pending_entry_sub"),
-      },
-      {
-        id: "long_wait",
-        label: t("results:worklist.kpi_long_wait"),
-        value: longWaitCount,
-        subtitle: t("results:worklist.kpi_long_wait_sub"),
-      },
-    ],
-    [totalCount, awaitingReceiptCount, pendingEntryCount, longWaitCount, t],
-  );
-
-  const tabs = STATUS_TABS.map((tab) => ({
-    id: tab.id,
-    label: t(`results:worklist.${tab.labelKey}`),
-    count:
-      tab.id === "all"
-        ? items.length
-        : tab.id === "awaiting_receipt"
-          ? awaitingReceiptCount
-          : tab.id === "pending_entry"
-            ? pendingEntryCount
-            : tab.id === "in_process"
-              ? inProcessCount
-              : items.filter((i) => i.status === "rejected").length,
-  }));
-
-  const activeTab =
-    STATUS_TABS.find((tab) => tab.status === statusFilter)?.id ?? "all";
-
-  /**
-   * Switching a status tab only changes a display filter: no refetch, no
-   * loading spinner, and the counts on the other tabs stay intact.
-   */
-  const handleTabSelect = (tabId: string) => {
-    const tab = STATUS_TABS.find((t) => t.id === tabId);
-    if (tab) setStatusFilter(tab.status);
+  const handleReceive = async (item: WorklistItem): Promise<void> => {
+    const id = item.sample_id;
+    setReceivingIds((ids) => new Set(ids).add(id));
     setErrorMessage(null);
+    try {
+      await sampleService.receiveSample(id);
+      pushSuccessToast(
+        t("results:worklist.received_toast", { accession: item.accession_id }),
+      );
+      await loadData();
+    } catch (err) {
+      setErrorMessage(describeError(err, "results:worklist.receive_error"));
+    } finally {
+      setReceivingIds((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      });
+    }
   };
-
-  const hasActiveFilters =
-    searchQuery.trim().length > 0 ||
-    branchFilter !== "all" ||
-    testFilter !== "all";
 
   /**
-   * Reset every display filter except the status tab, which is the user's
-   * chosen slice of the queue and must survive.
+   * Scanners type the accession and press Enter. An exact match moves that
+   * sample into the focus card; focus and selection stay in the field so the
+   * next scan replaces this one. Nothing is received or opened by a scan.
    */
-  const clearFilters = () => {
-    setSearchQuery("");
-    setBranchFilter("all");
-    setTestFilter("all");
+  const handleScan = (event: FormEvent): void => {
+    event.preventDefault();
+    const code = query.trim();
+    if (!code) return;
+    const match = findByAccession(items, code);
+    setScannedId(match?.sample_id ?? null);
+    setScanMissed(!match && visible.length === 0 ? code : null);
+    searchRef.current?.select();
   };
 
-  const handleRefresh = () => {
-    void loadData();
+  const clearScan = (): void => {
+    setQuery("");
+    setScannedId(null);
+    setScanMissed(null);
+    searchRef.current?.focus();
   };
 
-  const statusPill = (status: WorklistItem["status"]) => {
-    let className = styles.statusBadge;
-    let label = "";
-    switch (status) {
-      case "awaiting_receipt":
-        className += ` ${styles.statusAwaitingReceipt}`;
-        label = t("results:worklist.badge_awaiting_receipt");
-        break;
-      case "pending_entry":
-      case "ready":
-        className += ` ${styles.statusPendingEntry}`;
-        label = t("results:worklist.badge_pending_entry");
-        break;
-      case "in_process":
-        className += ` ${styles.statusInProcess}`;
-        label = t("common:status.sample.in_process");
-        break;
-      case "rejected":
-        className += ` ${styles.statusRejected}`;
-        label = t("results:worklist.status_rejected");
-        break;
-      default:
-        label = status;
-    }
-    return (
-      <span className={className}>
-        <span className={styles.statusDot} />
-        <span>{label}</span>
-      </span>
+  const clearFilters = (): void => {
+    clearScan();
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        for (const name of ["branch", "test", "wait"]) next.delete(name);
+        return next;
+      },
+      { replace: true },
     );
   };
 
+  const changeView = (next: QueueView): void => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // A blocked store only means the choice is not remembered.
+    }
+  };
+
+  const testOptions = useMemo(
+    () =>
+      [...new Set(items.flatMap((item) => item.tests).filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b),
+      ),
+    [items],
+  );
+
+  const totals = useMemo(() => {
+    const count: Record<Stage, number> = {
+      awaiting_receipt: 0,
+      pending_entry: 0,
+      in_process: 0,
+      rejected: 0,
+    };
+    for (const item of items) count[stageOf(item)] += 1;
+    return count;
+  }, [items]);
+
+  const visible = items.filter((item) =>
+    matchesFilters(item, { branch, test, band, query }, now),
+  );
+  const listed =
+    stage === "all" ? visible : visible.filter((i) => stageOf(i) === stage);
+  const shown = view === "list" ? listed : visible;
+
+  const scanned = items.find((item) => item.sample_id === scannedId);
+  const focused = scanned ?? pickNextUp(items, canReceive);
+
+  const hasFilters =
+    query.trim() !== "" || branch !== "all" || test !== "all" || band !== "all";
+  const firstLoad = loading && loadedAt === null;
+  const neverLoaded = loadedAt === null;
+
   return (
-    <div className={styles.pageContainer}>
-      {/* 1. Header Area */}
-      <header className={styles.headerRow}>
-        <div className={styles.titleArea}>
-          <h1 className={styles.pageTitle}>{t("results:worklist.title")}</h1>
-          <p className={styles.pageSubtitle}>
-            {t("results:worklist.subtitle")}
-          </p>
+    <div className={desk.page}>
+      <header className={desk.header}>
+        <div>
+          <h1 className={desk.title}>{t("results:worklist.title")}</h1>
+          <p className={desk.subtitle}>{t("results:worklist.subtitle")}</p>
+        </div>
+        <div className={desk.headerActions}>
+          {loadedAt !== null ? (
+            <span className={styles.updated}>
+              {t("results:worklist.updated_at")}{" "}
+              <bdi dir="ltr">{formatClock(loadedAt)}</bdi>
+            </span>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            disabled={loading}
+            aria-label={t("results:worklist.refresh_title")}
+            className={desk.secondary}
+          >
+            <RefreshCw
+              className={[desk.icon, loading ? desk.spin : ""].join(" ")}
+              aria-hidden="true"
+            />
+            <span>{t("results:worklist.refresh")}</span>
+          </button>
         </div>
       </header>
 
-      {/* 2. KPI Row */}
-      <SampleKpiRow items={kpiItems} />
-
-      {/* 3. Error Banner — same token banner as the Approvals Queue */}
-      {errorMessage && (
+      {errorMessage ? (
         <div
           role="alert"
           className={[styles.banner, styles.errorBanner].join(" ")}
         >
-          <div className={styles.bannerMain}>
-            <AlertCircle className={styles.bannerIcon} aria-hidden="true" />
-            <span className={styles.bannerText}>{errorMessage}</span>
-          </div>
+          <AlertCircle className={desk.icon} aria-hidden="true" />
+          <span className={styles.bannerText}>{errorMessage}</span>
           <button
             type="button"
-            onClick={handleRefresh}
-            className={styles.retryButton}
+            onClick={() => void loadData()}
+            className={desk.danger}
           >
             {t("results:retry")}
           </button>
         </div>
-      )}
+      ) : null}
 
-      {/* 4. Queue Tabs */}
-      <SampleQueueTabs
-        tabs={tabs}
-        activeTab={activeTab}
-        onSelectTab={handleTabSelect}
-      />
+      {firstLoad ? <WorklistSkeleton /> : null}
 
-      {/* 5. Filters and Search */}
-      <div className={styles.filterCard}>
-        <div className={styles.filterGroup}>
-          <div className={styles.searchBox}>
-            <Search className={styles.searchIcon} aria-hidden="true" />
-            <input
-              ref={searchInputRef}
-              id={searchInputId}
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("results:worklist.search_placeholder")}
-              aria-label={t("results:worklist.search_placeholder")}
-              className={styles.searchInput}
-              autoComplete="off"
+      {neverLoaded ? null : items.length === 0 ? (
+        <DeskNotice
+          level="h2"
+          icon={<Layers />}
+          title={t("results:worklist.empty_title")}
+          body={t("results:worklist.empty_body")}
+        />
+      ) : (
+        <>
+          <div className={styles.overview}>
+            <FocusCard
+              item={focused}
+              scanned={scanned !== undefined}
+              onClearScan={clearScan}
+              now={now}
+              canReceive={canReceive}
+              receiving={
+                focused !== undefined && receivingIds.has(focused.sample_id)
+              }
+              onReceive={(item) => void handleReceive(item)}
             />
-            <span className={styles.shortcutHint} aria-hidden="true">
-              /
-            </span>
+            <SpecimenRack
+              items={items}
+              now={now}
+              activeBand={band}
+              onSelectBand={(next: WaitBandId | "all") =>
+                setFilter("wait", next)
+              }
+            />
           </div>
 
-          <select
-            id={branchFilterId}
-            aria-label={t("results:worklist.branch_filter_aria")}
-            value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
-            className={styles.selectDropdown}
-          >
-            <option value="all">{t("results:worklist.all_branches")}</option>
-            {branches.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.name}
-              </option>
-            ))}
-          </select>
+          <div className={styles.toolbar}>
+            <form
+              role="search"
+              onSubmit={handleScan}
+              className={styles.scanForm}
+            >
+              <ScanBarcode className={styles.scanIcon} aria-hidden="true" />
+              <input
+                ref={searchRef}
+                type="search"
+                name="worklist-search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setScanMissed(null);
+                }}
+                placeholder={t("results:worklist.scan_placeholder")}
+                aria-label={t("results:worklist.scan_placeholder")}
+                aria-describedby="worklist-scan-note"
+                className={[desk.input, styles.scanInput].join(" ")}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+              <kbd className={styles.shortcut} aria-hidden="true">
+                /
+              </kbd>
+            </form>
 
-          <select
-            id={testFilterId}
-            aria-label={t("results:worklist.test_filter_aria")}
-            value={testFilter}
-            onChange={(e) => setTestFilter(e.target.value)}
-            className={styles.selectDropdown}
-          >
-            <option value="all">{t("results:worklist.all_tests")}</option>
-            {testOptions.map((testName) => (
-              <option key={testName} value={testName}>
-                {testName}
-              </option>
-            ))}
-          </select>
+            <select
+              aria-label={t("results:worklist.branch_filter_aria")}
+              value={branch}
+              onChange={(event) => setFilter("branch", event.target.value)}
+              className={desk.select}
+            >
+              <option value="all">{t("results:worklist.all_branches")}</option>
+              {branches.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
 
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className={styles.outlinePill}
-            title={t("results:worklist.refresh_title")}
-            aria-label={t("results:worklist.refresh_title")}
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-      </div>
+            <select
+              aria-label={t("results:worklist.test_filter_aria")}
+              value={test}
+              onChange={(event) => setFilter("test", event.target.value)}
+              className={desk.select}
+            >
+              <option value="all">{t("results:worklist.all_tests")}</option>
+              {testOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
 
-      {/* 6. Main Table Card */}
-      <div className={styles.tableCard}>
-        {loading ? (
-          <div className={styles.loadingPanel}>
-            <RefreshCw className={styles.loadingSpinner} aria-hidden="true" />
-            <span className="text-sm font-medium">
-              {t("results:worklist.loading")}
-            </span>
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div className={styles.emptyCard}>
-            <div className={styles.emptyIconCircle}>
-              {items.length === 0 ? (
-                <Layers className="w-6 h-6" aria-hidden="true" />
-              ) : (
-                <Search className="w-6 h-6" aria-hidden="true" />
-              )}
-            </div>
-            <h2 className={styles.emptyTitle}>
-              {items.length === 0
-                ? t("results:worklist.empty_title")
-                : searchQuery.trim()
-                  ? t("results:worklist.empty_search_title")
-                  : t("results:worklist.empty_filtered_title")}
-            </h2>
-            <p className={styles.emptySubtitle}>
-              {items.length === 0
-                ? t("results:worklist.empty_body")
-                : searchQuery.trim()
-                  ? t("results:worklist.empty_search_body")
-                  : t("results:worklist.empty_filtered_body")}
-            </p>
-            {items.length > 0 && hasActiveFilters && (
+            {hasFilters ? (
               <button
                 type="button"
                 onClick={clearFilters}
-                className={styles.outlinePill}
+                className={desk.quiet}
               >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <X className={desk.icon} aria-hidden="true" />
                 <span>{t("results:worklist.clear_filters")}</span>
               </button>
-            )}
-          </div>
-        ) : (
-          <div className={styles.tableContainer}>
-            <table className={styles.table}>
-              <thead className={styles.tableHead}>
-                <tr>
-                  <th className={styles.th} scope="col">
-                    {t("results:columns.accession")}
-                  </th>
-                  <th className={styles.th} scope="col">
-                    {t("results:columns.patient")}
-                  </th>
-                  <th className={styles.th} scope="col">
-                    {t("results:columns.test")}
-                  </th>
-                  <th className={styles.th} scope="col">
-                    {t("results:columns.collected")}
-                  </th>
-                  <th className={styles.th} scope="col">
-                    {t("results:columns.waiting")}
-                  </th>
-                  <th className={styles.th} scope="col">
-                    {t("common:labels.status")}
-                  </th>
-                  <th className={styles.thRight} scope="col">
-                    {t("results:columns.action")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.map((item) => {
-                  const isLongWaiting =
-                    item.status !== "rejected" &&
-                    item.waiting_time.includes("h") &&
-                    parseInt(item.waiting_time, 10) >= 2;
+            ) : null}
 
-                  return (
-                    <tr key={item.sample_id} className={styles.tableRow}>
-                      <td className={styles.td}>
-                        <bdi dir="ltr" className={styles.accessionLink}>
-                          {item.accession_id}
-                        </bdi>
-                      </td>
-                      <td className={styles.td}>
-                        <div className={styles.patientName}>
-                          <bdi dir="ltr">{item.patient_name}</bdi>
-                        </div>
-                        <div className={styles.patientMrn}>
-                          <bdi dir="ltr">{item.patient_mrn}</bdi>
-                        </div>
-                      </td>
-                      <td className={styles.td}>
-                        {item.tests.length > 0 ? (
-                          item.tests.map((testName, idx) => (
-                            <span key={idx} className={styles.testChip}>
-                              <bdi dir="ltr">{testName}</bdi>
-                            </span>
-                          ))
-                        ) : (
-                          <span className={styles.testChip}>—</span>
-                        )}
-                      </td>
-                      <td className={styles.td}>
-                        <span className="text-xs text-[color:var(--color-text-muted)]">
-                          {item.collected_at ? (
-                            <bdi dir="ltr">
-                              {formatCollected(item.collected_at)}
-                            </bdi>
-                          ) : (
-                            "—"
-                          )}
-                        </span>
-                      </td>
-                      <td className={styles.td}>
-                        <span
-                          className={[
-                            styles.waitingPill,
-                            isLongWaiting ? styles.waitingPillLong : "",
-                          ].join(" ")}
-                        >
-                          <Clock className="w-3 h-3" aria-hidden="true" />
-                          <bdi dir="ltr">
-                            {item.status === "rejected"
-                              ? "—"
-                              : item.waiting_time}
-                          </bdi>
-                        </span>
-                      </td>
-                      <td className={styles.td}>{statusPill(item.status)}</td>
-                      <td className={styles.tdRight}>
-                        {item.status === "rejected" ? (
-                          <span className={styles.noAction}>—</span>
-                        ) : item.status === "awaiting_receipt" &&
-                          !canReceive ? (
-                          <span className={styles.noAction}>—</span>
-                        ) : item.status === "awaiting_receipt" ? (
-                          <button
-                            type="button"
-                            onClick={() => handleReceive(item.sample_id)}
-                            disabled={receivingId === item.sample_id}
-                            className={styles.receiveButton}
-                          >
-                            <Activity
-                              className="w-3.5 h-3.5"
-                              aria-hidden="true"
-                            />
-                            <span>
-                              {receivingId === item.sample_id
-                                ? t("results:worklist.receiving")
-                                : t("results:worklist.receive_sample")}
-                            </span>
-                          </button>
-                        ) : (
-                          <Link
-                            to={`/results/entry/${item.sample_id}`}
-                            className={styles.actionLink}
-                          >
-                            <span>{t("results:worklist.enter_results")}</span>
-                            <ArrowRight
-                              className="w-3.5 h-3.5 rtl:rotate-180"
-                              aria-hidden="true"
-                            />
-                          </Link>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* Footer info */}
-        {!loading ? (
-          <footer className={styles.tableFooter}>
-            <span>
-              {t("results:worklist.showing", {
-                shown: filteredItems.length,
-                total: items.length,
+            <div
+              className={styles.viewSwitch}
+              role="group"
+              aria-label={t("results:worklist.view_aria")}
+            >
+              {(["board", "list"] as const).map((id) => {
+                const Icon = id === "board" ? Columns3 : List;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={view === id}
+                    onClick={() => changeView(id)}
+                    className={styles.viewButton}
+                  >
+                    <Icon className={desk.icon} aria-hidden="true" />
+                    <span>{t(`results:worklist.view_${id}`)}</span>
+                  </button>
+                );
               })}
-            </span>
-          </footer>
-        ) : null}
+            </div>
+          </div>
+
+          <p
+            id="worklist-scan-note"
+            aria-live="polite"
+            className={scanMissed ? styles.scanMissed : desk.srOnly}
+          >
+            {scanMissed
+              ? t("results:worklist.scan_missed", { code: scanMissed })
+              : t("results:worklist.scan_hint")}
+          </p>
+
+          {view === "list" ? (
+            <SampleQueueTabs
+              tabs={TABS.map((id) => ({
+                id,
+                label: t(`results:worklist.tab_${id}`),
+                count: id === "all" ? items.length : totals[id],
+              }))}
+              activeTab={stage}
+              onSelectTab={(id) => setFilter("stage", id)}
+            />
+          ) : null}
+
+          {shown.length === 0 ? (
+            <DeskNotice
+              level="h2"
+              icon={<Search />}
+              title={
+                query.trim()
+                  ? t("results:worklist.empty_search_title")
+                  : t("results:worklist.empty_filtered_title")
+              }
+              body={
+                query.trim()
+                  ? t("results:worklist.empty_search_body")
+                  : t("results:worklist.empty_filtered_body")
+              }
+            />
+          ) : view === "list" ? (
+            <div className={desk.card}>
+              <WorklistTable
+                items={listed}
+                now={now}
+                canReceive={canReceive}
+                receivingIds={receivingIds}
+                onReceive={(item) => void handleReceive(item)}
+              />
+              <p className={styles.tableFoot}>
+                {t("results:worklist.showing", {
+                  shown: listed.length,
+                  total: items.length,
+                })}
+              </p>
+            </div>
+          ) : (
+            <WorkBoard
+              items={visible}
+              totals={totals}
+              now={now}
+              canReceive={canReceive}
+              receivingIds={receivingIds}
+              onReceive={(item) => void handleReceive(item)}
+            />
+          )}
+        </>
+      )}
+
+      <ResultsToastHost />
+    </div>
+  );
+}
+
+/** Flat placeholders in the shape of the page, so nothing jumps on load. */
+function WorklistSkeleton(): JSX.Element {
+  const { t } = useTranslation("results");
+  return (
+    <div role="status" className={styles.skeletonPage}>
+      <span className={desk.srOnly}>{t("results:worklist.loading")}</span>
+      <div className={styles.overview} aria-hidden="true">
+        <span className={[desk.skeleton, styles.skeletonHero].join(" ")} />
+        <span className={[desk.skeleton, styles.skeletonHero].join(" ")} />
+      </div>
+      <div className={styles.board} aria-hidden="true">
+        {WORK_STAGES.map((id) => (
+          <span
+            key={id}
+            className={[desk.skeleton, styles.skeletonLane].join(" ")}
+          />
+        ))}
       </div>
     </div>
   );

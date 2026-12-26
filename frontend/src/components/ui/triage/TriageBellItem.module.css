@@ -1,0 +1,70 @@
+.item + .item {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding-inline-end: 14px;
+  text-decoration: none;
+  color: inherit;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.edge {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  background-color: var(--color-well);
+}
+
+.item[data-tone="critical"] .edge {
+  background-color: var(--color-danger-tint);
+}
+
+.item[data-tone="failure"] .edge {
+  background-color: var(--color-warning-tint);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--color-text);
+}
+
+.subject {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--color-body);
+}
+
+a.row:focus-visible {
+  outline: 2px solid var(--ring-color);
+  outline-offset: -3px;
+  border-radius: var(--radius-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.row:hover {
+    background-color: var(--color-well);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}

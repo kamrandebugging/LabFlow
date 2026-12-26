@@ -519,32 +519,16 @@
   gap: 10px;
 }
 
-.signalDot {
-  flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-border-strong);
-}
-
 .signalOn {
   background: var(--veyla-well);
   font-weight: 600;
   color: var(--color-text);
 }
 
-.signalOn .signalDot {
-  background: var(--color-warning);
-}
-
 .signalCritical {
   background: var(--color-danger-tint);
   font-weight: 600;
   color: var(--color-danger);
-}
-
-.signalCritical .signalDot {
-  background: var(--color-danger);
 }
 
 /* ------------------------------------------------------------- queue ring */

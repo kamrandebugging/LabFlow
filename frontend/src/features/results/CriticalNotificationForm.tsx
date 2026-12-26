@@ -11,7 +11,8 @@ import { messageForError } from "../../lib/errors";
 import { resultsService } from "./resultsService";
 import { pushSuccessToast } from "./resultsNotifications";
 import type { CriticalNotificationResponse } from "./types";
-import styles from "./ResultDetailScreen.module.css";
+import desk from "./ui/desk.module.css";
+import styles from "./CriticalNotificationForm.module.css";
 
 const PKT_OFFSET_MS = 5 * 60 * 60 * 1000;
 
@@ -99,16 +100,22 @@ export function CriticalNotificationForm({
   const errorId = `${uid}-error`;
   const describe = (field: string): string | undefined =>
     error?.field === field ? errorId : undefined;
+  const errorFor = (field: string): JSX.Element | null =>
+    error?.field === field ? (
+      <p id={errorId} role="alert" className={desk.fieldError}>
+        {error.message}
+      </p>
+    ) : null;
 
   return (
     <form
       onSubmit={handleSubmit}
-      className={styles.notifyForm}
+      className={styles.form}
       aria-label={t("results:detail.notify_form.title")}
       noValidate
     >
       {waited !== null ? (
-        <p className={styles.innerPanelMeta}>
+        <p className={styles.waited}>
           {t("results:detail.notify_form.waiting", {
             hours: Math.floor(waited / 60),
             minutes: waited % 60,
@@ -116,76 +123,79 @@ export function CriticalNotificationForm({
         </p>
       ) : null}
 
-      <div>
-        <div className={styles.noteHead}>
-          <label htmlFor={`${uid}-name`}>
+      <div className={styles.fields}>
+        <div>
+          <label htmlFor={`${uid}-name`} className={desk.label}>
             {t("results:detail.notify_form.name")}
           </label>
+          <input
+            id={`${uid}-name`}
+            type="text"
+            value={name}
+            maxLength={200}
+            autoComplete="off"
+            onChange={(e) => setName(e.target.value)}
+            aria-invalid={error?.field === "name"}
+            aria-describedby={describe("name")}
+            className={desk.input}
+          />
+          {errorFor("name")}
         </div>
-        <input
-          id={`${uid}-name`}
-          type="text"
-          value={name}
-          maxLength={200}
-          autoComplete="off"
-          onChange={(e) => setName(e.target.value)}
-          aria-invalid={error?.field === "name"}
-          aria-describedby={describe("name")}
-          className={[styles.noteInput, styles.notifyInput].join(" ")}
-        />
-      </div>
 
-      <div>
-        <div className={styles.noteHead}>
-          <label htmlFor={`${uid}-when`}>
+        <div>
+          <label htmlFor={`${uid}-when`} className={desk.label}>
             {t("results:detail.notify_form.when")}
           </label>
+          <input
+            id={`${uid}-when`}
+            type="datetime-local"
+            dir="ltr"
+            value={when}
+            max={pktNowInput()}
+            onChange={(e) => setWhen(e.target.value)}
+            aria-invalid={error?.field === "when"}
+            aria-describedby={describe("when")}
+            className={desk.input}
+          />
+          {errorFor("when")}
         </div>
-        <input
-          id={`${uid}-when`}
-          type="datetime-local"
-          dir="ltr"
-          value={when}
-          max={pktNowInput()}
-          onChange={(e) => setWhen(e.target.value)}
-          aria-invalid={error?.field === "when"}
-          aria-describedby={describe("when")}
-          className={[styles.noteInput, styles.notifyInput].join(" ")}
-        />
       </div>
 
       <fieldset
-        className={styles.notifyChoices}
+        className={styles.choices}
         aria-describedby={describe("readBack")}
       >
-        <legend className={styles.noteHead}>
+        <legend className={desk.label}>
           {t("results:detail.notify_form.read_back")}
         </legend>
         {[true, false].map((value) => (
-          <label key={String(value)} className={styles.notifyChoice}>
+          <label key={String(value)} className={styles.choice}>
             <input
               type="radio"
               name={`${uid}-read-back`}
               checked={readBack === value}
               onChange={() => setReadBack(value)}
-              className={styles.verdictRadio}
             />
             {t(value ? "common:labels.yes" : "common:labels.no")}
           </label>
         ))}
+        {errorFor("readBack")}
       </fieldset>
 
-      {error ? (
-        <p id={errorId} role="alert" className={styles.notifyError}>
-          {error.message}
-        </p>
-      ) : null}
+      {errorFor("server")}
 
-      <button type="submit" disabled={saving} className={styles.submitButton}>
+      <button
+        type="submit"
+        disabled={saving}
+        className={[desk.secondary, styles.submit].join(" ")}
+      >
         {saving ? (
-          <RefreshCw className={styles.spinner} aria-hidden="true" />
+          <RefreshCw
+            className={[desk.icon, desk.spin].join(" ")}
+            aria-hidden="true"
+          />
         ) : (
-          <PhoneCall className={styles.buttonIcon} aria-hidden="true" />
+          <PhoneCall className={desk.icon} aria-hidden="true" />
         )}
         <span>{t("results:detail.notify_form.submit")}</span>
       </button>

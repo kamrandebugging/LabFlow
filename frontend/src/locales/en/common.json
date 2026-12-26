@@ -350,7 +350,9 @@
       "failed_generations_one": "{{count}} report that could not be generated",
       "failed_generations_other": "{{count}} reports that could not be generated",
       "stuck_samples_one": "{{count}} stuck sample",
-      "stuck_samples_other": "{{count}} stuck samples"
+      "stuck_samples_other": "{{count}} stuck samples",
+      "services_off_one": "{{count}} connected service switched off",
+      "services_off_other": "{{count}} connected services switched off"
     },
     "samples": {
       "all_time": "Every sample in your branches, by its current status"

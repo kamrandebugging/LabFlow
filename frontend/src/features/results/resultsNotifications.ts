@@ -210,11 +210,11 @@ export function useNotifications(): NotifyItem[] {
   );
 }
 
-export function useUnreadCount(): number {
+export function useReadIds(): ReadonlySet<string> {
   return useSyncExternalStore(
     subscribe,
-    () => state.items.filter((item) => !state.readIds.has(item.id)).length,
-    () => state.items.filter((item) => !state.readIds.has(item.id)).length,
+    () => state.readIds,
+    () => state.readIds,
   );
 }
 

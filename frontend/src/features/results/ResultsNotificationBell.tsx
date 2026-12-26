@@ -1,70 +1,247 @@
 /**
- * ResultsNotificationBell — persistent record of the desk's alerts.
+ * ResultsNotificationBell: the top bar's view of the triage queue.
  *
- * Lives in the existing app header. It lists only what the loaded page data
- * already reported (critical results, TAT breaches, amendments, rejections),
- * newest first, and opens the matching result on click. Toasts are transient and
- * never remove bell entries; the bell is the durable log. No endpoint and no
- * polling: the list is republished by the screens whenever their data refreshes.
+ * Open exceptions come from the shared feed the Exceptions page reads, so the
+ * number on the bell is always the number on that page. Below them sit the
+ * desk alerts the results screens raised this session (critical results, TAT
+ * breaches, amendments, rejections); those never change the number.
  */
 
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type FocusEvent } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { Bell } from "lucide-react";
 import {
-  AlertTriangle,
-  Bell,
-  BellOff,
-  Clock,
-  PencilLine,
-  XCircle,
-} from "lucide-react";
+  TriageBadge,
+  TriageBellItem,
+  TriageEmpty,
+  TriageError,
+  TriageSkeleton,
+  TriageTube,
+  WaitChip,
+  type TriageTone,
+} from "../../components/ui/triage";
+import control from "../../components/ui/triage/control.module.css";
+import { messageForError } from "../../lib/errors";
+import { canAccessPath } from "../auth/access";
+import { useAuthStore } from "../auth/authStore";
+import { KIND, inTriageOrder, worstTone } from "../reports/exceptionModel";
+import {
+  refreshExceptions,
+  useExceptionsFeed,
+} from "../reports/exceptionsFeed";
+import { describeException } from "../reports/exceptionView";
 import {
   markAllNotificationsRead,
   markNotificationRead,
   useNotifications,
-  useUnreadCount,
+  useReadIds,
   type NotificationKind,
 } from "./resultsNotifications";
+import desk from "./ui/desk.module.css";
+import { minutesSince, useNow } from "./ui/wait";
 import styles from "./ResultsNotifications.module.css";
 
-const KIND_ICON: Record<NotificationKind, typeof Bell> = {
-  critical: AlertTriangle,
-  tat_breach: Clock,
-  amendment: PencilLine,
-  rejection: XCircle,
+const DESK_TONE: Record<NotificationKind, TriageTone> = {
+  critical: "critical",
+  tat_breach: "delay",
+  amendment: "done",
+  rejection: "failure",
 };
 
-const KIND_CLASS: Record<NotificationKind, string> = {
-  critical: styles.bellIconCritical ?? "",
-  tat_breach: styles.bellIconTat ?? "",
-  amendment: styles.bellIconAmend ?? "",
-  rejection: styles.bellIconReject ?? "",
-};
+/** How many exceptions the panel lists before it hands over to the page. */
+const PANEL_LIMIT = 5;
 
 function formatTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleTimeString([], {
+  return new Date(epochMs).toLocaleTimeString("en-GB", {
     timeZone: "Asia/Karachi",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
   });
+}
+
+function BellPanel({ onClose }: { onClose: () => void }): JSX.Element {
+  const { t } = useTranslation(["results", "reports", "common"]);
+  const { t: tReports } = useTranslation(["reports", "common"]);
+  const { data, status, error } = useExceptionsFeed();
+  const alerts = useNotifications();
+  const readIds = useReadIds();
+  const role = useAuthStore((state) => state.user?.role);
+  const now = useNow();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    panelRef.current?.focus();
+    void refreshExceptions();
+  }, []);
+
+  const exceptions = inTriageOrder(data?.results ?? []);
+  /* A result can be on both lists; the exception is the current fact. */
+  const resultIds = new Set(
+    exceptions.map((item) => `critical:${String(item.details.result_id)}`),
+  );
+  const deskAlerts = alerts.filter((item) => !resultIds.has(item.id));
+  const total = data?.counts.total ?? 0;
+  const retry = (): void => void refreshExceptions();
+
+  return (
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      className={styles.bellPanel}
+      role="dialog"
+      aria-label={t("results:notify.title")}
+    >
+      <div className={styles.bellPanelHead}>
+        <h2 className={styles.bellPanelTitle}>{t("results:notify.title")}</h2>
+      </div>
+
+      <div className={styles.bellScroll}>
+        {!data ? (
+          status === "error" ? (
+            <TriageError
+              message={messageForError(error, (key) => t(`common:${key}`))}
+              onRetry={retry}
+            />
+          ) : (
+            <TriageSkeleton rows={3} />
+          )
+        ) : (
+          <>
+            {status === "error" ? (
+              <p role="alert" className={styles.bellStale}>
+                {t("results:notify.stale")}
+                <button
+                  type="button"
+                  onClick={retry}
+                  className={styles.bellClear}
+                >
+                  {t("common:actions.retry")}
+                </button>
+              </p>
+            ) : null}
+            {total > 0 ? (
+              <section aria-labelledby="bell-exceptions">
+                <div className={styles.bellSectionHead}>
+                  <h3 id="bell-exceptions" className={styles.bellSectionTitle}>
+                    {t("results:notify.exceptions_section")}
+                  </h3>
+                </div>
+                <ul className={styles.bellList}>
+                  {exceptions.slice(0, PANEL_LIMIT).map((item) => {
+                    const view = describeException(item, tReports);
+                    const minutes = minutesSince(item.created_at, now);
+                    return (
+                      <TriageBellItem
+                        key={item.id}
+                        tone={KIND[item.kind].tone}
+                        minutes={minutes}
+                        title={view.title}
+                        subject={view.subject}
+                        end={<WaitChip minutes={minutes} />}
+                        to={
+                          item.kind !== "integration_off" ||
+                          canAccessPath(role, view.href)
+                            ? view.href
+                            : undefined
+                        }
+                        onOpen={onClose}
+                      />
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : deskAlerts.length === 0 ? (
+              <TriageEmpty
+                title={t("results:notify.empty_title")}
+                body={t("results:notify.empty")}
+              />
+            ) : null}
+          </>
+        )}
+
+        {deskAlerts.length > 0 ? (
+          <section aria-labelledby="bell-desk">
+            <div className={styles.bellSectionHead}>
+              <h3 id="bell-desk" className={styles.bellSectionTitle}>
+                {t("results:notify.desk_section")}
+              </h3>
+              <button
+                type="button"
+                onClick={markAllNotificationsRead}
+                className={styles.bellClear}
+              >
+                {t("results:notify.mark_all")}
+              </button>
+            </div>
+            <ul className={styles.bellList}>
+              {deskAlerts.map((item) => (
+                <TriageBellItem
+                  key={item.id}
+                  tone={DESK_TONE[item.kind]}
+                  title={t(`results:notify.kind.${item.kind}`)}
+                  subject={
+                    <>
+                      <bdi>{item.title}</bdi> · <bdi>{item.detail}</bdi>
+                    </>
+                  }
+                  end={
+                    <span className={styles.bellItemTime}>
+                      <bdi dir="ltr">{formatTime(item.at)}</bdi>
+                      {readIds.has(item.id) ? null : (
+                        <span className={styles.bellNew}>
+                          {t("results:notify.new")}
+                        </span>
+                      )}
+                    </span>
+                  }
+                  to={item.href}
+                  onOpen={() => {
+                    markNotificationRead(item.id);
+                    onClose();
+                  }}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+
+      {total > 0 ? (
+        <div className={styles.bellFoot}>
+          <Link
+            to="/exceptions"
+            onClick={onClose}
+            className={[desk.primary, control.control].join(" ")}
+          >
+            {t("results:notify.open_all")}
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function ResultsNotificationBell(): JSX.Element {
   const { t } = useTranslation("results");
-  const navigate = useNavigate();
-  const items = useNotifications();
-  const unread = useUnreadCount();
+  const { data } = useExceptionsFeed();
+  const alerts = useNotifications();
+  const readIds = useReadIds();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  const total = data?.counts.total ?? 0;
+  const unread = alerts.filter((item) => !readIds.has(item.id)).length;
 
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
     };
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: MouseEvent): void => {
       if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
@@ -75,102 +252,45 @@ export function ResultsNotificationBell(): JSX.Element {
     };
   }, [open]);
 
+  /* Tabbing out of the panel closes it, so it never covers the focused page. */
+  const onBlur = (event: FocusEvent<HTMLDivElement>): void => {
+    const next = event.relatedTarget;
+    if (next && !event.currentTarget.contains(next)) setOpen(false);
+  };
+
+  const label =
+    total > 0
+      ? t("results:notify.button_count_aria", { count: total })
+      : unread > 0
+        ? t("results:notify.button_unread_aria", { n: unread })
+        : t("results:notify.button_aria");
+
   return (
-    <div className={styles.bellWrap} ref={wrapRef}>
+    <div className={styles.bellWrap} ref={wrapRef} onBlur={onBlur}>
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={
-          unread > 0
-            ? t("results:notify.button_unread_aria", { n: unread })
-            : t("results:notify.button_aria")
-        }
-        title={t("results:notify.title")}
+        aria-label={label}
         className={styles.bellButton}
       >
         <Bell className={styles.bellIcon} aria-hidden="true" />
-        {unread > 0 ? (
-          /* The count is a number, never a bare coloured dot. */
-          <span className={styles.bellCount}>
-            <bdi dir="ltr">{unread > 9 ? "9+" : unread}</bdi>
-          </span>
+        {data && total > 0 ? (
+          <TriageBadge
+            count={total}
+            tone={worstTone(data.counts)}
+            label={label}
+            className={styles.bellCount}
+          />
+        ) : unread > 0 ? (
+          /* Desk alerts only: a tube without a number, because the number
+             always means open exceptions. */
+          <TriageTube tone="delay" size="sm" className={styles.bellCount} />
         ) : null}
       </button>
-
-      {open ? (
-        <div
-          className={styles.bellPanel}
-          role="dialog"
-          aria-label={t("results:notify.title")}
-        >
-          <div className={styles.bellPanelHead}>
-            <h2 className={styles.bellPanelTitle}>
-              {t("results:notify.title")}
-            </h2>
-            {items.length > 0 ? (
-              <button
-                type="button"
-                onClick={markAllNotificationsRead}
-                className={styles.bellClear}
-              >
-                {t("results:notify.mark_all")}
-              </button>
-            ) : null}
-          </div>
-
-          {items.length === 0 ? (
-            <p className={styles.bellEmpty}>
-              <BellOff className={styles.bellEmptyIcon} aria-hidden="true" />
-              <span>{t("results:notify.empty")}</span>
-            </p>
-          ) : (
-            <ul className={styles.bellList}>
-              {items.map((item) => {
-                const Icon = KIND_ICON[item.kind];
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        markNotificationRead(item.id);
-                        setOpen(false);
-                        navigate(item.href);
-                      }}
-                      className={[
-                        styles.bellItem,
-                        item.kind === "critical" ? styles.bellItemUnread : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                    >
-                      <Icon
-                        className={[
-                          styles.bellItemIcon,
-                          KIND_CLASS[item.kind],
-                        ].join(" ")}
-                        aria-hidden="true"
-                      />
-                      <span className={styles.bellItemBody}>
-                        <span className={styles.bellItemTitle}>
-                          {t(`results:notify.kind.${item.kind}`)}
-                        </span>
-                        <span className={styles.bellItemDetail}>
-                          {item.title} · {item.detail}
-                        </span>
-                      </span>
-                      <span className={styles.bellItemTime}>
-                        <bdi dir="ltr">{formatTime(item.at)}</bdi>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      ) : null}
+      {open ? <BellPanel onClose={() => setOpen(false)} /> : null}
     </div>
   );
 }

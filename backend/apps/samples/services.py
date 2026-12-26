@@ -55,7 +55,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.db import connection, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 
 from apps.accounts.models import AuditLog, Role, StaffUser, TenantSetting
 from apps.billing.models import Invoice, InvoiceItem
@@ -416,7 +416,17 @@ class SampleService:
         qs = (
             Sample.objects.scoped_to(actor)
             .select_related("invoice__patient", "branch")
-            .prefetch_related("sample_tests__test")
+            .prefetch_related(
+                "sample_tests__test",
+                # One query for the page: how far each test has got, oldest first.
+                Prefetch(
+                    "results",
+                    queryset=Result.objects.only(
+                        "id", "sample_id", "test_id", "status"
+                    ).order_by("created_at"),
+                    to_attr="result_states",
+                ),
+            )
         )
         if order == "oldest":
             qs = qs.order_by("collected_at", "created_at")

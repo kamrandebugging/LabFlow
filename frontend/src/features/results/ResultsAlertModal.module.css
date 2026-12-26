@@ -1,0 +1,49 @@
+.figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  margin: 0 0 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-panel);
+  background-color: var(--color-warning-tint);
+  color: var(--color-warning);
+}
+
+.figure[data-variant="critical"] {
+  background-color: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
+.value {
+  font-family: var(--font-mono);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.unit {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.flag {
+  margin-inline-start: auto;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.line {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--color-body);
+}
+
+.protocol {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--color-danger);
+}
