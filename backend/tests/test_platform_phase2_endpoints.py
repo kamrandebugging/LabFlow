@@ -34,12 +34,12 @@ from apps.core.models import (
     Tenant,
     TenantFeatureFlag,
 )
-from apps.platform.platform_jwt import platform_mint_access_token
 from tests.factories.core import (
     PlatformUserFactory,
     SubscriptionFactory,
     TenantFactory,
 )
+from tests.platform_client import OperatorClient
 
 
 @pytest.fixture(autouse=True)
@@ -57,9 +57,7 @@ def _platform_user(**kwargs: Any) -> PlatformUser:
 
 def _auth_client(user: PlatformUser | None = None) -> APIClient:
     u = user or _platform_user(totp_enabled=True)
-    token, _jti, _exp = platform_mint_access_token(u.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(u)
     return client
 
 

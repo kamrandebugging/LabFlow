@@ -1,17 +1,126 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { platformService } from "./platformService";
+import { TotpConfirmModal } from "./TotpConfirmModal";
 import type { TenantDetail } from "./types";
 import { tenantDomain } from "./domain";
 import { formatDate, formatDateTime } from "../../lib/format";
+
+/** Everything on this screen that needs the operator's current code. */
+type LabAction =
+  | "suspend"
+  | "reactivate"
+  | "offboard"
+  | "complete"
+  | "setupLink"
+  | "resetTotp";
+
+interface ActionDialog {
+  title: string;
+  description: ReactNode;
+  confirmLabel: string;
+  danger?: boolean;
+  /** Label of the reason field, when this action needs one. */
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+}
+
+function actionDialog(action: LabAction, tenant: TenantDetail): ActionDialog {
+  const lab = <strong>{tenant.name}</strong>;
+  switch (action) {
+    case "suspend":
+      return {
+        title: "Suspend Laboratory Node",
+        description: (
+          <>
+            Nobody from {lab} will be able to sign in, including the lab Owner.
+            Anyone signed in now is signed out at once. This lasts until you
+            reactivate the lab. Patient report links already sent keep working.
+          </>
+        ),
+        confirmLabel: "Confirm Suspension",
+        danger: true,
+        reasonLabel: "Reason for Suspension *",
+        reasonPlaceholder:
+          "e.g. Overdue payment > 30 days or compliance review",
+      };
+    case "reactivate":
+      return {
+        title: "Reactivate Laboratory Node",
+        description: (
+          <>
+            Everyone at {lab} can sign in again.
+            {tenant.offboarding && " This also cancels the offboarding."}
+          </>
+        ),
+        confirmLabel: "Reactivate",
+      };
+    case "offboard":
+      return {
+        title: "Start Offboarding",
+        description: (
+          <>
+            This begins closing {lab} for good. Everyone is signed out, the
+            Owner is emailed a full copy of the lab&apos;s data, and a 30-day
+            wait starts. Nothing is deleted yet. Reactivating the lab cancels
+            it.
+          </>
+        ),
+        confirmLabel: "Start Offboarding",
+        danger: true,
+      };
+    case "complete":
+      return {
+        title: `Delete ${tenant.name}`,
+        description: (
+          <>
+            This permanently deletes {lab}: all patients, invoices, reports,
+            staff accounts and its web address. Patient report links stop
+            working. It cannot be undone.
+          </>
+        ),
+        confirmLabel: "Delete Lab Permanently",
+        danger: true,
+        ...(tenant.offboarding && !tenant.offboarding.grace_elapsed
+          ? {
+              reasonLabel: `Reason for not waiting until ${formatDate(tenant.offboarding.grace_ends_at)} *`,
+              reasonPlaceholder: "Kept in the audit log",
+            }
+          : {}),
+      };
+    case "setupLink":
+      return {
+        title: "Email Set-up Link",
+        description: (
+          <>
+            This disables the current password of the Owner of {lab}, signs them
+            out, and emails them a one-time link to set a new one.
+          </>
+        ),
+        confirmLabel: "Send Link",
+      };
+    case "resetTotp":
+      return {
+        title: "Reset Owner 2FA",
+        description: (
+          <>
+            This removes the authenticator of the Owner of {lab} and signs them
+            out. They must set up 2FA again at their next sign-in.
+          </>
+        ),
+        confirmLabel: "Reset 2FA",
+        danger: true,
+      };
+  }
+}
 
 export function LabDetailScreen(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
 
-  const [suspendModalOpen, setSuspendModalOpen] = useState(false);
-  const [suspendReason, setSuspendReason] = useState("");
+  const [action, setAction] = useState<LabAction | null>(null);
+  const [reason, setReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const {
@@ -22,31 +131,64 @@ export function LabDetailScreen(): JSX.Element {
     queryKey: ["platform", "tenant", id],
     queryFn: () => platformService.getTenant(id!),
     enabled: !!id,
+    // The Owner's export is built in the background: keep looking until it is.
+    refetchInterval: ({ state }) =>
+      state.data?.offboarding && !state.data.offboarding.export_ready
+        ? 5000
+        : false,
   });
 
-  const suspendMutation = useMutation({
-    mutationFn: () => platformService.suspendTenant(id!, suspendReason),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["platform", "tenant", id] });
-      setSuspendModalOpen(false);
-      setSuspendReason("");
+  const [ownerCredentialNotice, setOwnerCredentialNotice] = useState<
+    string | null
+  >(null);
+
+  const actionMutation = useMutation({
+    mutationFn: async (totpCode: string): Promise<void> => {
+      switch (action) {
+        case "suspend":
+          await platformService.suspendTenant(id!, reason.trim(), totpCode);
+          break;
+        case "reactivate":
+          await platformService.reactivateTenant(id!, totpCode);
+          break;
+        case "offboard":
+          await platformService.offboardTenant(id!, totpCode);
+          break;
+        case "complete":
+          await platformService.completeOffboarding(
+            id!,
+            reason.trim() || null,
+            totpCode,
+          );
+          break;
+        case "setupLink": {
+          const sent = await platformService.sendOwnerSetupLink(id!, totpCode);
+          setOwnerCredentialNotice(
+            sent.email_sent
+              ? `Set-up link emailed to the Owner. It works once and expires ${formatDateTime(sent.expires_at)}.`
+              : "The Owner's old password is disabled, but the email could not be sent. Try again.",
+          );
+          break;
+        }
+        case "resetTotp":
+          await platformService.resetOwnerTotp(id!, totpCode);
+          setOwnerCredentialNotice(
+            "Owner two-factor authentication reset. The Owner must set it up again at the next sign-in.",
+          );
+      }
     },
-    onError: (err) => {
-      setActionError(
-        err.message || "Failed to suspend lab. TOTP may be required.",
-      );
+    onSuccess: () => {
+      setAction(null);
+      // Status changes show on the Overview, the lab list and Subscriptions too.
+      queryClient.invalidateQueries({ queryKey: ["platform"] });
     },
   });
 
-  const reactivateMutation = useMutation({
-    mutationFn: () => platformService.reactivateTenant(id!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["platform", "tenant", id] });
-    },
-    onError: (err) => {
-      setActionError(err.message || "Failed to reactivate lab.");
-    },
-  });
+  const openAction = (next: LabAction): void => {
+    actionMutation.reset();
+    setReason("");
+    setAction(next);
+  };
 
   const retryProvisioningMutation = useMutation({
     mutationFn: () => platformService.retryProvisioning(id!),
@@ -57,53 +199,6 @@ export function LabDetailScreen(): JSX.Element {
       setActionError(err.message || "Failed to retry provisioning.");
     },
   });
-
-  const [ownerCredentialBusy, setOwnerCredentialBusy] = useState(false);
-  const [ownerCredentialNotice, setOwnerCredentialNotice] = useState<
-    string | null
-  >(null);
-
-  const sendOwnerSetupLink = async (): Promise<void> => {
-    setOwnerCredentialBusy(true);
-    setOwnerCredentialNotice(null);
-    try {
-      const result = await platformService.sendOwnerSetupLink(id!);
-      setOwnerCredentialNotice(
-        result.email_sent
-          ? `Set-up link emailed to the Owner. It works once and expires ${formatDateTime(result.expires_at)}.`
-          : "The Owner's old password is disabled, but the email could not be sent. Try again.",
-      );
-      queryClient.invalidateQueries({ queryKey: ["platform", "tenant", id] });
-    } catch (err) {
-      setOwnerCredentialNotice(
-        err instanceof Error
-          ? `${err.message} TOTP may be required.`
-          : "Could not send the set-up link.",
-      );
-    } finally {
-      setOwnerCredentialBusy(false);
-    }
-  };
-
-  const resetOwnerTotp = async (): Promise<void> => {
-    setOwnerCredentialBusy(true);
-    setOwnerCredentialNotice(null);
-    try {
-      await platformService.resetOwnerTotp(id!);
-      setOwnerCredentialNotice(
-        "Owner two-factor authentication reset. Re-enrolment is optional.",
-      );
-      queryClient.invalidateQueries({ queryKey: ["platform", "tenant", id] });
-    } catch (err) {
-      setOwnerCredentialNotice(
-        err instanceof Error
-          ? `${err.message} TOTP may be required.`
-          : "Could not reset the owner's 2FA.",
-      );
-    } finally {
-      setOwnerCredentialBusy(false);
-    }
-  };
 
   if (isLoading) {
     return (
@@ -137,10 +232,14 @@ export function LabDetailScreen(): JSX.Element {
     );
   }
 
-  const primaryDomain = tenantDomain(
-    tenant.slug,
-    tenant.domains.find((d) => d.is_primary)?.domain,
-  );
+  const isDeleted = tenant.status === "deleted";
+  const dialog = action ? actionDialog(action, tenant) : null;
+  const primaryDomain = isDeleted
+    ? null
+    : tenantDomain(
+        tenant.slug,
+        tenant.domains.find((d) => d.is_primary)?.domain,
+      );
   // Serve the console on the same scheme as the platform console: https in
   // production, plain http for local *.localhost testing.
   const tenantOrigin = primaryDomain
@@ -262,7 +361,7 @@ export function LabDetailScreen(): JSX.Element {
         <div className="flex items-center gap-space-sm self-start md:self-auto flex-wrap">
           {tenant.status === "active" ? (
             <button
-              onClick={() => setSuspendModalOpen(true)}
+              onClick={() => openAction("suspend")}
               className="px-space-md py-space-xs bg-error-container/20 hover:bg-error-container/40 text-error border border-error/30 rounded font-label-sm text-label-sm flex items-center gap-1 transition-colors"
             >
               <span className="material-symbols-outlined text-[16px]">
@@ -272,8 +371,7 @@ export function LabDetailScreen(): JSX.Element {
             </button>
           ) : tenant.status === "suspended" ? (
             <button
-              onClick={() => reactivateMutation.mutate()}
-              disabled={reactivateMutation.isPending}
+              onClick={() => openAction("reactivate")}
               className="px-space-md py-space-xs bg-primary hover:bg-primary-container text-on-primary rounded font-label-sm text-label-sm flex items-center gap-1 transition-colors shadow-sm"
             >
               <span className="material-symbols-outlined text-[16px]">
@@ -282,6 +380,19 @@ export function LabDetailScreen(): JSX.Element {
               <span>Reactivate Node</span>
             </button>
           ) : null}
+
+          {(tenant.status === "active" || tenant.status === "suspended") &&
+            !tenant.offboarding && (
+              <button
+                onClick={() => openAction("offboard")}
+                className="px-space-md py-space-xs bg-surface-container-low hover:bg-surface-container text-error border border-outline-variant/60 rounded font-label-sm text-label-sm flex items-center gap-1 transition-colors"
+              >
+                <span className="material-symbols-outlined text-[16px]">
+                  logout
+                </span>
+                <span>Start Offboarding</span>
+              </button>
+            )}
 
           <a
             href={tenantConsoleUrl ?? undefined}
@@ -423,6 +534,39 @@ export function LabDetailScreen(): JSX.Element {
         </div>
       )}
 
+      {/* Offboarding in progress (Doc 04 §4.3) */}
+      {tenant.offboarding && (
+        <div className="bg-error-container/20 border border-error/40 p-space-md rounded-lg flex items-start justify-between gap-space-md">
+          <div className="flex items-start gap-space-sm">
+            <span className="material-symbols-outlined text-error text-[24px]">
+              schedule
+            </span>
+            <div>
+              <div className="font-title-sm text-title-sm text-error font-bold">
+                Offboarding started {formatDate(tenant.offboarding.started_at)}
+              </div>
+              <div className="font-body-sm text-body-sm text-on-surface mt-1">
+                {tenant.offboarding.export_ready
+                  ? "The Owner's data export is ready and the link was emailed. "
+                  : "The Owner's data export is being prepared. "}
+                {tenant.offboarding.grace_elapsed
+                  ? "The 30-day wait is over."
+                  : `The 30-day wait ends ${formatDate(tenant.offboarding.grace_ends_at)}.`}
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={() => openAction("complete")}
+            className="px-space-md py-space-xs bg-error hover:bg-error/90 text-on-error rounded font-label-sm text-label-sm shrink-0 flex items-center gap-1 transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]">
+              delete
+            </span>
+            <span>Complete Offboarding</span>
+          </button>
+        </div>
+      )}
+
       {/* 2-Column Content Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg">
         {/* Left Column: Owner Contact & Audit History */}
@@ -496,16 +640,16 @@ export function LabDetailScreen(): JSX.Element {
               <div className="flex flex-wrap items-center gap-space-sm">
                 <button
                   type="button"
-                  onClick={() => void sendOwnerSetupLink()}
-                  disabled={ownerCredentialBusy}
+                  onClick={() => openAction("setupLink")}
+                  disabled={isDeleted}
                   className="rounded-lg border border-primary bg-primary px-space-md py-2 text-sm font-semibold text-on-primary disabled:opacity-60"
                 >
-                  {ownerCredentialBusy ? "Working…" : "Email set-up link"}
+                  Email set-up link
                 </button>
                 <button
                   type="button"
-                  onClick={() => void resetOwnerTotp()}
-                  disabled={ownerCredentialBusy}
+                  onClick={() => openAction("resetTotp")}
+                  disabled={isDeleted}
                   className="rounded-lg border border-outline-variant bg-transparent px-space-md py-2 text-sm font-semibold text-on-surface disabled:opacity-60"
                 >
                   Reset 2FA
@@ -704,52 +848,34 @@ export function LabDetailScreen(): JSX.Element {
         </div>
       </div>
 
-      {/* Suspend Confirmation Modal */}
-      {suspendModalOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest max-w-md w-full p-space-lg rounded-lg shadow-lg border border-outline-variant/40 flex flex-col gap-space-md">
-            <div className="flex items-center gap-space-xs text-error font-title-md text-title-md">
-              <span className="material-symbols-outlined text-[24px]">
-                warning
-              </span>
-              <span>Suspend Laboratory Node</span>
-            </div>
-            <p className="font-body-sm text-body-sm text-outline">
-              Suspending <strong>{tenant.name}</strong> will place this
-              laboratory in read-only access mode. Staff will not be able to
-              generate reports or accession new samples.
-            </p>
-            <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-label-sm text-on-surface">
-                Reason for Suspension *
-              </label>
+      {dialog && (
+        <TotpConfirmModal
+          isOpen
+          title={dialog.title}
+          description={dialog.description}
+          confirmLabel={dialog.confirmLabel}
+          confirmVariant={dialog.danger ? "danger" : "primary"}
+          confirmDisabled={Boolean(dialog.reasonLabel) && !reason.trim()}
+          isLoading={actionMutation.isPending}
+          error={actionMutation.error?.message ?? null}
+          onConfirm={(totpCode) => actionMutation.mutate(totpCode)}
+          onCancel={() => setAction(null)}
+        >
+          {dialog.reasonLabel && (
+            <label className="flex flex-col gap-1 font-label-sm text-label-sm text-on-surface">
+              {dialog.reasonLabel}
               <textarea
+                autoFocus
                 className="w-full p-2 bg-surface-container-low border border-outline-variant/60 rounded text-sm focus:outline-none focus:border-primary"
                 rows={3}
-                placeholder="e.g. Overdue payment > 30 days or compliance review"
-                value={suspendReason}
-                onChange={(e) => setSuspendReason(e.target.value)}
+                maxLength={500}
+                placeholder={dialog.reasonPlaceholder}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
               />
-            </div>
-            <div className="flex items-center justify-end gap-space-sm pt-space-xs">
-              <button
-                onClick={() => setSuspendModalOpen(false)}
-                className="px-space-md py-space-xs bg-surface-container hover:bg-surface-container-high rounded text-sm font-semibold text-on-surface"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => suspendMutation.mutate()}
-                disabled={!suspendReason.trim() || suspendMutation.isPending}
-                className="px-space-md py-space-xs bg-error hover:bg-error/90 text-on-error rounded text-sm font-semibold disabled:opacity-50"
-              >
-                {suspendMutation.isPending
-                  ? "Suspending..."
-                  : "Confirm Suspension"}
-              </button>
-            </div>
-          </div>
-        </div>
+            </label>
+          )}
+        </TotpConfirmModal>
       )}
     </div>
   );

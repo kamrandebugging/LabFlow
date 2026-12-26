@@ -14,6 +14,9 @@ import { errorKeyForCode, errorKeyForStatus } from "./errors";
 
 const API_PREFIX = "/api/v1";
 
+/** Every request of a suspended lab gets this 403, whoever sends it. */
+export const TENANT_SUSPENDED = "tenant_suspended";
+
 /**
  * Onboarding-incomplete 403 codes the backend can raise on any route outside
  * its own onboarding baseline (apps/accounts/authentication.py). A session
@@ -194,6 +197,7 @@ async function parseProblem(
  * - 401: refresh the session once and retry once;
  * - 403 `step_up_required`: ask for a fresh 2FA code and send it again. A wrong
  *   code asks again; cancelling returns the refusal.
+ * - 403 `tenant_suspended`: the lab was closed, so the session ends here too.
  */
 export async function sessionFetch(
   url: string,
@@ -227,7 +231,9 @@ export async function sessionFetch(
   let response = await sendWithRefresh();
   while (response.status === 403 && session === "staff") {
     const problem = await parseProblem(response.clone());
-    if (new ApiError(403, problem, "").code !== STEP_UP_REQUIRED) break;
+    const refusal = new ApiError(403, problem, "").code;
+    if (refusal === TENANT_SUSPENDED) binding?.onSuspended?.();
+    if (refusal !== STEP_UP_REQUIRED) break;
     const code = await askStepUpCode(stepUpCode !== null);
     if (!code) break;
     stepUpCode = code;

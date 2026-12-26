@@ -22,6 +22,8 @@ export interface SessionBinding {
    * the in-memory user so its existing onboarding gate applies.
    */
   onOnboardingIncomplete?(reason: string): void;
+  /** Called when the server says the whole lab is suspended: sign out. */
+  onSuspended?(): void;
 }
 
 const bindings: Record<SessionKind, SessionBinding | null> = {

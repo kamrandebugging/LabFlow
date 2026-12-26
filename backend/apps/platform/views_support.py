@@ -37,7 +37,7 @@ class PlatformSupportTicketsView(APIView):
 
     def get(self, request: Request) -> Response:
         results: list[dict[str, Any]] = []
-        tenants = Tenant.objects.exclude(schema_name="public").order_by("slug")
+        tenants = Tenant.labs().order_by("slug")
         for tenant in tenants:
             try:
                 with schema_context(tenant.schema_name):

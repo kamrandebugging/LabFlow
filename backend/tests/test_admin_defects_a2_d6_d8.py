@@ -25,7 +25,6 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import AuditLog, Role, StaffUser
 from apps.core.models import Plan, PlatformAudit, PlatformUser, Tenant
-from apps.platform.platform_jwt import platform_mint_access_token
 from apps.results.models import Result
 from apps.results.services import AttestationRequiredError, ResultService
 from apps.samples.models import Sample
@@ -37,6 +36,7 @@ from tests.factories.core import PlatformUserFactory, TenantFactory
 from tests.factories.patients import PatientFactory
 from tests.factories.results import ResultFactory
 from tests.factories.samples import SampleFactory, SampleTestFactory
+from tests.platform_client import OperatorClient
 
 _scrub_rows = importlib.import_module(
     "apps.core.migrations.0008_scrub_platform_audit_temp_password"
@@ -136,9 +136,7 @@ def test_awaiting_collection_excludes_cancelled_invoices(tenant_a: Tenant) -> No
 def _platform_client() -> APIClient:
     cache.clear()
     platform_user = PlatformUserFactory(totp_enabled=True)
-    token, _jti, _exp = platform_mint_access_token(platform_user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(platform_user)
     return client
 
 
@@ -182,9 +180,7 @@ def test_provisioning_audit_never_contains_temp_password() -> None:
         is_active=True,
     )
     platform_user = PlatformUserFactory(totp_enabled=True)
-    token, _jti, _exp = platform_mint_access_token(platform_user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    client = OperatorClient(platform_user)
     payload = {
         "name": "D6 Diagnostics",
         "slug": f"d6lab{uuid.uuid4().hex[:6]}",

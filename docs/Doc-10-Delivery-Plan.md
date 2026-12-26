@@ -287,7 +287,7 @@ When monthly sends pass roughly 20,000 — the point where hosted volume tiers s
 
 ## 9. The scheduler timetable
 
-Every periodic job in the system, with its exact firing time. All times Asia/Karachi (Doc 01: Asia/Karachi everywhere). Jobs are Beat entries (F-9) except the two host-cron jobs, marked as such. The jobs themselves — what each does, its idempotency, its per-tenant fan-out — are owned by Docs 01 §13, 04, 05, 06 and 08 and are not restated here; this section fixes only *when*, which is the freedom OQ-45 reserved.
+Every periodic job in the system, with its exact firing time. All times Asia/Karachi (Doc 01: Asia/Karachi everywhere). Jobs are Beat entries (F-9) except host-cron jobs, marked as such. The jobs themselves — what each does, its idempotency, its per-tenant fan-out — are owned by Docs 01 §13, 04, 05, 06 and 08 and are not restated here; this section fixes only *when*, which is the freedom OQ-45 reserved.
 
 | Job | Schedule | Owner of the job's design |
 | --- | --- | --- |
@@ -295,7 +295,7 @@ Every periodic job in the system, with its exact firing time. All times Asia/Kar
 | `webhook_delivery` sweep | Every 15 minutes at minutes **3, 18, 33, 48** | Doc 06 §9; OQ-45 asked for this exact entry |
 | Notification / report-delivery retry sweep | Every 15 minutes at minutes **11, 26, 41, 56** | Doc 06 (DL-5's sweep), Doc 01 §13 |
 | Share-ledger reconciliation sweep | Hourly at minute **22** | Doc 05 SL-6 |
-| Backup: per-schema pg\_dump → age → R2 *(host cron, not Beat)* | Nightly at **02:30** | Doc 08 §12 (procedure); Doc 04 §14.1 (unit) |
+| Backup: per-schema pg\_dump and report files → age → R2 — `platform.nightly_backup` | Nightly at **02:30** | Doc 08 §12 (procedure); Doc 04 §14.1 (unit) |
 | Retention run (audit archive, login\_event and token cleanup) | Monthly on the **2nd at 03:15** | Doc 08 §13 (periods and mechanism) |
 | Weekly schema-size and growth job | Mondays at **04:00** | Doc 04 §17 (signal); feeds §7.1's log |
 

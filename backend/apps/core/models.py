@@ -4,6 +4,7 @@ PlatformAudit per Doc 02 §4.1.
 
 import uuid
 from decimal import Decimal
+from typing import Any
 
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.postgres.fields import ArrayField
@@ -115,6 +116,20 @@ class Tenant(TenantMixin):
         constraints = [
             models.UniqueConstraint(fields=["slug"], name="uq_tenant_slug"),
         ]
+
+    @classmethod
+    def labs(cls) -> "models.QuerySet[Tenant]":
+        """Every lab except deleted ones, which have no schema any more."""
+        return cls.objects.exclude(schema_name="public").exclude(
+            status=cls.Status.DELETED
+        )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # django-tenants recreates a missing schema on save. A deleted lab's
+        # schema must stay gone.
+        if self.status == self.Status.DELETED:
+            self.auto_create_schema = False
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.name} ({self.slug})"

@@ -76,28 +76,60 @@ export const platformService = {
     });
   },
 
-  suspendTenant(id: string, reason: string): Promise<TenantDetail> {
+  suspendTenant(
+    id: string,
+    reason: string,
+    totpCode: string,
+  ): Promise<TenantDetail> {
     return apiRequest<TenantDetail>(`/platform/tenants/${id}/suspend`, {
       method: "POST",
       session: "platform",
+      headers: { "X-Platform-TOTP": totpCode },
       body: { reason },
     });
   },
 
-  reactivateTenant(id: string): Promise<TenantDetail> {
+  reactivateTenant(id: string, totpCode: string): Promise<TenantDetail> {
     return apiRequest<TenantDetail>(`/platform/tenants/${id}/reactivate`, {
       method: "POST",
       session: "platform",
+      headers: { "X-Platform-TOTP": totpCode },
       body: {},
     });
   },
 
-  offboardTenant(id: string): Promise<TenantDetail> {
+  offboardTenant(id: string, totpCode: string): Promise<TenantDetail> {
     return apiRequest<TenantDetail>(`/platform/tenants/${id}/offboard`, {
       method: "POST",
       session: "platform",
+      headers: { "X-Platform-TOTP": totpCode },
       body: {},
     });
+  },
+
+  /**
+   * Deletes the lab for good. `waiveReason` skips what is left of the 30-day
+   * wait and is kept in the audit log.
+   */
+  completeOffboarding(
+    id: string,
+    waiveReason: string | null,
+    totpCode: string,
+  ): Promise<{ id: string; status: string }> {
+    return apiRequest<{ id: string; status: string }>(
+      `/platform/tenants/${id}/complete-offboarding`,
+      {
+        method: "POST",
+        session: "platform",
+        headers: { "X-Platform-TOTP": totpCode },
+        body: {
+          confirm_schema_drop: true,
+          ...(waiveReason
+            ? { waive_grace: true, waive_reason: waiveReason }
+            : {}),
+        },
+      },
+    );
   },
 
   retryProvisioning(id: string): Promise<TenantDetail> {
@@ -124,17 +156,31 @@ export const platformService = {
    */
   sendOwnerSetupLink(
     id: string,
+    totpCode: string,
   ): Promise<{ expires_at: string; email_sent: boolean }> {
     return apiRequest<{ expires_at: string; email_sent: boolean }>(
       `/platform/tenants/${id}/owner/enrollment-link`,
-      { method: "POST", session: "platform", body: {} },
+      {
+        method: "POST",
+        session: "platform",
+        headers: { "X-Platform-TOTP": totpCode },
+        body: {},
+      },
     );
   },
 
-  resetOwnerTotp(id: string): Promise<{ totp_enabled: boolean }> {
+  resetOwnerTotp(
+    id: string,
+    totpCode: string,
+  ): Promise<{ totp_enabled: boolean }> {
     return apiRequest<{ totp_enabled: boolean }>(
       `/platform/tenants/${id}/owner/reset-2fa`,
-      { method: "POST", session: "platform", body: {} },
+      {
+        method: "POST",
+        session: "platform",
+        headers: { "X-Platform-TOTP": totpCode },
+        body: {},
+      },
     );
   },
 

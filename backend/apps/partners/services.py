@@ -1178,7 +1178,7 @@ def reconcile_missing_ledger_entries() -> dict[str, int]:
     results: dict[str, int] = {}
 
     # Per-tenant fan-out (Doc 04 §13.2)
-    for tenant in Tenant.objects.exclude(schema_name="public"):
+    for tenant in Tenant.labs():
         repaired = 0
         try:
             with schema_context(tenant.schema_name):

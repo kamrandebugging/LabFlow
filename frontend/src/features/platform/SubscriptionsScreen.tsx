@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { platformService } from "./platformService";
+import { isPayable } from "./subscriptionStatus";
 import type { SubscriptionListItem, SubscriptionListSummary } from "./types";
 
 // Task 17: no invented default. Total comes from the API (configured value).
@@ -602,15 +603,17 @@ export function SubscriptionsScreen() {
                       </td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center gap-1 justify-end">
-                          <button
-                            onClick={() =>
-                              navigate(`/platform/subscriptions/${sub.id}`)
-                            }
-                            className="h-7 px-2.5 bg-primary-container text-on-primary font-label-sm text-label-sm hover:bg-primary transition-colors rounded shadow-xs"
-                            type="button"
-                          >
-                            Mark Paid
-                          </button>
+                          {isPayable(sub.status) && (
+                            <button
+                              onClick={() =>
+                                navigate(`/platform/subscriptions/${sub.id}`)
+                              }
+                              className="h-7 px-2.5 bg-primary-container text-on-primary font-label-sm text-label-sm hover:bg-primary transition-colors rounded shadow-xs"
+                              type="button"
+                            >
+                              Mark Paid
+                            </button>
+                          )}
                           <button
                             onClick={() =>
                               navigate(`/platform/subscriptions/${sub.id}`)

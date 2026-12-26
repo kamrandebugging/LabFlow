@@ -13,11 +13,11 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import Role, StaffUser
 from apps.core.models import PlatformAudit, PlatformUser, PlatformUserInvitation
-from apps.platform.platform_jwt import platform_mint_access_token
 from apps.platform.provisioning import create_tenant_owner_activation
 from apps.platform.tasks import _is_secret_column
 from tests.factories.core import PlatformUserFactory
 from tests.factories.staff_user import StaffUserFactory
+from tests.platform_client import OperatorClient
 
 HOST = "localhost"
 INVITE_URL = "/api/v1/platform/users/invite"
@@ -33,11 +33,7 @@ def _clear_cache() -> Any:
 
 
 def _admin() -> APIClient:
-    user = PlatformUserFactory(totp_enabled=True)
-    token, _jti, _exp = platform_mint_access_token(user.id, "super_admin")
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
-    return client
+    return OperatorClient(PlatformUserFactory(totp_enabled=True))
 
 
 def _invite(client: APIClient, email: str) -> Any:
@@ -141,10 +137,7 @@ def test_owner_recovery_reports_whether_the_mail_was_sent(
             raise OSError("relay down")
         return 1
 
-    with (
-        patch("apps.platform.provisioning.send_mail", side_effect=_send),
-        patch("apps.platform.views_admin._require_totp", return_value=None),
-    ):
+    with patch("apps.platform.provisioning.send_mail", side_effect=_send):
         response = client.post(url, data={}, format="json", HTTP_HOST=HOST)
 
     assert response.status_code == 200, response.content
@@ -219,10 +212,7 @@ def test_owner_two_factor_reset_ends_sessions_and_half_logins(tenant_a: Any) -> 
         )
     url = f"/api/v1/platform/tenants/{tenant_a.id}/owner/reset-2fa"
 
-    with (
-        patch("apps.platform.views_admin._require_totp", return_value=None),
-        patch("apps.accounts.auth_service.AuthService.revoke_all_sessions") as revoke,
-    ):
+    with patch("apps.accounts.auth_service.AuthService.revoke_all_sessions") as revoke:
         response = _admin().post(url, data={}, format="json", HTTP_HOST=HOST)
 
     assert response.status_code == 200, response.content

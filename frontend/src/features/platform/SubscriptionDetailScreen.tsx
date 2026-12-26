@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { platformService } from "./platformService";
+import { isPayable } from "./subscriptionStatus";
 import { TotpConfirmModal } from "./TotpConfirmModal";
 import type {
   SubscriptionDetailData,
@@ -344,98 +345,110 @@ export function SubscriptionDetailScreen() {
             </span>
           </div>
 
-          <p className="font-body-xs text-body-xs text-outline">
-            Record manual Pakistani bank transfer, Raast IBFT, Easypaisa, or
-            JazzCash clearance. This creates an immutable audit record and
-            advances the next billing date.
-          </p>
+          {isPayable(sub.status) && sub.tenant.status !== "deleted" ? (
+            <>
+              <p className="font-body-xs text-body-xs text-outline">
+                Record manual Pakistani bank transfer, Raast IBFT, Easypaisa, or
+                JazzCash clearance. This creates an immutable audit record and
+                advances the next billing date.
+              </p>
 
-          <div className="flex flex-col gap-space-sm">
-            <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-label-sm text-on-surface font-semibold">
-                Payment Rail / Method *
-              </label>
-              <select
-                className="w-full h-9 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary cursor-pointer"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-              >
-                <option value="Bank Transfer (Raast / IBFT)">
-                  Bank Transfer (Raast / IBFT)
-                </option>
-                <option value="Easypaisa">Easypaisa Mobile Account</option>
-                <option value="JazzCash">JazzCash Mobile Account</option>
-                <option value="Direct Cash Deposit">
-                  Direct Bank Branch Cash Deposit
-                </option>
-                <option value="Pay Order / Cheque">
-                  Pay Order / Bank Cheque
-                </option>
-              </select>
-            </div>
+              <div className="flex flex-col gap-space-sm">
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-label-sm text-on-surface font-semibold">
+                    Payment Rail / Method *
+                  </label>
+                  <select
+                    className="w-full h-9 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary cursor-pointer"
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                  >
+                    <option value="Bank Transfer (Raast / IBFT)">
+                      Bank Transfer (Raast / IBFT)
+                    </option>
+                    <option value="Easypaisa">Easypaisa Mobile Account</option>
+                    <option value="JazzCash">JazzCash Mobile Account</option>
+                    <option value="Direct Cash Deposit">
+                      Direct Bank Branch Cash Deposit
+                    </option>
+                    <option value="Pay Order / Cheque">
+                      Pay Order / Bank Cheque
+                    </option>
+                  </select>
+                </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-label-sm text-on-surface font-semibold">
-                Transaction Reference # *
-              </label>
-              <input
-                type="text"
-                className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary placeholder:text-outline"
-                placeholder="e.g. RAAST-84910284 or FT24091928"
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-              />
-            </div>
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-label-sm text-on-surface font-semibold">
+                    Transaction Reference # *
+                  </label>
+                  <input
+                    type="text"
+                    className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary placeholder:text-outline"
+                    placeholder="e.g. RAAST-84910284 or FT24091928"
+                    value={reference}
+                    onChange={(e) => setReference(e.target.value)}
+                  />
+                </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-label-sm text-on-surface font-semibold">
-                Cleared Amount (PKR) *
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm font-bold text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
-            </div>
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-label-sm text-on-surface font-semibold">
+                    Cleared Amount (PKR) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm font-bold text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                  />
+                </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                <span>Internal Notes</span>
-                {parseFloat(amount || "0") !== parseFloat(sub.plan.price) && (
-                  <span className="text-error font-body-xs font-semibold">
-                    * Required when amount differs from plan price
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
+                    <span>Internal Notes</span>
+                    {parseFloat(amount || "0") !==
+                      parseFloat(sub.plan.price) && (
+                      <span className="text-error font-body-xs font-semibold">
+                        * Required when amount differs from plan price
+                      </span>
+                    )}
+                  </label>
+                  <textarea
+                    className="w-full p-2 bg-surface-container-low font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary placeholder:text-outline"
+                    rows={2}
+                    placeholder="e.g. Verified with Meezan Bank statement. Cleared in full."
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMarkPaidError(null);
+                    if (!reference.trim()) {
+                      setMarkPaidError(
+                        "Transaction reference number is required.",
+                      );
+                      return;
+                    }
+                    setMarkPaidModalOpen(true);
+                  }}
+                  className="w-full mt-2 h-9 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors shadow-sm flex items-center justify-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-[18px]">
+                    verified
                   </span>
-                )}
-              </label>
-              <textarea
-                className="w-full p-2 bg-surface-container-low font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary placeholder:text-outline"
-                rows={2}
-                placeholder="e.g. Verified with Meezan Bank statement. Cleared in full."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMarkPaidError(null);
-                if (!reference.trim()) {
-                  setMarkPaidError("Transaction reference number is required.");
-                  return;
-                }
-                setMarkPaidModalOpen(true);
-              }}
-              className="w-full mt-2 h-9 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors shadow-sm flex items-center justify-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[18px]">
-                verified
-              </span>
-              <span>Record Payment & Clear Overdue</span>
-            </button>
-          </div>
+                  <span>Record Payment & Clear Overdue</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="font-body-sm text-body-sm text-outline">
+              This subscription is {sub.status}, so it cannot take a payment.
+              Give the lab a new plan first.
+            </p>
+          )}
         </div>
       </div>
 

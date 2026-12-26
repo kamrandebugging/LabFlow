@@ -85,6 +85,27 @@ describe("apiClient Silent Refresh Integration", () => {
     });
   });
 
+  it("signs out at once when the lab is suspended, without trying to refresh", async () => {
+    useAuthStore.getState().setSession("still_valid_token", {
+      id: "owner-1",
+      name: "Owner",
+      role: "owner",
+      branch_ids: ["br-1"],
+    });
+    const fetchMock = vi.fn(async () =>
+      Response.json({ error: { code: "tenant_suspended" } }, { status: 403 }),
+    );
+    global.fetch = fetchMock;
+
+    await expect(
+      apiRequest("/patients", { session: "staff" }),
+    ).rejects.toMatchObject({ code: "tenant_suspended" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().accessToken).toBeNull();
+    expect(window.location.href).toBe("/login?reason=tenant_suspended");
+  });
+
   it("clears session and redirects to /login?reason=session_expired when refresh fails", async () => {
     useAuthStore.getState().setSession("expired_token", {
       id: "owner-1",

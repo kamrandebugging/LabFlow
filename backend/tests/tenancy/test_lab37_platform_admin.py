@@ -14,6 +14,8 @@ from apps.core.models import Domain, PlatformAudit, PlatformUser, Tenant
 from apps.platform.platform_jwt import platform_mint_access_token
 from tests.factories import PlatformUserFactory
 from tests.factories.core import TenantFactory
+from tests.factories.staff_user import StaffUserFactory
+from tests.platform_client import OperatorClient
 
 
 def _platform_jwt(user: Any) -> str:
@@ -23,8 +25,7 @@ def _platform_jwt(user: Any) -> str:
 
 
 def _auth_client(user: PlatformUser) -> APIClient:
-    client = APIClient()
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {_platform_jwt(user)}")
+    client = OperatorClient(user)
     # Apex host resolves to public schema (config.urls_public) via
     # django-tenants PUBLIC_SCHEMA_URLCONF (Doc 04 §6.1)
     client.defaults["HTTP_HOST"] = "localhost"
@@ -43,8 +44,10 @@ def sa_no_totp() -> Any:
 
 @pytest.fixture
 def tenant_active() -> Any:
-    t = TenantFactory(status=Tenant.Status.ACTIVE)
-    return t
+    lab: Any = TenantFactory(status=Tenant.Status.ACTIVE)
+    # Offboarding sends the Owner their data, so there must be one.
+    StaffUserFactory(role="owner", branch=None, _tenant=lab)
+    return lab
 
 
 @pytest.fixture
@@ -264,7 +267,8 @@ def test_reactivate_non_suspended_returns_409(
 
 
 # ---------------------------------------------------------------------------
-# POST /platform/tenants/{id}/offboard + complete-offboarding
+# POST /platform/tenants/{id}/offboard + complete-offboarding: the refusals.
+# The real deletion is in test_platform_lab_lifecycle.py.
 # ---------------------------------------------------------------------------
 
 
@@ -333,35 +337,6 @@ def test_complete_offboarding_grace_not_elapsed(
     )
     assert resp.status_code == 409
     assert resp.json()["code"] == "grace_not_elapsed"
-
-
-@pytest.mark.django_db
-def test_complete_offboarding_with_waive(
-    sa: PlatformUser, tenant_active: Tenant
-) -> None:
-    client = _auth_client(sa)
-    client.post(
-        f"/api/v1/platform/tenants/{tenant_active.id}/offboard",
-        format="json",
-    )
-    resp = client.post(
-        f"/api/v1/platform/tenants/{tenant_active.id}/complete-offboarding",
-        data={
-            "confirm_schema_drop": True,
-            "waive_grace": True,
-            "waive_reason": "Test tenant, drop immediately",
-        },
-        format="json",
-    )
-    assert resp.status_code == 200
-    tenant_active.refresh_from_db()
-    assert tenant_active.status == Tenant.Status.DELETED
-    audit = PlatformAudit.objects.filter(
-        action="tenant.schema_dropped", entity_id=tenant_active.id
-    ).first()
-    assert audit is not None
-    assert audit.after_jsonb is not None
-    assert audit.after_jsonb["grace_waived"] is True
 
 
 @pytest.mark.django_db

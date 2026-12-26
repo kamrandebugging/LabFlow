@@ -223,6 +223,17 @@ RAW_CACHE_ALLOWLIST: dict[str, str] = {
         "Apex-only platform auth state (login/TOTP challenges, denylist) — "
         "never keyed per tenant schema, so no tenant can collide on these keys."
     ),
+    "apps/platform/step_up.py": (
+        "Apex-only operator step-up attempt counter, keyed by platform user id "
+        "(platform:stepup:attempts:<id>); no tenant schema context exists here."
+    ),
+    "apps/platform/lifecycle.py": (
+        "Only deletes the single apex-wide overview snapshot key after a lab is "
+        "deleted, so the dashboard counts are right at once."
+    ),
+    "apps/platform/views_subscriptions.py": (
+        "Only deletes the single apex-wide overview snapshot key after a payment."
+    ),
     "apps/platform/platform_session_registry.py": (
         "Apex-only platform operator sessions keyed by user id; the platform "
         "surface has no tenant schema context to segment on."

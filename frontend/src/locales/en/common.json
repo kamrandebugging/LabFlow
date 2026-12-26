@@ -191,6 +191,7 @@
     "account_locked": "This account is locked. Contact your lab administrator.",
     "owner_approval": "This action needs Lab Owner approval.",
     "read_only": "This lab is in read-only mode. This action is paused until the subscription is active.",
+    "tenant_suspended": "This lab is suspended. Nobody can sign in until LabFlow reactivates it. Please contact LabFlow support.",
     "billing_hold": "Billing is temporarily held for this lab.",
     "rate_limited": "Too many requests. Please wait a moment and try again.",
     "already_exists": "A record with these details already exists.",

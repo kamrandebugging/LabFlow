@@ -20,6 +20,7 @@ from apps.core.models import (
 from apps.platform.platform_jwt import platform_mint_access_token
 from apps.platform.provisioning import RESERVED_SLUGS, validate_slug
 from tests.factories import PlanFactory, PlatformUserFactory, StaffUserFactory
+from tests.platform_client import OperatorClient
 
 EXPECTED_RESERVED_SLUGS = {
     "www",
@@ -187,8 +188,7 @@ class TestPlatformTenantProvisioningAPI:
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
         inactive_plan = PlanFactory(is_active=False)
         active_plan = PlanFactory(is_active=True)
-        client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION=f"Bearer {_platform_jwt(sa)}")
+        client = OperatorClient(sa)
 
         # Invalid slug
         res_slug = client.post(
@@ -259,8 +259,7 @@ class TestPlatformTenantProvisioningAPI:
     ) -> None:
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
         plan = PlanFactory(is_active=True, price=Decimal("15000.00"))
-        client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION=f"Bearer {_platform_jwt(sa)}")
+        client = OperatorClient(sa)
 
         with patch(
             "apps.platform.provisioning.provision_tenant_task.delay"
@@ -327,8 +326,7 @@ class TestPlatformTenantProvisioningAPI:
     ) -> None:
         sa = PlatformUserFactory(totp_enabled=True, is_active=True)
         plan = PlanFactory(is_active=True)
-        client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION=f"Bearer {_platform_jwt(sa)}")
+        client = OperatorClient(sa)
 
         with (
             patch(

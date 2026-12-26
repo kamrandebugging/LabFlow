@@ -15,14 +15,7 @@ from tests.factories.core import (
     SubscriptionFactory,
     TenantFactory,
 )
-
-
-def _platform_auth_headers(user: Any) -> dict[str, str]:
-    """Build a valid platform access token (sub / role / jti / iat / exp / typ)."""
-    from apps.platform.platform_jwt import platform_mint_access_token
-
-    token, _jti, _exp = platform_mint_access_token(user.id, "super_admin")
-    return {"HTTP_AUTHORIZATION": f"Bearer {token}"}
+from tests.platform_client import OperatorClient
 
 
 @pytest.fixture
@@ -33,10 +26,7 @@ def platform_admin() -> Any:
 
 @pytest.fixture
 def authed_client(platform_admin: Any) -> APIClient:
-    client = APIClient()
-    headers = _platform_auth_headers(platform_admin)
-    client.defaults.update(headers)
-    return client
+    return OperatorClient(platform_admin)
 
 
 @pytest.fixture(autouse=True)

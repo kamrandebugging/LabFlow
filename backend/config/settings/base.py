@@ -5,8 +5,10 @@ Architecture & Configuration per Docs 01, 02, 04, 08, 09.
 
 import os
 from pathlib import Path
+from typing import Any
 
 import environ
+from botocore.config import Config as BotoConfig
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
@@ -139,6 +141,8 @@ INSTALLED_APPS: list[str] = list(SHARED_APPS) + [
 
 TENANT_MODEL = "core.Tenant"
 TENANT_DOMAIN_MODEL = "core.Domain"
+# Deleted labs keep a registry row but have no schema to migrate.
+GET_EXECUTOR_FUNCTION = "apps.core.migration_executor.get_executor"
 
 PUBLIC_SCHEMA_NAME = "public"
 PUBLIC_SCHEMA_URLCONF = "config.urls_public"
@@ -168,6 +172,8 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "apps.core.middleware.OriginCheckMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Doc 04 §6.3: a suspended lab is refused before any staff authentication.
+    "apps.platform.middleware.TenantStatusMiddleware",
     # LAB-36 (Doc 04 §11.2): subscription read-only enforcement after auth.
     "apps.platform.middleware.SubscriptionReadOnlyMiddleware",
     "apps.core.middleware.DocsGateMiddleware",
@@ -213,6 +219,38 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "mediafiles"
+
+STORAGES: dict[str, dict[str, Any]] = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+
+# Nightly encrypted backups (Doc 08 §12). Destination and encryption recipient
+# come from the environment only. Without them the job fails loudly and a lab
+# cannot be deleted. The matching private key must never be on this server.
+AGE_RECIPIENT_BACKUP = env("AGE_RECIPIENT_BACKUP", default="")
+BACKUP_BUCKET_NAME = env("BACKUP_BUCKET_NAME", default="")
+if BACKUP_BUCKET_NAME:
+    STORAGES["backups"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": BACKUP_BUCKET_NAME,
+            "access_key": env("R2_ACCESS_KEY_ID", default=""),
+            "secret_key": env("R2_SECRET_ACCESS_KEY", default=""),
+            "endpoint_url": env("R2_ENDPOINT_URL", default="") or None,
+            "region_name": "auto",
+            "default_acl": None,
+            # R2 and MinIO do not support every checksum newer SDKs add.
+            "client_config": BotoConfig(
+                signature_version="s3v4",
+                s3={"addressing_style": "path"},
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
+            ),
+        },
+    }
 
 TEMPLATES = [
     {
@@ -552,6 +590,8 @@ CELERY_TASK_ANNOTATIONS = {
     "whatsapp.process_inbound": {"time_limit": 60},
     "whatsapp.send_message": {"time_limit": 60},
     "tenants.export_tenant": {"time_limit": 600, "soft_time_limit": 540},
+    "tenants.offboarding_export": {"time_limit": 600, "soft_time_limit": 540},
+    "platform.nightly_backup": {"time_limit": 10800, "soft_time_limit": 10500},
 }
 
 # Celery Beat Scheduled Tasks (Doc 02 §5.11, Doc 04 §13.2, Doc 08 §4.5)
@@ -590,6 +630,12 @@ CELERY_BEAT_SCHEDULE = {
     # LAB-49 Phase 2.9: daily business-flow anomaly sweep (alert, never block).
     "security-anomaly-sweep-daily": {
         "task": "core.anomaly_sweep",
+        "schedule": crontab(minute=30, hour=2),
+    },
+    # Doc 08 §12.1, Doc 10 §9: encrypted backup of every schema and the report
+    # files; also expires old backups and offboarded labs' export bundles.
+    "platform-nightly-backup-0230": {
+        "task": "platform.nightly_backup",
         "schedule": crontab(minute=30, hour=2),
     },
     # Admin Foundation (Screen 1, Alerts): morning digest at 08:00 PKT.

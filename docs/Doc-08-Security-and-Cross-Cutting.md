@@ -179,7 +179,7 @@ Figure 4.1 — Login → TOTP → session issuance → refresh with rotation →
 
 ### 4.4 TOTP enrolment and recovery (R3)
 
-**Decided behaviour (2026-11-14): TOTP enrolment is optional for every tenant role after registration and the first login.** A missing enrolment never blocks login and never limits the session; after the dashboard lands the SPA shows a dismissible **“Enable 2FA on Your Account”** warning, and the user may enrol now or later from Settings. Only an account that *has* enrolled must present a code: login returns `totp_required` and the shared Verify Code card verifies the TOTP or a single-use backup code. The same optional-at-login rule applies to platform operators: Super Admin TOTP is tracked on `platform_user.totp_enabled` (Doc 02 §4.1) and, once enrolled, is required at platform login; the enrolment flow has the same shape with `platform_user` as the subject. The secret lives on `staff_user.totp_secret_encrypted` and the backup codes on `staff_user.totp_backup_codes_hash` (Doc 02) — no new storage.
+**Decided behaviour (owner decision, confirmed 2026-12-26): TOTP is mandatory for the Owner and Manager roles.** The product holds Pathologists to the same rule. Until such an account has enrolled, its session reaches only the enrolment screen; every other route answers `403 totp_enrollment_required`. For the remaining tenant roles enrolment is optional: after the dashboard lands the SPA shows a dismissible **“Enable 2FA on Your Account”** warning, and the user may enrol now or later from Settings. Only an account that *has* enrolled must present a code: login returns `totp_required` and the shared Verify Code card verifies the TOTP or a single-use backup code. For platform operators enrolment is optional at login: Super Admin TOTP is tracked on `platform_user.totp_enabled` (Doc 02 §4.1) and, once enrolled, is required at platform login; the enrolment flow has the same shape with `platform_user` as the subject. The secret lives on `staff_user.totp_secret_encrypted` and the backup codes on `staff_user.totp_backup_codes_hash` (Doc 02) — no new storage.
 
 #### Enrolment flow
 
@@ -193,12 +193,12 @@ Figure 4.1 — Login → TOTP → session issuance → refresh with rotation →
 **Recovery — device lost.** Three paths, in order:
 
 1. **Backup code.** The user logs in with one of the 10 codes. They are then prompted to re-enrol (old secret and remaining codes are wiped on re-enrolment) or to finish enrolment later from settings; the account keeps working either way.
-2. **Owner reset.** If no backup code remains, the tenant Owner or a Manager (Receptionist/Technician targets only) resets that staff member's TOTP from the dashboard **Staff passwords** section (Doc 04 §15.2 owns staff administration; the reset clears `totp_secret_encrypted` and `totp_backup_codes_hash`). Re-enrolment is **optional**: the next login lands on the dashboard and shows the same dismissible warning. Identity is verified out of band by the owner/manager — they work in the same lab. Audit: `staff.totp_reset` naming both actor and target.
+2. **Owner reset.** If no backup code remains, the tenant Owner or a Manager (Receptionist/Technician targets only) resets that staff member's TOTP from the dashboard **Staff passwords** section (Doc 04 §15.2 owns staff administration; the reset clears `totp_secret_encrypted` and `totp_backup_codes_hash`). Re-enrolment follows the role: **mandatory** at the next login for the Owner, Managers and Pathologists, optional with the same dismissible warning for the others. Identity is verified out of band by the owner/manager — they work in the same lab. Audit: `staff.totp_reset` naming both actor and target.
 3. **Owner lockout.** If the Owner loses both device and codes, the platform operator resets the owner's TOTP after verifying the owner through the tenant's registered contact channel (Doc 04 §12 support metadata). This is a platform action: it writes `platform_audit`, and it can only clear TOTP — the operator cannot set a password or read the secret (§5.4). Audit on both sides.
 
 **Key handling.** `LABFLOW_TOTP_ENCRYPTION_KEY` is a Fernet key held only in the VPS environment (§6). A database dump alone cannot mint TOTP codes (Doc 02 §14). If the key is lost, every enrolled secret is unreadable: all TOTP users fall back to backup codes or owner reset, then re-enrol under a new key. If the key leaks, it is rotated and every user re-enrols — a forced reset, because old secrets must be treated as exposed (§14).
 
-**Failure mode.** TOTP verify fails closed: for an enrolled account, Redis down or challenge state unreadable means no session is issued. There is no "skip this code" path once enrolled. A not-yet-enrolled account is never sent to the verify step at all — it receives a normal session plus the warning notice.
+**Failure mode.** TOTP verify fails closed: for an enrolled account, Redis down or challenge state unreadable means no session is issued. There is no "skip this code" path once enrolled. A not-yet-enrolled account is never sent to the verify step at all — it receives a session limited to enrolment where TOTP is mandatory, and a normal session plus the warning notice elsewhere.
 
 ### 4.5 Password policy and reset flow (R4)
 
@@ -233,7 +233,7 @@ One mechanism serves every invalidation: the per-user **revocation marker** in R
 | TOTP reset by owner / operator | All sessions | Revocation marker set; secret and backup hashes cleared (§4.4) |
 | Role change or branch reassignment (Doc 04 §15.2) | All sessions | Revocation marker set — the `role` and `branch_ids` claims must never outlive the change that invalidates them |
 | Account deactivated | All sessions, and login itself | Revocation marker set; login answers `401 invalid_credentials` (§4.1) |
-| Tenant suspended (Doc 04 §4.2) | Access, not tokens | The tenant-status gate answers before authentication (§4.1). Tokens are not revoked: on reactivation, still-live sessions resume — suspension is an operational state, not a security event |
+| Tenant suspended (Doc 04 §4.2) | All sessions of every account in the lab, the Owner included | The tenant-status gate answers `403 tenant_suspended` before authentication (§4.1), and the revocation marker is set for every account: on reactivation everyone signs in fresh (owner decision, 2026-12-26) |
 
 ### 4.7 Session and token storage — final table (R12)
 
@@ -536,6 +536,8 @@ for each schema in (public, tenant_<slug>...):
 upload manifest.txt beside the objects
 delete local plaintext dumps (same run — plaintext never survives the job)
 ```
+
+As built, `pg_dump` is piped straight into `age`, so no plaintext dump is ever on disk. The same set also holds `report-files.tar.age` (every stored report file) and `rowcounts.json.age` (the exact row count of every table, taken from the dump's own snapshot), which the restore check compares against.
 
 - **Where backups land:** the R2 backups bucket under one flat `backups/` prefix — `daily/<date>/` and `weekly/<date>/`. There is no per-tenant folder hierarchy above the object name: the schema name inside the filename is the unit, and nothing about the bucket layout groups or ranks tenants (tenant prefix-free, as Doc 04 §14.1's format decision set).
 - **Retention:** 7 daily + 4 weekly (Doc 01 §15) — a Sunday run is also copied to `weekly/`. Maximum rotating age is therefore 35 days. Deletion of expired prefixes is part of the same nightly job and is logged.

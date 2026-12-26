@@ -22,7 +22,7 @@ def cleanup_expired_tokens_task() -> dict[str, Any]:
 
     cutoff = timezone.now() - timedelta(days=30)
     total = 0
-    for tenant in Tenant.objects.exclude(schema_name="public"):
+    for tenant in Tenant.labs():
         with schema_context(tenant.schema_name):
             deleted, _ = PasswordResetToken.objects.filter(
                 created_at__lt=cutoff

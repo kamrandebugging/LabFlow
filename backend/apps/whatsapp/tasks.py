@@ -195,9 +195,7 @@ def fail_stuck_messages_task() -> dict[str, Any]:
 
     failed = 0
     cutoff = timezone.now() - STUCK_AFTER
-    for schema in Tenant.objects.exclude(schema_name="public").values_list(
-        "schema_name", flat=True
-    ):
+    for schema in Tenant.labs().values_list("schema_name", flat=True):
         try:
             with schema_context(schema):
                 stuck = (

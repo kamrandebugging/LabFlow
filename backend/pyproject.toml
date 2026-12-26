@@ -30,6 +30,9 @@ dependencies = [
     # LAB-49 Phase 3.7 (SE-30): error reporting, scrubber wired in
     # apps/core/observability.py.
     "sentry-sdk[django]>=2.0.0,<3.0",
+    # Off-server backups to R2/MinIO (Doc 08 §12). Also the S3 backend that
+    # apps/reports/storage.py is written for.
+    "django-storages[s3]>=1.14.6,<2.0",
 ]
 
 [project.optional-dependencies]
@@ -120,6 +123,7 @@ module = [
     "jwt",
     "sentry_sdk",
     "sentry_sdk.*",
+    "botocore.*",
 ]
 ignore_missing_imports = true
 

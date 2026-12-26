@@ -137,7 +137,16 @@ export interface TenantDetail extends TenantListItem {
   migration_state: MigrationState;
   provisioning: ProvisioningState;
   billing_summary?: BillingSummary;
+  /** Null unless the lab is on its way out (Doc 04 §4.3). */
+  offboarding?: OffboardingState | null;
   audit_timeline?: AuditEntry[];
+}
+
+export interface OffboardingState {
+  started_at: string;
+  grace_ends_at: string;
+  grace_elapsed: boolean;
+  export_ready: boolean;
 }
 
 export interface AccessModeCensus {

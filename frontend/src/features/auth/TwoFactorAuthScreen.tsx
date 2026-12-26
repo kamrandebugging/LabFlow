@@ -102,7 +102,9 @@ export function TwoFactorAuthScreen({
     failure?.kind === "locked" || failure?.kind === "rate_limited";
   let errorText: string | null = null;
   if (failure?.kind === "unavailable") errorText = t("auth:errors.unavailable");
-  else if (failure?.kind === "challenge_expired") {
+  else if (failure?.kind === "suspended") {
+    errorText = t("common:errors.tenant_suspended");
+  } else if (failure?.kind === "challenge_expired") {
     errorText = t("auth:errors.challenge_expired");
   } else if (failure && !throttled) errorText = t("auth:errors.wrong_code");
   else if (failure && wait > 0) {

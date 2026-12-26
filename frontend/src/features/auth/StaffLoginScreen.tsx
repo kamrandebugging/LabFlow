@@ -49,13 +49,13 @@ export function StaffLoginScreen({
   );
   const [wait, startWait] = useRetryCountdown();
   const [forgotOpen, setForgotOpen] = useState(false);
-  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<boolean>(
-    () => {
-      if (typeof window === "undefined") return false;
-      const params = new URLSearchParams(window.location.search);
-      return params.get("reason") === "session_expired";
-    },
-  );
+  const [endedReason, setEndedReason] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const reason = new URLSearchParams(window.location.search).get("reason");
+    return reason === "session_expired" || reason === "tenant_suspended"
+      ? reason
+      : null;
+  });
 
   const activeName =
     currentUser?.name ||
@@ -64,7 +64,7 @@ export function StaffLoginScreen({
     currentUser?.id;
 
   useEffect(() => {
-    if (sessionExpiredNotice && typeof window !== "undefined") {
+    if (endedReason && typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.delete("reason");
       window.history.replaceState(
@@ -73,7 +73,7 @@ export function StaffLoginScreen({
         url.pathname + (url.search ? url.search : ""),
       );
     }
-  }, [sessionExpiredNotice]);
+  }, [endedReason]);
 
   useEffect(() => {
     if (!exitSession) return;
@@ -119,7 +119,9 @@ export function StaffLoginScreen({
     failure?.kind === "locked" || failure?.kind === "rate_limited";
   let errorText: string | null = null;
   if (failure?.kind === "unavailable") errorText = t("auth:errors.unavailable");
-  else if (failure && !throttled) errorText = t("auth:errors.generic");
+  else if (failure?.kind === "suspended") {
+    errorText = t("common:errors.tenant_suspended");
+  } else if (failure && !throttled) errorText = t("auth:errors.generic");
   else if (failure && wait > 0) {
     errorText = t(
       failure.kind === "locked"
@@ -151,15 +153,17 @@ export function StaffLoginScreen({
           </p>
         </div>
 
-        {sessionExpiredNotice && (
+        {endedReason && (
           <div role="status" className={`${styles.banner} ${styles.notice}`}>
             <AlertCircle size={16} aria-hidden="true" />
             <span className={styles.bannerText}>
-              {t("auth:login.session_expired")}
+              {endedReason === "tenant_suspended"
+                ? t("common:errors.tenant_suspended")
+                : t("auth:login.session_expired")}
             </span>
             <button
               type="button"
-              onClick={() => setSessionExpiredNotice(false)}
+              onClick={() => setEndedReason(null)}
               className={styles.dismiss}
               aria-label={t("auth:login.dismiss_session_expired")}
             >

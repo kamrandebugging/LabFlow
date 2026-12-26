@@ -9,6 +9,7 @@ import {
   StaffLoginScreen,
   type StaffLoginScreenProps,
 } from "@/features/auth/StaffLoginScreen";
+import { defaultAuthService } from "@/features/auth/authService";
 import type { AuthService, AuthUser } from "@/features/auth/types";
 import { ThemeProvider } from "@/theme/ThemeProvider";
 import i18n from "@/i18n";
@@ -336,6 +337,32 @@ describe("Screen 01: Staff Login (01-staff-login.html & Doc 07 §5.1)", () => {
 
       const submitBtn = screen.getByRole("button", { name: /Sign in/i });
       expect(submitBtn).toBeEnabled();
+    });
+
+    it("says the lab is suspended, on arrival and on a refused sign-in", async () => {
+      const suspended = /This lab is suspended\. Nobody can sign in/;
+      window.history.replaceState(null, "", "/login?reason=tenant_suspended");
+      const { unmount } = renderLogin();
+      expect(screen.getByRole("status")).toHaveTextContent(suspended);
+      unmount();
+
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          Response.json(
+            { error: { code: "tenant_suspended" } },
+            { status: 403 },
+          ),
+        ),
+      );
+      renderLogin({ authService: defaultAuthService });
+      const user = userEvent.setup();
+      await user.type(screen.getByLabelText(/Email/i), "owner@lab.test");
+      await user.type(screen.getByLabelText(/^Password/i), "whatever-it-is");
+      await user.click(screen.getByRole("button", { name: /Sign in/i }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(suspended);
+      vi.unstubAllGlobals();
     });
 
     it("displays session expired banner when reason=session_expired query param is present", () => {

@@ -162,6 +162,31 @@ export const useAuthStore = create<AuthStoreState>((set) => ({
   },
 }));
 
+/** End the staff session and say why on the sign-in page. */
+function leaveSession(reason: "session_expired" | "tenant_suspended"): void {
+  useAuthStore.getState().clear();
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  const signIn = `/login?reason=${reason}`;
+
+  // Public and apex routes must not be hijacked by a missing *tenant*
+  // session. Opening /platform/login on the apex host (or a report-access
+  // link) legitimately has no staff refresh cookie; redirecting here would
+  // bounce the operator to the tenant staff login.
+  if (pathname.startsWith("/login")) {
+    if (!search.includes(`reason=${reason}`)) window.location.href = signIn;
+    return;
+  }
+  if (
+    pathname.startsWith("/platform") ||
+    pathname.startsWith("/report-access") ||
+    pathname.startsWith("/link-expired")
+  ) {
+    return;
+  }
+  window.location.href = signIn;
+}
+
 // Register the staff session binding for automatic silent refresh on 401
 registerSession("staff", {
   getAccessToken: () => useAuthStore.getState().accessToken,
@@ -196,28 +221,6 @@ registerSession("staff", {
       useAuthStore.setState({ user: { ...user, totp_enabled: false } });
     }
   },
-  onExpired: () => {
-    useAuthStore.getState().clear();
-    if (typeof window === "undefined") return;
-    const { pathname, search } = window.location;
-
-    // Public and apex routes must not be hijacked by a missing *tenant*
-    // session. Opening /platform/login on the apex host (or a report-access
-    // link) legitimately has no staff refresh cookie; redirecting here would
-    // bounce the operator to the tenant staff login.
-    if (pathname.startsWith("/login")) {
-      if (!search.includes("reason=session_expired")) {
-        window.location.href = "/login?reason=session_expired";
-      }
-      return;
-    }
-    if (
-      pathname.startsWith("/platform") ||
-      pathname.startsWith("/report-access") ||
-      pathname.startsWith("/link-expired")
-    ) {
-      return;
-    }
-    window.location.href = "/login?reason=session_expired";
-  },
+  onExpired: () => leaveSession("session_expired"),
+  onSuspended: () => leaveSession("tenant_suspended"),
 });
