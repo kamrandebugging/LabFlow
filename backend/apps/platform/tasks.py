@@ -2,7 +2,6 @@ import logging
 from typing import Any
 
 from celery import shared_task
-from django.core.cache import cache
 
 logger = logging.getLogger(__name__)
 
@@ -432,11 +431,11 @@ def mark_overdue_subscriptions_task() -> dict[str, int]:
     due date is never touched; the Overview asks the operator about it.
     """
     from apps.platform.billing import mark_overdue
-    from apps.platform.views_metrics import METRICS_CACHE_KEY
+    from apps.platform.views_metrics import forget_overview
 
     marked = mark_overdue()
     if marked:
-        cache.delete(METRICS_CACHE_KEY)
+        forget_overview()
     return {"marked": marked}
 
 

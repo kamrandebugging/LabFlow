@@ -13,7 +13,6 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import status
@@ -50,7 +49,7 @@ from apps.platform.views_admin import (
     _write_platform_audit,
 )
 from apps.platform.views_metrics import (
-    METRICS_CACHE_KEY,
+    forget_overview,
     lab_subscriptions,
     revenue_summary,
 )
@@ -106,11 +105,6 @@ def _duplicate_reference(reference: str) -> Response:
         ),
         status_code=409,
     )
-
-
-def _forget_metrics() -> None:
-    with contextlib.suppress(Exception):
-        cache.delete(METRICS_CACHE_KEY)
 
 
 class PlatformSubscriptionListView(APIView):
@@ -410,7 +404,7 @@ class PlatformSubscriptionMarkPaidView(APIView):
             )
 
         invalidate_access_mode_cache(sub.tenant.slug)
-        _forget_metrics()
+        forget_overview()
 
         return Response(
             {
@@ -558,7 +552,7 @@ class PlatformSubscriptionChangePlanView(APIView):
             )
 
         invalidate_access_mode_cache(sub.tenant.slug)
-        _forget_metrics()
+        forget_overview()
 
         return Response(
             {

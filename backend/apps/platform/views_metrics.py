@@ -36,6 +36,12 @@ METRICS_CACHE_KEY: Final[str] = "platform:metrics:overview"
 METRICS_CACHE_TTL_SECONDS: Final[int] = 60
 
 
+def forget_overview() -> None:
+    """Drop the cached Overview, so a change shows there at once."""
+    with suppress(Exception):
+        cache.delete(METRICS_CACHE_KEY)
+
+
 def _money(value: Decimal | None) -> str:
     """Money is always a 2-decimal string in PKR (never a JSON number)."""
     amount = value if value is not None else Decimal("0.00")

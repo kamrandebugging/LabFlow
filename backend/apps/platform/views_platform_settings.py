@@ -5,13 +5,11 @@ Covers:
 - PUT /api/v1/platform/settings (TOTP-gated write, audit, syncs Plan prices)
 """
 
-import contextlib
 import uuid
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
-from django.core.cache import cache
 from django.db import transaction
 from rest_framework import status
 from rest_framework.request import Request
@@ -32,7 +30,7 @@ from apps.platform.views_admin import (
     _unauthorized,
     _write_platform_audit,
 )
-from apps.platform.views_metrics import METRICS_CACHE_KEY, lab_subscriptions
+from apps.platform.views_metrics import forget_overview, lab_subscriptions
 
 
 class _InvalidSettingError(ValueError):
@@ -239,8 +237,7 @@ class PlatformSettingsView(APIView):
                 ip=client_ip_or_blank(request),
                 user_agent=request.META.get("HTTP_USER_AGENT"),
             )
-        with contextlib.suppress(Exception):
-            cache.delete(METRICS_CACHE_KEY)
+        forget_overview()
 
         return Response(
             {"ok": True, "section": section, "data": clean, **_settings_data()},

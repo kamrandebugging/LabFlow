@@ -1,11 +1,9 @@
 import base64
 import binascii
-import contextlib
 import uuid
 from datetime import datetime
 from typing import Any
 
-from django.core.cache import cache
 from django.db.models import Q
 from django.utils.dateparse import parse_datetime
 from rest_framework.authentication import BaseAuthentication
@@ -615,7 +613,7 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
         from apps.platform.access import invalidate_access_mode_cache
         from apps.platform.billing import CycleError, first_due, resolve_cycle
         from apps.platform.serializers import SubscriptionChangeSerializer
-        from apps.platform.views_metrics import METRICS_CACHE_KEY
+        from apps.platform.views_metrics import forget_overview
 
         user = request.user
         assert isinstance(user, PlatformUser)
@@ -732,8 +730,7 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
 
         # Invalidate cached access mode at once (Doc 04 §11.2).
         invalidate_access_mode_cache(tenant.slug)
-        with contextlib.suppress(Exception):
-            cache.delete(METRICS_CACHE_KEY)
+        forget_overview()
 
         return Response(
             {
