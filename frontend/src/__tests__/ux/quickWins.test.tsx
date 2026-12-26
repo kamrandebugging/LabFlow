@@ -175,7 +175,7 @@ describe("Item 1 — invoice footer aligns to the inline-end, Cancel first", () 
 
     render(<NewInvoiceScreen onSuccess={onSuccess} />);
 
-    const testSelect = screen.getByLabelText(/Add individual test/i);
+    const testSelect = screen.getByLabelText("Available tests");
     await waitFor(() => expect(testSelect).toBeEnabled());
     fireEvent.change(testSelect, { target: { value: "CBC" } });
     await waitFor(() => {
@@ -418,7 +418,7 @@ describe("Item 7 — Discount prefix and live Max helper", () => {
       expect(screen.getByText(/Muhammad Imran ·/i)).toBeInTheDocument(),
     );
 
-    const testSelect7 = screen.getByLabelText(/Add individual test/i);
+    const testSelect7 = screen.getByLabelText("Available tests");
     await waitFor(() => expect(testSelect7).toBeEnabled());
     fireEvent.change(testSelect7, { target: { value: "CBC" } });
     await waitFor(() => {

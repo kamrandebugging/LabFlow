@@ -112,7 +112,7 @@ export function NewInvoiceScreen({
         setCatalogLoading(true);
         const [tests, panels] = await Promise.all([
           catalogService.listTests({ isActive: true }).catch(() => []),
-          catalogService.listPanels().catch(() => []),
+          catalogService.listPanels({ isActive: true }).catch(() => []),
         ]);
         if (active) {
           setAvailableTests(tests);
@@ -590,7 +590,7 @@ export function NewInvoiceScreen({
                 </div>
               )}
 
-              {/* Add Test from Catalog */}
+              {/* Pick from the catalog. New ones are made in the Test Catalog. */}
               <div className={styles.grid2}>
                 <div className={styles.field}>
                   <label htmlFor={searchInputId} className={styles.fieldLabel}>
@@ -618,7 +618,6 @@ export function NewInvoiceScreen({
                   )}
                 </div>
 
-                {/* Add Panel */}
                 <div className={styles.field}>
                   <label htmlFor={panelSelectId} className={styles.fieldLabel}>
                     {t("billing:new.add_panel_label")}

@@ -130,7 +130,7 @@ describe("Screen 14: New Invoice (14-new-invoice.html & Doc 03 §5.3, §6.4)", (
     ).toBeInTheDocument();
     expect(screen.getByText(/Draft #INV-NEW/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Patient/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Add individual test/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Available tests")).toBeInTheDocument();
 
     await waitFor(() => {
       expect(catalogService.listTests).toHaveBeenCalled();
@@ -171,7 +171,7 @@ describe("Screen 14: New Invoice (14-new-invoice.html & Doc 03 §5.3, §6.4)", (
     render(<NewInvoiceScreen />);
 
     // Open the searchable picker once the catalog has loaded, then choose CBC.
-    const testSelect = screen.getByLabelText(/Add individual test/i);
+    const testSelect = screen.getByLabelText("Available tests");
     await waitFor(() => expect(testSelect).toBeEnabled());
     fireEvent.change(testSelect, { target: { value: "CBC" } });
 
@@ -194,6 +194,26 @@ describe("Screen 14: New Invoice (14-new-invoice.html & Doc 03 §5.3, §6.4)", (
     });
   });
 
+  it("only selects from the active tests and panels, and cannot create one", async () => {
+    render(<NewInvoiceScreen />);
+
+    const panels = screen.getByLabelText("Available test panels");
+    await waitFor(() => expect(panels).toBeEnabled());
+    expect(catalogService.listTests).toHaveBeenCalledWith({ isActive: true });
+    expect(catalogService.listPanels).toHaveBeenCalledWith({ isActive: true });
+
+    fireEvent.focus(panels);
+    fireEvent.click(
+      screen.getByRole("option", { name: /Cardiovascular Screen \(CARDIO\)/ }),
+    );
+    expect(screen.getByTestId("invoice-total")).toHaveTextContent(
+      "PKR 3,200.00",
+    );
+    expect(
+      screen.queryByRole("button", { name: /(add|new|create).*(test|panel)/i }),
+    ).not.toBeInTheDocument();
+  });
+
   it("submits the invoice and triggers onSuccess", async () => {
     const handleSuccess = vi.fn();
     render(
@@ -205,7 +225,7 @@ describe("Screen 14: New Invoice (14-new-invoice.html & Doc 03 §5.3, §6.4)", (
     });
 
     // Add CBC through the searchable picker
-    const testSelect = screen.getByLabelText(/Add individual test/i);
+    const testSelect = screen.getByLabelText("Available tests");
     await waitFor(() => expect(testSelect).toBeEnabled());
     fireEvent.change(testSelect, { target: { value: "CBC" } });
     await waitFor(() => {
@@ -271,7 +291,7 @@ describe("Screen 14: New Invoice (14-new-invoice.html & Doc 03 §5.3, §6.4)", (
       render(<NewInvoiceScreen initialPatientId="pat-123" />);
 
       await screen.findByText(/Muhammad Imran ·/i);
-      const testSelect = screen.getByLabelText(/Add individual test/i);
+      const testSelect = screen.getByLabelText("Available tests");
       await waitFor(() => expect(testSelect).toBeEnabled());
       fireEvent.change(testSelect, { target: { value: "CBC" } });
       fireEvent.click(
