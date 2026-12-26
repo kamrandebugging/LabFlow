@@ -166,22 +166,22 @@
 .statValue {
   min-height: 40px;
   margin: 0;
-  font-size: 34px;
-  font-weight: 700;
+  font-size: 25px;
   line-height: 40px;
-  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
   color: var(--color-text);
 }
 
-.money {
+/* Every figure on a dashboard, money or count, shares one face. */
+.figure,
+.statValue,
+.statusTile dd,
+.ringText strong,
+.dayRow dd,
+.bigNumber {
   font-family: var(--font-mono);
   font-weight: 600;
   letter-spacing: -0.03em;
-}
-
-.statValue.money {
-  font-size: 25px;
-  overflow-wrap: anywhere;
 }
 
 .statHint {
@@ -496,7 +496,6 @@
 .statusTile dd {
   margin: 0;
   font-size: 18px;
-  font-weight: 700;
   color: var(--color-text);
 }
 
@@ -571,8 +570,7 @@
 }
 
 .ringText strong {
-  font-size: 32px;
-  font-weight: 700;
+  font-size: 30px;
   color: var(--color-text);
 }
 
@@ -690,7 +688,6 @@
 
 .dayRow dd {
   margin: 0;
-  font-weight: 700;
   color: var(--color-text);
 }
 
@@ -703,9 +700,8 @@
 
 .bigNumber {
   margin: 0;
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 1.1;
+  font-size: 25px;
+  line-height: 40px;
   color: var(--color-text);
 }
 
@@ -768,10 +764,6 @@
   }
 
   .statValue {
-    font-size: 30px;
-  }
-
-  .statValue.money {
     font-size: 19px;
   }
 

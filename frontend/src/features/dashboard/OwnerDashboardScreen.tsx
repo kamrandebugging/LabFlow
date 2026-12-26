@@ -128,7 +128,6 @@ export function OwnerDashboardScreen(): ReactElement {
           testId="kpi-invoiced-total"
           label={t("dashboard.owner.invoiced_total")}
           value={formatPkr(data?.billing?.invoiced, lang)}
-          money
           loading={loading}
           hint={t("dashboard.owner.invoiced_hint")}
           icon="payments"
@@ -137,7 +136,6 @@ export function OwnerDashboardScreen(): ReactElement {
           testId="kpi-collections-today"
           label={t("dashboard.owner.collections_today")}
           value={formatPkr(data?.billing?.collected, lang)}
-          money
           loading={loading}
           hint={t("dashboard.owner.collections_hint")}
           icon="account_balance_wallet"

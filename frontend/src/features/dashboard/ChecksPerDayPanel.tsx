@@ -27,7 +27,21 @@ function DaySummary({ day }: { day: WaffleDay }): JSX.Element {
           : null}
       </p>
       <p className={styles.dayTotal}>
-        <FadeValue value={t("dashboard.waffle.checks", { count: day.total })} />
+        {/* The key replays the fade when the total changes. */}
+        <FadeValue
+          key={day.total}
+          value={t("dashboard.waffle.checks", { count: day.total })
+            .split(/(\d+)/)
+            .map((part, index) =>
+              index % 2 ? (
+                <span key={part} className={styles.figure}>
+                  {part}
+                </span>
+              ) : (
+                part
+              ),
+            )}
+        />
       </p>
       <dl className={styles.dayRows}>
         {rows.map(([kind, count]) => (

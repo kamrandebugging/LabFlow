@@ -159,9 +159,10 @@
   --font-heading: "Urbanist", system-ui, -apple-system, sans-serif;
   --font-body: "Urbanist", system-ui, -apple-system, sans-serif;
   /* Money inputs (amounts, totals, PKR) use --font-mono with tabular figures;
-     all other text uses --font-body. The tabular figures are inherited from
-     this root, because font-variant-numeric cannot live inside the font stack
-     declared by --font-mono — putting it there would invalidate the family. */
+     so do the figures on the dashboards. All other text uses --font-body.
+     The tabular figures are inherited from this root, because
+     font-variant-numeric cannot live inside the font stack declared by
+     --font-mono — putting it there would invalidate the family. */
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
 }

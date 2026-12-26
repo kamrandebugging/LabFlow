@@ -75,7 +75,6 @@ export function ManagerDashboardScreen(): ReactElement {
           testId="stat-revenue-today"
           label={t("dashboard.stat.revenue_today")}
           value={formatPkr(data?.billedToday, lang)}
-          money
           loading={loading}
           hint={t("dashboard.hint.revenue_today")}
           icon="payments"

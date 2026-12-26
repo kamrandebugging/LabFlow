@@ -136,8 +136,6 @@ export interface StatCardProps {
   hint?: ReactNode;
   icon?: DashboardIcon;
   tone?: "warning" | "danger" | "success";
-  /** Money figures use the mono font; counts stay in Urbanist. */
-  money?: boolean;
 }
 
 export function StatCard({
@@ -148,7 +146,6 @@ export function StatCard({
   hint,
   icon,
   tone,
-  money = false,
 }: StatCardProps): JSX.Element {
   return (
     <div data-testid={testId} className={styles.stat} aria-busy={loading}>
@@ -160,13 +157,7 @@ export function StatCard({
           </span>
         ) : null}
       </div>
-      <p
-        className={cx(
-          styles.statValue,
-          money && styles.money,
-          !loading && tone && styles[tone],
-        )}
-      >
+      <p className={cx(styles.statValue, !loading && tone && styles[tone])}>
         {loading ? (
           <span
             aria-hidden="true"
@@ -380,7 +371,7 @@ export function DataTable({
 }
 
 export function Money({ children }: { children: ReactNode }): JSX.Element {
-  return <bdi className={cx(styles.money, styles.nowrap)}>{children}</bdi>;
+  return <bdi className={cx(styles.figure, styles.nowrap)}>{children}</bdi>;
 }
 
 /** Ids and waiting times: one line, never re-ordered in RTL. */
@@ -402,7 +393,7 @@ export function ResultValue({
 }): JSX.Element {
   return (
     <bdi dir="ltr" className={styles.nowrap}>
-      <span className={styles.money}>{value}</span>
+      <span className={styles.figure}>{value}</span>
       {unit ? ` ${unit}` : null}
     </bdi>
   );
