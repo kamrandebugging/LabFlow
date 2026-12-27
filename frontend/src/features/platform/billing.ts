@@ -1,4 +1,10 @@
+import { formatMoney } from "../../lib/format";
 import type { SubscriptionBillingCycle } from "./types";
+
+/** The console's one money format: "PKR 5,999", with paisa only when there are any. */
+export function pkr(value: string | number | null | undefined): string {
+  return formatMoney(value).replace(/\.00$/, "");
+}
 
 /** Mirrors `apps.platform.billing`; the server decides what a lab is charged. */
 const ANNUAL_PRICE_IN_MONTHS = 10;

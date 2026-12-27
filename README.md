@@ -1038,7 +1038,7 @@ variable. Silent defaults for required secrets are forbidden by design.
 | Django / crypto | `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY`, `LABFLOW_TOTP_ENCRYPTION_KEY`, `DJANGO_SETTINGS_MODULE` | JWT key **must differ** from the Django secret key; TOTP key is a Fernet key |
 | Email | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`, `FRONTEND_BASE_URL`, `FRONTEND_RESET_PATH` | Gmail SMTP app-password direction in Doc 08 |
 | Observability / flags | `SENTRY_DSN`, `DOCS_ENABLED`, `STEP_UP_ENABLED`, `HIBP_ENABLED`, `N8N_CALLBACK_REQUIRE_SIGNATURE`, `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` | `DOCS_ENABLED=0` in production; `SECURE_*` forced on by `prod.py` |
-| Platform | `PLATFORM_FOUNDING_SLOTS_TOTAL`, `PLATFORM_FOUNDING_PLAN_NAME`, `TRUSTED_PROXY_CIDRS` | Founding-plan slots for launch |
+| Platform | `TRUSTED_PROXY_CIDRS` | Which proxies may name the visitor's address |
 
 ---
 

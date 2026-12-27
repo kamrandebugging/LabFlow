@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { auditActor } from "./audit";
 import { cycleSuffix } from "./billing";
+import { Money } from "./Money";
 import { NeedsAttentionPanel } from "./NeedsAttentionPanel";
 import { platformService } from "./platformService";
 import { tenantDomain } from "./domain";
@@ -96,14 +98,14 @@ export function OverviewScreen(): JSX.Element {
               Platform Overview
             </h1>
             <p className="font-body-xs text-body-xs text-outline">
-              Synchronized diagnostic nodes across regional medical networks
+              Every lab, what it pays and what needs you
             </p>
           </div>
         </div>
         <div className="flex items-center gap-space-sm self-start md:self-auto">
           <Link
             to="/platform/tenants/new"
-            className="bg-primary hover:bg-primary-container text-on-primary px-space-md py-space-xs rounded font-label-sm text-label-sm flex items-center gap-space-xs transition-colors shadow-sm"
+            className="bg-primary hover:bg-primary/90 text-on-primary px-space-md py-space-xs rounded font-label-sm text-label-sm flex items-center gap-space-xs transition-colors shadow-sm"
           >
             <span className="material-symbols-outlined text-[16px]">
               add_circle
@@ -139,7 +141,7 @@ export function OverviewScreen(): JSX.Element {
         <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
           <div className="flex items-center justify-between text-outline">
             <span className="font-label-sm text-label-sm uppercase tracking-wider">
-              Active Nodes
+              Active Labs
             </span>
             <span className="material-symbols-outlined text-[18px] text-primary">
               toggle_on
@@ -152,7 +154,7 @@ export function OverviewScreen(): JSX.Element {
           </div>
           <div className="flex items-center gap-space-xs text-outline font-body-xs text-body-xs">
             <span className="w-2 h-2 rounded-full bg-primary-fixed-dim animate-pulse"></span>
-            <span>{activePercent}% fleet operational</span>
+            <span>{activePercent}% of all labs</span>
           </div>
         </div>
 
@@ -167,9 +169,10 @@ export function OverviewScreen(): JSX.Element {
             </span>
           </div>
           <div className="my-space-xs">
-            <div className="text-on-surface font-headline-sm text-headline-sm tracking-tight truncate">
-              PKR {Number(metrics.mrr_pkr).toLocaleString()}
-            </div>
+            <Money
+              value={metrics.mrr_pkr}
+              className="text-on-surface text-base font-bold tracking-tight"
+            />
           </div>
           <div className="font-body-xs text-body-xs text-outline truncate">
             Monthly and annual plans
@@ -187,9 +190,10 @@ export function OverviewScreen(): JSX.Element {
             </span>
           </div>
           <div className="my-space-xs">
-            <div className="text-on-surface font-headline-sm text-headline-sm tracking-tight truncate">
-              PKR {Number(metrics.lifetime_revenue_pkr ?? 0).toLocaleString()}
-            </div>
+            <Money
+              value={metrics.lifetime_revenue_pkr}
+              className="text-on-surface text-base font-bold tracking-tight"
+            />
           </div>
           <div className="font-body-xs text-body-xs text-outline truncate">
             Payments received
@@ -242,7 +246,7 @@ export function OverviewScreen(): JSX.Element {
               {metrics.overdue_count}
             </span>
             <span className="font-body-xs text-body-xs text-on-error-container font-semibold">
-              Invoices
+              labs
             </span>
           </div>
           <div className="font-body-xs text-body-xs text-outline truncate">
@@ -255,16 +259,16 @@ export function OverviewScreen(): JSX.Element {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-md">
         {/* Left: 6-Month Stacked Growth Chart (from doc 5) */}
         <div className="lg:col-span-8 bg-surface-container-lowest p-space-lg rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
+          <div className="flex flex-wrap items-center justify-between gap-space-sm border-b border-outline-variant/30 pb-space-sm mb-space-md">
             <div>
               <h2 className="font-title-md text-title-md text-on-surface">
                 Labs growth — last 6 months
               </h2>
               <span className="font-body-xs text-body-xs text-outline">
-                Fleet expansion tiered by enterprise subscription level
+                By the plan each lab is on today
               </span>
             </div>
-            <div className="flex items-center gap-space-md">
+            <div className="flex flex-wrap items-center gap-x-space-md gap-y-space-2xs">
               {tiers.map(({ key, label, fill }) => (
                 <div key={key} className="flex items-center gap-space-xs">
                   <span className={`w-2.5 h-2.5 rounded ${fill}`} />
@@ -320,7 +324,7 @@ export function OverviewScreen(): JSX.Element {
             </svg>
 
             {/* Dynamic Responsive Stacked Bars */}
-            <div className="relative z-10 grid grid-cols-6 h-44 items-end px-space-md gap-space-md">
+            <div className="relative z-10 grid grid-cols-6 h-44 items-end sm:px-space-md gap-space-xs sm:gap-space-md">
               {growthBars.map((bar) => {
                 const totalHeightPct = (bar.total / maxGrowth) * 100;
 
@@ -371,14 +375,14 @@ export function OverviewScreen(): JSX.Element {
               lan
             </span>
             <h2 className="font-title-md text-title-md text-on-surface">
-              Laboratory Tenant Network
+              Labs
             </h2>
           </div>
           <Link
             to="/platform/tenants"
-            className="text-primary hover:text-primary-container font-label-sm text-label-sm flex items-center gap-space-2xs"
+            className="text-primary hover:underline font-label-sm text-label-sm flex items-center gap-space-2xs"
           >
-            <span>View Full Directory</span>
+            <span>View all labs</span>
             <span className="material-symbols-outlined text-[16px]">
               arrow_forward
             </span>
@@ -392,12 +396,18 @@ export function OverviewScreen(): JSX.Element {
                 <th className="py-space-xs px-space-md">
                   Lab Name & Subdomain
                 </th>
-                <th className="py-space-xs px-space-md">Location</th>
-                <th className="py-space-xs px-space-md">Subscription Tier</th>
+                <th className="hidden md:table-cell py-space-xs px-space-md">
+                  Location
+                </th>
+                <th className="py-space-xs px-space-md">Plan</th>
                 <th className="py-space-xs px-space-md">Status</th>
-                <th className="py-space-xs px-space-md text-right">Branches</th>
-                <th className="py-space-xs px-space-md text-right">MRR</th>
-                <th className="py-space-xs px-space-md text-right pr-space-lg">
+                <th className="hidden md:table-cell py-space-xs px-space-md text-right">
+                  Branches
+                </th>
+                <th className="hidden md:table-cell py-space-xs px-space-md text-right">
+                  Price
+                </th>
+                <th className="hidden md:table-cell py-space-xs px-space-md text-right pr-space-lg">
                   Actions
                 </th>
               </tr>
@@ -441,7 +451,7 @@ export function OverviewScreen(): JSX.Element {
                         </span>
                       </div>
                     </td>
-                    <td className="px-space-md py-space-xs text-on-surface-variant">
+                    <td className="hidden md:table-cell px-space-md py-space-xs text-on-surface-variant">
                       {lab.city || lab.province
                         ? [lab.city, lab.province].filter(Boolean).join(", ")
                         : "Not configured"}
@@ -450,6 +460,12 @@ export function OverviewScreen(): JSX.Element {
                       <span className="font-label-md text-label-md text-on-surface">
                         {lab.plan_name || "No plan"}
                       </span>
+                      {lab.plan_price ? (
+                        <span className="block md:hidden text-outline text-code-sm">
+                          <Money value={lab.plan_price} />{" "}
+                          {cycleSuffix(lab.billing_cycle)}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-space-md py-space-xs">
                       <span
@@ -473,16 +489,20 @@ export function OverviewScreen(): JSX.Element {
                         {lab.status}
                       </span>
                     </td>
-                    <td className="px-space-md py-space-xs text-right tabular-nums">
-                      {lab.branch_count ?? 1} branch
-                      {(lab.branch_count ?? 1) > 1 ? "es" : ""}
+                    <td className="hidden md:table-cell px-space-md py-space-xs text-right tabular-nums">
+                      {lab.branch_count ?? "—"}
                     </td>
-                    <td className="px-space-md py-space-xs text-right font-semibold tabular-nums text-on-surface">
-                      {lab.plan_price
-                        ? `PKR ${lab.plan_price} ${cycleSuffix(lab.billing_cycle)}`
-                        : "—"}
+                    <td className="hidden md:table-cell px-space-md py-space-xs text-right font-semibold whitespace-nowrap text-on-surface">
+                      {lab.plan_price ? (
+                        <>
+                          <Money value={lab.plan_price} />{" "}
+                          {cycleSuffix(lab.billing_cycle)}
+                        </>
+                      ) : (
+                        "—"
+                      )}
                     </td>
-                    <td className="px-space-md py-space-xs text-right pr-space-lg">
+                    <td className="hidden md:table-cell px-space-md py-space-xs text-right pr-space-lg">
                       <Link
                         to={`/platform/tenants/${lab.id}`}
                         className="px-space-xs py-space-2xs rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm uppercase transition-colors"
@@ -506,40 +526,39 @@ export function OverviewScreen(): JSX.Element {
               receipt_long
             </span>
             <span className="font-title-sm text-title-sm text-on-surface">
-              Platform Audit & Governance Stream
+              Latest activity
             </span>
           </div>
-          <span className="font-code-sm text-code-sm text-outline">
-            Immutable Append-Only Log
-          </span>
+          <Link
+            to="/platform/audit"
+            className="text-primary hover:underline font-label-sm text-label-sm"
+          >
+            Open the audit log
+          </Link>
         </div>
 
         <div className="divide-y divide-outline-variant/20 font-body-sm text-body-sm">
           {recentAudits.slice(0, 5).map((log) => (
             <div
               key={log.id}
-              className="py-space-xs flex items-center justify-between gap-space-sm"
+              className="py-space-xs flex flex-wrap items-center justify-between gap-x-space-sm"
             >
-              <div className="flex items-center gap-space-sm">
-                <span className="font-code-sm text-code-sm text-outline w-24">
+              <div className="flex min-w-0 items-center gap-space-sm">
+                <span className="font-code-sm text-code-sm text-outline">
                   {log.at ? formatClock(log.at) : "--:--"}
                 </span>
                 <span className="px-space-xs py-space-2xs rounded bg-surface-container font-code-sm text-code-sm text-primary font-bold">
                   {log.action}
                 </span>
-                <span className="text-on-surface-variant font-body-sm text-body-sm">
-                  {log.entity_type}{" "}
-                  {log.entity_id ? `(#${log.entity_id.slice(0, 8)})` : ""}
-                </span>
               </div>
-              <span className="font-code-sm text-code-sm text-outline">
-                {log.ip || "127.0.0.1"}
+              <span className="font-body-sm text-body-sm text-on-surface-variant break-all">
+                {auditActor(log)}
               </span>
             </div>
           ))}
           {recentAudits.length === 0 && (
             <div className="py-space-sm text-center text-outline">
-              No recent audit records in stream
+              Nothing recorded yet
             </div>
           )}
         </div>

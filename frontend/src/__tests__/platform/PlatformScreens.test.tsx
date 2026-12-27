@@ -31,10 +31,21 @@ describe("D3 — Users screen renders real tenant owner metadata", () => {
           city: "Lahore",
           status: "active",
           created_at: "2026-01-01T00:00:00Z",
-          last_active: "2026-11-01T00:00:00Z",
+          last_login: "2026-11-01T00:00:00Z",
+          last_login_known: true,
         },
       ],
-      platform_team: [],
+      platform_team: [
+        {
+          id: "u1",
+          email: "sana@labflow.pk",
+          role: "support",
+          totp_enabled: true,
+          is_active: true,
+          created_at: "2026-01-01T00:00:00Z",
+          last_login: null,
+        },
+      ],
       invitations: [],
     });
 
@@ -48,6 +59,11 @@ describe("D3 — Users screen renders real tenant owner metadata", () => {
     expect(screen.getByText("owner@nazeerhub.pk")).toBeInTheDocument();
     expect(screen.getByText("+92 300 1234567")).toBeInTheDocument();
     expect(screen.queryByText("director@nazeerhub.pk")).not.toBeInTheDocument();
+    // Pakistan time, five hours ahead of the server's UTC.
+    expect(screen.getByText(/1 Nov 2026.*05:00/)).toBeInTheDocument();
+    const operator = screen.getByText("sana@labflow.pk").closest("tr");
+    expect(operator).toHaveTextContent(/Support.*Never/);
+    expect(screen.queryByText(/Platform Owner|Pending/)).toBeNull();
   });
 });
 
@@ -72,6 +88,7 @@ describe("D4 — Subscriptions summary uses mrr/overdue_amount and last_payment"
           starts_at: "2026-01-01T00:00:00Z",
           ends_at: null,
           next_due: "2026-12-01T00:00:00Z",
+          maintenance: null,
           last_payment: null,
         },
       ],
@@ -94,7 +111,9 @@ describe("D4 — Subscriptions summary uses mrr/overdue_amount and last_payment"
 
     expect(await screen.findByText("PKR 225,991")).toBeInTheDocument();
     expect(screen.getByText("Nazeer Diagnostic Hub")).toBeInTheDocument();
-    expect(screen.getByText("UNPAID")).toBeInTheDocument();
+    expect(
+      screen.getByText("Unpaid", { selector: "span" }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -118,6 +137,7 @@ describe("D1 — Subscription detail reads nested tenant/plan", () => {
       starts_at: "2026-01-01T00:00:00Z",
       ends_at: null,
       next_due: "2026-12-01T00:00:00Z",
+      maintenance: null,
       payments: [],
       available_plans: [
         {
@@ -142,12 +162,11 @@ describe("D1 — Subscription detail reads nested tenant/plan", () => {
       </MemoryRouter>,
     );
 
-    expect(
-      await screen.findByText(
-        /Subscription Management — Nazeer Diagnostic Hub/,
-      ),
-    ).toBeInTheDocument();
-    const header = screen.getByText(/Subscription Management/).closest("div");
+    const heading = await screen.findByRole("heading", {
+      level: 1,
+      name: "Nazeer Diagnostic Hub",
+    });
+    const header = heading.closest("div");
     expect(
       within(header as HTMLElement).getByText("Growth"),
     ).toBeInTheDocument();

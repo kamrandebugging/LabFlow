@@ -276,6 +276,14 @@ class Subscription(models.Model):
         blank=True,
         help_text="Next payment renewal due date",
     )
+    maintenance_due = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Lifetime licence only: when the next yearly maintenance fee is due; "
+            "NULL until the licence is paid"
+        ),
+    )
     starts_at = models.DateTimeField(
         help_text="Start timestamp of the subscription period",
     )
@@ -485,6 +493,10 @@ class PlatformPasswordResetToken(models.Model):
 class SubscriptionPayment(models.Model):
     """Payment record for a tenant subscription (Phase 2 Mark Paid)."""
 
+    class Kind(models.TextChoices):
+        PLAN = "plan", "Plan"
+        MAINTENANCE = "maintenance", "Yearly maintenance"
+
     id = models.UUIDField(
         primary_key=True,
         default=uuid.uuid4,
@@ -504,6 +516,13 @@ class SubscriptionPayment(models.Model):
         blank=True,
         related_name="payments",
         db_column="subscription_id",
+    )
+    kind = models.CharField(
+        max_length=20,
+        choices=Kind.choices,
+        default=Kind.PLAN,
+        db_default=Kind.PLAN,
+        help_text="What was paid: the plan, or a lifetime licence's yearly fee",
     )
     amount = models.DecimalField(
         max_digits=12,

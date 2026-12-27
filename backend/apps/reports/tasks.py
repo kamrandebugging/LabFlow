@@ -2,7 +2,7 @@
 
 reports.generate_pdf (reports queue, Doc 01 §13):
 - Renders one report version with WeasyPrint (LAB-29) and uploads the PDF to
-  object storage at the deterministic key reports/{report_id}/{version}.pdf.
+  object storage at the deterministic key report_pdf_key(report, version).
 - Upload-then-insert (§10): no report_version row is written until the PDF
   bytes exist and the upload is confirmed. A render/storage exception fails
   the task cleanly — the report keeps its previous state and
@@ -45,7 +45,7 @@ from apps.reports.pdf.builder import build_report_context
 from apps.reports.pdf.context import ReportContext
 from apps.reports.pdf.rendering import render_report_pdf
 from apps.reports.services import _mint_access_token_core
-from apps.reports.storage import ReportStorage
+from apps.reports.storage import ReportStorage, report_pdf_key
 from apps.results.models import Result
 from apps.samples.models import Sample
 
@@ -77,10 +77,6 @@ def _log_metric(name: str, **fields: Any) -> None:
     v1; Prometheus/OpenTelemetry export is a later observability LAB.
     """
     logger.info("metric %s", name, extra={"metric": name, **fields})
-
-
-def _pdf_key(report_id: uuid.UUID, version: int) -> str:
-    return f"reports/{report_id}/{version}.pdf"
 
 
 def _audit_link(token_id: uuid.UUID, action: str, version: int) -> None:
@@ -188,12 +184,13 @@ def generate_pdf_task(
                 return {"status": "skipped", "reason": "sample_not_ready"}
 
             next_version = target_version
-            pdf_key = _pdf_key(report.id, next_version)
+            pdf_key = report_pdf_key(report.id, next_version)
 
             # Idempotency: the target version row already exists -> success.
-            if ReportVersion.objects.filter(
+            existing = ReportVersion.objects.filter(
                 report=report, version=next_version
-            ).exists():
+            ).first()
+            if existing is not None:
                 if report.generation_status != Report.GenerationStatus.IDLE:
                     report.generation_status = Report.GenerationStatus.IDLE
                     report.generation_error = None
@@ -214,7 +211,7 @@ def generate_pdf_task(
                     "status": "ok",
                     "report_id": str(report.id),
                     "version": next_version,
-                    "pdf_key": pdf_key,
+                    "pdf_key": existing.pdf_key,
                     "deduplicated": True,
                 }
 

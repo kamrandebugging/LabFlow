@@ -23,6 +23,7 @@ from django_tenants.utils import schema_exists, tenant_context
 from apps.accounts.auth_service import AuthService
 from apps.accounts.models import DataExport, Role, StaffUser
 from apps.core.models import Domain, PlatformAudit, Subscription, Tenant
+from apps.core.tenant_files import lab_folder
 from apps.platform import lifecycle
 from apps.platform.backups import BackupNotConfigured
 from apps.reports.models import Report, ReportVersion
@@ -204,6 +205,12 @@ def test_offboarding_really_deletes_the_lab(
     with tenant_context(lab):
         export = DataExport.objects.get()
         pdf_key = ReportVersion.objects.get().pdf_key
+    # The recorded report has an old path. The lab's folder also holds a file
+    # that no row knows, and another lab's folder has a similar name.
+    unrecorded = f"{lab_folder(lab.schema_name)}reports/unfinished/2.pdf"
+    neighbour = f"{lab_folder(lab.schema_name).rstrip('/')}2/reports/a/1.pdf"
+    for key in (unrecorded, neighbour):
+        default_storage.save(key, ContentFile(b"%PDF"))
     assert export.status == DataExport.Status.COMPLETE and export.bundle_key
     with (
         default_storage.open(export.bundle_key, "rb") as bundle,
@@ -230,6 +237,8 @@ def test_offboarding_really_deletes_the_lab(
     assert not schema_exists(lab.schema_name)
     assert not Domain.objects.filter(tenant=lab).exists()
     assert not default_storage.exists(pdf_key)
+    assert not default_storage.exists(unrecorded)
+    assert default_storage.exists(neighbour)
     assert default_storage.exists("reports/someone-else/1.pdf")
     assert default_storage.exists(export.bundle_key)
     assert set(

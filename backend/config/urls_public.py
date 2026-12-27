@@ -6,6 +6,7 @@ from django.db import connection
 from django.http import JsonResponse
 from django.urls import path
 
+from apps.accounts.views_auth import TenantContextView
 from apps.platform.auth_views import (
     PlatformLoginView,
     PlatformLogoutView,
@@ -290,6 +291,9 @@ urlpatterns = [
         PlatformOverviewMetricsView.as_view(),
         name="platform-metrics-overview-slash",
     ),
+    # Whose address this is. Here the answer is "no lab: the platform itself";
+    # an address nobody has is a 404 before any route is looked up.
+    path("api/v1/auth/tenant", TenantContextView.as_view(), name="platform-address"),
     # Public demo request capture
     path(
         "api/v1/demo-requests",

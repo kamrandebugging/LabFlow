@@ -16,7 +16,7 @@ const ROLES: RoleDef[] = [
     key: "owner",
     name: "Laboratory Owner",
     immutable: true,
-    desc: "Root administrative and commercial authority. Cannot be disabled on any tenant node.",
+    desc: "Runs the lab: staff, money, settings and reports. Every lab has one, so it is always on.",
   },
   {
     key: "manager",
@@ -88,7 +88,6 @@ export function AccessControlScreen() {
 
   // Form states
   const [enabledRoles, setEnabledRoles] = useState<string[]>(["owner"]);
-  const [branchLimit, setBranchLimit] = useState<number>(1);
   const [staffLimit, setStaffLimit] = useState<string>("");
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
 
@@ -136,7 +135,6 @@ export function AccessControlScreen() {
         if (!isMounted) return;
         setAccess(data);
         setEnabledRoles(data.enabled_roles || ["owner"]);
-        setBranchLimit(data.branch_limit || 1);
         setStaffLimit(
           data.staff_limit !== null ? String(data.staff_limit) : "",
         );
@@ -191,7 +189,6 @@ export function AccessControlScreen() {
       const res = await platformService.updateAccessControl(
         selectedTenantId,
         {
-          branch_limit: branchLimit,
           staff_limit:
             staffLimit.trim() === "" ? null : parseInt(staffLimit, 10),
           enabled_roles: enabledRoles,
@@ -201,7 +198,7 @@ export function AccessControlScreen() {
       );
       setAccess(res);
       setTotpModalOpen(false);
-      setSuccess("Access policies & feature scopes saved successfully.");
+      setSuccess("Access saved.");
     } catch (e: unknown) {
       setTotpError(
         e instanceof Error ? e.message : "Failed to update access control.",
@@ -217,20 +214,18 @@ export function AccessControlScreen() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
         <div className="flex flex-col gap-space-2xs">
           <div className="flex items-center gap-space-xs text-on-surface-variant font-code-sm text-code-sm">
-            <span>Platform Governance</span>
+            <span>Platform</span>
             <span className="material-symbols-outlined text-[14px]">
               chevron_right
             </span>
-            <span className="text-on-surface font-semibold">
-              Tenant Access & Feature Scopes
-            </span>
+            <span className="text-on-surface font-semibold">Access</span>
           </div>
           <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight font-extrabold">
-            Tenant Access Control & Permissions
+            Access and features
           </h1>
           <p className="font-body-sm text-body-sm text-on-surface-variant max-w-3xl">
-            Configure role visibility, operational staff quotas, and enterprise
-            feature flags enforced in tenant applications.
+            Choose which roles and features a lab can use, and how many staff
+            accounts it may have.
           </p>
         </div>
 
@@ -240,7 +235,6 @@ export function AccessControlScreen() {
             onClick={() => {
               if (!access) return;
               setEnabledRoles(access.enabled_roles);
-              setBranchLimit(access.branch_limit);
               setStaffLimit(
                 access.staff_limit !== null ? String(access.staff_limit) : "",
               );
@@ -261,12 +255,12 @@ export function AccessControlScreen() {
               setTotpError(null);
               setTotpModalOpen(true);
             }}
-            className="h-8 px-space-lg bg-primary-container hover:bg-primary text-on-primary font-label-sm text-label-sm rounded transition-colors flex items-center gap-space-xs shadow-sm font-bold"
+            className="h-8 px-space-lg bg-primary hover:bg-primary/90 text-on-primary font-label-sm text-label-sm rounded transition-colors flex items-center gap-space-xs shadow-sm font-bold"
           >
             <span className="material-symbols-outlined text-[16px]">
               verified_user
             </span>
-            Save Access Policy
+            Save access
           </button>
         </div>
       </div>
@@ -278,17 +272,18 @@ export function AccessControlScreen() {
             <span className="material-symbols-outlined text-primary text-[18px]">
               domain
             </span>
-            <span className="uppercase tracking-wider">Tenant Selection</span>
+            <span className="uppercase tracking-wider">Lab</span>
           </div>
-          <div className="relative min-w-[320px] max-w-md">
+          <div className="relative min-w-0 sm:min-w-[320px] max-w-md">
             <select
+              aria-label="Lab"
               value={selectedTenantId}
               onChange={(e) => setSelectedTenantId(e.target.value)}
               className="w-full h-9 bg-surface-container-low font-title-sm text-title-sm text-on-surface pl-space-md pr-8 rounded appearance-none focus:outline-none focus:border-primary border border-outline-variant/40 cursor-pointer"
             >
               {tenants.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name} ({t.slug} • {t.plan_name || "Active Tier"})
+                  {t.name} ({t.slug}, {t.plan_name || "no plan"})
                 </option>
               ))}
             </select>
@@ -301,20 +296,27 @@ export function AccessControlScreen() {
         {access && (
           <div className="flex flex-wrap items-center gap-space-xs font-code-sm text-code-sm text-outline">
             <span className="px-2 py-0.5 bg-surface-container-high rounded text-on-surface-variant font-semibold">
-              Plan: <strong className="text-primary">{access.plan_name}</strong>
+              Plan:{" "}
+              <strong className="text-primary">
+                {access.plan_name ?? "No plan"}
+              </strong>
             </span>
             <span className="px-2 py-0.5 bg-surface-container-high rounded text-on-surface-variant">
-              Plan Branch Cap: {access.max_branches ?? "Unlimited"}
+              Branches: {access.branches_used}
+              {access.plan_name
+                ? ` of ${access.max_branches ?? "unlimited"}`
+                : ""}
             </span>
             <span className="px-2 py-0.5 bg-surface-container-high rounded text-on-surface-variant">
-              Plan Staff Cap: {access.max_staff ?? "Unlimited"}
+              Staff accounts: {access.staff_accounts}
+              {access.plan_name ? ` of ${access.max_staff ?? "unlimited"}` : ""}
             </span>
           </div>
         )}
       </div>
 
       {success && (
-        <div className="p-space-md bg-primary-fixed/30 border border-primary text-primary-container rounded flex items-center justify-between font-title-sm text-title-sm font-semibold">
+        <div className="p-space-md bg-primary-fixed/30 border border-primary text-on-surface rounded flex items-center justify-between font-title-sm text-title-sm font-semibold">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[20px]">
               check_circle
@@ -341,7 +343,7 @@ export function AccessControlScreen() {
         <div className="p-16 text-center text-outline">
           <span className="inline-block w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin mb-3" />
           <p className="font-body-md text-body-md font-semibold">
-            Loading access permissions...
+            Loading access…
           </p>
         </div>
       ) : access ? (
@@ -354,7 +356,7 @@ export function AccessControlScreen() {
                   badge
                 </span>
                 <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                  Role Entitlement Matrix
+                  Roles
                 </h2>
               </div>
               <span className="font-body-xs text-body-xs text-outline italic">
@@ -387,7 +389,7 @@ export function AccessControlScreen() {
                               <span className="material-symbols-outlined text-[12px]">
                                 lock
                               </span>
-                              IMMUTABLE SYSTEM ROLE
+                              ALWAYS ON
                             </span>
                           ) : isEnabled ? (
                             <span className="bg-primary-fixed text-on-primary-fixed font-code-sm text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">
@@ -451,61 +453,39 @@ export function AccessControlScreen() {
                     tune
                   </span>
                   <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                    Operational Quotas
+                    Staff limit
                   </h2>
                 </div>
-                <span className="font-code-sm text-code-sm text-outline">
-                  Enforced at API Gateway
-                </span>
               </div>
 
               <div className="flex flex-col gap-space-sm">
                 <div className="flex flex-col gap-1">
-                  <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                    <span>Staff Seats Limit</span>
-                    <span className="font-body-xs text-body-xs text-outline">
-                      {access.max_staff
-                        ? `Plan max: ${access.max_staff}`
-                        : "Unlimited on plan"}
-                    </span>
+                  <label
+                    htmlFor="staff-limit"
+                    className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between"
+                  >
+                    <span>Staff accounts allowed</span>
+                    {access.plan_name ? (
+                      <span className="font-body-xs text-body-xs text-outline">
+                        {access.max_staff
+                          ? `Plan allows ${access.max_staff}`
+                          : "No limit on this plan"}
+                      </span>
+                    ) : null}
                   </label>
                   <input
+                    id="staff-limit"
                     type="number"
                     min="1"
                     max={access.max_staff ?? 999}
-                    placeholder="Leave empty for unlimited"
+                    placeholder="Empty: the plan's own limit"
                     value={staffLimit}
                     onChange={(e) => setStaffLimit(e.target.value)}
                     className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary"
                   />
                   <span className="font-body-xs text-body-xs text-outline">
-                    Total simultaneous active login accounts permitted across
-                    all non-owner roles.
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1 mt-2">
-                  <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                    <span>Branch Physical Locations Limit</span>
-                    <span className="font-body-xs text-body-xs text-outline">
-                      {access.max_branches
-                        ? `Plan max: ${access.max_branches}`
-                        : "Unlimited on plan"}
-                    </span>
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max={access.max_branches ?? 999}
-                    value={branchLimit}
-                    onChange={(e) =>
-                      setBranchLimit(parseInt(e.target.value, 10) || 1)
-                    }
-                    className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary"
-                  />
-                  <span className="font-body-xs text-body-xs text-outline">
-                    Number of collection centers / diagnostic processing hubs
-                    this tenant may create.
+                    Every account counts, including the Owner&apos;s and
+                    switched-off ones. This lab has {access.staff_accounts}.
                   </span>
                 </div>
               </div>
@@ -519,12 +499,9 @@ export function AccessControlScreen() {
                     toggle_on
                   </span>
                   <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                    Enterprise Feature Flags
+                    Features
                   </h2>
                 </div>
-                <span className="font-code-sm text-code-sm text-outline">
-                  Dynamic Scopes
-                </span>
               </div>
 
               <div className="divide-y divide-surface-container-high">
@@ -587,9 +564,9 @@ export function AccessControlScreen() {
 
       <TotpConfirmModal
         isOpen={totpModalOpen}
-        title="Authorize Access Policy Update"
-        description={`You are updating role visibility and operational quotas for ${access?.tenant_name || "the selected tenant"}. Enter your 6-digit TOTP code to write this change to the immutable platform audit ledger.`}
-        confirmLabel="Save Access Policy"
+        title="Save access"
+        description={`This changes what ${access?.tenant_name ?? "this lab"} can use, at once. Enter your 6-digit code to save it; the change is written to the audit log.`}
+        confirmLabel="Save access"
         isLoading={saving}
         error={totpError}
         onConfirm={handleSave}

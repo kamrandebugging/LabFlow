@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { useState, type FormEvent } from "react";
 import { ArrowLeft } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import { usePlatformAuthStore } from "./platformAuthStore";
 import { ThemeToggle } from "../../components/ui/ThemeToggle";
@@ -12,6 +12,13 @@ export function PlatformTotpScreen(): ReactElement {
   const navigate = useNavigate();
   const verifyTotp = usePlatformAuthStore((state) => state.verifyTotp);
   const isLoading = usePlatformAuthStore((state) => state.isLoading);
+  // Asked once, on opening: a correct code ends the sign-in while the card still
+  // shows its success.
+  const [signingIn] = useState(() => {
+    const { pendingEmail, pendingChallengeId } =
+      usePlatformAuthStore.getState();
+    return Boolean(pendingEmail && pendingChallengeId);
+  });
   const [error, setError] = useState<string | null>(null);
   const [backupMode, setBackupMode] = useState(false);
   const [backupCode, setBackupCode] = useState("");
@@ -49,6 +56,8 @@ export function PlatformTotpScreen(): ReactElement {
       setBackupCode("");
     }
   };
+
+  if (!signingIn) return <Navigate to="/platform/login" replace />;
 
   return (
     <div className={styles.page}>

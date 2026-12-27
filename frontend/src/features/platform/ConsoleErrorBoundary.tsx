@@ -42,7 +42,7 @@ export class ConsoleErrorBoundary extends Component<
         <button
           type="button"
           onClick={() => this.setState({ failed: false })}
-          className="px-4 py-2 bg-primary text-on-primary font-label-sm text-label-sm rounded hover:bg-primary-container"
+          className="px-4 py-2 bg-primary text-on-primary font-label-sm text-label-sm rounded hover:bg-primary/90"
         >
           Try again
         </button>

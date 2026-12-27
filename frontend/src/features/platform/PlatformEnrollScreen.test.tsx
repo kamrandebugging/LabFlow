@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlatformEnrollScreen } from "./PlatformEnrollScreen";
 import { PlatformGuard } from "./PlatformGuard";
 import { usePlatformAuthStore } from "./platformAuthStore";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 
 const fetchMock = vi.fn();
 
@@ -48,19 +49,21 @@ describe("PlatformEnrollScreen", () => {
   it("enrols with the session token and keeps the backup codes on screen", async () => {
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={["/platform/enroll"]}>
-          <Routes>
-            <Route
-              path="/platform/enroll"
-              element={
-                <PlatformGuard>
-                  <PlatformEnrollScreen />
-                </PlatformGuard>
-              }
-            />
-            <Route path="/platform/overview" element={<p>Overview</p>} />
-          </Routes>
-        </MemoryRouter>
+        <ThemeProvider>
+          <MemoryRouter initialEntries={["/platform/enroll"]}>
+            <Routes>
+              <Route
+                path="/platform/enroll"
+                element={
+                  <PlatformGuard>
+                    <PlatformEnrollScreen />
+                  </PlatformGuard>
+                }
+              />
+              <Route path="/platform/overview" element={<p>Overview</p>} />
+            </Routes>
+          </MemoryRouter>
+        </ThemeProvider>
       </StrictMode>,
     );
 

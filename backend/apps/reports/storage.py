@@ -7,17 +7,18 @@ without touching the generation task.
 
 Current wiring:
 - dev/test: local FileSystemStorage (Django default) — PDFs land under
-  MEDIA_ROOT/reports/<report_id>/<version>.pdf.
+  MEDIA_ROOT/tenants/<slug>/reports/<report_id>/<version>.pdf.
 - prod: point the "default" (or a dedicated) STORAGES entry at
   django-storages' S3Boto3Storage configured for R2/MinIO; no code change
   needed here.
 
-The pdf_key itself is versioned (reports/{report_id}/{version}.pdf, RP-2) —
-object-storage versioning is deliberately NOT relied on.
+The pdf_key itself is versioned (tenants/<slug>/reports/{report_id}/{version}.pdf,
+RP-2, Doc 04 §13.4) — object-storage versioning is deliberately NOT relied on.
 """
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, cast
 
 from django.core.files.base import ContentFile
@@ -25,8 +26,18 @@ from django.core.files.storage import default_storage
 from django.core.signing import TimestampSigner
 from django.urls import reverse
 
+from apps.core.tenant_files import lab_folder
+
 # Salt for the short-lived local download URLs (dev/test path below).
 REPORT_FILE_SIGNER_SALT = "labflow.report-file"
+
+
+def report_pdf_key(report_id: uuid.UUID, version: int) -> str:
+    """Where a new report PDF of the active lab is stored.
+
+    To open one, use the key its row recorded: older rows hold another path.
+    """
+    return f"{lab_folder()}reports/{report_id}/{version}.pdf"
 
 
 class ReportStorage:

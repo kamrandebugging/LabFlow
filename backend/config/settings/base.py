@@ -369,12 +369,6 @@ LABFLOW_TOTP_ENCRYPTION_KEY = _require_env_secret(
     must_differ_from=("DJANGO_SECRET_KEY", SECRET_KEY),
 )
 
-# Master dashboard Phase 1: founding-offer inventory (Doc 01 ADR-010).
-# The overview endpoint reports used/total from real subscriptions plus these
-# settings — the platform never hard-codes an offer size in code or UI.
-PLATFORM_FOUNDING_SLOTS_TOTAL = env.int("PLATFORM_FOUNDING_SLOTS_TOTAL", default=0)
-PLATFORM_FOUNDING_PLAN_NAME = env("PLATFORM_FOUNDING_PLAN_NAME", default="Founding")
-
 # Platform base domain for on-demand TLS (Doc 04 §6.4): the TLS ask endpoint
 # approves this apex plus tenant subdomains under it. Read from the
 # environment — compose sets it to `localhost` locally. Without this line the

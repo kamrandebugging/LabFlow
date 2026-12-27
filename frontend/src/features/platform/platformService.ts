@@ -192,6 +192,7 @@ export const platformService = {
 
   listSubscriptions(params?: {
     status?: string;
+    cycle?: SubscriptionBillingCycle;
     plan_id?: string;
     q?: string;
   }): Promise<SubscriptionListResponse> {
@@ -385,8 +386,10 @@ export const platformService = {
     action?: string;
     tenant_id?: string;
     entity_type?: string;
+    /** A plain date is that whole day in Pakistan. */
     start_date?: string;
     end_date?: string;
+    cursor?: string;
   }): Promise<AuditListResponse> {
     return apiRequest<AuditListResponse>("/platform/audit", {
       session: "platform",

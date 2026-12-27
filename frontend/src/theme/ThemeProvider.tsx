@@ -1,9 +1,10 @@
 /**
- * Theme preference (light | dark | system) for the neumorphism auth screens.
+ * Theme preference (light | dark | system), kept apart for the labs' app and
+ * the platform console.
  *
- * The preference lives in localStorage (`labflow.theme`) and is applied as
- * `data-theme` on <html>. The inline <head> script in index.html resolves the
- * same value before first paint; this provider keeps React in sync afterwards.
+ * It lives in localStorage and is applied as `data-theme` on <html>. The inline
+ * <head> script in index.html resolves the same value before first paint; this
+ * provider keeps React in sync afterwards.
  */
 import {
   useCallback,
@@ -14,14 +15,16 @@ import {
 } from "react";
 
 import {
-  THEME_STORAGE_KEY,
   ThemeContext,
   applyTheme,
   resolveTheme,
   storedPreference,
   systemTheme,
+  themeScopeOf,
+  themeStorageKey,
   type ResolvedTheme,
   type ThemePreference,
+  type ThemeScope,
 } from "./themeContext";
 
 export function ThemeProvider({
@@ -29,11 +32,21 @@ export function ThemeProvider({
 }: {
   children: ReactNode;
 }): JSX.Element {
-  const [preference, setPreferenceState] =
-    useState<ThemePreference>(storedPreference);
-  const [resolved, setResolved] = useState<ResolvedTheme>(() =>
-    resolveTheme(storedPreference()),
+  const [scope, setScope] = useState<ThemeScope>(() =>
+    themeScopeOf(window.location.pathname),
   );
+  const [preference, setPreferenceState] = useState<ThemePreference>(() =>
+    storedPreference(scope),
+  );
+  const [resolved, setResolved] = useState<ResolvedTheme>(() =>
+    resolveTheme(preference),
+  );
+
+  useEffect(() => {
+    const next = storedPreference(scope);
+    setPreferenceState(next);
+    setResolved(resolveTheme(next));
+  }, [scope]);
 
   useEffect(() => {
     applyTheme(resolved);
@@ -50,22 +63,25 @@ export function ThemeProvider({
     return () => query.removeEventListener("change", onChange);
   }, [preference]);
 
-  const setPreference = useCallback((next: ThemePreference) => {
-    setPreferenceState(next);
-    setResolved(resolveTheme(next));
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {
-      // Persisting is best-effort; the in-memory preference still applies.
-    }
-  }, []);
+  const setPreference = useCallback(
+    (next: ThemePreference) => {
+      setPreferenceState(next);
+      setResolved(resolveTheme(next));
+      try {
+        window.localStorage.setItem(themeStorageKey(scope), next);
+      } catch {
+        // Persisting is best-effort; the in-memory preference still applies.
+      }
+    },
+    [scope],
+  );
 
   const toggle = useCallback(() => {
     setPreference(resolved === "dark" ? "light" : "dark");
   }, [resolved, setPreference]);
 
   const value = useMemo(
-    () => ({ preference, resolved, setPreference, toggle }),
+    () => ({ preference, resolved, setPreference, toggle, setScope }),
     [preference, resolved, setPreference, toggle],
   );
 

@@ -252,7 +252,7 @@ def _validate_p1(data: ProvisionTenantInput) -> Plan:
         )
 
     # Main Branch counts toward the plan's facility limit.
-    requested_total = 1 + len(data.branches or [])
+    requested_total = max(1 + len(data.branches or []), data.branch_count or 1)
     if plan.max_branches is not None and requested_total > plan.max_branches:
         raise ProvisioningError(
             code="branch_limit_exceeded",
@@ -269,6 +269,24 @@ def _validate_p1(data: ProvisionTenantInput) -> Plan:
                 ]
             },
         )
+
+    if data.staff_seats is not None:
+        refused = None
+        if data.staff_seats < 1:
+            refused = "A lab needs at least 1 staff seat, for its Owner."
+        elif plan.max_staff is not None and data.staff_seats > plan.max_staff:
+            refused = (
+                f"The {plan.name} plan allows up to {plan.max_staff} staff "
+                f"seats; {data.staff_seats} were requested."
+            )
+        if refused:
+            raise ProvisioningError(
+                code="staff_limit_exceeded",
+                title="Staff seats not accepted",
+                detail=refused,
+                status_code=422,
+                errors={"staff_seats": [refused]},
+            )
 
     return plan
 

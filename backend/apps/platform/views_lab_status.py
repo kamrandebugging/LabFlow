@@ -12,7 +12,11 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import Role, StaffUser
 from apps.core.models import Subscription, Tenant
-from apps.platform.access import grace_ends_at, tenant_access_mode
+from apps.platform.access import (
+    current_subscription,
+    grace_ends_at,
+    tenant_access_mode,
+)
 from apps.platform.billing import price_for
 from apps.platform.features import feature_flags
 from apps.platform.platform_settings import maintenance_mode
@@ -20,12 +24,7 @@ from apps.platform.platform_settings import maintenance_mode
 
 def _payment_due(tenant: Tenant) -> dict[str, Any] | None:
     """What an overdue lab owes; None while its contract is in order."""
-    sub = (
-        Subscription.objects.select_related("plan")
-        .filter(tenant=tenant)
-        .order_by("-created_at")
-        .first()
-    )
+    sub = current_subscription(tenant)
     if sub is None or sub.status != Subscription.Status.PAST_DUE:
         return None
     return {

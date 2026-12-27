@@ -103,7 +103,7 @@ export function DemoRequestsScreen() {
             <span className="text-on-surface font-semibold">Inbound Leads</span>
           </div>
           <div className="flex items-center gap-space-md">
-            <h1 className="font-headline-lg text-headline-lg text-inverse-surface tracking-tight font-extrabold">
+            <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight font-extrabold">
               Demo Requests Inbox
             </h1>
             <span className="font-code-sm text-code-sm px-2 py-0.5 bg-surface-container-high text-on-surface-variant rounded font-semibold">
@@ -152,7 +152,7 @@ export function DemoRequestsScreen() {
             </span>
           </div>
           <div className="my-space-xs">
-            <span className="font-headline-xl text-headline-xl text-inverse-surface font-bold tabular-nums">
+            <span className="font-headline-xl text-headline-xl text-on-surface font-bold tabular-nums">
               {summary?.contacted_count ?? 0}
             </span>
           </div>
@@ -171,7 +171,7 @@ export function DemoRequestsScreen() {
             </span>
           </div>
           <div className="my-space-xs">
-            <span className="font-headline-xl text-headline-xl text-inverse-surface font-bold tabular-nums">
+            <span className="font-headline-xl text-headline-xl text-on-surface font-bold tabular-nums">
               {summary?.demo_done_count ?? 0}
             </span>
           </div>
@@ -190,7 +190,7 @@ export function DemoRequestsScreen() {
             </span>
           </div>
           <div className="my-space-xs">
-            <span className="font-headline-xl text-headline-xl text-inverse-surface font-bold tabular-nums">
+            <span className="font-headline-xl text-headline-xl text-on-surface font-bold tabular-nums">
               {summary?.converted_count ?? 0}
             </span>
           </div>
@@ -424,7 +424,7 @@ export function DemoRequestsScreen() {
                                   `/platform/tenants/new?${params.toString()}`,
                                 );
                               }}
-                              className="h-7 px-2.5 bg-primary-container hover:bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded transition-colors shadow-xs"
+                              className="h-7 px-2.5 bg-primary hover:bg-primary/90 text-on-primary font-label-sm text-label-sm font-bold rounded transition-colors shadow-xs"
                             >
                               Convert
                             </button>

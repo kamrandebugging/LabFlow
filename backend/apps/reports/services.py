@@ -8,7 +8,7 @@ the Celery task in apps/reports/tasks.py.
 
 Concurrency model (§10):
 - reports.generate_pdf is idempotent: deterministic pdf_key
-  (reports/{report_id}/{version}.pdf) + existence check for the target
+  (storage.report_pdf_key) + existence check for the target
   version — a repeat run that finds the version row exits as success.
 - In-flight guard: Report.generation_status (idle|running|failed). The
   request-side claim (SELECT ... FOR UPDATE inside a transaction) runs BEFORE

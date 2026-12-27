@@ -25,12 +25,13 @@ from apps.accounts.role_config import (
 from apps.core.ip import client_ip_or_blank
 from apps.core.models import (
     Plan,
-    Subscription,
     Tenant,
     TenantFeatureFlag,
 )
+from apps.platform.access import current_subscription
 from apps.platform.features import FEATURE_NAMES, feature_flags
 from apps.platform.step_up import require_step_up
+from apps.platform.usage import lab_usage
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -113,16 +114,17 @@ def _role_rows(tenant: Any) -> list[dict[str, Any]]:
 def _access_data(tenant: Tenant, plan: Plan | None) -> dict[str, Any]:
     """The whole Access page: what both reading and saving answer with."""
     roles = _role_rows(tenant)
+    use = lab_usage([tenant])[tenant.id]
     return {
         "tenant_id": str(tenant.id),
         "tenant_name": tenant.name,
         "tenant_slug": tenant.slug,
-        "plan_name": plan.name if plan else "None",
-        "plan_max_branches": plan.max_branches if plan else None,
-        "plan_max_staff": plan.max_staff if plan else None,
+        # None: the lab has no plan. A limit of None on a plan is "unlimited".
+        "plan_name": plan.name if plan else None,
         "max_branches": plan.max_branches if plan else None,
         "max_staff": plan.max_staff if plan else None,
-        "branch_limit": tenant.branch_count,
+        "branches_used": use.branches,
+        "staff_accounts": use.seats,
         "staff_limit": tenant.staff_seats_limit,
         "enabled_roles": [row["role"] for row in roles if row["enabled"]],
         "roles": roles,
@@ -150,11 +152,7 @@ class PlatformAccessControlView(APIView):
                 status_code=404,
             )
 
-        sub = (
-            Subscription.objects.select_related("plan")
-            .filter(tenant=tenant, status=Subscription.Status.ACTIVE)
-            .first()
-        )
+        sub = current_subscription(tenant)
         plan = sub.plan if sub else None
 
         return Response(_access_data(tenant, plan), status=status.HTTP_200_OK)
@@ -178,16 +176,11 @@ class PlatformAccessControlView(APIView):
                 status_code=404,
             )
 
-        sub = (
-            Subscription.objects.select_related("plan")
-            .filter(tenant=tenant, status=Subscription.Status.ACTIVE)
-            .first()
-        )
+        sub = current_subscription(tenant)
         plan = sub.plan if sub else None
 
         data = request.data if isinstance(request.data, dict) else {}
         staff_limit = data.get("staff_limit")
-        branch_limit = data.get("branch_limit")
         requested_flags = data.get("feature_flags", {})
         if not isinstance(requested_flags, dict) or not all(
             key in FEATURE_NAMES and isinstance(value, bool)
@@ -276,11 +269,8 @@ class PlatformAccessControlView(APIView):
                     ),
                     status_code=422,
                 )
-            assert active_counts is not None
-            for role in current_enabled:
-                if role == Role.OWNER or role in requested_set:
-                    continue
-                if active_counts.get(role, 0) == 0:
+            for role in disabling:
+                if not active_counts or active_counts.get(role, 0) == 0:
                     continue
                 with schema_context(tenant.schema_name):
                     blockers = list(
@@ -312,9 +302,8 @@ class PlatformAccessControlView(APIView):
                         },
                     )
 
-        # 2. Parse and bound quotas once (no implicit ValueError -> 500).
+        # 2. Parse and bound the seat limit (no implicit ValueError -> 500).
         staff_cap: int | None = None
-        branch_cap: int | None = None
         if staff_limit is not None:
             try:
                 staff_cap = int(staff_limit)
@@ -342,42 +331,10 @@ class PlatformAccessControlView(APIView):
                     ),
                     status_code=422,
                 )
-        if branch_limit is not None:
-            try:
-                branch_cap = int(branch_limit)
-            except (TypeError, ValueError):
-                return problem_response(
-                    code="validation_error",
-                    title="Validation error",
-                    detail="branch_limit must be a non-negative integer.",
-                    status_code=422,
-                )
-            if branch_cap < 0:
-                return problem_response(
-                    code="validation_error",
-                    title="Validation error",
-                    detail="branch_limit must be a non-negative integer.",
-                    status_code=422,
-                )
-            if (
-                plan
-                and plan.max_branches is not None
-                and branch_cap > plan.max_branches
-            ):
-                return problem_response(
-                    code="branch_limit_exceeds_plan",
-                    title="Quota exceeded",
-                    detail=(
-                        f"Branch limit {branch_cap} exceeds plan maximum "
-                        f"({plan.max_branches})."
-                    ),
-                    status_code=422,
-                )
 
         before_state: dict[str, Any] = {
             "enabled_roles": current_enabled,
             "staff_seats_limit": tenant.staff_seats_limit,
-            "branch_count": tenant.branch_count,
             "feature_flags": feature_flags(tenant),
         }
 
@@ -390,12 +347,10 @@ class PlatformAccessControlView(APIView):
         if new_roles != current_enabled or not tenant.enabled_roles:
             tenant.enabled_roles = new_roles
             update_fields.append("enabled_roles")
-        if staff_cap is not None:
+        # An empty limit means the plan's own; a missing one changes nothing.
+        if "staff_limit" in data:
             tenant.staff_seats_limit = staff_cap
             update_fields.append("staff_seats_limit")
-        if branch_cap is not None:
-            tenant.branch_count = branch_cap
-            update_fields.append("branch_count")
         tenant.save(update_fields=update_fields)
 
         for flag_key, enabled in requested_flags.items():
@@ -406,7 +361,6 @@ class PlatformAccessControlView(APIView):
         after_state = {
             "enabled_roles": tenant.enabled_roles,
             "staff_seats_limit": tenant.staff_seats_limit,
-            "branch_count": tenant.branch_count,
             "feature_flags": feature_flags(tenant),
         }
 

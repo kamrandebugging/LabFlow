@@ -5,6 +5,7 @@ import { platformService } from "./platformService";
 import { TotpConfirmModal } from "./TotpConfirmModal";
 import type { TenantDetail } from "./types";
 import { BILLING_CYCLES, cycleSuffix } from "./billing";
+import { Money } from "./Money";
 import { tenantDomain } from "./domain";
 import { formatDate, formatDateTime } from "../../lib/format";
 
@@ -29,6 +30,14 @@ interface ActionDialog {
 
 function actionDialog(action: LabAction, tenant: TenantDetail): ActionDialog {
   const lab = <strong>{tenant.name}</strong>;
+  const ownerName = tenant.owner?.name || tenant.owner_name;
+  const ownerEmail = tenant.owner?.email || tenant.owner_email;
+  const owner = (
+    <>
+      <strong>{ownerName || ownerEmail || "the Owner"}</strong>
+      {ownerName && ownerEmail ? ` (${ownerEmail})` : null}
+    </>
+  );
   switch (action) {
     case "suspend":
       return {
@@ -95,8 +104,9 @@ function actionDialog(action: LabAction, tenant: TenantDetail): ActionDialog {
         title: "Email Set-up Link",
         description: (
           <>
-            This disables the current password of the Owner of {lab}, signs them
-            out, and emails them a one-time link to set a new one.
+            This emails {owner}, the Owner of {lab}, a one-time link to set a
+            new password. Their current password stops working at once and they
+            are signed out.
           </>
         ),
         confirmLabel: "Send Link",
@@ -106,14 +116,21 @@ function actionDialog(action: LabAction, tenant: TenantDetail): ActionDialog {
         title: "Reset Owner 2FA",
         description: (
           <>
-            This removes the authenticator of the Owner of {lab} and signs them
-            out. They must set up 2FA again at their next sign-in.
+            This removes the authenticator app of {owner}, the Owner of {lab},
+            and signs them out. 2FA is required for an Owner, so they must set
+            it up again before they can work.
           </>
         ),
         confirmLabel: "Reset 2FA",
         danger: true,
       };
   }
+}
+
+/** "of 3 allowed". A lab without a plan has no limit to show. */
+function limitText(tenant: TenantDetail, limit: number | null): string {
+  if (limit !== null) return `of ${limit} allowed`;
+  return tenant.plan ? "no limit" : "no plan";
 }
 
 export function LabDetailScreen(): JSX.Element {
@@ -174,7 +191,7 @@ export function LabDetailScreen(): JSX.Element {
         case "resetTotp":
           await platformService.resetOwnerTotp(id!, totpCode);
           setOwnerCredentialNotice(
-            "Owner two-factor authentication reset. The Owner must set it up again at the next sign-in.",
+            "The Owner's 2FA is reset and they are signed out. 2FA is required for an Owner, so they must set it up again at their next sign-in before they can work.",
           );
       }
     },
@@ -208,9 +225,7 @@ export function LabDetailScreen(): JSX.Element {
           <span className="material-symbols-outlined text-[32px] animate-spin text-primary">
             progress_activity
           </span>
-          <span className="font-label-md text-label-md">
-            Loading Laboratory Profile...
-          </span>
+          <span className="font-label-md text-label-md">Loading the lab…</span>
         </div>
       </div>
     );
@@ -234,6 +249,7 @@ export function LabDetailScreen(): JSX.Element {
   }
 
   const isDeleted = tenant.status === "deleted";
+  const migrations = tenant.migration_state;
   const billingCycle = tenant.billing_summary?.billing_cycle || null;
   const nextDue = tenant.billing_summary?.next_due;
   const dialog = action ? actionDialog(action, tenant) : null;
@@ -308,7 +324,7 @@ export function LabDetailScreen(): JSX.Element {
                 {tenant.name}
               </h1>
               <span className="px-space-xs py-space-2xs rounded bg-surface-container-highest text-on-surface font-label-sm text-xs font-semibold">
-                {(tenant.city || "Not configured").toUpperCase()}
+                {(tenant.city || "No city").toUpperCase()}
               </span>
               <span
                 className={`inline-flex items-center gap-space-xs px-space-xs py-space-2xs rounded font-label-sm text-xs uppercase tracking-wide font-bold ${
@@ -328,7 +344,7 @@ export function LabDetailScreen(): JSX.Element {
                         : "bg-secondary"
                   }`}
                 ></span>
-                {tenant.status}
+                {tenant.status.replace("_", " ")}
               </span>
             </div>
             <div className="flex items-center gap-space-md mt-space-2xs font-code-sm text-code-sm text-outline flex-wrap">
@@ -375,7 +391,7 @@ export function LabDetailScreen(): JSX.Element {
           ) : tenant.status === "suspended" ? (
             <button
               onClick={() => openAction("reactivate")}
-              className="px-space-md py-space-xs bg-primary hover:bg-primary-container text-on-primary rounded font-label-sm text-label-sm flex items-center gap-1 transition-colors shadow-sm"
+              className="px-space-md py-space-xs bg-primary hover:bg-primary/90 text-on-primary rounded font-label-sm text-label-sm flex items-center gap-1 transition-colors shadow-sm"
             >
               <span className="material-symbols-outlined text-[16px]">
                 play_circle
@@ -413,7 +429,7 @@ export function LabDetailScreen(): JSX.Element {
       </div>
 
       {/* Bento Strip Metrics (Doc 2) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-space-sm">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-space-sm">
         {/* Branches Quota */}
         <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
           <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider">
@@ -422,34 +438,37 @@ export function LabDetailScreen(): JSX.Element {
           <div className="my-space-xs font-headline-md text-headline-md text-on-surface flex items-baseline gap-space-xs">
             <span>{tenant.branches_used}</span>
             <span className="font-body-xs text-body-xs text-outline font-normal">
-              / {tenant.branches_limit ?? "Unlimited"} Limit
+              {limitText(tenant, tenant.branches_limit)}
             </span>
           </div>
-          <div className="w-full bg-surface-container h-1 rounded-full overflow-hidden">
-            <div
-              className="bg-primary h-full rounded-full"
-              style={{
-                width: tenant.branches_limit
-                  ? `${Math.min(100, (tenant.branches_used / tenant.branches_limit) * 100)}%`
-                  : "30%",
-              }}
-            ></div>
-          </div>
+          {tenant.branches_limit ? (
+            <div className="w-full bg-surface-container h-1 rounded-full overflow-hidden">
+              <div
+                className="bg-primary h-full rounded-full"
+                style={{
+                  width: `${Math.min(100, (tenant.branches_used / tenant.branches_limit) * 100)}%`,
+                }}
+              ></div>
+            </div>
+          ) : null}
         </div>
 
         {/* Staff Seats */}
         <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
           <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider">
-            Staff Seats
+            Active Staff
           </span>
           <div className="my-space-xs font-headline-md text-headline-md text-on-surface flex items-baseline gap-space-xs">
-            <span>{tenant.staff_count ?? 1}</span>
+            <span>{tenant.staff_count ?? "—"}</span>
             <span className="font-body-xs text-body-xs text-outline font-normal">
-              / {tenant.staff_seats_limit ?? "Unlimited"} Seats
+              {limitText(
+                tenant,
+                tenant.staff_seats_limit ?? tenant.plan?.max_staff ?? null,
+              )}
             </span>
           </div>
-          <span className="font-body-xs text-body-xs text-primary font-medium">
-            Active Operator Accounts
+          <span className="font-body-xs text-body-xs text-outline">
+            Can sign in now
           </span>
         </div>
 
@@ -465,7 +484,7 @@ export function LabDetailScreen(): JSX.Element {
             </span>
           </div>
           <span className="font-body-xs text-body-xs text-outline">
-            PostgreSQL Isolated Schema
+            This lab&apos;s own database schema
           </span>
         </div>
 
@@ -475,29 +494,21 @@ export function LabDetailScreen(): JSX.Element {
             Schema Migrations
           </span>
           <div className="my-space-xs font-headline-md text-headline-md text-on-surface flex items-baseline gap-space-xs">
-            <span>{tenant.migration_state?.applied_migrations ?? 35}</span>
-            <span className="font-body-xs text-body-xs text-primary font-bold">
-              In Sync
-            </span>
+            <span>{migrations.applied_migrations ?? "—"}</span>
+            {migrations.in_sync === null ? null : (
+              <span
+                className={`font-body-xs text-body-xs font-bold ${
+                  migrations.in_sync ? "text-primary" : "text-error"
+                }`}
+              >
+                {migrations.in_sync ? "In sync" : "Behind"}
+              </span>
+            )}
           </div>
           <span className="font-body-xs text-body-xs text-outline">
-            0 pending migrations
-          </span>
-        </div>
-
-        {/* Provisioning Engine */}
-        <div className="bg-surface-container-lowest p-space-md rounded-lg shadow-sm border border-outline-variant/30 flex flex-col justify-between">
-          <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider">
-            Provision State
-          </span>
-          <div className="my-space-xs font-headline-md text-headline-md text-primary flex items-baseline gap-space-xs">
-            <span>P-9</span>
-            <span className="font-body-xs text-body-xs text-on-surface font-semibold">
-              Active
-            </span>
-          </div>
-          <span className="font-body-xs text-body-xs text-outline">
-            Full Tenant Isolation
+            {migrations.pending_migrations === null
+              ? "Could not be checked"
+              : `${migrations.pending_migrations} pending`}
           </span>
         </div>
       </div>
@@ -520,7 +531,7 @@ export function LabDetailScreen(): JSX.Element {
               </div>
               <div className="font-body-sm text-body-sm text-on-surface mt-1">
                 {tenant.provisioning?.error ||
-                  "An unexpected error occurred during database isolation or schema migration."}
+                  "Setting up the lab stopped for an unknown reason."}
               </div>
             </div>
           </div>
@@ -585,9 +596,6 @@ export function LabDetailScreen(): JSX.Element {
                   Lab Owner & Contact
                 </h2>
               </div>
-              <span className="font-code-sm text-code-sm text-outline">
-                PRIMARY OPERATOR
-              </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md font-body-sm text-body-sm">
@@ -686,16 +694,13 @@ export function LabDetailScreen(): JSX.Element {
                   Provisioning & Audit Timeline
                 </h2>
               </div>
-              <span className="font-code-sm text-code-sm text-outline">
-                IMMUTABLE LOG
-              </span>
             </div>
 
             <div className="relative pl-6 space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-outline-variant/40">
               {(tenant.audit_timeline || []).map((audit, idx) => (
                 <div key={audit.id || idx} className="relative group">
                   <div className="absolute -left-[1.65rem] top-1 w-3 h-3 rounded-full bg-primary ring-4 ring-surface-container-lowest"></div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-x-space-sm">
                     <span className="font-title-sm text-title-sm text-on-surface font-semibold font-code-sm">
                       {audit.action}
                     </span>
@@ -703,7 +708,7 @@ export function LabDetailScreen(): JSX.Element {
                       {audit.at ? formatDateTime(audit.at) : ""}
                     </span>
                   </div>
-                  <div className="mt-1 font-body-xs text-body-xs text-on-surface-variant bg-surface-container-low/50 p-space-xs rounded">
+                  <div className="mt-1 font-body-xs text-body-xs text-on-surface-variant bg-surface-container-low/50 p-space-xs rounded break-all">
                     {audit.after
                       ? typeof audit.after === "object"
                         ? JSON.stringify(audit.after)
@@ -716,14 +721,14 @@ export function LabDetailScreen(): JSX.Element {
               {(!tenant.audit_timeline ||
                 tenant.audit_timeline.length === 0) && (
                 <div className="text-outline text-sm py-4">
-                  No audit records logged for this lab.
+                  Nothing recorded for this lab yet.
                 </div>
               )}
             </div>
           </div>
         </div>
 
-        {/* Right Column: Subscription & Quotas */}
+        {/* Right Column: Subscription */}
         <div className="lg:col-span-5 flex flex-col gap-space-lg">
           {/* Subscription & Billing (Doc 2) */}
           <div className="bg-surface-container-lowest p-space-lg rounded-lg shadow-sm border border-outline-variant/30">
@@ -749,10 +754,10 @@ export function LabDetailScreen(): JSX.Element {
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="font-headline-sm text-headline-sm text-primary font-bold block">
-                    PKR{" "}
-                    {tenant.billing_summary?.price || tenant.plan?.price || "—"}
-                  </span>
+                  <Money
+                    value={tenant.billing_summary?.price || tenant.plan?.price}
+                    className="block text-lg font-bold text-primary"
+                  />
                   {tenant.plan && (
                     <span className="font-code-sm text-xs text-outline">
                       {cycleSuffix(billingCycle)}
@@ -784,74 +789,11 @@ export function LabDetailScreen(): JSX.Element {
                   </span>
                 </div>
                 <div>
-                  <span className="text-outline block text-xs">
-                    Payment Method
-                  </span>
-                  <span className="font-semibold text-on-surface">
-                    Direct Bank / Invoice
-                  </span>
-                </div>
-                <div>
                   <span className="text-outline block text-xs">Status</span>
                   <span className="text-on-surface font-bold">
                     {tenant.billing_summary?.status || "—"}
                   </span>
                 </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Operations & Quotas (Doc 2) */}
-          <div className="bg-surface-container-lowest p-space-lg rounded-lg shadow-sm border border-outline-variant/30">
-            <div className="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
-              <div className="flex items-center gap-space-xs">
-                <span className="material-symbols-outlined text-primary text-[20px]">
-                  tune
-                </span>
-                <h2 className="font-title-md text-title-md text-on-surface">
-                  Operations & Quotas
-                </h2>
-              </div>
-              <span className="font-code-sm text-code-sm text-outline">
-                SLA PARAMETERS
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-space-sm font-body-sm text-body-sm">
-              <div className="flex items-center justify-between p-space-sm bg-surface-container-low/40 rounded">
-                <div className="flex items-center gap-space-xs">
-                  <span className="material-symbols-outlined text-primary text-[18px]">
-                    sms
-                  </span>
-                  <span>Patient SMS Gateway</span>
-                </div>
-                <span className="font-code-sm font-bold text-on-surface">
-                  1,000 Included
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-space-sm bg-surface-container-low/40 rounded">
-                <div className="flex items-center gap-space-xs">
-                  <span className="material-symbols-outlined text-primary text-[18px]">
-                    database
-                  </span>
-                  <span>Dedicated Storage Limit</span>
-                </div>
-                <span className="font-code-sm font-bold text-on-surface">
-                  10 GB Quota
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-space-sm bg-surface-container-low/40 rounded">
-                <div className="flex items-center gap-space-xs">
-                  <span className="material-symbols-outlined text-primary text-[18px]">
-                    speed
-                  </span>
-                  <span>API Rate Threshold</span>
-                </div>
-                <span className="font-code-sm font-bold text-on-surface">
-                  1,000 req / min
-                </span>
               </div>
             </div>
           </div>
@@ -875,7 +817,6 @@ export function LabDetailScreen(): JSX.Element {
             <label className="flex flex-col gap-1 font-label-sm text-label-sm text-on-surface">
               {dialog.reasonLabel}
               <textarea
-                autoFocus
                 className="w-full p-2 bg-surface-container-low border border-outline-variant/60 rounded text-sm focus:outline-none focus:border-primary"
                 rows={3}
                 maxLength={500}

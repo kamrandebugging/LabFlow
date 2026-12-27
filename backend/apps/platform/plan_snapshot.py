@@ -2,8 +2,7 @@
 
 The Labs List (``/api/v1/platform/tenants``) and the Lab Detail screen
 (``/api/v1/platform/tenants/<id>``) must always agree on plan name and price.
-Both therefore read the same row: the tenant's ACTIVE subscription joined to
-its plan, falling back to the most recent subscription when none is active.
+Both therefore read the same row: the lab's current subscription.
 """
 
 from __future__ import annotations
@@ -13,15 +12,8 @@ from decimal import Decimal
 from typing import Any
 
 from apps.core.models import Subscription
+from apps.platform.access import current_subscriptions
 from apps.platform.billing import monthly_income, price_for
-
-
-def _pick(subscriptions: list[Subscription]) -> Subscription | None:
-    """Prefer the newest ACTIVE subscription, else the newest of any status."""
-    active = [s for s in subscriptions if s.status == Subscription.Status.ACTIVE]
-    if active:
-        return active[0]
-    return subscriptions[0] if subscriptions else None
 
 
 def tenant_plan_snapshot(
@@ -36,34 +28,19 @@ def tenant_plan_snapshot(
     of its (trial) subscription plus ``is_demo``/``status`` so the UI can label
     it instead of printing PKR 0.00.
     """
-    if not tenant_ids:
-        return {}
-
-    grouped: dict[uuid.UUID, list[Subscription]] = {tid: [] for tid in tenant_ids}
-    for sub in (
-        Subscription.objects.filter(tenant_id__in=tenant_ids)
-        .select_related("plan")
-        .order_by("-created_at")
-    ):
-        grouped.setdefault(sub.tenant_id, []).append(sub)
-
-    snapshots: dict[uuid.UUID, dict[str, Any] | None] = {}
-    for tenant_id, subs in grouped.items():
-        chosen_sub = _pick(subs)
-        if chosen_sub is None or chosen_sub.plan is None:
-            snapshots[tenant_id] = None
-            continue
-        plan = chosen_sub.plan
-        snapshots[tenant_id] = {
-            "plan_id": str(plan.id),
-            "name": plan.name,
+    snapshots: dict[uuid.UUID, dict[str, Any] | None] = dict.fromkeys(tenant_ids)
+    for sub in current_subscriptions().filter(tenant_id__in=tenant_ids):
+        snapshots[sub.tenant_id] = {
+            "subscription_id": str(sub.id),
+            "plan_id": str(sub.plan.id),
+            "name": sub.plan.name,
             "price": str(
-                price_for(plan, chosen_sub.billing_cycle).quantize(Decimal("0.01"))
+                price_for(sub.plan, sub.billing_cycle).quantize(Decimal("0.01"))
             ),
-            "billing_cycle": chosen_sub.billing_cycle,
-            "mrr": str(monthly_income([chosen_sub])),
-            "status": chosen_sub.status,
-            "is_active_plan": plan.is_active,
-            "is_demo": chosen_sub.status != Subscription.Status.ACTIVE,
+            "billing_cycle": sub.billing_cycle,
+            "mrr": str(monthly_income([sub])),
+            "status": sub.status,
+            "is_active_plan": sub.plan.is_active,
+            "is_demo": sub.status != Subscription.Status.ACTIVE,
         }
     return snapshots

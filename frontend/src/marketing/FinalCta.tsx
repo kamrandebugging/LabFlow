@@ -1,3 +1,5 @@
+import { BookDemoForm } from "./BookDemoForm";
+
 export default function FinalCta() {
   return (
     <section
@@ -27,19 +29,11 @@ export default function FinalCta() {
             className="text-base sm:text-lg leading-relaxed mb-8 sm:mb-10 max-w-xl mx-auto"
             style={{ color: "rgba(250, 249, 246, 0.88)" }}
           >
-            Book a demo and see it on your own lab's workflow.
+            Leave your number and we will show you LabFlow on your own lab's
+            workflow.
           </p>
 
-          {/* Primary CTA */}
-          <div className="flex justify-center">
-            <a
-              href="#demo"
-              className="inline-flex items-center justify-center px-8 py-3.5 rounded-lg text-base font-semibold transition-opacity hover:opacity-95 shadow-sm"
-              style={{ backgroundColor: "#FAF9F6", color: "#0E6B3A" }}
-            >
-              Book a Demo
-            </a>
-          </div>
+          <BookDemoForm />
         </div>
       </div>
     </section>

@@ -9,14 +9,27 @@ import { createContext, useContext } from "react";
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
+/** The console and the labs' app each remember their own choice. */
+export type ThemeScope = "app" | "console";
+
 export interface ThemeContextValue {
   preference: ThemePreference;
   resolved: ResolvedTheme;
   setPreference: (preference: ThemePreference) => void;
   toggle: () => void;
+  setScope: (scope: ThemeScope) => void;
 }
 
 export const THEME_STORAGE_KEY = "labflow.theme";
+export const CONSOLE_THEME_STORAGE_KEY = "labflow.console-theme";
+
+export function themeStorageKey(scope: ThemeScope): string {
+  return scope === "console" ? CONSOLE_THEME_STORAGE_KEY : THEME_STORAGE_KEY;
+}
+
+export function themeScopeOf(pathname: string): ThemeScope {
+  return /^\/platform(\/|$)/.test(pathname) ? "console" : "app";
+}
 
 export const ThemeContext = createContext<ThemeContextValue | null>(null);
 
@@ -27,19 +40,20 @@ export function systemTheme(): ResolvedTheme {
     : "light";
 }
 
-export function storedPreference(): ThemePreference {
-  // LabFlow defaults to Light on every screen. An explicit "dark" OR an
-  // explicit "system" choice (Settings > Appearance) is honoured; anything
-  // else — including stale values from older builds — resolves to Light.
-  if (typeof window === "undefined") return "light";
+export function storedPreference(scope: ThemeScope): ThemePreference {
+  // The labs' app defaults to Light; the platform console follows the computer
+  // (Doc 07 §3.1). An explicit choice wins; anything else is the default.
+  const fallback = scope === "console" ? "system" : "light";
+  if (typeof window === "undefined") return fallback;
   try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === "dark") return "dark";
-    if (stored === "system") return "system";
+    const stored = window.localStorage.getItem(themeStorageKey(scope));
+    if (stored === "dark" || stored === "system" || stored === "light") {
+      return stored;
+    }
   } catch {
-    // Private mode / storage disabled: fall through to the Light default.
+    // Private mode / storage disabled: fall through to the default.
   }
-  return "light";
+  return fallback;
 }
 
 export function resolveTheme(preference: ThemePreference): ResolvedTheme {

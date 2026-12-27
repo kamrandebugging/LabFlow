@@ -2,6 +2,7 @@
 
 Hard rules:
 - Lab owner accounts are read from public-schema Tenant records ONLY (Doc 08 R13).
+  One fact comes from the lab itself: when its Owner last signed in.
 - Platform must NEVER return tenant staff members or internal tenant tables.
 - Platform team accounts come from PlatformUser.
 - Invitations for platform operators.
@@ -18,6 +19,7 @@ from django.conf import settings
 from django.contrib.auth.hashers import is_password_usable, make_password
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import Max
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.request import Request
@@ -27,6 +29,7 @@ from rest_framework.views import APIView
 from apps.accounts.enrollment_service import compute_verifier
 from apps.core.ip import client_ip_or_blank
 from apps.core.models import (
+    PlatformAudit,
     PlatformUser,
     PlatformUserInvitation,
     Tenant,
@@ -34,6 +37,7 @@ from apps.core.models import (
 from apps.platform.auth_service import PlatformAuthService, validate_platform_password
 from apps.platform.emails import platform_base_url
 from apps.platform.step_up import require_step_up
+from apps.platform.usage import owner_last_logins
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -108,8 +112,11 @@ class PlatformUsersListView(APIView):
                 | tenants_qs.filter(owner_phone__icontains=q)
             )
 
+        labs = list(tenants_qs)
+        last_logins = owner_last_logins(labs)
         lab_owners: list[dict[str, Any]] = []
-        for t in tenants_qs:
+        for t in labs:
+            last_login = last_logins.get(t.id)
             lab_owners.append(
                 {
                     "id": str(t.id),
@@ -121,14 +128,23 @@ class PlatformUsersListView(APIView):
                     "city": t.city,
                     "status": t.status,
                     "created_at": t.created_at.isoformat(),
-                    # Public-schema data has no owner login timestamp; never
-                    # present a tenant-row edit as owner activity (D3).
-                    "last_active": None,
+                    "last_login": last_login.isoformat() if last_login else None,
+                    # False: the lab has no sign-in records (being created, or
+                    # deleted), which is not the same as "never signed in".
+                    "last_login_known": t.id in last_logins,
                 }
             )
 
         # 2. Platform Team
         team_qs = PlatformUser.objects.all().order_by("-created_at")
+        # A right password without the code is not a sign-in.
+        signed_in = dict(
+            PlatformAudit.objects.filter(action="auth.login_succeeded")
+            .exclude(after_jsonb__stage="password_ok_totp_required")
+            .order_by()
+            .values_list("actor_id")
+            .annotate(at=Max("at"))
+        )
         platform_team: list[dict[str, Any]] = []
         for u in team_qs:
             platform_team.append(
@@ -139,11 +155,16 @@ class PlatformUsersListView(APIView):
                     "totp_enabled": u.totp_enabled,
                     "is_active": u.is_active,
                     "created_at": u.created_at.isoformat(),
+                    "last_login": (
+                        signed_in[u.id].isoformat() if u.id in signed_in else None
+                    ),
                 }
             )
 
         # 3. Pending Invitations
-        inv_qs = PlatformUserInvitation.objects.all().order_by("-created_at")
+        inv_qs = PlatformUserInvitation.objects.filter(
+            status="pending", expires_at__gt=timezone.now()
+        ).order_by("-created_at")
         invitations: list[dict[str, Any]] = []
         for inv in inv_qs:
             invitations.append(
@@ -153,6 +174,9 @@ class PlatformUsersListView(APIView):
                     "role": inv.role,
                     "status": inv.status,
                     "created_at": inv.created_at.isoformat(),
+                    "expires_at": (
+                        inv.expires_at.isoformat() if inv.expires_at else None
+                    ),
                 }
             )
 

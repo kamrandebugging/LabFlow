@@ -33,7 +33,7 @@ from apps.patients.models import Patient, PatientContact
 from apps.reports.models import Report, ReportDelivery, ReportVersion
 from apps.reports.pdf.builder import build_report_context
 from apps.reports.pdf.rendering import render_report_pdf
-from apps.reports.storage import ReportStorage
+from apps.reports.storage import ReportStorage, report_pdf_key
 from apps.results.models import Result, ResultApproval
 from apps.samples.models import Sample, SampleTest
 
@@ -573,7 +573,7 @@ class Command(BaseCommand):
                             generation_status=Report.GenerationStatus.IDLE,
                         )
                         Report.objects.filter(pk=rep.pk).update(created_at=rep_dt)
-                        pdf_key = f"reports/{rep.id}/1.pdf"
+                        pdf_key = report_pdf_key(rep.id, 1)
                         ctx = build_report_context(rep, version=1, finalised_at=rep_dt)
                         storage.save_pdf(pdf_key, render_report_pdf(ctx))
                         ReportVersion.objects.create(

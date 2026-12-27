@@ -1,20 +1,47 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { formatDate } from "../../lib/format";
 import {
   BILLING_CYCLES,
   cycleSuffix,
   isLifetimePlan,
+  pkr,
   priceFor,
 } from "./billing";
+import { Money } from "./Money";
 import { platformService } from "./platformService";
 import { isPayable } from "./subscriptionStatus";
 import { TotpConfirmModal } from "./TotpConfirmModal";
 import type {
+  PaymentKind,
   SubscriptionBillingCycle,
   SubscriptionDetailData,
   SubscriptionPaymentRecord,
   TenantPlan,
 } from "./types";
+
+/** "5999.00" is typed and shown as 5999. */
+const wholeRupees = (amount: string): string => amount.replace(/\.0+$/, "");
+
+type PaymentErrors = Partial<Record<"reference" | "amount" | "notes", string>>;
+
+function PaymentError({
+  field,
+  errors,
+}: {
+  field: keyof PaymentErrors;
+  errors: PaymentErrors;
+}): JSX.Element | null {
+  return errors[field] ? (
+    <span
+      id={`payment-${field}-error`}
+      role="alert"
+      className="text-xs font-semibold text-error"
+    >
+      {errors[field]}
+    </span>
+  ) : null;
+}
 
 export function SubscriptionDetailScreen() {
   const { id } = useParams<{ id: string }>();
@@ -29,6 +56,9 @@ export function SubscriptionDetailScreen() {
   const [availablePlans, setAvailablePlans] = useState<TenantPlan[]>([]);
 
   // Mark Paid form state
+  const [paymentKind, setPaymentKind] = useState<PaymentKind>("plan");
+  const [fieldErrors, setFieldErrors] = useState<PaymentErrors>({});
+  const paymentFormRef = useRef<HTMLFormElement>(null);
   const [paymentMethod, setPaymentMethod] = useState(
     "Bank Transfer (Raast / IBFT)",
   );
@@ -58,7 +88,11 @@ export function SubscriptionDetailScreen() {
       setAvailablePlans(res.available_plans);
       setSelectedPlanId(res.plan.id);
       setSelectedCycle(res.billing_cycle);
-      setAmount(res.amount);
+      // A paid lifetime licence only has its yearly fee left to pay.
+      const yearly = res.maintenance?.next_due ? res.maintenance : null;
+      setPaymentKind(yearly ? "maintenance" : "plan");
+      setAmount(wholeRupees(yearly ? yearly.amount : res.amount));
+      setFieldErrors({});
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load subscription.");
     } finally {
@@ -72,21 +106,13 @@ export function SubscriptionDetailScreen() {
 
   const handleMarkPaid = async (totpCode: string) => {
     if (!id) return;
-    if (!reference.trim()) {
-      setMarkPaidError("Transaction reference number is required.");
-      return;
-    }
-    if (!amount || parseFloat(amount) <= 0) {
-      setMarkPaidError("Please enter a valid payment amount.");
-      return;
-    }
-
     try {
       setMarkPaidLoading(true);
       setMarkPaidError(null);
       const res = await platformService.markSubscriptionPaid(
         id,
         {
+          kind: paymentKind,
           method: paymentMethod,
           reference: reference.trim(),
           amount: amount.trim(),
@@ -138,7 +164,7 @@ export function SubscriptionDetailScreen() {
       <div className="p-16 text-center text-outline">
         <span className="inline-block w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin mb-3" />
         <p className="font-body-md text-body-md font-semibold">
-          Loading subscription record...
+          Loading the subscription…
         </p>
       </div>
     );
@@ -151,14 +177,14 @@ export function SubscriptionDetailScreen() {
           error
         </span>
         <h2 className="font-headline-sm text-headline-sm text-on-surface mb-2">
-          Unable to Load Subscription
+          The subscription could not be loaded
         </h2>
         <p className="font-body-sm text-body-sm text-outline mb-4">
           {error || "Record not found."}
         </p>
         <Link
           to="/platform/subscriptions"
-          className="px-4 py-2 bg-primary text-on-primary font-label-sm text-label-sm rounded hover:bg-primary-container"
+          className="px-4 py-2 bg-primary text-on-primary font-label-sm text-label-sm rounded hover:bg-primary/90"
         >
           Return to Subscriptions
         </Link>
@@ -167,6 +193,47 @@ export function SubscriptionDetailScreen() {
   }
 
   const isOverdue = sub.status === "past_due";
+  const maintenance = sub.maintenance;
+  const expectedAmount =
+    paymentKind === "maintenance" && maintenance
+      ? maintenance.amount
+      : sub.amount;
+  const amountDiffers =
+    parseFloat(amount || "0") !== parseFloat(expectedAmount);
+
+  const choosePaymentKind = (kind: PaymentKind) => {
+    setPaymentKind(kind);
+    setAmount(
+      wholeRupees(
+        kind === "maintenance" && maintenance ? maintenance.amount : sub.amount,
+      ),
+    );
+    setFieldErrors({});
+  };
+
+  const submitPayment = (event: React.FormEvent) => {
+    event.preventDefault();
+    const errors: PaymentErrors = {};
+    if (!reference.trim()) {
+      errors.reference =
+        "Enter the transaction reference from the bank or wallet.";
+    }
+    if (!(parseFloat(amount) > 0)) {
+      errors.amount = "Enter the amount received.";
+    } else if (amountDiffers && !notes.trim()) {
+      errors.notes = `Say why it is not ${pkr(expectedAmount)}.`;
+    }
+    setFieldErrors(errors);
+    const first = Object.keys(errors)[0];
+    if (first) {
+      paymentFormRef.current
+        ?.querySelector<HTMLElement>(`[name="${first}"]`)
+        ?.focus();
+      return;
+    }
+    setMarkPaidError(null);
+    setMarkPaidModalOpen(true);
+  };
   const offeredPlans = availablePlans.filter(
     (plan) => isLifetimePlan(plan) === (selectedCycle === "lifetime"),
   );
@@ -228,7 +295,7 @@ export function SubscriptionDetailScreen() {
         <div className="flex flex-wrap items-center justify-between gap-space-md pt-space-xs border-t border-surface-container">
           <div className="flex flex-wrap items-center gap-space-sm">
             <h1 className="font-headline-lg text-headline-lg text-on-surface font-extrabold tracking-tight">
-              Subscription Management — {sub.tenant.name}
+              {sub.tenant.name}
             </h1>
             <span className="bg-surface-container-high text-primary font-label-sm text-label-sm uppercase px-space-sm py-space-2xs rounded font-bold">
               {sub.plan.name}
@@ -241,7 +308,7 @@ export function SubscriptionDetailScreen() {
             ) : sub.status === "active" ? (
               <span className="bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm uppercase px-space-sm py-space-2xs rounded font-bold flex items-center gap-space-2xs">
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary" />
-                ACTIVE / CURRENT
+                ACTIVE
               </span>
             ) : (
               <span className="bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm uppercase px-space-sm py-space-2xs rounded font-bold">
@@ -249,8 +316,8 @@ export function SubscriptionDetailScreen() {
               </span>
             )}
             {sub.plan.name.toLowerCase().includes("founding") && (
-              <span className="bg-secondary-container text-on-secondary-fixed font-code-sm text-xs px-2 py-0.5 rounded font-extrabold uppercase">
-                Founding Member 10
+              <span className="bg-secondary-container text-on-secondary-container font-code-sm text-xs px-2 py-0.5 rounded font-extrabold uppercase">
+                Founding member
               </span>
             )}
           </div>
@@ -258,7 +325,7 @@ export function SubscriptionDetailScreen() {
       </div>
 
       {actionSuccess && (
-        <div className="p-space-md bg-primary-fixed/30 border border-primary text-primary-container rounded flex items-center justify-between">
+        <div className="p-space-md bg-primary-fixed/30 border border-primary text-on-surface rounded flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[20px]">
               check_circle
@@ -285,11 +352,8 @@ export function SubscriptionDetailScreen() {
               <span className="material-symbols-outlined text-primary text-[20px]">
                 receipt_long
               </span>
-              <span>Billing License Details</span>
+              <span>Plan and price</span>
             </div>
-            <span className="font-code-sm text-code-sm text-outline font-semibold uppercase">
-              Manual Clearing Rail
-            </span>
           </div>
 
           <div className="bg-surface-container-low p-space-md rounded flex flex-col gap-space-xs">
@@ -297,15 +361,16 @@ export function SubscriptionDetailScreen() {
               Subscription Cost
             </span>
             <div className="flex items-baseline gap-space-xs">
-              <span className="font-headline-lg text-headline-lg text-on-surface font-extrabold tracking-tight">
-                PKR {parseFloat(sub.amount).toLocaleString()}
-              </span>
+              <Money
+                value={sub.amount}
+                className="text-2xl font-extrabold text-on-surface"
+              />
               <span className="font-body-sm text-body-sm text-outline">
                 {cycleSuffix(sub.billing_cycle)}
               </span>
             </div>
             <span className="font-body-xs text-body-xs text-primary font-semibold">
-              {sub.plan.name} Contract Rate
+              {sub.plan.name}
             </span>
           </div>
 
@@ -322,38 +387,44 @@ export function SubscriptionDetailScreen() {
               <span className="text-outline font-label-sm text-label-sm">
                 {sub.billing_cycle === "lifetime"
                   ? "One-Time Payment Due"
-                  : "Next Invoice Due"}
+                  : "Next Payment Due"}
               </span>
               <span
                 className={`font-title-sm text-title-sm font-semibold ${isOverdue ? "text-error" : "text-on-surface"}`}
               >
                 {sub.next_due
-                  ? new Date(sub.next_due).toLocaleDateString("en-GB", {
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    })
+                  ? formatDate(sub.next_due)
                   : sub.billing_cycle === "lifetime"
-                    ? "Perpetual License (No Renewal)"
-                    : "N/A"}
+                    ? "None (paid once)"
+                    : "No date set"}
               </span>
             </div>
             <div className="flex flex-col gap-1 p-space-sm bg-surface-container-low/50 rounded">
               <span className="text-outline font-label-sm text-label-sm">
-                Tenant Identifier
+                Short name
               </span>
               <span className="font-code-sm text-code-sm font-bold text-on-surface">
                 {sub.tenant.slug}
               </span>
             </div>
-            <div className="flex flex-col gap-1 p-space-sm bg-surface-container-low/50 rounded">
-              <span className="text-outline font-label-sm text-label-sm">
-                Clearing Settlement Protocol
-              </span>
-              <span className="font-code-sm text-code-sm text-on-surface">
-                Raast / IBFT / Easypaisa
-              </span>
-            </div>
+            {maintenance ? (
+              <div className="flex flex-col gap-1 p-space-sm bg-surface-container-low/50 rounded">
+                <span className="text-outline font-label-sm text-label-sm">
+                  Yearly Maintenance
+                </span>
+                <Money
+                  value={maintenance.amount}
+                  className="font-semibold text-on-surface"
+                />
+                <span
+                  className={`text-xs ${maintenance.overdue ? "font-bold text-error" : "text-on-surface-variant"}`}
+                >
+                  {maintenance.next_due
+                    ? `${maintenance.overdue ? "Overdue since" : "Next due"} ${formatDate(maintenance.next_due)}`
+                    : "First due one year after the licence is paid"}
+                </span>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -368,25 +439,65 @@ export function SubscriptionDetailScreen() {
                 Record Payment (Mark Paid)
               </h2>
             </div>
-            <span className="font-code-sm text-code-sm bg-primary-fixed text-primary px-1.5 py-0.5 rounded font-bold uppercase">
-              TOTP Gated
+            <span className="font-code-sm text-code-sm bg-primary-fixed text-on-primary-fixed px-1.5 py-0.5 rounded font-bold uppercase">
+              Needs your code
             </span>
           </div>
 
           {isPayable(sub.status) && sub.tenant.status !== "deleted" ? (
             <>
               <p className="font-body-xs text-body-xs text-outline">
-                Record manual Pakistani bank transfer, Raast IBFT, Easypaisa, or
-                JazzCash clearance. This creates an immutable audit record and
-                advances the next billing date.
+                Record money you have received by bank, Raast, Easypaisa or
+                JazzCash. It is written to the audit log and moves the next due
+                date.
               </p>
 
-              <div className="flex flex-col gap-space-sm">
+              <form
+                ref={paymentFormRef}
+                noValidate
+                onSubmit={submitPayment}
+                className="flex flex-col gap-space-sm"
+              >
+                {maintenance ? (
+                  <fieldset className="flex flex-col gap-1">
+                    <legend className="font-label-sm text-label-sm text-on-surface font-semibold mb-1">
+                      Payment for
+                    </legend>
+                    {(
+                      [
+                        ["plan", "The lifetime licence"],
+                        ["maintenance", "Yearly maintenance"],
+                      ] as const
+                    ).map(([kind, label]) => (
+                      <label
+                        key={kind}
+                        className="flex items-center gap-space-xs font-body-sm text-body-sm text-on-surface"
+                      >
+                        <input
+                          type="radio"
+                          name="kind"
+                          checked={paymentKind === kind}
+                          // The fee starts a year after the licence is paid.
+                          disabled={
+                            kind === "maintenance" && !maintenance.next_due
+                          }
+                          onChange={() => choosePaymentKind(kind)}
+                          className="accent-primary w-4 h-4"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : null}
                 <div className="flex flex-col gap-1">
-                  <label className="font-label-sm text-label-sm text-on-surface font-semibold">
-                    Payment Rail / Method *
+                  <label
+                    htmlFor="payment-method"
+                    className="font-label-sm text-label-sm text-on-surface font-semibold"
+                  >
+                    Payment method *
                   </label>
                   <select
+                    id="payment-method"
                     className="w-full h-9 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary cursor-pointer"
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
@@ -406,69 +517,80 @@ export function SubscriptionDetailScreen() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="font-label-sm text-label-sm text-on-surface font-semibold">
-                    Transaction Reference # *
+                  <label
+                    htmlFor="payment-reference"
+                    className="font-label-sm text-label-sm text-on-surface font-semibold"
+                  >
+                    Transaction reference *
                   </label>
                   <input
+                    id="payment-reference"
+                    name="reference"
                     type="text"
+                    aria-invalid={Boolean(fieldErrors.reference)}
+                    aria-describedby="payment-reference-error"
                     className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary placeholder:text-outline"
                     placeholder="e.g. RAAST-84910284 or FT24091928"
                     value={reference}
                     onChange={(e) => setReference(e.target.value)}
                   />
+                  <PaymentError field="reference" errors={fieldErrors} />
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="font-label-sm text-label-sm text-on-surface font-semibold">
-                    Cleared Amount (PKR) *
+                  <label
+                    htmlFor="payment-amount"
+                    className="font-label-sm text-label-sm text-on-surface font-semibold"
+                  >
+                    Amount received (PKR) *
                   </label>
                   <input
+                    id="payment-amount"
+                    name="amount"
                     type="number"
+                    aria-invalid={Boolean(fieldErrors.amount)}
+                    aria-describedby="payment-amount-error"
                     step="0.01"
                     className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm font-bold text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                   />
+                  <PaymentError field="amount" errors={fieldErrors} />
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                    <span>Internal Notes</span>
-                    {parseFloat(amount || "0") !== parseFloat(sub.amount) && (
-                      <span className="text-error font-body-xs font-semibold">
-                        * Required when amount differs from plan price
-                      </span>
-                    )}
+                  <label
+                    htmlFor="payment-notes"
+                    className="font-label-sm text-label-sm text-on-surface font-semibold"
+                  >
+                    {amountDiffers
+                      ? "Notes * (the amount is not the usual one)"
+                      : "Notes"}
                   </label>
                   <textarea
+                    id="payment-notes"
+                    name="notes"
+                    aria-invalid={Boolean(fieldErrors.notes)}
+                    aria-describedby="payment-notes-error"
                     className="w-full p-2 bg-surface-container-low font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary placeholder:text-outline"
                     rows={2}
                     placeholder="e.g. Verified with Meezan Bank statement. Cleared in full."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                   />
+                  <PaymentError field="notes" errors={fieldErrors} />
                 </div>
 
                 <button
-                  type="button"
-                  onClick={() => {
-                    setMarkPaidError(null);
-                    if (!reference.trim()) {
-                      setMarkPaidError(
-                        "Transaction reference number is required.",
-                      );
-                      return;
-                    }
-                    setMarkPaidModalOpen(true);
-                  }}
-                  className="w-full mt-2 h-9 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors shadow-sm flex items-center justify-center gap-1.5"
+                  type="submit"
+                  className="w-full mt-2 h-9 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors shadow-sm flex items-center justify-center gap-1.5"
                 >
                   <span className="material-symbols-outlined text-[18px]">
                     verified
                   </span>
-                  <span>Record Payment & Clear Overdue</span>
+                  <span>Record payment</span>
                 </button>
-              </div>
+              </form>
             </>
           ) : (
             <p className="font-body-sm text-body-sm text-outline">
@@ -487,12 +609,11 @@ export function SubscriptionDetailScreen() {
               upgrade
             </span>
             <h2 className="font-title-md text-title-md text-on-surface font-bold">
-              Change Plan Tier & Contract Quota
+              Change plan
             </h2>
           </div>
           <span className="font-code-sm text-code-sm text-outline">
-            Current Tier:{" "}
-            <strong className="text-primary">{sub.plan.name}</strong>
+            Now on <strong className="text-primary">{sub.plan.name}</strong>
           </span>
         </div>
 
@@ -546,9 +667,10 @@ export function SubscriptionDetailScreen() {
                     />
                   </div>
                   <div className="flex items-baseline gap-1 my-1">
-                    <span className="font-headline-md text-headline-md font-extrabold text-inverse-surface">
-                      PKR {priceFor(plan, selectedCycle).toLocaleString()}
-                    </span>
+                    <Money
+                      value={priceFor(plan, selectedCycle)}
+                      className="text-lg font-extrabold text-on-surface"
+                    />
                     <span className="font-body-xs text-body-xs text-outline">
                       {cycleSuffix(selectedCycle)}
                     </span>
@@ -561,7 +683,7 @@ export function SubscriptionDetailScreen() {
 
                 {isCurrent && (
                   <span className="mt-3 px-2 py-0.5 bg-surface-container-high text-primary font-code-sm text-[11px] font-bold rounded text-center">
-                    Current Enrolled Tier
+                    Current plan
                   </span>
                 )}
               </label>
@@ -581,12 +703,12 @@ export function SubscriptionDetailScreen() {
               setChangePlanError(null);
               setChangePlanModalOpen(true);
             }}
-            className="px-space-lg h-9 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center gap-1.5"
+            className="px-space-lg h-9 bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-[18px]">
               published_with_changes
             </span>
-            <span>Apply Tier Change</span>
+            <span>Change plan</span>
           </button>
         </div>
       </div>
@@ -599,18 +721,18 @@ export function SubscriptionDetailScreen() {
               history
             </span>
             <h2 className="font-title-md text-title-md text-on-surface font-bold">
-              Payment Ledger & Audit Trail
+              Payments received
             </h2>
           </div>
           <span className="font-code-sm text-code-sm text-outline">
-            {payments.length} Recorded Payment Entries
+            {payments.length} recorded
           </span>
         </div>
 
         {payments.length === 0 ? (
           <div className="p-8 text-center text-outline bg-surface-container-low/30 rounded">
             <p className="font-body-sm text-body-sm">
-              No manual payments recorded yet for this laboratory node.
+              No payment recorded yet.
             </p>
           </div>
         ) : (
@@ -618,13 +740,13 @@ export function SubscriptionDetailScreen() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-surface-container-low h-9 font-label-sm text-label-sm text-outline uppercase tracking-wider">
-                  <th className="px-3 py-1">Cleared Date</th>
-                  <th className="px-3 py-1">Rail / Method</th>
-                  <th className="px-3 py-1">Reference Number</th>
-                  <th className="px-3 py-1 text-right">Amount (PKR)</th>
-                  <th className="px-3 py-1">Audited By</th>
+                  <th className="px-3 py-1">Date</th>
+                  <th className="px-3 py-1">Method</th>
+                  <th className="px-3 py-1">Reference</th>
+                  <th className="px-3 py-1 text-right">Amount</th>
+                  <th className="px-3 py-1">Recorded by</th>
                   <th className="px-3 py-1">Notes</th>
-                  <th className="px-3 py-1 text-center">Status</th>
+                  <th className="px-3 py-1">For</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-container-high font-body-sm text-body-sm text-on-surface">
@@ -633,24 +755,24 @@ export function SubscriptionDetailScreen() {
                     key={p.id}
                     className="h-10 hover:bg-surface-container-low transition-colors"
                   >
-                    <td className="px-3 py-1.5 font-code-sm">{p.paid_date}</td>
+                    <td className="px-3 py-1.5 whitespace-nowrap">
+                      {formatDate(p.paid_date)}
+                    </td>
                     <td className="px-3 py-1.5 font-medium">{p.method}</td>
                     <td className="px-3 py-1.5 font-code-sm text-on-surface-variant font-bold">
                       {p.reference}
                     </td>
-                    <td className="px-3 py-1.5 text-right font-code-sm font-bold tabular-nums">
-                      {parseFloat(p.amount).toLocaleString()}
+                    <td className="px-3 py-1.5 text-right font-bold">
+                      <Money value={p.amount} />
                     </td>
                     <td className="px-3 py-1.5 font-code-sm text-outline">
-                      {p.recorded_by_email}
+                      {p.recorded_by_email ?? "Removed operator"}
                     </td>
                     <td className="px-3 py-1.5 text-outline text-body-xs">
                       {p.notes || "—"}
                     </td>
-                    <td className="px-3 py-1.5 text-center">
-                      <span className="px-1.5 py-0.5 bg-primary-fixed text-on-primary-fixed font-code-sm text-[11px] font-bold uppercase rounded">
-                        VERIFIED
-                      </span>
+                    <td className="px-3 py-1.5">
+                      {p.kind === "maintenance" ? "Yearly maintenance" : "Plan"}
                     </td>
                   </tr>
                 ))}
@@ -663,8 +785,8 @@ export function SubscriptionDetailScreen() {
       {/* TOTP Modals */}
       <TotpConfirmModal
         isOpen={markPaidModalOpen}
-        title="Authorize Payment Recording"
-        description={`You are recording a manual payment of PKR ${parseFloat(amount || "0").toLocaleString()} for ${sub.tenant.name} via ${paymentMethod} (${reference}). Enter your 6-digit TOTP code to authorize.`}
+        title="Record payment"
+        description={`${pkr(amount)} received from ${sub.tenant.name} for ${paymentKind === "maintenance" ? "yearly maintenance" : `the ${sub.plan.name} plan`}, by ${paymentMethod}, reference ${reference.trim()}. Enter your 6-digit code to record it.`}
         confirmLabel="Record Payment"
         isLoading={markPaidLoading}
         error={markPaidError}
@@ -674,8 +796,8 @@ export function SubscriptionDetailScreen() {
 
       <TotpConfirmModal
         isOpen={changePlanModalOpen}
-        title="Authorize Plan Modification"
-        description={`You are changing the subscription tier of ${sub.tenant.name} to "${selectedPlan?.name}", ${selectedCycle}. Enter your 6-digit TOTP code to authorize.`}
+        title="Change plan"
+        description={`${sub.tenant.name} moves to ${selectedPlan?.name}, ${selectedCycle}. Enter your 6-digit code to confirm.`}
         confirmLabel="Confirm Plan Change"
         isLoading={changePlanLoading}
         error={changePlanError}

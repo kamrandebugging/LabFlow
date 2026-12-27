@@ -156,7 +156,7 @@ def test_users_endpoint_returns_only_real_owner_metadata() -> None:
     assert row["owner_name"] == ""
     assert row["owner_email"] == ""
     assert row["owner_phone"] == ""
-    assert row["last_active"] is None
+    assert row["last_login"] is None
     # The role is the one stored on the account, never inferred from the email.
     stored = {str(u.id): u.role for u in PlatformUser.objects.all()}
     assert all(

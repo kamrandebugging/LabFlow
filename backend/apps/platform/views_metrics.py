@@ -12,9 +12,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Final
 
-from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Q, QuerySet, Sum
+from django.db.models import QuerySet, Sum
 from django.utils import timezone
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -22,11 +21,19 @@ from rest_framework.views import APIView
 
 from apps.core.models import Subscription, SubscriptionPayment, Tenant
 from apps.platform.access import (
+    current_subscriptions,
     grace_ends_at,
     is_in_grace_period,
     tenant_access_mode,
 )
-from apps.platform.billing import is_lifetime_plan, monthly_income, price_for
+from apps.platform.audit_rows import audit_rows, visible_audits
+from apps.platform.billing import (
+    is_lifetime_plan,
+    maintenance_fee,
+    monthly_income,
+    price_for,
+)
+from apps.platform.platform_settings import founding_offer
 from apps.platform.views import (
     IsAuthenticatedPlatformUser,
     PlatformJWTAuthentication,
@@ -48,9 +55,14 @@ def _money(value: Decimal | None) -> str:
     return f"{amount.quantize(Decimal('0.01'))}"
 
 
+def _pkr(value: Decimal) -> str:
+    """Money inside a sentence, as the console writes it: ``PKR 5,999``."""
+    return f"PKR {value:,.2f}".removesuffix(".00")
+
+
 def lab_subscriptions() -> QuerySet[Subscription]:
-    """Subscriptions of every lab that still exists. Deleted labs do not count."""
-    return Subscription.objects.exclude(tenant__status=Tenant.Status.DELETED)
+    """The contract each existing lab is on: one row per lab, no old rows."""
+    return current_subscriptions().exclude(tenant__status=Tenant.Status.DELETED)
 
 
 def revenue_summary() -> dict[str, Any]:
@@ -58,38 +70,20 @@ def revenue_summary() -> dict[str, Any]:
 
     - ``lifetime_revenue``: money actually collected, i.e. the sum of every
       recorded SubscriptionPayment (not plan list prices).
-    - ``lifetime_sold``: subscriptions on a lifetime billing cycle or plan.
-    - Founding slots: ACTIVE subscriptions on the configured founding plan,
-      out of the configured total. Nothing hard-coded.
+    - ``lifetime_sold``: labs that are on a lifetime licence now.
+    - Founding slots: what the operator set and what is taken, as in Settings.
     """
     collected = SubscriptionPayment.objects.aggregate(total=Sum("amount"))["total"]
-    lifetime_sold = (
-        lab_subscriptions()
-        .filter(
-            Q(billing_cycle__iexact="lifetime") | Q(plan__name__icontains="lifetime")
-        )
-        .count()
-    )
-    founding_plan_name = str(
-        getattr(settings, "PLATFORM_FOUNDING_PLAN_NAME", "Founding")
-    )
-    founding_used = (
-        lab_subscriptions()
-        .filter(
-            status=Subscription.Status.ACTIVE,
-            plan__name__iexact=founding_plan_name,
-        )
-        .count()
-    )
+    offer = founding_offer()
     return {
         "lifetime_revenue": _money(
             collected if isinstance(collected, Decimal) else Decimal("0.00")
         ),
-        "lifetime_sold": lifetime_sold,
-        "founding_slots_used": founding_used,
-        "founding_slots_total": int(
-            getattr(settings, "PLATFORM_FOUNDING_SLOTS_TOTAL", 0) or 0
-        ),
+        "lifetime_sold": lab_subscriptions()
+        .filter(billing_cycle=Subscription.BillingCycle.LIFETIME)
+        .count(),
+        "founding_slots_used": offer["slots_used"],
+        "founding_slots_total": offer["slots_total"],
     }
 
 
@@ -97,14 +91,8 @@ def _day(value: date) -> str:
     return f"{value.day} {value:%b %Y}"
 
 
-def _latest_subscriptions() -> dict[uuid.UUID, Subscription]:
-    """The contract each lab is on: its newest, as the access mode reads it."""
-    rows = lab_subscriptions().select_related("tenant", "plan").order_by("created_at")
-    return {sub.tenant_id: sub for sub in rows}
-
-
 def _attention(
-    tenants: list[Tenant], latest: dict[uuid.UUID, Subscription]
+    tenants: list[Tenant], current: dict[uuid.UUID, Subscription]
 ) -> list[dict[str, Any]]:
     """Every lab the operator has to act on, money first."""
     paid = set(
@@ -114,7 +102,12 @@ def _attention(
     frozen: list[dict[str, Any]] = []
 
     def item(
-        lab: Tenant, kind: str, severity: str, title: str, detail: str
+        lab: Tenant,
+        kind: str,
+        severity: str,
+        title: str,
+        detail: str,
+        sub: Subscription | None = None,
     ) -> dict[str, Any]:
         return {
             "id": f"{kind}-{lab.id}",
@@ -123,7 +116,9 @@ def _attention(
             "title": f"{title} — {lab.name}",
             "detail": detail,
             "tenant_id": str(lab.id),
-            "action": "Review Lab",
+            # Where the operator settles it: the lab's billing, or the lab.
+            "subscription_id": str(sub.id) if sub else None,
+            "action": "View Billing" if sub else "Review Lab",
         }
 
     for lab in tenants:
@@ -131,13 +126,13 @@ def _attention(
             frozen.append(
                 item(lab, "suspended", "medium", "Suspended", "Nobody can sign in.")
             )
-        sub = latest.get(lab.id)
+        sub = current.get(lab.id)
         if sub is None:
             money.append(
                 item(lab, "no_plan", "high", "No plan", "The lab is read-only.")
             )
             continue
-        amount = f"PKR {_money(price_for(sub.plan, sub.billing_cycle))}"
+        amount = _pkr(price_for(sub.plan, sub.billing_cycle))
         due = f"Due {_day(sub.next_due)}." if sub.next_due else "No due date is set."
         if sub.status == Subscription.Status.PAST_DUE:
             ends = grace_ends_at(sub)
@@ -150,6 +145,7 @@ def _attention(
                     "high",
                     "Payment overdue",
                     f"{amount}. {due} {turns} {until}.",
+                    sub,
                 )
             )
         elif sub.status != Subscription.Status.ACTIVE:
@@ -160,6 +156,7 @@ def _attention(
                     "high",
                     f"Subscription {sub.status}",
                     "The lab is read-only.",
+                    sub,
                 )
             )
         elif lab.id not in paid:
@@ -170,6 +167,20 @@ def _attention(
                     "medium",
                     "No payment recorded",
                     f"{sub.plan.name}, {amount}. {due}",
+                    sub,
+                )
+            )
+        # A yearly fee never closes the lab, so it is asked for on its own.
+        if sub.maintenance_due and sub.maintenance_due < timezone.localdate():
+            money.append(
+                item(
+                    lab,
+                    "maintenance_overdue",
+                    "medium",
+                    "Yearly maintenance overdue",
+                    f"{_pkr(maintenance_fee(sub.plan))}. "
+                    f"Due {_day(sub.maintenance_due)}.",
+                    sub,
                 )
             )
     return money + frozen
@@ -189,7 +200,7 @@ def _tier(sub: Subscription | None) -> str:
 
 
 def _growth(
-    tenants: list[Tenant], latest: dict[uuid.UUID, Subscription]
+    tenants: list[Tenant], current: dict[uuid.UUID, Subscription]
 ) -> list[dict[str, Any]]:
     """Labs that existed at the end of each of the last six months.
 
@@ -204,7 +215,7 @@ def _growth(
         for lab in tenants:
             created = timezone.localtime(lab.created_at)
             if (created.year, created.month) <= last_of_month:
-                counts[_tier(latest.get(lab.id))] += 1
+                counts[_tier(current.get(lab.id))] += 1
         rows.append(
             {
                 "month": calendar.month_abbr[last_of_month[1]],
@@ -218,19 +229,15 @@ def _growth(
 def compute_overview() -> dict[str, Any]:
     """Build the overview payload from public-schema data.
 
-    ``founding_slots_total`` comes from configuration and
-    ``founding_slots_used`` counts active subscriptions on the plan named by
-    ``PLATFORM_FOUNDING_PLAN_NAME``; nothing here is hard-coded or invented.
+    Nothing here is hard-coded or invented.
     """
-    from apps.core.models import PlatformAudit
-
     tenants = list(Tenant.labs().order_by("name"))
     status_counts: dict[str, int] = {}
     for tenant in tenants:
         status_counts[tenant.status] = status_counts.get(tenant.status, 0) + 1
 
-    latest = _latest_subscriptions()
-    subscriptions = list(lab_subscriptions().select_related("tenant", "plan"))
+    subscriptions = list(lab_subscriptions())
+    current = {sub.tenant_id: sub for sub in subscriptions}
     revenue = revenue_summary()
 
     census = {"full": 0, "read_only": 0, "grace": 0}
@@ -247,6 +254,7 @@ def compute_overview() -> dict[str, Any]:
     overdue = [s for s in subscriptions if s.status == Subscription.Status.PAST_DUE]
     overdue_list = [
         {
+            "subscription_id": str(s.id),
             "tenant_id": str(s.tenant_id),
             "tenant_name": s.tenant.name,
             "tenant_slug": s.tenant.slug,
@@ -255,20 +263,6 @@ def compute_overview() -> dict[str, Any]:
             "overdue_since": (s.next_due or s.updated_at).isoformat(),
         }
         for s in overdue[:20]
-    ]
-
-    # Recent Audits
-    recent_audits = [
-        {
-            "id": str(a.id),
-            "action": a.action,
-            "actor_id": str(a.actor_id) if a.actor_id else None,
-            "entity_type": a.entity_type,
-            "entity_id": str(a.entity_id) if a.entity_id else None,
-            "at": a.at.isoformat() if a.at else None,
-            "after": a.after_jsonb,
-        }
-        for a in PlatformAudit.objects.all().order_by("-at")[:15]
     ]
 
     return {
@@ -283,9 +277,9 @@ def compute_overview() -> dict[str, Any]:
             "count": len(overdue),
             "list": overdue_list,
         },
-        "labs_growth_6months": _growth(tenants, latest),
-        "needs_attention": _attention(tenants, latest),
-        "recent_audits": recent_audits,
+        "labs_growth_6months": _growth(tenants, current),
+        "needs_attention": _attention(tenants, current),
+        "recent_audits": audit_rows(visible_audits()[:15]),
         "lifetime_sold": revenue["lifetime_sold"],
         "founding_slots_used": revenue["founding_slots_used"],
         "founding_slots_total": revenue["founding_slots_total"],

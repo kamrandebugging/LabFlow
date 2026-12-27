@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { formatDate } from "../../lib/format";
+import { Money } from "./Money";
 import { platformService } from "./platformService";
 import { isPayable } from "./subscriptionStatus";
 import type { SubscriptionListItem, SubscriptionListSummary } from "./types";
@@ -84,6 +86,11 @@ export function SubscriptionsScreen() {
           (sub.status !== "active" || sub.last_payment === null)
         )
           return false;
+        if (
+          statusFilter === "UNPAID" &&
+          (sub.status !== "active" || sub.last_payment !== null)
+        )
+          return false;
         if (statusFilter === "OVERDUE" && sub.status !== "past_due")
           return false;
         if (
@@ -161,12 +168,6 @@ export function SubscriptionsScreen() {
     document.body.removeChild(link);
   };
 
-  const formatPKR = (amt: string | number) => {
-    const num = typeof amt === "string" ? parseFloat(amt) : amt;
-    if (isNaN(num)) return "PKR 0";
-    return `PKR ${num.toLocaleString()}`;
-  };
-
   return (
     <div className="flex flex-col w-full gap-space-lg">
       {/* Breadcrumb & Page Command Header */}
@@ -180,11 +181,12 @@ export function SubscriptionsScreen() {
             <span className="text-on-surface font-semibold">Subscriptions</span>
           </div>
           <div className="flex items-center gap-space-md">
-            <h1 className="font-headline-lg text-headline-lg text-inverse-surface tracking-tight">
+            <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">
               Subscriptions
             </h1>
             <span className="font-code-sm text-code-sm px-2 py-0.5 bg-surface-container-high text-on-surface-variant rounded font-semibold">
-              {subscriptions.length} Total Subscribed Nodes
+              {subscriptions.length}{" "}
+              {subscriptions.length === 1 ? "lab" : "labs"}
             </span>
           </div>
         </div>
@@ -217,13 +219,14 @@ export function SubscriptionsScreen() {
             </span>
           </div>
           <div className="my-space-xs">
-            <span className="font-headline-xl text-headline-xl text-inverse-surface tracking-tight tabular-nums font-bold">
-              {summary ? formatPKR(summary.mrr) : "PKR 0"}
-            </span>
+            <Money
+              value={summary?.mrr}
+              className="text-xl font-bold text-on-surface"
+            />
           </div>
           <div className="flex items-center gap-space-xs">
             <span className="font-body-xs text-body-xs text-outline">
-              Active subscription plan prices only
+              Monthly and annual plans
             </span>
           </div>
         </div>
@@ -232,18 +235,20 @@ export function SubscriptionsScreen() {
         <div className="bg-surface-container-lowest p-space-md shadow-sm rounded flex flex-col justify-between">
           <div className="flex items-center justify-between text-error">
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">
-              Overdue / Delinquent
+              Overdue
             </span>
             <span className="material-symbols-outlined text-[20px] text-error">
               warning
             </span>
           </div>
           <div className="my-space-xs flex items-baseline gap-space-sm">
-            <span className="font-headline-xl text-headline-xl text-error tracking-tight tabular-nums font-bold">
-              {summary ? formatPKR(summary.overdue_amount) : "PKR 0"}
-            </span>
+            <Money
+              value={summary?.overdue_amount}
+              className="text-xl font-bold text-error"
+            />
             <span className="bg-error-container text-on-error-container font-label-sm text-label-sm px-space-xs py-space-2xs font-bold uppercase rounded">
-              {summary?.overdue_count ?? 0} Labs
+              {summary?.overdue_count ?? "—"}{" "}
+              {summary?.overdue_count === 1 ? "lab" : "labs"}
             </span>
           </div>
           <div
@@ -252,7 +257,9 @@ export function SubscriptionsScreen() {
           >
             {overdueLabs.length > 0
               ? overdueLabs.map((l) => l.tenant.name).join(", ")
-              : "All accounts current in good standing"}
+              : summary
+                ? "No lab is overdue"
+                : null}
           </div>
         </div>
 
@@ -267,12 +274,12 @@ export function SubscriptionsScreen() {
             </span>
           </div>
           <div className="my-space-xs">
-            <span className="font-headline-xl text-headline-xl text-inverse-surface tracking-tight tabular-nums font-bold">
-              {summary?.lifetime_sold_count ?? 0}
+            <span className="font-mono text-xl font-bold text-on-surface">
+              {summary?.lifetime_sold_count ?? "—"}
             </span>
           </div>
           <div className="font-body-xs text-body-xs text-outline">
-            Single & Multi-branch perpetual nodes
+            Single-branch and multi-branch
           </div>
         </div>
 
@@ -280,7 +287,7 @@ export function SubscriptionsScreen() {
         <div className="bg-surface-container-lowest p-space-md shadow-sm rounded flex flex-col justify-between">
           <div className="flex items-center justify-between text-outline">
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">
-              Founding Member Quota
+              Founding Places
             </span>
             <span className="material-symbols-outlined text-[20px] text-primary">
               pie_chart
@@ -288,9 +295,9 @@ export function SubscriptionsScreen() {
           </div>
           <div className="my-space-xs">
             <div className="flex items-baseline justify-between mb-1">
-              <span className="font-headline-md text-headline-md text-inverse-surface tabular-nums font-bold">
-                {summary?.founding_slots_used ?? 0} of{" "}
-                {summary?.founding_slots_total ?? 0}
+              <span className="font-mono text-xl font-bold text-on-surface">
+                {summary?.founding_slots_used ?? "—"} of{" "}
+                {summary?.founding_slots_total ?? "—"}
               </span>
               <span className="font-code-sm text-code-sm text-primary font-bold">
                 {foundingPct(summary)}%
@@ -311,7 +318,7 @@ export function SubscriptionsScreen() {
               (summary?.founding_slots_total ?? 0) -
                 (summary?.founding_slots_used ?? 0),
             )}{" "}
-            subsidized slots remaining
+            places left
           </div>
         </div>
       </div>
@@ -326,7 +333,8 @@ export function SubscriptionsScreen() {
             </span>
             <input
               className="w-full h-8 bg-surface-container-low pl-8 pr-2 font-body-sm text-body-sm text-on-surface placeholder:text-outline rounded focus:outline-none focus:bg-surface-container-lowest transition-colors"
-              placeholder="Search by lab name, schema, city or plan..."
+              placeholder="Search by lab, short name, city or plan"
+              aria-label="Search subscriptions"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -337,11 +345,13 @@ export function SubscriptionsScreen() {
           <div className="md:col-span-2">
             <select
               className="w-full h-8 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded focus:outline-none cursor-pointer"
+              aria-label="Status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
               <option value="ALL">Status: All Statuses</option>
-              <option value="PAID">Paid / Active</option>
+              <option value="PAID">Paid</option>
+              <option value="UNPAID">Unpaid</option>
               <option value="OVERDUE">Overdue</option>
               <option value="FOUNDING">Founding</option>
             </select>
@@ -350,24 +360,26 @@ export function SubscriptionsScreen() {
           <div className="md:col-span-2">
             <select
               className="w-full h-8 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded focus:outline-none cursor-pointer"
+              aria-label="Plan"
               value={planFilter}
               onChange={(e) => setPlanFilter(e.target.value)}
             >
               <option value="ALL">Plan: All Plans</option>
-              <option value="Starter">Starter Tier</option>
-              <option value="Growth">Growth Tier</option>
-              <option value="Scale">Scale Tier</option>
-              <option value="Lifetime">Lifetime Tier</option>
+              <option value="Starter">Starter</option>
+              <option value="Growth">Growth</option>
+              <option value="Scale">Scale</option>
+              <option value="Lifetime">Lifetime</option>
             </select>
           </div>
 
           <div className="md:col-span-3">
             <select
               className="w-full h-8 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded focus:outline-none cursor-pointer"
+              aria-label="Billing cycle"
               value={cycleFilter}
               onChange={(e) => setCycleFilter(e.target.value)}
             >
-              <option value="ALL">Cycle: All Frequencies</option>
+              <option value="ALL">Cycle: All Cycles</option>
               <option value="Monthly">Monthly</option>
               <option value="Annual">Annual</option>
               <option value="Lifetime">One-Time Lifetime</option>
@@ -377,7 +389,7 @@ export function SubscriptionsScreen() {
 
         {/* Quick Pill Filters */}
         <div className="flex flex-wrap items-center justify-between gap-space-sm pt-space-xs border-t border-surface-container">
-          <div className="flex items-center gap-space-xs">
+          <div className="flex flex-wrap items-center gap-space-xs">
             <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider mr-1">
               Quick Views:
             </span>
@@ -390,19 +402,18 @@ export function SubscriptionsScreen() {
               }`}
               type="button"
             >
-              All Records ({subscriptions.length})
+              All labs ({subscriptions.length})
             </button>
             <button
               onClick={() => setQuickFilter("OVERDUE")}
               className={`px-space-sm py-0.5 font-code-sm text-code-sm font-bold rounded transition-colors flex items-center gap-1 ${
                 quickFilter === "OVERDUE"
-                  ? "bg-error text-white"
+                  ? "bg-error text-on-error"
                   : "bg-error-container text-on-error-container hover:opacity-90"
               }`}
               type="button"
             >
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-error" />
-              Needs Attention ({overdueLabs.length})
+              Overdue ({overdueLabs.length})
             </button>
             <button
               onClick={() => setQuickFilter("DUE_WEEK")}
@@ -442,9 +453,7 @@ export function SubscriptionsScreen() {
         {loading ? (
           <div className="p-12 text-center text-outline">
             <span className="inline-block w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin mb-2" />
-            <p className="font-body-sm text-body-sm">
-              Loading platform subscriptions...
-            </p>
+            <p className="font-body-sm text-body-sm">Loading subscriptions…</p>
           </div>
         ) : error ? (
           <div className="p-8 text-center text-error bg-error/5">
@@ -454,7 +463,7 @@ export function SubscriptionsScreen() {
             <p className="font-title-sm text-title-sm font-bold">{error}</p>
             <button
               onClick={loadData}
-              className="mt-3 px-4 py-1.5 bg-primary text-on-primary font-label-sm text-label-sm rounded hover:bg-primary-container"
+              className="mt-3 px-4 py-1.5 bg-primary text-on-primary font-label-sm text-label-sm rounded hover:bg-primary/90"
             >
               Retry
             </button>
@@ -465,11 +474,10 @@ export function SubscriptionsScreen() {
               receipt_long
             </span>
             <p className="font-title-sm text-title-sm text-on-surface font-semibold">
-              No subscription records match filters
+              No subscription matches
             </p>
             <p className="font-body-xs text-body-xs mt-1">
-              Adjust your search keywords or reset filter dropdowns to view all
-              labs.
+              Change the search or reset the filters to see every lab.
             </p>
           </div>
         ) : (
@@ -477,19 +485,23 @@ export function SubscriptionsScreen() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-surface-container-low h-9 font-label-sm text-label-sm text-outline uppercase tracking-wider border-b border-surface-container">
-                  <th className="px-3 py-1 font-semibold">
-                    Lab Identity & Location
+                  <th className="px-3 py-1 font-semibold w-full">Lab</th>
+                  <th className="px-3 py-1 font-semibold hidden md:table-cell">
+                    Plan
                   </th>
-                  <th className="px-3 py-1 font-semibold">Plan Tier</th>
-                  <th className="px-3 py-1 font-semibold">Billing Frequency</th>
-                  <th className="px-3 py-1 font-semibold text-right">
-                    Amount (PKR)
+                  <th className="px-3 py-1 font-semibold hidden md:table-cell">
+                    Cycle
                   </th>
+                  <th className="px-3 py-1 font-semibold text-right">Amount</th>
                   <th className="px-3 py-1 font-semibold">Status</th>
-                  <th className="px-3 py-1 font-semibold">Next Due Date</th>
-                  <th className="px-3 py-1 font-semibold">Billing Mode</th>
-                  <th className="px-3 py-1 font-semibold text-right">
-                    Actions
+                  <th className="px-3 py-1 font-semibold hidden md:table-cell">
+                    Next due
+                  </th>
+                  <th className="px-3 py-1 font-semibold hidden xl:table-cell">
+                    Last payment
+                  </th>
+                  <th className="px-3 py-1 font-semibold hidden md:table-cell">
+                    <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
@@ -506,103 +518,117 @@ export function SubscriptionsScreen() {
                       key={sub.id}
                       className="h-12 hover:bg-surface-container-low transition-colors"
                     >
-                      <td className="px-3 py-2">
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-space-xs">
-                            <Link
-                              to={`/platform/subscriptions/${sub.id}`}
-                              className="font-title-sm text-title-sm text-inverse-surface font-bold hover:text-primary transition-colors"
-                            >
-                              {sub.tenant.name}
-                            </Link>
-                            <span className="font-code-sm text-code-sm bg-surface-container-high text-on-surface-variant px-1 rounded">
-                              {sub.tenant.slug}
-                            </span>
-                            {isFounding && (
-                              <span className="bg-secondary-container text-on-secondary-fixed font-code-sm text-[10px] px-1 py-0.5 rounded font-extrabold uppercase">
-                                Founding 10
-                              </span>
-                            )}
-                          </div>
-                          <span className="font-body-xs text-body-xs text-outline">
-                            {sub.tenant.city
-                              ? sub.tenant.province
-                                ? `${sub.tenant.city}, ${sub.tenant.province}`
-                                : sub.tenant.city
-                              : "Not configured"}
+                      {/* Takes what the other columns leave; only the city is
+                          cut short. */}
+                      <td className="w-full max-w-0 px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-x-space-xs">
+                          <Link
+                            to={`/platform/subscriptions/${sub.id}`}
+                            className="font-title-sm text-title-sm text-on-surface font-bold hover:text-primary transition-colors break-words min-w-0"
+                          >
+                            {sub.tenant.name}
+                          </Link>
+                          <span className="hidden md:inline font-code-sm text-code-sm bg-surface-container-high text-on-surface-variant px-1 rounded">
+                            {sub.tenant.slug}
                           </span>
+                          {isFounding && (
+                            <span className="bg-secondary-container text-on-secondary-container font-code-sm text-[10px] px-1 py-0.5 rounded font-extrabold uppercase">
+                              Founding
+                            </span>
+                          )}
                         </div>
+                        <span className="block md:hidden font-body-xs text-body-xs text-on-surface-variant">
+                          {sub.plan.name}, {sub.billing_cycle}
+                        </span>
+                        <span className="block truncate font-body-xs text-body-xs text-outline">
+                          {[sub.tenant.city, sub.tenant.province]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </span>
                       </td>
-                      <td className="px-3 py-2 font-medium">
+                      <td className="hidden md:table-cell px-3 py-2">
                         <span className="font-title-sm text-title-sm">
                           {sub.plan.name}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-on-surface-variant font-code-sm capitalize">
+                      <td className="hidden md:table-cell px-3 py-2 text-on-surface-variant capitalize">
                         {sub.billing_cycle}
                       </td>
-                      <td className="px-3 py-2 text-right font-bold font-code-sm tabular-nums text-inverse-surface">
-                        {parseFloat(sub.amount).toLocaleString()}
+                      <td className="px-3 py-2 text-right">
+                        <Money
+                          value={sub.amount}
+                          className="font-bold text-on-surface"
+                        />
                       </td>
                       <td className="px-3 py-2">
                         {isOverdue ? (
                           <span className="inline-flex items-center px-1.5 py-0.5 bg-error-container text-on-error-container font-label-sm text-label-sm font-bold uppercase rounded">
-                            OVERDUE
+                            Overdue
                           </span>
                         ) : sub.status === "active" && !isUnpaid ? (
                           <span className="inline-flex items-center px-1.5 py-0.5 bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm font-bold uppercase rounded">
-                            PAID
+                            Paid
                           </span>
                         ) : sub.status === "active" && isUnpaid ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 bg-amber-100 text-amber-800 font-label-sm text-label-sm font-bold uppercase rounded">
-                            UNPAID
+                          <span className="inline-flex items-center px-1.5 py-0.5 bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-bold uppercase rounded">
+                            Unpaid
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.5 bg-surface-container-high text-outline font-label-sm text-label-sm font-bold uppercase rounded">
+                          <span className="inline-flex items-center px-1.5 py-0.5 bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-bold uppercase rounded">
                             {sub.status}
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-2 font-code-sm">
+                      <td className="hidden md:table-cell px-3 py-2">
                         {sub.next_due ? (
                           <span
-                            className={
+                            className={`block whitespace-nowrap ${
                               isOverdue
                                 ? "text-error font-bold"
                                 : "text-on-surface"
-                            }
+                            }`}
                           >
-                            {new Date(sub.next_due).toLocaleDateString(
-                              "en-GB",
-                              {
-                                day: "numeric",
-                                month: "short",
-                                year: "numeric",
-                              },
-                            )}
+                            {formatDate(sub.next_due)}
                           </span>
-                        ) : sub.billing_cycle === "lifetime" ? (
-                          <span className="text-secondary font-semibold">
-                            Perpetual License
+                        ) : null}
+                        {sub.maintenance?.next_due ? (
+                          <span
+                            className={`block text-xs ${
+                              sub.maintenance.overdue
+                                ? "text-error font-bold"
+                                : "text-on-surface-variant"
+                            }`}
+                          >
+                            Yearly maintenance{" "}
+                            <Money value={sub.maintenance.amount} />
+                            <span className="block whitespace-nowrap">
+                              {sub.maintenance.overdue ? "was due " : "due "}
+                              {formatDate(sub.maintenance.next_due)}
+                            </span>
                           </span>
-                        ) : (
-                          <span className="text-outline">N/A</span>
+                        ) : sub.maintenance ? (
+                          <span className="block text-xs text-on-surface-variant">
+                            Yearly maintenance{" "}
+                            <Money value={sub.maintenance.amount} />, from one
+                            year after payment
+                          </span>
+                        ) : sub.next_due ? null : (
+                          <span className="text-outline">No date set</span>
                         )}
                       </td>
-                      <td className="px-3 py-2 font-code-sm text-on-surface-variant">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                          Manual Bank / Raast
-                        </span>
+                      <td className="hidden xl:table-cell whitespace-nowrap px-3 py-2 text-on-surface-variant">
+                        {sub.last_payment
+                          ? formatDate(sub.last_payment.paid_date)
+                          : "None"}
                       </td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="hidden md:table-cell px-3 py-2 text-right">
                         <div className="inline-flex items-center gap-1 justify-end">
                           {isPayable(sub.status) && (
                             <button
                               onClick={() =>
                                 navigate(`/platform/subscriptions/${sub.id}`)
                               }
-                              className="h-7 px-2.5 bg-primary-container text-on-primary font-label-sm text-label-sm hover:bg-primary transition-colors rounded shadow-xs"
+                              className="h-7 px-2.5 whitespace-nowrap bg-primary text-on-primary font-label-sm text-label-sm hover:bg-primary/90 transition-colors rounded shadow-xs"
                               type="button"
                             >
                               Mark Paid
@@ -613,7 +639,8 @@ export function SubscriptionsScreen() {
                               navigate(`/platform/subscriptions/${sub.id}`)
                             }
                             className="h-7 px-2 bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest transition-colors rounded"
-                            title="Manage Ledger & Plan"
+                            title="Payments and plan"
+                            aria-label={`Payments and plan of ${sub.tenant.name}`}
                             type="button"
                           >
                             <span className="material-symbols-outlined text-[16px]">
@@ -634,10 +661,7 @@ export function SubscriptionsScreen() {
         <div className="p-space-sm bg-surface-container-low/50 border-t border-surface-container flex items-center justify-between font-body-xs text-body-xs text-outline">
           <span>
             Showing <strong>{filtered.length}</strong> of{" "}
-            <strong>{subscriptions.length}</strong> subscription records
-          </span>
-          <span>
-            Currency: Pakistani Rupee (PKR) • Public Accounting Schema Only
+            <strong>{subscriptions.length}</strong> subscriptions
           </span>
         </div>
       </div>

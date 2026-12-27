@@ -16,7 +16,6 @@ from decimal import Decimal
 from typing import Any, cast
 
 import pytest
-from django.conf import settings
 from django.contrib.auth.hashers import is_password_usable
 from django.core import mail
 from django.core.cache import cache
@@ -84,10 +83,11 @@ def test_subscriptions_list_returns_summary_and_rows() -> None:
     assert "subscriptions" in data
     assert "summary" in data
     assert Decimal(data["summary"]["mrr"]) >= Decimal("5999.00")
-    # Task 17: configured value, never a literal.
+    # The offer is the one set in Settings.
+    offer = client.get("/api/v1/platform/settings", HTTP_HOST="localhost").json()
     assert (
         data["summary"]["founding_slots_total"]
-        == settings.PLATFORM_FOUNDING_SLOTS_TOTAL
+        == offer["founding_offer"]["slots_total"]
     )
 
     matching = [s for s in data["subscriptions"] if s["id"] == str(sub.id)]

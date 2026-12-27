@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { cycleSuffix, pkr } from "./billing";
 import { platformService } from "./platformService";
 import { TotpConfirmModal } from "./TotpConfirmModal";
 import type {
@@ -8,6 +9,22 @@ import type {
   PlatformTogglesConfig,
   SettingsUpdate,
 } from "./types";
+
+const PRICES = [
+  { key: "starter_price", label: "Starter", cycle: "monthly" },
+  { key: "growth_price", label: "Growth", cycle: "monthly" },
+  { key: "scale_price", label: "Scale", cycle: "monthly" },
+  {
+    key: "lifetime_single_price",
+    label: "Lifetime, single branch",
+    cycle: "lifetime",
+  },
+  {
+    key: "lifetime_multi_price",
+    label: "Lifetime, multi-branch",
+    cycle: "lifetime",
+  },
+] as const;
 
 export function SettingsScreen() {
   const [loading, setLoading] = useState(true);
@@ -30,7 +47,11 @@ export function SettingsScreen() {
   const [totpError, setTotpError] = useState<string | null>(null);
 
   const show = (saved: PlatformSettingsResponse) => {
-    setCommercial(saved.commercial_tiers);
+    // Whole rupees are typed and shown without ".00".
+    const prices = { ...saved.commercial_tiers };
+    for (const { key } of PRICES)
+      prices[key] = prices[key].replace(/\.0+$/, "");
+    setCommercial(prices);
     setFounding(saved.founding_offer);
     setToggles(saved.platform_toggles);
   };
@@ -68,7 +89,7 @@ export function SettingsScreen() {
         await platformService.updateSettings(updates[totpSection], totpCode),
       );
       setTotpSection(null);
-      setSuccess("Settings updated and synchronized with platform plans.");
+      setSuccess("Settings saved.");
     } catch (e: unknown) {
       setTotpError(e instanceof Error ? e.message : "Settings update failed.");
     } finally {
@@ -86,38 +107,20 @@ export function SettingsScreen() {
             <span className="material-symbols-outlined text-[14px]">
               chevron_right
             </span>
-            <span>Global Settings</span>
-            <span className="material-symbols-outlined text-[14px]">
-              chevron_right
-            </span>
-            <span className="text-primary font-semibold">
-              Commercial & Orchestration
-            </span>
+            <span className="text-primary font-semibold">Settings</span>
           </div>
           <h1 className="font-headline-xl text-headline-xl text-on-surface tracking-tight font-extrabold">
-            Platform Commercial & System Settings
+            Platform settings
           </h1>
           <p className="font-body-sm text-body-sm text-on-surface-variant max-w-3xl">
-            Configure commercial subscription pricing in Pakistani Rupees (PKR),
-            oversee regional founding partner promotions, and control
-            infrastructure availability gates.
+            Plan prices, the founding offer, and the switches that affect every
+            lab.
           </p>
-        </div>
-
-        {/* Sync Status Pill */}
-        <div className="flex items-center gap-space-sm bg-surface-container-lowest px-space-md py-space-xs rounded shadow-sm self-start md:self-auto border border-outline-variant/30">
-          <span className="w-2 h-2 rounded-full bg-primary-container animate-pulse" />
-          <div className="flex flex-col font-code-sm text-xs">
-            <span className="text-on-surface font-bold">
-              PUBLIC SCHEMA SYNCED
-            </span>
-            <span className="text-outline">Plan records auto-updated</span>
-          </div>
         </div>
       </div>
 
       {success && (
-        <div className="p-space-md bg-primary-fixed/30 border border-primary text-primary-container rounded flex items-center justify-between font-title-sm text-title-sm font-semibold">
+        <div className="p-space-md bg-primary-fixed/30 border border-primary text-on-surface rounded flex items-center justify-between font-title-sm text-title-sm font-semibold">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[20px]">
               check_circle
@@ -144,7 +147,7 @@ export function SettingsScreen() {
         <div className="p-16 text-center text-outline">
           <span className="inline-block w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin mb-3" />
           <p className="font-body-md text-body-md font-semibold">
-            Loading platform settings...
+            Loading settings…
           </p>
         </div>
       ) : commercial && founding && toggles ? (
@@ -158,12 +161,11 @@ export function SettingsScreen() {
                 </span>
                 <div>
                   <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                    Commercial Subscription Tiers (PKR)
+                    Plan prices (PKR)
                   </h2>
                   <p className="font-body-xs text-body-xs text-outline">
-                    Base rates charged to Pakistani laboratory facilities.
-                    Editing prices here directly syncs public Plan rows and
-                    provision calculators.
+                    A new price is charged from each lab&apos;s next payment. A
+                    year costs ten months.
                   </p>
                 </div>
               </div>
@@ -173,151 +175,53 @@ export function SettingsScreen() {
                   setTotpError(null);
                   setTotpSection("commercial");
                 }}
-                className="h-8 px-space-md bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors shadow-sm flex items-center gap-1 self-start sm:self-auto"
+                className="h-8 px-space-md bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1 self-start sm:self-auto"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   save
                 </span>
-                <span>Save Commercial Pricing</span>
+                <span>Save prices</span>
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-space-md pt-2">
+              {PRICES.map(({ key, label, cycle }) => (
+                <div
+                  key={key}
+                  className="p-space-md bg-surface-container-low rounded flex flex-col gap-1.5 border border-outline-variant/30"
+                >
+                  <label
+                    htmlFor={key}
+                    className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between gap-space-sm"
+                  >
+                    <span>{label}</span>
+                    <span className="font-mono text-xs text-on-surface-variant whitespace-nowrap">
+                      {pkr(commercial[key])} {cycleSuffix(cycle)}
+                    </span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 font-code-sm text-xs text-outline font-bold">
+                      PKR
+                    </span>
+                    <input
+                      id={key}
+                      type="number"
+                      step="1"
+                      value={commercial[key]}
+                      onChange={(e) =>
+                        setCommercial({ ...commercial, [key]: e.target.value })
+                      }
+                      className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+              ))}
+
               <div className="p-space-md bg-surface-container-low rounded flex flex-col gap-1.5 border border-outline-variant/30">
                 <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                  <span>Starter Tier (Monthly)</span>
+                  <span>Yearly maintenance</span>
                   <span className="font-code-sm text-xs text-outline">
-                    1 Branch • 5 Staff
-                  </span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-code-sm text-xs text-outline font-bold">
-                    PKR
-                  </span>
-                  <input
-                    type="number"
-                    step="1"
-                    value={commercial.starter_price}
-                    onChange={(e) =>
-                      setCommercial({
-                        ...commercial,
-                        starter_price: e.target.value,
-                      })
-                    }
-                    className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="p-space-md bg-surface-container-low rounded flex flex-col gap-1.5 border border-outline-variant/30">
-                <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                  <span>Growth Tier (Monthly)</span>
-                  <span className="font-code-sm text-xs text-outline">
-                    3 Branches • Unlimited
-                  </span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-code-sm text-xs text-outline font-bold">
-                    PKR
-                  </span>
-                  <input
-                    type="number"
-                    step="1"
-                    value={commercial.growth_price}
-                    onChange={(e) =>
-                      setCommercial({
-                        ...commercial,
-                        growth_price: e.target.value,
-                      })
-                    }
-                    className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="p-space-md bg-surface-container-low rounded flex flex-col gap-1.5 border border-outline-variant/30">
-                <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                  <span>Scale Tier (Monthly)</span>
-                  <span className="font-code-sm text-xs text-outline">
-                    Unlimited Branches & Staff
-                  </span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-code-sm text-xs text-outline font-bold">
-                    PKR
-                  </span>
-                  <input
-                    type="number"
-                    step="1"
-                    value={commercial.scale_price}
-                    onChange={(e) =>
-                      setCommercial({
-                        ...commercial,
-                        scale_price: e.target.value,
-                      })
-                    }
-                    className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="p-space-md bg-surface-container-low rounded flex flex-col gap-1.5 border border-outline-variant/30">
-                <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                  <span>Lifetime Perpetual (Single Branch)</span>
-                  <span className="font-code-sm text-xs text-secondary font-bold">
-                    One-Time
-                  </span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-code-sm text-xs text-outline font-bold">
-                    PKR
-                  </span>
-                  <input
-                    type="number"
-                    step="1"
-                    value={commercial.lifetime_single_price}
-                    onChange={(e) =>
-                      setCommercial({
-                        ...commercial,
-                        lifetime_single_price: e.target.value,
-                      })
-                    }
-                    className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="p-space-md bg-surface-container-low rounded flex flex-col gap-1.5 border border-outline-variant/30">
-                <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                  <span>Lifetime Perpetual (Multi-Branch)</span>
-                  <span className="font-code-sm text-xs text-secondary font-bold">
-                    One-Time
-                  </span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-code-sm text-xs text-outline font-bold">
-                    PKR
-                  </span>
-                  <input
-                    type="number"
-                    step="1"
-                    value={commercial.lifetime_multi_price}
-                    onChange={(e) =>
-                      setCommercial({
-                        ...commercial,
-                        lifetime_multi_price: e.target.value,
-                      })
-                    }
-                    className="w-full h-9 bg-surface-container-lowest pl-12 pr-3 font-code-sm text-sm font-bold text-on-surface rounded border border-outline-variant/50 focus:outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="p-space-md bg-surface-container-low rounded flex flex-col gap-1.5 border border-outline-variant/30">
-                <label className="font-label-sm text-label-sm text-on-surface font-semibold flex items-center justify-between">
-                  <span>Annual Maintenance Surcharge</span>
-                  <span className="font-code-sm text-xs text-outline">
-                    Post-warranty updates
+                    Lifetime plans, after year 1
                   </span>
                 </label>
                 <div className="relative">
@@ -326,6 +230,7 @@ export function SettingsScreen() {
                     step="1"
                     min="0"
                     max="100"
+                    aria-label="Yearly maintenance, percent of the licence price"
                     value={commercial.annual_maintenance_pct}
                     onChange={(e) =>
                       setCommercial({
@@ -353,11 +258,10 @@ export function SettingsScreen() {
                 </span>
                 <div>
                   <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                    Founding Partner Promotion Campaign
+                    Founding offer
                   </h2>
                   <p className="font-body-xs text-body-xs text-outline">
-                    Subsidized launch slots for initial 10 pioneer diagnostic
-                    laboratories across Pakistan.
+                    Places taken are counted from the labs on a founding plan.
                   </p>
                 </div>
               </div>
@@ -367,12 +271,12 @@ export function SettingsScreen() {
                   setTotpError(null);
                   setTotpSection("founding");
                 }}
-                className="h-8 px-space-md bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors shadow-sm flex items-center gap-1 self-start sm:self-auto"
+                className="h-8 px-space-md bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1 self-start sm:self-auto"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   save
                 </span>
-                <span>Save Campaign</span>
+                <span>Save offer</span>
               </button>
             </div>
 
@@ -380,11 +284,10 @@ export function SettingsScreen() {
               <div className="flex items-center justify-between p-space-md bg-surface-container-low rounded border border-outline-variant/30">
                 <div className="flex flex-col">
                   <span className="font-title-sm text-title-sm font-bold text-on-surface">
-                    Founding Member Offer State
+                    Offer is on
                   </span>
                   <span className="font-body-xs text-body-xs text-outline">
-                    When active, new qualified labs receive lifetime founder
-                    rate locks.
+                    Whether LabFlow is offering founding places now.
                   </span>
                 </div>
                 <button
@@ -409,11 +312,10 @@ export function SettingsScreen() {
               <div className="p-space-md bg-surface-container-low rounded border border-outline-variant/30 flex flex-col gap-1">
                 <div className="flex items-center justify-between">
                   <span className="font-title-sm text-title-sm font-bold text-on-surface">
-                    Pioneer Slots Quota
+                    Places
                   </span>
                   <span className="font-code-sm text-xs font-bold text-primary">
-                    {founding.slots_used} of {founding.slots_total} slots
-                    claimed
+                    {founding.slots_used} of {founding.slots_total} taken
                   </span>
                 </div>
                 <div className="w-full bg-surface-container-high h-2 rounded-full overflow-hidden my-1">
@@ -425,8 +327,7 @@ export function SettingsScreen() {
                   />
                 </div>
                 <span className="font-body-xs text-body-xs text-outline">
-                  {Math.max(0, founding.slots_total - founding.slots_used)}{" "}
-                  subsidized onboarding allocations remaining.
+                  {Math.max(0, founding.slots_total - founding.slots_used)} left
                 </span>
               </div>
             </div>
@@ -441,11 +342,10 @@ export function SettingsScreen() {
                 </span>
                 <div>
                   <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                    Platform Availability & Maintenance Gates
+                    Switches for every lab
                   </h2>
                   <p className="font-body-xs text-body-xs text-outline">
-                    Master kill switches for multi-tenant gateway traffic and
-                    new lab registration.
+                    New labs, and maintenance mode.
                   </p>
                 </div>
               </div>
@@ -455,12 +355,12 @@ export function SettingsScreen() {
                   setTotpError(null);
                   setTotpSection("toggles");
                 }}
-                className="h-8 px-space-md bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors shadow-sm flex items-center gap-1 self-start sm:self-auto"
+                className="h-8 px-space-md bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1 self-start sm:self-auto"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   save
                 </span>
-                <span>Save Operational Gates</span>
+                <span>Save switches</span>
               </button>
             </div>
 
@@ -536,9 +436,9 @@ export function SettingsScreen() {
       {/* TOTP Confirmation Modal */}
       <TotpConfirmModal
         isOpen={Boolean(totpSection)}
-        title="Authorize Platform Settings Mutation"
-        description="You are writing system-wide commercial or operational modifications. Enter your 6-digit TOTP security code to authorize."
-        confirmLabel="Save Configuration"
+        title="Save settings"
+        description="This affects every lab. Enter your 6-digit code to save it."
+        confirmLabel="Save"
         isLoading={saving}
         error={totpError}
         onConfirm={handleSave}

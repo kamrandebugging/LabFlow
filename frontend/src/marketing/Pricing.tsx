@@ -64,7 +64,7 @@ const PLANS: Plan[] = [
       "5 staff logins (all roles)",
       "One-time payment — no monthly bills",
       "All Growth features, forever",
-      "15–20% yearly maintenance after year one",
+      "15% yearly maintenance after year one",
     ],
   },
   {
@@ -78,7 +78,7 @@ const PLANS: Plan[] = [
       "Unlimited staff logins",
       "One-time payment — no monthly bills",
       "All Growth features, forever",
-      "15–20% yearly maintenance after year one",
+      "15% yearly maintenance after year one",
     ],
   },
 ];

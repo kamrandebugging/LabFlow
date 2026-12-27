@@ -18,7 +18,6 @@ vi.mock("../../features/auth/tenantContext", () => ({
     slug: "test-lab",
     city: "Lahore",
   }),
-  getSubdomainTenant: vi.fn().mockReturnValue(null),
 }));
 vi.mock("../../features/results/resultsService", () => ({
   resultsService: { getApprovalsQueue: vi.fn() },

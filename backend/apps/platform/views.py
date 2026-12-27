@@ -54,6 +54,15 @@ def problem_response(
     )
 
 
+def plan_too_small_response(detail: str) -> Response:
+    return problem_response(
+        code="plan_below_current_use",
+        title="Plan too small for this lab",
+        detail=f"{detail} Nothing was changed.",
+        status_code=409,
+    )
+
+
 def _authenticate_jwt_header(auth_header: str) -> PlatformUser | None:
     """Resolve a PlatformUser from a Bearer platform access token.
 
@@ -181,7 +190,7 @@ class PlatformTenantCreateView(APIView):
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """GET /api/v1/platform/tenants — registry list (Doc 04 §15.1, LAB-37).
 
-        Filters: ``status``, ``q`` (slug/name substring), ``limit`` (1–100,
+        Filters: ``status``, ``q`` (slug/name/city substring), ``limit`` (1–100,
         default 50) and the opaque ``cursor`` returned by the previous page.
         Read-only and metadata-only — no tenant row content ever leaves here.
         """
@@ -224,7 +233,11 @@ class PlatformTenantCreateView(APIView):
             qs = qs.filter(status=status_filter)
 
         if query:
-            qs = qs.filter(Q(slug__icontains=query) | Q(name__icontains=query))
+            qs = qs.filter(
+                Q(slug__icontains=query)
+                | Q(name__icontains=query)
+                | Q(city__icontains=query)
+            )
 
         raw_cursor = request.query_params.get("cursor")
         if raw_cursor:
@@ -255,6 +268,7 @@ class PlatformTenantCreateView(APIView):
         from apps.core.models import Domain as DomainModel
 
         from .plan_snapshot import tenant_plan_snapshot
+        from .usage import lab_usage
 
         primary_domains = dict(
             DomainModel.objects.filter(
@@ -265,6 +279,7 @@ class PlatformTenantCreateView(APIView):
         # Same helper the Lab Detail screen uses, so list and detail can never
         # disagree on plan name or price.
         snapshots = tenant_plan_snapshot(tenant_ids)
+        usage = lab_usage(page)
 
         tenants_data = []
         for t in page:
@@ -282,8 +297,8 @@ class PlatformTenantCreateView(APIView):
                     "city": t.city,
                     "province": t.province,
                     "domain": primary_domains.get(t.id),
-                    "branch_count": t.branch_count,
-                    "staff_count": t.staff_count,
+                    "branch_count": usage[t.id].branches,
+                    "staff_count": usage[t.id].active_staff,
                     "plan_name": plan_name,
                     "plan_price": plan_price,
                     "plan_status": snapshot["status"] if snapshot else None,
@@ -613,6 +628,7 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
         from apps.platform.access import invalidate_access_mode_cache
         from apps.platform.billing import CycleError, first_due, resolve_cycle
         from apps.platform.serializers import SubscriptionChangeSerializer
+        from apps.platform.usage import lower_seat_cap, plan_too_small
         from apps.platform.views_metrics import forget_overview
 
         user = request.user
@@ -690,6 +706,11 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
                 ),
             )
             previous = running.order_by("-created_at").first()
+            if previous is None or previous.plan_id != plan.id:
+                misfit = plan_too_small(tenant, plan)
+                if misfit:
+                    return plan_too_small_response(misfit)
+                lower_seat_cap(tenant, plan)
             before_plan_id = str(previous.plan_id) if previous else None
             running.update(
                 status=SubscriptionModel.Status.CANCELLED, ends_at=now, updated_at=now
@@ -706,6 +727,11 @@ class PlatformTenantSubscriptionView(_PlatformBaseView):
                     and previous.next_due
                     and cycle != SubscriptionModel.BillingCycle.LIFETIME
                     else first_due()
+                ),
+                maintenance_due=(
+                    previous.maintenance_due
+                    if previous and cycle == SubscriptionModel.BillingCycle.LIFETIME
+                    else None
                 ),
                 starts_at=now,
                 ends_at=validated.get("ends_at"),

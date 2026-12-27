@@ -23,6 +23,7 @@ import type {
   PlatformSettingsResponse,
   SubscriptionDetailResponse,
 } from "../../features/platform/types";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 
 vi.mock("../../features/platform/platformService", () => ({
   platformService: {
@@ -48,13 +49,15 @@ function open(screenUnderTest: ReactElement, path = "/", route = "*"): void {
     defaultOptions: { queries: { retry: false } },
   });
   render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path={route} element={screenUnderTest} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path={route} element={screenUnderTest} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 }
 
@@ -107,7 +110,7 @@ describe("Overview", () => {
           type: "unpaid",
           severity: "medium",
           title: "No payment recorded — Claude",
-          detail: "Growth, PKR 5999.00. No due date is set.",
+          detail: "Growth, PKR 5,999. No due date is set.",
           tenant_id: "1",
           action: "Review Lab",
         },
@@ -280,23 +283,33 @@ describe("Settings", () => {
     api.updateSettings.mockResolvedValue(saved);
     open(<SettingsScreen />);
 
-    await screen.findByText("Save Commercial Pricing");
+    await screen.findByText("Save prices");
     expect(
       screen
         .getAllByRole("spinbutton")
         .map((field) => (field as HTMLInputElement).value),
-    ).toEqual(["2999.00", "5999.00", "9999.00", "71999.00", "143999.00", "15"]);
+    ).toEqual(["2999", "5999", "9999", "71999", "143999", "15"]);
 
-    await userEvent.click(screen.getByText("Save Commercial Pricing"));
+    await userEvent.click(screen.getByText("Save prices"));
     await enterCode();
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenLastCalledWith(
-        { section: "commercial_tiers", data: saved.commercial_tiers },
+        {
+          section: "commercial_tiers",
+          data: {
+            starter_price: "2999",
+            growth_price: "5999",
+            scale_price: "9999",
+            lifetime_single_price: "71999",
+            lifetime_multi_price: "143999",
+            annual_maintenance_pct: 15,
+          },
+        },
         "123456",
       ),
     );
 
-    await userEvent.click(await screen.findByText("Save Operational Gates"));
+    await userEvent.click(await screen.findByText("Save switches"));
     await enterCode();
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenLastCalledWith(
@@ -340,6 +353,7 @@ describe("Billing cycles", () => {
     starts_at: null,
     ends_at: null,
     next_due: "2027-01-10",
+    maintenance: null,
     payments: [],
     available_plans: [
       plan("starter", "Starter", "2999.00"),
@@ -362,7 +376,7 @@ describe("Billing cycles", () => {
       screen.queryByText("Lifetime (Multi-Branch)"),
     ).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByText("Apply Tier Change"));
+    await userEvent.click(screen.getByRole("button", { name: /Change plan/ }));
     await enterCode();
     await waitFor(() =>
       expect(api.changeSubscriptionPlan).toHaveBeenCalledWith(
@@ -378,9 +392,7 @@ describe("Billing cycles", () => {
     );
     expect(screen.getByText("PKR 143,999")).toBeInTheDocument();
     // The plan of the other cycle is no longer chosen.
-    expect(
-      screen.getByRole("button", { name: /Apply Tier Change/ }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Change plan/ })).toBeDisabled();
   });
 
   it("shows a lifetime licence as paid once", async () => {
@@ -394,14 +406,19 @@ describe("Billing cycles", () => {
       billing_cycle: "lifetime",
       amount: "143999.00",
       next_due: null,
+      maintenance: {
+        amount: "21599.85",
+        next_due: "2027-12-26",
+        overdue: false,
+      },
     });
     open(<SubscriptionDetailScreen />, "/s/sub-1", "/s/:id");
 
-    expect(
-      await screen.findByText("Perpetual License (No Renewal)"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("None (paid once)")).toBeInTheDocument();
+    expect(screen.getByText("PKR 21,599.85")).toBeInTheDocument();
+    expect(screen.getByText("Next due 26 Dec 2027")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(
-      /\/ month|\/ monthly|Next Invoice/i,
+      /\/ month|\/ monthly|Next Payment/i,
     );
   });
 

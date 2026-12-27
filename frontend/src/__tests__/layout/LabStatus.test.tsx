@@ -18,7 +18,6 @@ vi.mock("../../lib/apiClient", async (load) => ({
 }));
 vi.mock("../../features/auth/tenantContext", () => ({
   fetchTenantContext: vi.fn().mockResolvedValue(null),
-  getSubdomainTenant: vi.fn().mockReturnValue(null),
 }));
 vi.mock("../../features/results/resultsService", () => ({
   resultsService: { getApprovalsQueue: vi.fn().mockResolvedValue([]) },

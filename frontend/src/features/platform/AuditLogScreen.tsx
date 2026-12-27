@@ -1,11 +1,64 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { formatDateTime } from "../../lib/format";
+import { auditActor } from "./audit";
 import { platformService } from "./platformService";
 import type { AuditEntry } from "./types";
+
+/** What the filter offers. The server takes any action name. */
+const ACTIONS: ReadonlyArray<{ group: string; actions: readonly string[] }> = [
+  {
+    group: "Labs",
+    actions: [
+      "tenant.created",
+      "tenant.provisioned",
+      "tenant.provisioning_failed",
+      "tenant.suspended",
+      "tenant.reactivated",
+      "tenant.offboarding_started",
+      "tenant.schema_dropped",
+      "tenant.owner_enrollment_issued",
+      "tenant.owner_totp_reset",
+    ],
+  },
+  {
+    group: "Subscriptions and payments",
+    actions: [
+      "subscription.changed",
+      "subscription.past_due",
+      "payment.recorded",
+      "plan.changed",
+    ],
+  },
+  {
+    group: "Access and settings",
+    actions: [
+      "role.enabled",
+      "role.disabled",
+      "role.updated",
+      "settings.updated",
+    ],
+  },
+  {
+    group: "Operators",
+    actions: [
+      "user.invited",
+      "user.disabled",
+      "auth.login_succeeded",
+      "auth.login_failed",
+      "auth.session_refreshed",
+    ],
+  },
+  { group: "Other", actions: ["demo_request.updated", "failure.retried"] },
+];
 
 export function AuditLogScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [audits, setAudits] = useState<AuditEntry[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // An answer to filters that have changed since is thrown away.
+  const latestLoad = useRef(0);
 
   // Filters
   const [actionFilter, setActionFilter] = useState("");
@@ -13,32 +66,43 @@ export function AuditLogScreen() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
-  const loadAudits = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await platformService.getAuditLog({
-        action: actionFilter || undefined,
-        tenant_id: tenantFilter || undefined,
-        start_date: startDate ? new Date(startDate).toISOString() : undefined,
-        end_date: endDate ? new Date(endDate).toISOString() : undefined,
-      });
-      setAudits(res.audit || []);
-    } catch (e: unknown) {
-      setError(
-        e instanceof Error ? e.message : "Failed to load audit records.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [actionFilter, tenantFilter, startDate, endDate]);
+  const loadAudits = useCallback(
+    async (cursor?: string) => {
+      const load = ++latestLoad.current;
+      const isLatest = () => load === latestLoad.current;
+      const setBusy = cursor ? setLoadingMore : setLoading;
+      try {
+        setBusy(true);
+        setError(null);
+        const res = await platformService.getAuditLog({
+          action: actionFilter || undefined,
+          tenant_id: tenantFilter.trim() || undefined,
+          start_date: startDate || undefined,
+          end_date: endDate || undefined,
+          cursor,
+        });
+        if (!isLatest()) return;
+        setAudits((shown) => (cursor ? [...shown, ...res.audit] : res.audit));
+        setNextCursor(res.next_cursor);
+      } catch (e: unknown) {
+        if (!isLatest()) return;
+        setError(
+          e instanceof Error ? e.message : "The audit log could not be loaded.",
+        );
+      } finally {
+        if (isLatest()) setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [actionFilter, tenantFilter, startDate, endDate],
+  );
 
   useEffect(() => {
-    loadAudits();
+    void loadAudits();
   }, [loadAudits]);
 
   const getActionBadge = (action: string) => {
-    if (action.includes("suspended") || action.includes("disabled")) {
+    if (/suspended|disabled|failed|offboarding|dropped|past_due/.test(action)) {
       return (
         <span className="px-2 py-0.5 bg-error-container text-on-error-container font-code-sm text-xs font-bold rounded">
           {action}
@@ -52,9 +116,9 @@ export function AuditLogScreen() {
         </span>
       );
     }
-    if (action.includes("plan") || action.includes("settings")) {
+    if (/plan|settings|subscription/.test(action)) {
       return (
-        <span className="px-2 py-0.5 bg-secondary-container text-on-secondary-fixed font-code-sm text-xs font-bold rounded">
+        <span className="px-2 py-0.5 bg-secondary-container text-on-secondary-container font-code-sm text-xs font-bold rounded">
           {action}
         </span>
       );
@@ -71,42 +135,41 @@ export function AuditLogScreen() {
       {/* Breadcrumb & Header */}
       <div className="flex flex-col gap-space-2xs">
         <div className="flex items-center gap-space-xs text-outline font-label-sm text-label-sm">
-          <span>Platform Governance</span>
+          <span>Platform</span>
           <span className="material-symbols-outlined text-[14px]">
             chevron_right
           </span>
-          <span className="text-primary font-semibold">Audit Trail</span>
+          <span className="text-primary font-semibold">Audit Log</span>
         </div>
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-md mt-space-xs">
           <div>
-            <div className="flex items-center gap-space-xs">
+            <div className="flex flex-wrap items-center gap-space-xs">
               <h1 className="font-headline-xl text-headline-xl text-on-surface tracking-tight font-extrabold">
-                Immutable Platform Audit Log
+                Platform audit log
               </h1>
-              <span className="px-2 py-0.5 bg-primary-fixed text-primary font-code-sm text-xs font-bold uppercase rounded flex items-center gap-1">
+              <span className="px-2 py-0.5 bg-primary-fixed text-on-primary-fixed font-code-sm text-xs font-bold uppercase rounded flex items-center gap-1">
                 <span className="material-symbols-outlined text-[14px]">
                   lock
                 </span>
-                Append-Only Ledger
+                Append-only
               </span>
             </div>
             <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-              Cryptographically timestamped record of administrative
-              interventions, payment settlements, quota changes, and platform
-              configurations.
+              What operators and LabFlow itself did on the platform. All times
+              are Pakistan time (PKT).
             </p>
           </div>
 
           <button
             type="button"
-            onClick={loadAudits}
+            onClick={() => void loadAudits()}
             className="h-8 px-space-sm bg-surface-container-low hover:bg-surface-container text-on-surface rounded font-label-sm text-label-sm flex items-center gap-1 transition-colors self-start md:self-auto shadow-sm"
           >
             <span className="material-symbols-outlined text-[16px]">
               refresh
             </span>
-            Refresh Log
+            Refresh
           </button>
         </div>
       </div>
@@ -115,36 +178,38 @@ export function AuditLogScreen() {
       <div className="bg-surface-container-lowest p-space-md rounded shadow-sm flex flex-col md:flex-row items-center justify-between gap-space-sm">
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-space-sm w-full md:w-auto flex-1">
           <select
+            aria-label="Action"
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
             className="h-8 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/40 focus:outline-none focus:border-primary cursor-pointer"
           >
-            <option value="">All Administrative Actions</option>
-            <option value="payment.recorded">payment.recorded</option>
-            <option value="plan.changed">plan.changed</option>
-            <option value="role.updated">role.updated</option>
-            <option value="tenant.provisioned">tenant.provisioned</option>
-            <option value="tenant.suspended">tenant.suspended</option>
-            <option value="tenant.reactivated">tenant.reactivated</option>
-            <option value="settings.updated">settings.updated</option>
-            <option value="user.invited">user.invited</option>
-            <option value="user.disabled">user.disabled</option>
-            <option value="failure.retried">failure.retried</option>
+            <option value="">All actions</option>
+            {ACTIONS.map(({ group, actions }) => (
+              <optgroup key={group} label={group}>
+                {actions.map((action) => (
+                  <option key={action} value={action}>
+                    {action}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
 
           <input
             type="text"
-            placeholder="Filter by Tenant / Entity UUID..."
+            placeholder="Lab ID"
+            aria-label="Lab ID"
             value={tenantFilter}
             onChange={(e) => setTenantFilter(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && loadAudits()}
+            onKeyDown={(e) => e.key === "Enter" && void loadAudits()}
             className="h-8 bg-surface-container-low px-3 font-code-sm text-code-sm text-on-surface rounded border border-outline-variant/40 focus:outline-none focus:border-primary"
           />
 
           <input
             type="date"
             lang="en-GB"
-            placeholder="From Date"
+            aria-label="From date"
+            title="From (Pakistan time)"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
             className="h-8 bg-surface-container-low px-2 font-code-sm text-xs text-on-surface rounded border border-outline-variant/40 focus:outline-none focus:border-primary cursor-pointer"
@@ -153,7 +218,8 @@ export function AuditLogScreen() {
           <input
             type="date"
             lang="en-GB"
-            placeholder="To Date"
+            aria-label="To date"
+            title="To, that whole day (Pakistan time)"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
             className="h-8 bg-surface-container-low px-2 font-code-sm text-xs text-on-surface rounded border border-outline-variant/40 focus:outline-none focus:border-primary cursor-pointer"
@@ -180,9 +246,7 @@ export function AuditLogScreen() {
         {loading ? (
           <div className="p-12 text-center text-outline">
             <span className="inline-block w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin mb-2" />
-            <p className="font-body-sm text-body-sm">
-              Reading tamper-evident audit ledger...
-            </p>
+            <p className="font-body-sm text-body-sm">Loading the audit log…</p>
           </div>
         ) : error ? (
           <div className="p-8 text-center text-error bg-error/5">
@@ -197,7 +261,7 @@ export function AuditLogScreen() {
               history_edu
             </span>
             <p className="font-title-sm text-title-sm text-on-surface font-semibold">
-              No audit entries match filter criteria
+              Nothing was recorded that matches
             </p>
           </div>
         ) : (
@@ -205,15 +269,13 @@ export function AuditLogScreen() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-surface-container-low h-9 font-label-sm text-label-sm text-outline uppercase tracking-wider">
-                  <th className="px-3 py-1 font-semibold">Timestamp (UTC)</th>
+                  <th className="px-3 py-1 font-semibold">Time (PKT)</th>
                   <th className="px-3 py-1 font-semibold">Actor</th>
-                  <th className="px-3 py-1 font-semibold">Event Action</th>
-                  <th className="px-3 py-1 font-semibold">Target Entity</th>
-                  <th className="px-3 py-1 font-semibold">
-                    Structured Mutation (Before → After)
-                  </th>
+                  <th className="px-3 py-1 font-semibold">Action</th>
+                  <th className="px-3 py-1 font-semibold">On</th>
+                  <th className="px-3 py-1 font-semibold">Before and after</th>
                   <th className="px-3 py-1 font-semibold text-right">
-                    Client IP
+                    From IP
                   </th>
                 </tr>
               </thead>
@@ -224,19 +286,10 @@ export function AuditLogScreen() {
                     className="h-12 hover:bg-surface-container-low transition-colors"
                   >
                     <td className="px-3 py-2 font-code-sm text-xs text-outline whitespace-nowrap">
-                      {a.at
-                        ? new Date(a.at).toLocaleString("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            second: "2-digit",
-                          })
-                        : "—"}
+                      {formatDateTime(a.at)}
                     </td>
                     <td className="px-3 py-2 font-code-sm text-xs font-semibold text-on-surface">
-                      {a.actor_id ? a.actor_id.slice(0, 8) : "system"}
+                      {auditActor(a)}
                     </td>
                     <td className="px-3 py-2">{getActionBadge(a.action)}</td>
                     <td className="px-3 py-2 font-code-sm text-xs text-outline">
@@ -270,7 +323,7 @@ export function AuditLogScreen() {
                       </div>
                     </td>
                     <td className="px-3 py-2 text-right font-code-sm text-xs text-outline">
-                      {a.ip || "127.0.0.1"}
+                      {a.ip ?? "—"}
                     </td>
                   </tr>
                 ))}
@@ -279,11 +332,22 @@ export function AuditLogScreen() {
           </div>
         )}
 
-        <div className="p-space-sm bg-surface-container-low/50 border-t border-surface-container flex items-center justify-between font-body-xs text-body-xs text-outline">
+        <div className="p-space-sm bg-surface-container-low/50 border-t border-surface-container flex flex-wrap items-center justify-between gap-space-sm font-body-xs text-body-xs text-outline">
           <span>
-            Audit entries are immutable. Direct writes and updates are
-            prohibited by database security triggers.
+            LabFlow can add entries but cannot change or delete them: the
+            database does not give it that right. Routine session renewals are
+            hidden; choose auth.session_refreshed to see them.
           </span>
+          {nextCursor && !loading ? (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void loadAudits(nextCursor)}
+              className="h-8 px-space-md bg-surface-container-lowest border border-outline-variant/60 text-on-surface rounded font-label-sm text-label-sm disabled:opacity-50"
+            >
+              {loadingMore ? "Loading…" : "Load older entries"}
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

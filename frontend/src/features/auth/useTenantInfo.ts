@@ -2,15 +2,13 @@ import { useEffect, useState } from "react";
 
 import {
   fetchTenantContext,
-  getSubdomainTenant,
+  knownTenant,
   type TenantContextInfo,
 } from "./tenantContext";
 
-/** The lab this host belongs to: subdomain guess first, then the server. */
+/** The lab this address belongs to, as the server says; null until it has. */
 export function useTenantInfo(): TenantContextInfo | null {
-  const [info, setInfo] = useState<TenantContextInfo | null>(() =>
-    getSubdomainTenant(),
-  );
+  const [info, setInfo] = useState<TenantContextInfo | null>(knownTenant);
 
   useEffect(() => {
     let active = true;

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatDateTime } from "../../lib/format";
+import { operatorRoleLabel } from "./operatorRoles";
 import { platformService } from "./platformService";
 import { TotpConfirmModal } from "./TotpConfirmModal";
 import type {
@@ -8,6 +9,17 @@ import type {
   PlatformTeamMember,
   PlatformUserInviteItem,
 } from "./types";
+
+/** What each kind of operator may do (Doc 04 §8). */
+const ROLE_OPTIONS = [
+  ["support", "Support: can look, cannot change"],
+  ["admin", "Admin: runs labs and payments"],
+  ["super_admin", "Super admin: everything"],
+] as const;
+
+function LastLogin({ at }: { at: string | null }): ReactNode {
+  return at ? formatDateTime(at) : "Never";
+}
 
 export function UsersScreen() {
   const [loading, setLoading] = useState(true);
@@ -24,7 +36,6 @@ export function UsersScreen() {
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("support");
-  const [inviteTotpOpen, setInviteTotpOpen] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
@@ -70,10 +81,6 @@ export function UsersScreen() {
   }, [labOwners, search]);
 
   const handleInviteConfirm = async (totpCode: string) => {
-    if (!inviteEmail.trim()) {
-      setInviteError("Please provide an email address.");
-      return;
-    }
     try {
       setInviteLoading(true);
       setInviteError(null);
@@ -82,7 +89,6 @@ export function UsersScreen() {
         inviteRole,
         totpCode,
       );
-      setInviteTotpOpen(false);
       setInviteModalOpen(false);
       setInviteEmail("");
       setSuccess(res.detail || "Platform operator invitation created.");
@@ -121,20 +127,18 @@ export function UsersScreen() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-space-md pb-space-xs">
         <div className="flex flex-col gap-space-2xs">
           <div className="flex items-center gap-space-xs text-outline font-label-sm text-label-sm uppercase tracking-wider">
-            <span>Platform Management</span>
+            <span>Platform</span>
             <span className="material-symbols-outlined text-[14px]">
               chevron_right
             </span>
-            <span className="text-primary font-bold">
-              Identity & User Directory
-            </span>
+            <span className="text-primary font-bold">Users</span>
           </div>
           <h1 className="font-headline-xl text-headline-xl text-on-surface tracking-tight font-extrabold">
-            Users & Account Governance
+            Users
           </h1>
           <p className="font-body-md text-body-md text-on-surface-variant max-w-3xl">
-            Administer tenant laboratory owner credentials and internal LabFlow
-            platform operators across Pakistani municipal zones.
+            The Owner of every lab, and the LabFlow operators who can open this
+            console.
           </p>
         </div>
 
@@ -146,7 +150,8 @@ export function UsersScreen() {
             </span>
             <input
               type="text"
-              placeholder="Search by user, email, lab, phone..."
+              placeholder="Search by owner, email, lab or phone"
+              aria-label="Search lab owners"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full h-9 bg-surface-container-lowest pl-8 pr-space-md rounded font-body-sm text-body-sm text-on-surface placeholder:text-outline shadow-sm border border-outline-variant/30 focus:outline-none focus:bg-surface-container-low transition-colors"
@@ -156,7 +161,7 @@ export function UsersScreen() {
       </div>
 
       {success && (
-        <div className="p-space-md bg-primary-fixed/30 border border-primary text-primary-container rounded flex items-center justify-between font-title-sm text-title-sm font-semibold">
+        <div className="p-space-md bg-primary-fixed/30 border border-primary text-on-surface rounded flex items-center justify-between font-title-sm text-title-sm font-semibold">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[20px]">
               check_circle
@@ -188,47 +193,39 @@ export function UsersScreen() {
             </span>
             <div>
               <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                Tenant Laboratory Owners
+                Lab owners
               </h2>
               <p className="font-body-xs text-body-xs text-outline">
-                Primary director contacts extracted strictly from public tenant
-                registration records. (Tenant staff are strictly isolated in
-                tenant databases).
+                The contact given when the lab was created. Other staff are seen
+                only inside their own lab.
               </p>
             </div>
           </div>
           <span className="font-code-sm text-code-sm bg-surface-container-high text-on-surface-variant px-2 py-0.5 rounded font-bold">
-            {filteredOwners.length} Registered Lab Owners
+            {filteredOwners.length}{" "}
+            {filteredOwners.length === 1 ? "lab owner" : "lab owners"}
           </span>
         </div>
 
         {loading ? (
           <div className="p-12 text-center text-outline">
             <span className="inline-block w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin mb-2" />
-            <p className="font-body-sm text-body-sm">
-              Loading laboratory accounts...
-            </p>
+            <p className="font-body-sm text-body-sm">Loading…</p>
           </div>
         ) : filteredOwners.length === 0 ? (
           <div className="p-8 text-center text-outline">
-            <p className="font-body-sm text-body-sm">
-              No laboratory owner records found matching query.
-            </p>
+            <p className="font-body-sm text-body-sm">No lab owner matches.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-surface-container-low h-9 font-label-sm text-label-sm text-outline uppercase tracking-wider">
-                  <th className="px-3 py-1 font-semibold">Owner Identity</th>
-                  <th className="px-3 py-1 font-semibold">
-                    Laboratory Facility
-                  </th>
+                  <th className="px-3 py-1 font-semibold">Owner</th>
+                  <th className="px-3 py-1 font-semibold">Lab</th>
                   <th className="px-3 py-1 font-semibold">WhatsApp / Phone</th>
                   <th className="px-3 py-1 font-semibold">Status</th>
-                  <th className="px-3 py-1 font-semibold">
-                    Last Login / Active
-                  </th>
+                  <th className="px-3 py-1 font-semibold">Last login (PKT)</th>
                   <th className="px-3 py-1 font-semibold text-right">
                     Actions
                   </th>
@@ -245,7 +242,7 @@ export function UsersScreen() {
                     >
                       <td className="px-3 py-2">
                         <div className="flex flex-col">
-                          <span className="font-title-sm text-title-sm font-bold text-inverse-surface">
+                          <span className="font-title-sm text-title-sm font-bold text-on-surface">
                             {owner.owner_name || "Not configured"}
                           </span>
                           <span className="font-code-sm text-code-sm text-outline">
@@ -300,22 +297,11 @@ export function UsersScreen() {
                         )}
                       </td>
                       <td className="px-3 py-2 font-code-sm text-outline">
-                        {owner.last_active
-                          ? new Date(owner.last_active).toLocaleString(
-                              "en-GB",
-                              {
-                                day: "numeric",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              },
-                            )
-                          : `Registered ${new Date(
-                              owner.created_at,
-                            ).toLocaleDateString("en-GB", {
-                              day: "numeric",
-                              month: "short",
-                            })}`}
+                        {owner.last_login_known ? (
+                          <LastLogin at={owner.last_login} />
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center gap-1 justify-end">
@@ -323,7 +309,7 @@ export function UsersScreen() {
                             to={`/platform/tenants/${owner.id}`}
                             className="h-7 px-2.5 bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm rounded transition-colors flex items-center gap-1"
                           >
-                            <span>Inspect Node</span>
+                            <span>Open lab</span>
                           </Link>
                         </div>
                       </td>
@@ -345,23 +331,25 @@ export function UsersScreen() {
             </span>
             <div>
               <h2 className="font-title-md text-title-md text-on-surface font-bold">
-                Platform Internal Team & Operators
+                Platform operators
               </h2>
               <p className="font-body-xs text-body-xs text-outline">
-                Super administrator and regional operations engineers with root
-                access to multi-tenant orchestration.
+                LabFlow staff who can sign in to this console.
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setInviteModalOpen(true)}
-            className="h-8 px-space-md bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary-container transition-colors flex items-center gap-1 self-start sm:self-auto shadow-sm"
+            onClick={() => {
+              setInviteError(null);
+              setInviteModalOpen(true);
+            }}
+            className="h-8 px-space-md bg-primary text-on-primary font-label-sm text-label-sm font-bold rounded hover:bg-primary/90 transition-colors flex items-center gap-1 self-start sm:self-auto shadow-sm"
           >
             <span className="material-symbols-outlined text-[16px]">
               person_add
             </span>
-            <span>Invite Platform Operator</span>
+            <span>Invite operator</span>
           </button>
         </div>
 
@@ -369,11 +357,12 @@ export function UsersScreen() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-surface-container-low h-9 font-label-sm text-label-sm text-outline uppercase tracking-wider">
-                <th className="px-3 py-1 font-semibold">Operator Account</th>
-                <th className="px-3 py-1 font-semibold">Security Role</th>
-                <th className="px-3 py-1 font-semibold">2FA Security State</th>
+                <th className="px-3 py-1 font-semibold">Operator</th>
+                <th className="px-3 py-1 font-semibold">Role</th>
+                <th className="px-3 py-1 font-semibold">2FA</th>
                 <th className="px-3 py-1 font-semibold">Status</th>
-                <th className="px-3 py-1 font-semibold">Enrolled On</th>
+                <th className="px-3 py-1 font-semibold">Last login (PKT)</th>
+                <th className="px-3 py-1 font-semibold">Added</th>
                 <th className="px-3 py-1 font-semibold text-right">Actions</th>
               </tr>
             </thead>
@@ -403,12 +392,12 @@ export function UsersScreen() {
                     </td>
                     <td className="px-3 py-2">
                       {isSuper ? (
-                        <span className="px-2 py-0.5 bg-primary-container text-on-primary font-code-sm text-[11px] font-bold uppercase rounded">
-                          Platform Owner
+                        <span className="px-2 py-0.5 bg-primary text-on-primary font-code-sm text-[11px] font-bold uppercase rounded">
+                          {operatorRoleLabel(u.role)}
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 bg-surface-container-high text-on-surface-variant font-code-sm text-[11px] font-bold uppercase rounded">
-                          {u.role.replace("_", " ")}
+                          {operatorRoleLabel(u.role)}
                         </span>
                       )}
                     </td>
@@ -418,14 +407,14 @@ export function UsersScreen() {
                           <span className="material-symbols-outlined text-[16px]">
                             verified_user
                           </span>
-                          <span>Hardware TOTP Enforced</span>
+                          <span>On</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-error font-body-xs font-semibold">
                           <span className="material-symbols-outlined text-[16px]">
                             warning
                           </span>
-                          <span>TOTP Pending Enrollment</span>
+                          <span>Not set up yet</span>
                         </span>
                       )}
                     </td>
@@ -436,25 +425,24 @@ export function UsersScreen() {
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 bg-error-container text-on-error-container font-label-sm text-label-sm font-bold uppercase rounded">
-                          SUSPENDED
+                          DISABLED
                         </span>
                       )}
                     </td>
                     <td className="px-3 py-2 font-code-sm text-outline">
-                      {new Date(u.created_at).toLocaleDateString("en-GB", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
+                      <LastLogin at={u.last_login} />
+                    </td>
+                    <td className="px-3 py-2 font-code-sm text-outline">
+                      {formatDate(u.created_at)}
                     </td>
                     <td className="px-3 py-2 text-right">
-                      {!isSuper && (
+                      {!isSuper && u.is_active && (
                         <button
                           type="button"
                           onClick={() => setUserToDisable(u)}
                           className="h-7 px-2.5 bg-surface-container-high hover:bg-error-container hover:text-on-error-container text-on-surface-variant font-label-sm text-label-sm rounded transition-colors"
                         >
-                          {u.is_active ? "Disable" : "Re-enable"}
+                          Disable
                         </button>
                       )}
                     </td>
@@ -475,7 +463,7 @@ export function UsersScreen() {
               {invitations.map((inv) => (
                 <div
                   key={inv.id}
-                  className="py-2 flex items-center justify-between text-body-sm"
+                  className="py-2 flex flex-wrap items-center justify-between gap-x-space-sm text-body-sm"
                 >
                   <div className="flex items-center gap-space-sm font-code-sm">
                     <span className="material-symbols-outlined text-outline text-[18px]">
@@ -483,11 +471,12 @@ export function UsersScreen() {
                     </span>
                     <span className="font-semibold">{inv.email}</span>
                     <span className="px-1.5 py-0.5 bg-surface-container-high rounded text-xs text-on-surface-variant uppercase">
-                      {inv.role}
+                      {operatorRoleLabel(inv.role)}
                     </span>
                   </div>
                   <span className="font-code-sm text-xs text-outline">
-                    Invited {formatDate(inv.created_at)}
+                    Invited {formatDate(inv.created_at)}, expires{" "}
+                    {formatDateTime(inv.expires_at)}
                   </span>
                 </div>
               ))}
@@ -496,104 +485,50 @@ export function UsersScreen() {
         )}
       </div>
 
-      {/* Invite Modal Step 1 */}
-      {inviteModalOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest max-w-md w-full p-space-lg rounded-lg shadow-xl border border-outline-variant/40 flex flex-col gap-space-md">
-            <div className="flex items-center gap-space-xs">
-              <span className="material-symbols-outlined text-primary text-[24px]">
-                person_add
-              </span>
-              <h3 className="font-title-md text-title-md text-on-surface font-bold">
-                Invite Platform Operator
-              </h3>
-            </div>
-            <p className="font-body-sm text-body-sm text-outline">
-              Create an administrative invitation for support engineers or
-              operations staff. They will be required to enroll a hardware TOTP
-              authenticator upon initial password establishment.
-            </p>
-
-            <div className="flex flex-col gap-space-sm">
-              <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-label-sm text-on-surface font-semibold">
-                  Corporate Email Address *
-                </label>
-                <input
-                  type="email"
-                  placeholder="operator@labflow.pk"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-label-sm text-on-surface font-semibold">
-                  Security Access Role *
-                </label>
-                <select
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value)}
-                  className="w-full h-9 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary cursor-pointer"
-                >
-                  <option value="support">
-                    Support Operator (Read-only + health telemetry)
-                  </option>
-                  <option value="admin">
-                    Platform Admin (Lab lifecycle + settlements)
-                  </option>
-                  <option value="super_admin">
-                    Super Administrator (Full root control)
-                  </option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-space-sm pt-space-xs border-t border-surface-container">
-              <button
-                type="button"
-                onClick={() => setInviteModalOpen(false)}
-                className="px-space-md py-space-xs bg-surface-container hover:bg-surface-container-high rounded text-sm font-semibold text-on-surface"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!inviteEmail.trim()) return;
-                  setInviteTotpOpen(true);
-                }}
-                className="px-space-md py-space-xs bg-primary hover:bg-primary-container text-white rounded text-sm font-bold shadow-sm"
-              >
-                Continue to TOTP Auth
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Invite TOTP Modal */}
       <TotpConfirmModal
-        isOpen={inviteTotpOpen}
-        title="Authorize Operator Invitation"
-        description={`You are dispatching an internal platform operator invitation to ${inviteEmail} with role "${inviteRole}". Enter your 6-digit TOTP code to authorize.`}
-        confirmLabel="Send Operator Invite"
+        isOpen={inviteModalOpen}
+        title="Invite operator"
+        description="They get an email with a link to set their password, and must set up 2FA before they can change anything."
+        confirmLabel="Send invitation"
+        confirmDisabled={!inviteEmail.trim()}
         isLoading={inviteLoading}
         error={inviteError}
         onConfirm={handleInviteConfirm}
-        onCancel={() => setInviteTotpOpen(false)}
-      />
+        onCancel={() => setInviteModalOpen(false)}
+      >
+        <label className="flex flex-col gap-1 font-label-sm text-label-sm text-on-surface font-semibold">
+          Work email *
+          <input
+            type="email"
+            autoComplete="off"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            className="w-full h-9 bg-surface-container-low px-3 font-code-sm text-code-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary"
+          />
+        </label>
+        <label className="flex flex-col gap-1 font-label-sm text-label-sm text-on-surface font-semibold">
+          Role *
+          <select
+            value={inviteRole}
+            onChange={(e) => setInviteRole(e.target.value)}
+            className="w-full h-9 bg-surface-container-low px-2 font-body-sm text-body-sm text-on-surface rounded border border-outline-variant/60 focus:outline-none focus:border-primary cursor-pointer"
+          >
+            {ROLE_OPTIONS.map(([role, label]) => (
+              <option key={role} value={role}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </TotpConfirmModal>
 
       {/* Disable TOTP Modal */}
       <TotpConfirmModal
         isOpen={Boolean(userToDisable)}
-        title="Authorize Account Modification"
-        description={`You are toggling the active status of platform operator ${userToDisable?.email}. Enter your 6-digit TOTP code to authorize.`}
-        confirmLabel={
-          userToDisable?.is_active ? "Disable Operator" : "Re-enable Operator"
-        }
-        confirmVariant={userToDisable?.is_active ? "danger" : "primary"}
+        title="Disable operator"
+        description={`${userToDisable?.email} is signed out and can no longer open this console. Enter your 6-digit code to confirm.`}
+        confirmLabel="Disable operator"
+        confirmVariant="danger"
         isLoading={disableLoading}
         error={disableError}
         onConfirm={handleDisableConfirm}

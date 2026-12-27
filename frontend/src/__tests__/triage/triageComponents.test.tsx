@@ -278,9 +278,19 @@ describe("platform needs-attention panel", () => {
               type: "overdue",
               severity: "high",
               title: "Subscription overdue",
-              detail: "PKR 5000",
+              detail: "PKR 5,000",
               tenant_id: "t1",
+              subscription_id: "s1",
               action: "View Billing",
+            },
+            {
+              id: "suspended-2",
+              type: "suspended",
+              severity: "medium",
+              title: "Lab suspended",
+              detail: "City Lab",
+              tenant_id: "t2",
+              action: "Review Lab",
             },
           ]}
         />
@@ -288,9 +298,13 @@ describe("platform needs-attention panel", () => {
     );
     expect(screen.getByRole("link", { name: "View Billing" })).toHaveAttribute(
       "href",
-      "/platform/tenants/t1",
+      "/platform/subscriptions/s1",
     );
-    expect(screen.getByText("1 open")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review Lab" })).toHaveAttribute(
+      "href",
+      "/platform/tenants/t2",
+    );
+    expect(screen.getByText("2 open")).toBeInTheDocument();
     rerender(
       <MemoryRouter>
         <NeedsAttentionPanel items={[]} />

@@ -14,14 +14,17 @@ from typing import Any
 
 import pytest
 from django.core.cache import cache
+from django_tenants.utils import tenant_context
 from rest_framework.test import APIClient
 
 from apps.core.models import Plan, PlatformAudit, Subscription, Tenant
+from tests.factories.branch import BranchFactory
 from tests.factories.core import (
     PlatformUserFactory,
     SubscriptionFactory,
     TenantFactory,
 )
+from tests.factories.staff_user import StaffUserFactory
 from tests.platform_client import OperatorClient
 
 
@@ -118,9 +121,10 @@ def test_labs_list_returns_rich_attributes() -> None:
     tenant = TenantFactory(
         name="Lahore Central Lab",
         city="Lahore",
-        branch_count=3,
         status=Tenant.Status.ACTIVE,
     )
+    with tenant_context(tenant):
+        BranchFactory.create_batch(3)
     SubscriptionFactory(tenant=tenant, plan=plan, status=Subscription.Status.ACTIVE)
 
     client = _client()
@@ -153,11 +157,13 @@ def test_lab_detail_returns_quotas_signals_and_audit() -> None:
         owner_name="Dr. Tariq",
         owner_email="tariq@islab.com",
         owner_phone="+92 321 9876543",
-        branch_count=4,
         staff_seats_limit=50,
-        staff_count=12,
         status=Tenant.Status.ACTIVE,
     )
+    with tenant_context(tenant):
+        branch, *_ = BranchFactory.create_batch(4)
+        StaffUserFactory.create_batch(2, branch=branch)
+        StaffUserFactory(branch=branch, is_active=False)
     SubscriptionFactory(tenant=tenant, plan=plan, status=Subscription.Status.ACTIVE)
     PlatformAudit.objects.create(
         action="tenant.provisioned",
@@ -178,7 +184,7 @@ def test_lab_detail_returns_quotas_signals_and_audit() -> None:
     assert data["branches_used"] == 4
     assert data["branches_limit"] == 10
     assert data["staff_seats_limit"] == 50
-    assert data["staff_count"] == 12
+    assert data["staff_count"] == 2
     assert "audit_timeline" in data
     assert len(data["audit_timeline"]) >= 1
 
