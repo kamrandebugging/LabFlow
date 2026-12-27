@@ -12,6 +12,7 @@ export * from "./PlatformLayout";
 export * from "./PlatformLoginScreen";
 export * from "./PlatformTotpScreen";
 export * from "./PlatformEnrollScreen";
+export * from "./PlatformInviteScreen";
 export * from "./OverviewScreen";
 export * from "./LabsListScreen";
 export * from "./LabDetailScreen";

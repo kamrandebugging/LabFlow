@@ -90,6 +90,7 @@ import {
   LabsListScreen,
   OverviewScreen,
   PlatformEnrollScreen,
+  PlatformInviteScreen,
   PlatformGuard,
   ConsoleErrorBoundary,
   PlatformLayout,
@@ -714,7 +715,8 @@ function App(): JSX.Element {
     const onConsole = isPlatformRoute(path);
     // Account setup and password reset never touch a session, not even a
     // restore: the person doing it is often not the one signed in on this PC.
-    const isAccountRoute = /^\/(enroll|reset-password)\/?$/.test(path);
+    const isAccountRoute =
+      /^\/(enroll|reset-password|platform-enroll)\/?$/.test(path);
 
     const restore = async (owner: AddressOwner): Promise<boolean> => {
       if (onConsole) {
@@ -922,6 +924,8 @@ function App(): JSX.Element {
       />
       <Route path="/platform/login" element={<PlatformLoginScreen />} />
       <Route path="/platform/login/2fa" element={<PlatformTotpScreen />} />
+      {/* The operator invitation email links here. */}
+      <Route path="/platform-enroll" element={<PlatformInviteScreen />} />
       <Route
         path="/platform/enroll"
         element={
