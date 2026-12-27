@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
+import { AUTH_LINK } from "./ConsoleAuthCard";
 import { usePlatformAuthStore } from "./platformAuthStore";
 import { ThemeToggle } from "../../components/ui/ThemeToggle";
 
@@ -106,6 +107,13 @@ export function PlatformLoginScreen(): ReactElement {
           >
             {isLoading ? "Signing in…" : "Sign in"}
           </button>
+          <Link
+            to="/platform/forgot-password"
+            state={{ email: email.trim() }}
+            className={AUTH_LINK}
+          >
+            Forgot password?
+          </Link>
         </form>
 
         <p className="mt-6 text-[11px] leading-relaxed text-on-surface-variant">

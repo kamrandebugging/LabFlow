@@ -11,7 +11,7 @@ import App from "./App";
 import { queryClient } from "./lib/queryClient";
 import { captureEnrollLink } from "./features/enroll/enrollLink";
 import { captureResetLink } from "./features/auth/resetLink";
-import { captureInviteLink } from "./features/platform/inviteLink";
+import { inviteLink, operatorResetLink } from "./features/platform/emailLinks";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import "./theme/tokens.css";
 import "./i18n";
@@ -21,7 +21,8 @@ import "./index.css";
 // address bar.
 captureEnrollLink();
 captureResetLink();
-captureInviteLink();
+inviteLink.capture();
+operatorResetLink.capture();
 
 const rootElement = document.getElementById("root");
 
