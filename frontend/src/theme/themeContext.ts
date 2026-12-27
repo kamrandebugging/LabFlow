@@ -28,7 +28,7 @@ export function themeStorageKey(scope: ThemeScope): string {
 }
 
 export function themeScopeOf(pathname: string): ThemeScope {
-  return /^\/platform(\/|$)/.test(pathname) ? "console" : "app";
+  return /^\/platform([-/]|$)/.test(pathname) ? "console" : "app";
 }
 
 export const ThemeContext = createContext<ThemeContextValue | null>(null);

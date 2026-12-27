@@ -1,7 +1,9 @@
 """Operator invitations, disabling, Owner recovery mail and export secrets."""
 
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import pytest
 from django.core import mail
@@ -114,6 +116,16 @@ def test_invite_link_has_a_host_without_a_frontend_url(settings: Any) -> None:
     _invite(_admin(), "host.operator@labflow.app")
 
     assert "https://labflow.example/platform-enroll#" in str(mail.outbox[-1].body)
+
+
+@pytest.mark.django_db
+def test_invite_link_opens_a_page_the_frontend_has() -> None:
+    _invite(_admin(), "route.operator@labflow.app")
+
+    body = str(mail.outbox[-1].body)
+    link = next(word for word in body.split() if "://" in word)
+    routes = Path(__file__).parents[2] / "frontend" / "src" / "App.tsx"
+    assert f'path="{urlsplit(link).path}"' in routes.read_text(encoding="utf-8")
 
 
 @pytest.mark.django_db

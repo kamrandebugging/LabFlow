@@ -7,7 +7,7 @@
  * Tokens live in memory only.
  */
 
-const BASE = "/api/v1/platform/auth";
+const BASE = "/api/v1/platform";
 
 export interface PlatformUserPayload {
   id: string;
@@ -73,7 +73,7 @@ async function post<T>(
 export const platformAuthService = {
   /** Step 1: password. Returns either totp_required or a full session. */
   login(email: string, password: string): Promise<LoginPayload> {
-    return post<LoginPayload>("/login", { email, password });
+    return post<LoginPayload>("/auth/login", { email, password });
   },
 
   /**
@@ -85,7 +85,7 @@ export const platformAuthService = {
     email: string,
     challengeId: string,
   ): Promise<PlatformSessionPayload> {
-    return post<PlatformSessionPayload>("/totp/verify", {
+    return post<PlatformSessionPayload>("/auth/totp/verify", {
       email,
       challenge_id: challengeId,
       code,
@@ -97,7 +97,7 @@ export const platformAuthService = {
     accessToken: string | null,
   ): Promise<{ secret: string; otpauth_uri: string }> {
     return post<{ secret: string; otpauth_uri: string }>(
-      "/totp/enroll",
+      "/auth/totp/enroll",
       {},
       accessToken,
     );
@@ -109,7 +109,7 @@ export const platformAuthService = {
     accessToken: string | null,
   ): Promise<string[]> {
     return post<{ backup_codes: string[] }>(
-      "/totp/enroll/confirm",
+      "/auth/totp/enroll/confirm",
       { code },
       accessToken,
     ).then((result) => result.backup_codes);
@@ -117,22 +117,30 @@ export const platformAuthService = {
 
   /** Cookie-based refresh. Returns a new session, or throws when expired. */
   refresh(): Promise<PlatformSessionPayload> {
-    return post<PlatformSessionPayload>("/refresh", {});
+    return post<PlatformSessionPayload>("/auth/refresh", {});
   },
 
   logout(): Promise<{ detail?: string }> {
-    return post<{ detail?: string }>("/logout", {});
+    return post<{ detail?: string }>("/auth/logout", {});
+  },
+
+  /** Redeem an operator invitation: sets the password, activates the account. */
+  acceptInvitation(
+    token: string,
+    password: string,
+  ): Promise<{ email: string }> {
+    return post<{ email: string }>("/users/enroll", { token, password });
   },
 
   requestPasswordReset(email: string): Promise<{ detail?: string }> {
-    return post<{ detail?: string }>("/password-reset/request", { email });
+    return post<{ detail?: string }>("/auth/password-reset/request", { email });
   },
 
   confirmPasswordReset(
     token: string,
     newPassword: string,
   ): Promise<{ detail?: string }> {
-    return post<{ detail?: string }>("/password-reset/confirm", {
+    return post<{ detail?: string }>("/auth/password-reset/confirm", {
       token,
       new_password: newPassword,
     });

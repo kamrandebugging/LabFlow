@@ -11,14 +11,17 @@ import App from "./App";
 import { queryClient } from "./lib/queryClient";
 import { captureEnrollLink } from "./features/enroll/enrollLink";
 import { captureResetLink } from "./features/auth/resetLink";
+import { captureInviteLink } from "./features/platform/inviteLink";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import "./theme/tokens.css";
 import "./i18n";
 import "./index.css";
 
-// Before anything renders: take a setup or reset token out of the address bar.
+// Before anything renders: take a setup, reset or invitation token out of the
+// address bar.
 captureEnrollLink();
 captureResetLink();
+captureInviteLink();
 
 const rootElement = document.getElementById("root");
 

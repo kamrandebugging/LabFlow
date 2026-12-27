@@ -8,8 +8,9 @@
  * under `labflow.lang`. It is never sent to the API and never stored on
  * StaffUser (Doc 07 §9.3).
  *
- * Platform routes (/platform/*) are English-only forever: this module forces
- * `lang="en"` / `dir="ltr"` there and never lets a tenant language flip them.
+ * Platform routes (/platform/*, /platform-enroll) are English-only forever:
+ * this module forces `lang="en"` / `dir="ltr"` there and never lets a tenant
+ * language flip them.
  */
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
@@ -97,7 +98,8 @@ export function isPlatformRoute(
     ? ""
     : window.location.pathname,
 ): boolean {
-  return pathname === "/platform" || pathname.startsWith("/platform/");
+  // The operator invitation link is top-level: /platform-enroll.
+  return /^\/platform([-/]|$)/.test(pathname);
 }
 
 /** Read the persisted staff language. Absent/invalid storage means English. */
