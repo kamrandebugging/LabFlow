@@ -132,15 +132,13 @@ export const platformAuthService = {
     return post<{ email: string }>("/users/enroll", { token, password });
   },
 
-  requestPasswordReset(email: string): Promise<{ detail?: string }> {
-    return post<{ detail?: string }>("/auth/password-reset/request", { email });
+  /** Always accepted, so it says nothing about whether the account exists. */
+  requestPasswordReset(email: string): Promise<unknown> {
+    return post("/auth/password-reset/request", { email });
   },
 
-  confirmPasswordReset(
-    token: string,
-    newPassword: string,
-  ): Promise<{ detail?: string }> {
-    return post<{ detail?: string }>("/auth/password-reset/confirm", {
+  confirmPasswordReset(token: string, newPassword: string): Promise<unknown> {
+    return post("/auth/password-reset/confirm", {
       token,
       new_password: newPassword,
     });

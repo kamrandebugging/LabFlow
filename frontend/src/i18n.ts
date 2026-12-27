@@ -8,7 +8,7 @@
  * under `labflow.lang`. It is never sent to the API and never stored on
  * StaffUser (Doc 07 §9.3).
  *
- * Platform routes (/platform/*, /platform-enroll) are English-only forever:
+ * Platform routes (/platform/*, /platform-*) are English-only forever:
  * this module forces `lang="en"` / `dir="ltr"` there and never lets a tenant
  * language flip them.
  */
@@ -98,7 +98,7 @@ export function isPlatformRoute(
     ? ""
     : window.location.pathname,
 ): boolean {
-  // The operator invitation link is top-level: /platform-enroll.
+  // The links in operator emails are top-level: /platform-enroll.
   return /^\/platform([-/]|$)/.test(pathname);
 }
 

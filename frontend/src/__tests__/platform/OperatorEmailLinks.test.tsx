@@ -5,26 +5,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { forgetAddressOwner } from "../../features/auth/tenantContext";
 import {
-  captureInviteLink,
-  forgetInviteToken,
-} from "../../features/platform/inviteLink";
+  inviteLink,
+  operatorResetLink,
+} from "../../features/platform/emailLinks";
 import i18n from "../../i18n";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
 const TOKEN = "3f0c9a52-6f3e-4a55-9d0e-0d5a3b1f7c11.link-secret";
 const PASSWORD = "quiet-harbour-lantern";
 const ENROLL = "/api/v1/platform/users/enroll";
+const ASK = "/api/v1/platform/auth/password-reset/request";
+const RESET = "/api/v1/platform/auth/password-reset/confirm";
 
 type Answer = [status: number, body: unknown];
 
 const fetchMock = vi.fn();
 
-/** The platform's own address, with these answers to the password, in order. */
+/** The platform's own address, with these answers to what is sent, in order. */
 function serve(...answers: Answer[]): void {
   fetchMock.mockImplementation(async (url: string) => {
     const [status, body] = url.endsWith("/auth/tenant")
       ? [200, { tenant: null }]
-      : url === ENROLL
+      : [ENROLL, ASK, RESET].includes(url)
         ? (answers.shift() ?? [500, {}])
         : [401, {}];
     return {
@@ -36,10 +38,11 @@ function serve(...answers: Answer[]): void {
   });
 }
 
-/** Opens the emailed link as main.tsx does: the token is captured first. */
-function openLink(hash = `#${TOKEN}`): void {
-  window.history.replaceState(null, "", `/platform-enroll${hash}`);
-  captureInviteLink();
+/** Opens an address as main.tsx does: a token is captured first. */
+function openPage(address: string): void {
+  window.history.replaceState(null, "", address);
+  inviteLink.capture();
+  operatorResetLink.capture();
   render(
     <ThemeProvider>
       <App />
@@ -57,24 +60,28 @@ async function submit(password = PASSWORD, repeat = password): Promise<void> {
   await user.click(screen.getByRole("button", { name: "Set password" }));
 }
 
-const sent = (): unknown[] =>
+const openLink = (hash = `#${TOKEN}`): void =>
+  openPage(`/platform-enroll${hash}`);
+
+const sent = (to = ENROLL): unknown[] =>
   fetchMock.mock.calls
-    .filter(([url]) => url === ENROLL)
+    .filter(([url]) => url === to)
     .map(([, init]) => JSON.parse(init.body as string));
 
-describe("The operator invitation link", () => {
-  beforeEach(() => {
-    forgetAddressOwner();
-    vi.stubGlobal("fetch", fetchMock);
-  });
-  afterEach(() => {
-    cleanup();
-    forgetInviteToken();
-    fetchMock.mockReset();
-    vi.unstubAllGlobals();
-    window.history.replaceState(null, "", "/");
-  });
+beforeEach(() => {
+  forgetAddressOwner();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => {
+  cleanup();
+  inviteLink.forget();
+  operatorResetLink.forget();
+  fetchMock.mockReset();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
 
+describe("The operator invitation link", () => {
   it("sets the password and leads to the console sign-in", async () => {
     serve([200, { ok: true, email: "new.operator@labflow.test" }]);
     openLink();
@@ -187,5 +194,85 @@ describe("The operator invitation link", () => {
       window.history.replaceState(null, "", "/");
       await i18n.changeLanguage("en");
     }
+  });
+});
+
+describe("An operator's forgotten password", () => {
+  it("is asked for from the sign-in page, with the same answer for anyone", async () => {
+    serve([202, { accepted: true }]);
+    openPage("/platform/login");
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByLabelText("Operator email"),
+      "someone@labflow.test",
+    );
+    await user.click(screen.getByRole("link", { name: "Forgot password?" }));
+
+    expect(await screen.findByLabelText("Operator email")).toHaveValue(
+      "someone@labflow.test",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Email me a reset link" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "If someone@labflow.test belongs to an active operator",
+    );
+    expect(sent(ASK)).toEqual([{ email: "someone@labflow.test" }]);
+  });
+
+  it("asks for an email address, and says when nothing was sent", async () => {
+    serve([503, {}]);
+    openPage("/platform/forgot-password");
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", {
+      name: "Email me a reset link",
+    });
+
+    await user.click(button);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter the email address you sign in with.",
+    );
+    expect(sent(ASK)).toEqual([]);
+
+    await user.type(screen.getByLabelText("Operator email"), "a@labflow.test");
+    await user.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "LabFlow could not be reached. Please try again.",
+    );
+  });
+
+  it("is replaced from the emailed link", async () => {
+    serve([200, { status: "success" }]);
+    openPage(`/platform-reset-password#${TOKEN}`);
+    await submit();
+
+    expect(
+      await screen.findByRole("heading", { name: "Your password is set" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Your two-factor authentication has not changed.",
+    );
+    expect(sent(RESET)).toEqual([{ token: TOKEN, new_password: PASSWORD }]);
+    expect(sent(ENROLL)).toEqual([]);
+    expect(window.location.hash).toBe("");
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/refresh")),
+    ).toBe(false);
+  });
+
+  it("offers a new link when the old one is used up or expired", async () => {
+    serve([400, { code: "invalid_reset_token", detail: "Invalid" }]);
+    openPage(`/platform-reset-password#${TOKEN}`);
+    await submit();
+
+    expect(
+      await screen.findByRole("heading", { name: "This link no longer works" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("link", { name: "Ask for a new link" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Forgot your password?" }),
+    ).toBeInTheDocument();
   });
 });

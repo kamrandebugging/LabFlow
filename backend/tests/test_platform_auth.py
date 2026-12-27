@@ -4,8 +4,10 @@ import json
 import logging
 import re
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import pyotp
 import pytest
@@ -579,6 +581,18 @@ def test_password_reset_link_ignores_the_request_host(settings: Any) -> None:
     body = str(mail.outbox[-1].body)
     assert "https://labflow.example/platform-reset-password#" in body
     assert f"//{HOST}/" not in body
+
+
+@pytest.mark.django_db
+def test_password_reset_link_opens_a_page_the_frontend_has() -> None:
+    user = PlatformUserFactory(totp_enabled=False)
+
+    _request_reset(APIClient(), str(user.email))
+
+    body = str(mail.outbox[-1].body)
+    link = next(word for word in body.split() if "://" in word)
+    routes = Path(__file__).parents[2] / "frontend" / "src" / "App.tsx"
+    assert f'path="{urlsplit(link).path}"' in routes.read_text(encoding="utf-8")
 
 
 @pytest.mark.django_db
